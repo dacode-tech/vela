@@ -1,0 +1,228 @@
+// tools/mod/build_remote_health.vl -- D4G per-cluster health tracker.
+//
+// Tracks a "down" flag and last-failure reason per worker for a single
+// dispatch session (brt/brm/brp). Used to skip workers whose previous
+// connect/send/recv failed and to surface a cluster-level summary when
+// every worker is down.
+//
+// Per-worker arrays are kept lock-step (H-S2-007):
+//   down[i]    : 0 = healthy, 1 = down
+//   reason[i]  : last-failure reason ("" while healthy)
+//
+// Hazards:
+//   H-S2-001: every pub fn is cluster_health_*-prefixed.
+//   H-S2-002: NO `||`/`&&`. Use `or`/`and`/`not`.
+//   H-S2-003: callers in other modules use the pub fns; struct fields
+//             never escape this file.
+//   H-S2-007: parallel arrays kept in lock-step.
+//   H-S2-008: format_summary builds via __vela_string_concat chains, no
+//             cross-module string interpolation.
+
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+pub struct ClusterHealth {
+    worker_count: i64
+    down: List<i64>
+    reason: List<string>
+}
+
+// ---------------------------------------------------------------------------
+// Local helpers
+// ---------------------------------------------------------------------------
+
+fn brh_cat(a: string, b: string) string { return __vela_string_concat(a, b) }
+fn brh_cat3(a: string, b: string, c: string) string {
+    return __vela_string_concat(__vela_string_concat(a, b), c)
+}
+
+// Return a copy of xs with index i set to v. List<T>[i] = v on a struct
+// field is unsupported per H-S2-005 Layer 3 / H-S2-006; the safe pattern
+// is build-new-list + replace-field.
+fn brh_list_i64_set(xs: &List<i64>, i: i64, v: i64) List<i64> {
+    var out = List<i64>.new()
+    var k: i64 = 0
+    const n = xs.len()
+    for k < n {
+        if k == i { out.push(v) } else {
+            const cur: i64 = xs[k]
+            out.push(cur)
+        }
+        k = k + 1
+    }
+    return out
+}
+
+fn brh_list_str_set(xs: &List<string>, i: i64, v: string) List<string> {
+    var out = List<string>.new()
+    var k: i64 = 0
+    const n = xs.len()
+    for k < n {
+        if k == i { out.push(v) } else {
+            const cur: string = xs[k]
+            out.push(cur)
+        }
+        k = k + 1
+    }
+    return out
+}
+
+// ---------------------------------------------------------------------------
+// Construction
+// ---------------------------------------------------------------------------
+
+pub fn cluster_health_new(wcount: i64) ClusterHealth {
+    var down = List<i64>.new()
+    var reason = List<string>.new()
+    var i: i64 = 0
+    for i < wcount {
+        down.push(0)
+        reason.push("")
+        i = i + 1
+    }
+    return ClusterHealth{
+        worker_count: wcount,
+        down: down,
+        reason: reason,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Read accessors
+// ---------------------------------------------------------------------------
+
+pub fn cluster_health_worker_count(h: &ClusterHealth) i64 {
+    return h.worker_count
+}
+
+pub fn cluster_health_is_down(h: &ClusterHealth, i: i64) bool {
+    if i < 0 { return false }
+    if i >= h.worker_count { return false }
+    const v: i64 = h.down[i]
+    return v != 0
+}
+
+pub fn cluster_health_reason_at(h: &ClusterHealth, i: i64) string {
+    if i < 0 { return "" }
+    if i >= h.worker_count { return "" }
+    const r: string = h.reason[i]
+    return r
+}
+
+pub fn cluster_health_down_count(h: &ClusterHealth) i64 {
+    var n: i64 = 0
+    var i: i64 = 0
+    for i < h.worker_count {
+        const v: i64 = h.down[i]
+        if v != 0 { n = n + 1 }
+        i = i + 1
+    }
+    return n
+}
+
+// First healthy worker at index >= start (with wrap-around). Returns -1
+// if every worker is currently down.
+pub fn cluster_health_first_healthy_from(h: &ClusterHealth, start: i64) i64 {
+    if h.worker_count <= 0 { return -1 }
+    var s = start
+    if s < 0 { s = 0 }
+    var k: i64 = 0
+    for k < h.worker_count {
+        const idx = (s + k) % h.worker_count
+        const v: i64 = h.down[idx]
+        if v == 0 { return idx }
+        k = k + 1
+    }
+    return -1
+}
+
+// ---------------------------------------------------------------------------
+// Mutation
+// ---------------------------------------------------------------------------
+
+pub fn cluster_health_mark_down(h: &mut ClusterHealth, i: i64, reason: string) void {
+    if i < 0 { return }
+    if i >= h.worker_count { return }
+    const cur: i64 = h.down[i]
+    if cur != 0 { return }
+    h.down = brh_list_i64_set(&h.down, i, 1)
+    h.reason = brh_list_str_set(&h.reason, i, reason)
+}
+
+// ---------------------------------------------------------------------------
+// Summary
+// ---------------------------------------------------------------------------
+
+// Format: "K/N workers down: worker-0 (reason), worker-2 (reason)".
+// When K == 0 returns "0/N workers down". When K == N the summary still
+// lists every worker.
+pub fn cluster_health_format_summary(h: &ClusterHealth) string {
+    const total = h.worker_count
+    const down_n = cluster_health_down_count(h)
+    var s = brh_cat3(__vela_i64_to_string(down_n), "/", __vela_i64_to_string(total))
+    s = brh_cat(s, " workers down")
+    if down_n == 0 { return s }
+    s = brh_cat(s, ": ")
+    var first = true
+    var i: i64 = 0
+    for i < total {
+        const v: i64 = h.down[i]
+        if v != 0 {
+            if not first {
+                s = brh_cat(s, ", ")
+            }
+            first = false
+            s = brh_cat3(s, "worker-", __vela_i64_to_string(i))
+            const r: string = h.reason[i]
+            if r.len() > 0 {
+                s = brh_cat3(s, " (", r)
+                s = brh_cat(s, ")")
+            }
+        }
+        i = i + 1
+    }
+    return s
+}
+
+// ---------------------------------------------------------------------------
+// Network-failure heuristic shared across brt/brm/brp.
+//
+// Heuristic: brt_dispatch_one reports network failures with these phrases.
+// COMPILE-ERR responses ("brt: ERR for unit ...") and fs errors are NOT
+// retryable.
+// ---------------------------------------------------------------------------
+
+fn brh_msg_starts_with(msg: string, prefix: string) bool {
+    if msg.len() < prefix.len() { return false }
+    return msg.slice(0, prefix.len()) == prefix
+}
+
+fn brh_msg_contains(msg: string, needle: string) bool {
+    if needle.len() == 0 { return true }
+    if msg.len() < needle.len() { return false }
+    var i: i64 = 0
+    const limit = msg.len() - needle.len() + 1
+    while i < limit {
+        if msg.slice(i, i + needle.len()) == needle { return true }
+        i = i + 1
+    }
+    return false
+}
+
+pub fn cluster_health_is_network_failure(msg: string) bool {
+    // Hard exclusions: real build failures and local-fs errors.
+    if brh_msg_starts_with(msg, "brt: ERR for unit ") { return false }
+    if brh_msg_contains(msg, "failed to read source") { return false }
+    if brh_msg_contains(msg, "failed to write out_ll") { return false }
+    // Network signatures from brt_dispatch_one.
+    if brh_msg_starts_with(msg, "brt: connect failed") { return true }
+    if brh_msg_starts_with(msg, "brt: send failed") { return true }
+    if brh_msg_contains(msg, "peer closed") { return true }
+    if brh_msg_contains(msg, "response read loop bound") { return true }
+    if brh_msg_starts_with(msg, "brt: bad response for unit") { return true }
+    return false
+}

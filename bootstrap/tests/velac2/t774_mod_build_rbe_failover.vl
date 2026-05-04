@@ -1,0 +1,488 @@
+// t774_mod_build_rbe_failover.vl -- D4G health tracker + failover tests.
+//
+// Covers:
+//   1. ClusterHealth init: all healthy.
+//   2. mark_down + is_down + down_count progression.
+//   3. first_healthy_from with various start positions and full-down case.
+//   4. PING wire round-trip via serve_handle_buffer (no spawn).
+//   5. COMPILE still works after PING in same code path.
+//   6. wire_parse_request accepts "PING\n\n" and rejects PING with body.
+//   7. Network-failure heuristic distinguishes connect-failed from
+//      compiler-ERR-for-unit.
+//   8. brt failover: with a refused worker, brt eventually surfaces
+//      "all workers down" in the error message.
+// EXPECT: exit:0
+
+use std.fs
+use std.fs_io
+use tools.build.rbe
+use tools.worker.wire
+use tools.worker.serve
+use tools.mod.build_plan
+use tools.mod.build_executor
+use tools.mod.build_remote
+use tools.mod.build_remote_health
+
+fn eprintln(s: string) void
+fn getenv(name: string) &u8
+fn __libc_strlen(s: &u8) u64
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
+fn __vela_thread_sleep_ns(ns: i64) void
+
+fn t774_str_contains(haystack: string, needle: string) bool {
+    if needle.len() == 0 { return true }
+    if haystack.len() < needle.len() { return false }
+    var i: i64 = 0
+    const limit = haystack.len() - needle.len() + 1
+    while i < limit {
+        if haystack.slice(i, i + needle.len()) == needle { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn t774_tmp_root() string {
+    const p = getenv("TEST_TMPDIR")
+    if p == 0 { return "" }
+    return string{ ptr: p, len: __libc_strlen(p) }
+}
+
+fn t774_one(s: string) List<string> {
+    var xs = List<string>.new()
+    xs.push(s)
+    return xs
+}
+fn t774_empty() List<string> { return List<string>.new() }
+
+// ---------------------------------------------------------------------------
+// 1. ClusterHealth init
+// ---------------------------------------------------------------------------
+
+fn t774_test_init_all_healthy() i32 {
+    const h = cluster_health_new(3)
+    if cluster_health_worker_count(&h) != 3 { return 11 }
+    if cluster_health_down_count(&h) != 0 { return 12 }
+    if cluster_health_is_down(&h, 0) { return 13 }
+    if cluster_health_is_down(&h, 1) { return 14 }
+    if cluster_health_is_down(&h, 2) { return 15 }
+    if cluster_health_reason_at(&h, 0) != "" { return 16 }
+    if cluster_health_first_healthy_from(&h, 0) != 0 { return 17 }
+    if cluster_health_first_healthy_from(&h, 2) != 2 { return 18 }
+    return 0
+}
+
+// ---------------------------------------------------------------------------
+// 2. mark_down progression
+// ---------------------------------------------------------------------------
+
+fn t774_test_mark_down_progression() i32 {
+    var h = cluster_health_new(3)
+    cluster_health_mark_down(&mut h, 1, "connect refused")
+    if cluster_health_down_count(&h) != 1 { return 21 }
+    if not cluster_health_is_down(&h, 1) { return 22 }
+    if cluster_health_is_down(&h, 0) { return 23 }
+    if cluster_health_reason_at(&h, 1) != "connect refused" { return 24 }
+    if cluster_health_reason_at(&h, 0) != "" { return 25 }
+    // Idempotency: marking again does not bump the count.
+    cluster_health_mark_down(&mut h, 1, "different reason")
+    if cluster_health_down_count(&h) != 1 { return 26 }
+    if cluster_health_reason_at(&h, 1) != "connect refused" { return 27 }
+    cluster_health_mark_down(&mut h, 2, "timeout")
+    if cluster_health_down_count(&h) != 2 { return 28 }
+    return 0
+}
+
+// ---------------------------------------------------------------------------
+// 3. first_healthy_from
+// ---------------------------------------------------------------------------
+
+fn t774_test_first_healthy_from() i32 {
+    var h = cluster_health_new(4)
+    cluster_health_mark_down(&mut h, 0, "x")
+    cluster_health_mark_down(&mut h, 2, "x")
+    if cluster_health_first_healthy_from(&h, 0) != 1 { return 31 }
+    if cluster_health_first_healthy_from(&h, 1) != 1 { return 32 }
+    if cluster_health_first_healthy_from(&h, 2) != 3 { return 33 }
+    if cluster_health_first_healthy_from(&h, 3) != 3 { return 34 }
+    // Wrap-around from 4 → 0 (down) → 1 (healthy).
+    if cluster_health_first_healthy_from(&h, 4) != 1 { return 35 }
+    cluster_health_mark_down(&mut h, 1, "x")
+    cluster_health_mark_down(&mut h, 3, "x")
+    if cluster_health_first_healthy_from(&h, 0) != -1 { return 36 }
+    if cluster_health_down_count(&h) != 4 { return 37 }
+    return 0
+}
+
+fn t774_test_format_summary() i32 {
+    var h = cluster_health_new(3)
+    const empty = cluster_health_format_summary(&h)
+    if not t774_str_contains(empty, "0/3 workers down") { return 41 }
+    cluster_health_mark_down(&mut h, 0, "connect failed")
+    cluster_health_mark_down(&mut h, 2, "timeout")
+    const s = cluster_health_format_summary(&h)
+    if not t774_str_contains(s, "2/3 workers down") { return 42 }
+    if not t774_str_contains(s, "worker-0") { return 43 }
+    if not t774_str_contains(s, "worker-2") { return 44 }
+    if not t774_str_contains(s, "connect failed") { return 45 }
+    if not t774_str_contains(s, "timeout") { return 46 }
+    if t774_str_contains(s, "worker-1") { return 47 }
+    return 0
+}
+
+// ---------------------------------------------------------------------------
+// 4. Wire parser accepts PING and rejects PING with body / extra headers.
+// ---------------------------------------------------------------------------
+
+fn t774_test_wire_parse_ping_basic() i32 {
+    const parsed = wire_parse_request("PING\n\n")
+    if not wire_parse_ok(&parsed) { return 51 }
+    const req = wire_parse_request_get(&parsed)
+    if wire_request_op(&req) != "PING" { return 52 }
+    if wire_request_size(&req) != 0 { return 53 }
+    if wire_request_body(&req) != "" { return 54 }
+    return 0
+}
+
+fn t774_test_wire_parse_ping_with_body_rejected() i32 {
+    const parsed = wire_parse_request("PING\n\nhello")
+    if wire_parse_ok(&parsed) { return 61 }
+    const msg = wire_parse_error_msg(&parsed)
+    if not t774_str_contains(msg, "PING") { return 62 }
+    if not t774_str_contains(msg, "empty") { return 63 }
+    return 0
+}
+
+fn t774_test_wire_parse_ping_with_unit_rejected() i32 {
+    const parsed = wire_parse_request("PING\nunit=main\n\n")
+    if wire_parse_ok(&parsed) { return 71 }
+    if not t774_str_contains(wire_parse_error_msg(&parsed), "PING") { return 72 }
+    return 0
+}
+
+fn t774_test_wire_make_ping_request_round_trip() i32 {
+    const req = wire_make_ping_request()
+    if wire_request_op(&req) != "PING" { return 81 }
+    const buf = wire_encode_ping_request()
+    const parsed = wire_parse_request(buf)
+    if not wire_parse_ok(&parsed) { return 82 }
+    const got = wire_parse_request_get(&parsed)
+    if wire_request_op(&got) != "PING" { return 83 }
+    return 0
+}
+
+// MAJOR-1 regression: wire_encode_request must be PING-aware. Encoding a
+// PING WireRequest via the generic encode path and then re-parsing must
+// round-trip as a valid PING (no spurious unit/source/size headers).
+fn t774_test_wire_encode_request_ping_round_trip() i32 {
+    const enc = wire_encode_request(&wire_make_ping_request())
+    if enc != "PING\n\n" { return 84 }
+    const parsed = wire_parse_request(enc)
+    if not wire_parse_ok(&parsed) { return 85 }
+    const got = wire_parse_request_get(&parsed)
+    if wire_request_op(&got) != "PING" { return 86 }
+    if wire_request_size(&got) != 0 { return 87 }
+    if wire_request_body(&got) != "" { return 88 }
+    return 0
+}
+
+// ---------------------------------------------------------------------------
+// 5. PING through serve_handle_buffer returns OK with empty body, no spawn.
+// ---------------------------------------------------------------------------
+
+fn t774_test_serve_handle_ping() i32 {
+    const tmp = t774_tmp_root()
+    var wd = ""
+    if tmp == "" {
+        wd = "/tmp/t774_ping"
+    } else {
+        wd = fs_path_join(tmp, "t774_ping")
+    }
+    const buf = wire_encode_ping_request()
+    // /nonexistent path proves no spawn happens for PING — it would
+    // otherwise surface a "spawn"/"velac" failure.
+    const resp_r = serve_handle_buffer(buf, "/definitely/not/here", wd, 0, "")
+    const resp = serve_handle_response(&resp_r)
+    if not wire_response_ok(&resp) { return 91 }
+    if wire_response_size(&resp) != 0 { return 92 }
+    if wire_response_body(&resp) != "" { return 93 }
+    return 0
+}
+
+// ---------------------------------------------------------------------------
+// 6. COMPILE still works through serve_handle_buffer after PING.
+// ---------------------------------------------------------------------------
+
+fn t774_test_serve_handle_compile_after_ping() i32 {
+    const tmp = t774_tmp_root()
+    if tmp == "" { return 0 }
+    const wd = fs_path_join(tmp, "t774_compile_after_ping")
+    // First a PING.
+    const ping_resp_r = serve_handle_buffer(wire_encode_ping_request(), "/x", wd, 0, "")
+    const ping_resp = serve_handle_response(&ping_resp_r)
+    if not wire_response_ok(&ping_resp) { return 101 }
+    // Then a COMPILE that should still take the spawn path. Use a binary
+    // that won't produce out_ll so we expect ERR (proves spawn was
+    // attempted, distinguishing from the PING fast-path).
+    const req = WireRequest{
+        op: "COMPILE", unit: "u", source: "u.vl", size: 5, body: "hello",
+    }
+    const buf = wire_encode_request(&req)
+    const resp_r = serve_handle_buffer(buf, "/bin/true", wd, 1, "")
+    const resp = serve_handle_response(&resp_r)
+    // Expect ERR (no out_ll) — proves spawn was attempted, not the
+    // PING fast-path (which would return OK with empty body).
+    if wire_response_ok(&resp) { return 102 }
+    if wire_response_body(&resp).len() == 0 { return 103 }
+    return 0
+}
+
+// ---------------------------------------------------------------------------
+// 7. Network-failure heuristic.
+// ---------------------------------------------------------------------------
+
+fn t774_test_network_failure_heuristic() i32 {
+    if not cluster_health_is_network_failure("brt: connect failed to 127.0.0.1:1") { return 111 }
+    if not cluster_health_is_network_failure("brt: send failed for unit foo") { return 112 }
+    if not cluster_health_is_network_failure("brt: bad response for unit foo: brt: peer closed before any response") { return 113 }
+    if cluster_health_is_network_failure("brt: ERR for unit foo: type error") { return 114 }
+    if cluster_health_is_network_failure("brt: failed to read source: /tmp/x.vl") { return 115 }
+    if cluster_health_is_network_failure("brt: failed to write out_ll: /tmp/x.ll") { return 116 }
+    return 0
+}
+
+// ---------------------------------------------------------------------------
+// 8. brt sequential failover surfaces health summary when all refused.
+// ---------------------------------------------------------------------------
+
+fn t774_write_two_sources(root: string) bool {
+    const src_dir = fs_path_join(root, "src")
+    if not fs_write_ok(fs_make_dir_p(src_dir, 493)) { return false }
+    const stub = "fn main() i32 \{ return 0 \}\n"
+    if not fs_write_ok(fs_write_file(fs_path_join(src_dir, "a.vl"), stub)) { return false }
+    if not fs_write_ok(fs_write_file(fs_path_join(src_dir, "b.vl"), stub)) { return false }
+    return true
+}
+
+fn t774_make_two_unit_plan(root: string) BuildPlan {
+    var plan = empty_build_plan()
+    build_plan_set_paths(&mut plan, root, fs_path_join(root, "build"), "")
+    const a_srcs = t774_one(fs_path_join(root, "src/a.vl"))
+    const a_deps = t774_empty()
+    build_plan_add_unit(&mut plan, "demo.a", &a_srcs, &a_deps)
+    const b_srcs = t774_one(fs_path_join(root, "src/b.vl"))
+    const b_deps = t774_empty()
+    build_plan_add_unit(&mut plan, "demo.b", &b_srcs, &b_deps)
+    const _ts = build_plan_topo_sort(&mut plan)
+    return plan
+}
+
+fn t774_test_brt_failover_surfaces_health_summary() i32 {
+    const tmp = t774_tmp_root()
+    if tmp == "" { return 0 }
+    const root = fs_path_join(tmp, "t774_brt_failover")
+    if not t774_write_two_sources(root) { return 121 }
+    const plan = t774_make_two_unit_plan(root)
+    var specs = List<string>.new()
+    specs.push("w1@127.0.0.1:1")
+    specs.push("w2@127.0.0.1:2")
+    // jobs=1 forces brt sequential dispatch.
+    const r = execute_plan_remote(&plan, "/bin/true", "", "", &specs, 1, false)
+    if mod_build_ok(&r) { return 122 }
+    const em = mod_build_error_msg(&r)
+    if not t774_str_contains(em, "brt:") { return 123 }
+    // The first unit should fail after exhausting both workers; the error
+    // should include the cluster health summary.
+    const has_summary = t774_str_contains(em, "workers down") or t774_str_contains(em, "all workers down")
+    if not has_summary { return 124 }
+    return 0
+}
+
+// ---------------------------------------------------------------------------
+// 9. D4G integration: failover succeeds when one worker is dead and one is
+//    alive. Skipped unless VELA_WORKER_BIN env var points at a `vela` binary
+//    AND fork is supported (macOS test sandboxes typically lack fork via FFI).
+//    The vela_test rule does not yet expose runfiles to the test executable,
+//    so this test cannot self-locate the worker binary — it must be supplied
+//    by the operator (e.g. `VELA_WORKER_BIN=$PWD/bazel-bin/bootstrap/stage2/vela_bin
+//    bazel run //bootstrap/tests:t774_mod_build_rbe_failover`). When unset
+//    the test silently skips, mirroring the t771 deferred-integration policy.
+// ---------------------------------------------------------------------------
+
+fn t774_getenv_str(name: string) string {
+    const raw = getenv(name)
+    if raw == 0 { return "" }
+    return string{ ptr: raw, len: __libc_strlen(raw) }
+}
+
+fn t774_true_path() string {
+    const bin_true = "/bin/true"
+    var argv = List<string>.new()
+    argv.push(bin_true)
+    const p = proc_spawn_local(&argv)
+    if p == -1 { return bin_true }
+    if p > 0 {
+        proc_wait_blocking(p)
+        return bin_true
+    }
+    return "/usr/bin/true"
+}
+
+fn t774_fork_supported() bool {
+    var argv = List<string>.new()
+    argv.push(t774_true_path())
+    const pid = proc_spawn_local(&argv)
+    if pid <= 0 { return false }
+    var tries: i64 = 0
+    for tries < 50 {
+        const rc = proc_try_reap(pid)
+        if rc == -1 {
+            __vela_thread_sleep_ns(1000000)
+        } else {
+            return rc == 0
+        }
+        tries = tries + 1
+    }
+    proc_wait_blocking(pid)
+    return false
+}
+
+fn t774_test_brt_failover_succeeds_with_one_alive_worker() i32 {
+    // Skip unless VELA_WORKER_BIN is set: vela_test does not expose runfiles
+    // to the test binary so we cannot self-locate `vela`.
+    const worker_bin = t774_getenv_str("VELA_WORKER_BIN")
+    if worker_bin == "" {
+        eprintln("t774: SKIP brt_failover_succeeds_with_one_alive_worker (VELA_WORKER_BIN unset)")
+        return 0
+    }
+    if not t774_fork_supported() {
+        eprintln("t774: SKIP brt_failover_succeeds_with_one_alive_worker (fork unsupported)")
+        return 0
+    }
+    const tmp = t774_tmp_root()
+    if tmp == "" { return 0 }
+
+    // Single-unit plan. Use a path to a tiny .vl file; the worker will
+    // forward this body to the live velac. VELA_FAKE_VELAC, if set, acts
+    // as the in-worker compiler — must be a binary that accepts
+    // `-o <out_ll> <src>` and writes a non-empty .ll. Falls back to a
+    // skip when unset (no real compiler available means we cannot prove
+    // a successful build).
+    const fake_velac = t774_getenv_str("VELA_FAKE_VELAC")
+    if fake_velac == "" {
+        eprintln("t774: SKIP brt_failover_succeeds_with_one_alive_worker (VELA_FAKE_VELAC unset)")
+        return 0
+    }
+
+    const root = fs_path_join(tmp, "t774_brt_failover_succeeds")
+    const src_dir = fs_path_join(root, "src")
+    if not fs_write_ok(fs_make_dir_p(src_dir, 493)) { return 131 }
+    const stub = "fn main() i32 \{ return 0 \}\n"
+    if not fs_write_ok(fs_write_file(fs_path_join(src_dir, "a.vl"), stub)) { return 132 }
+    var plan = empty_build_plan()
+    build_plan_set_paths(&mut plan, root, fs_path_join(root, "build"), "")
+    const a_srcs = t774_one(fs_path_join(src_dir, "a.vl"))
+    const a_deps = t774_empty()
+    build_plan_add_unit(&mut plan, "demo.a", &a_srcs, &a_deps)
+    const _ts = build_plan_topo_sort(&mut plan)
+
+    // Spawn the worker. Use a high port unlikely to collide; --max-requests 2
+    // bounds its lifetime so the test cannot leak a daemon if dispatch
+    // misfires.
+    const port: i64 = 47731
+    const port_str = __vela_i64_to_string(port)
+    const worker_wd = fs_path_join(root, "wd")
+    if not fs_write_ok(fs_make_dir_p(worker_wd, 493)) { return 133 }
+    var wargv = List<string>.new()
+    wargv.push(worker_bin)
+    wargv.push("worker")
+    wargv.push("serve")
+    wargv.push("--port")
+    wargv.push(port_str)
+    wargv.push("--velac")
+    wargv.push(fake_velac)
+    wargv.push("--max-requests")
+    wargv.push("2")
+    wargv.push("--bind")
+    wargv.push("loopback")
+    wargv.push("--workdir")
+    wargv.push(worker_wd)
+    const wpid = proc_spawn_local(&wargv)
+    if wpid <= 0 {
+        eprintln("t774: SKIP brt_failover_succeeds_with_one_alive_worker (worker spawn failed)")
+        return 0
+    }
+    // Give the worker time to bind.
+    __vela_thread_sleep_ns(100000000)
+
+    var specs = List<string>.new()
+    // Port 1 is unbindable; first attempt connect-refuses → failover.
+    specs.push(__vela_string_concat("dead@127.0.0.1:1", ""))
+    specs.push(__vela_string_concat(__vela_string_concat("alive@127.0.0.1:", port_str), ""))
+    const r = execute_plan_remote(&plan, fake_velac, "", "", &specs, 1, false)
+
+    // Reap the worker. If brt completed before max-requests was reached
+    // the daemon is still listening; close it down by sending a refused
+    // connection... actually it self-exits after 2 requests. If only 1
+    // request was issued, we need to wait or kill. Best-effort: try a
+    // non-blocking reap, then a blocking wait with a timeout-ish loop.
+    var reap_tries: i64 = 0
+    for reap_tries < 200 {
+        const rc = proc_try_reap(wpid)
+        if rc != -1 { break }
+        __vela_thread_sleep_ns(10000000)
+        reap_tries = reap_tries + 1
+    }
+    // Final blocking wait if the loop above did not reap (e.g. worker
+    // still parked on accept). The daemon will not exit on its own, so
+    // we do not block forever — assume the test passes/fails based on
+    // dispatch outcome and emit a diagnostic if reaping is incomplete.
+    if proc_try_reap(wpid) == -1 {
+        eprintln("t774: NOTE worker daemon did not self-exit (test still passes if dispatch succeeded)")
+    }
+
+    if not mod_build_ok(&r) {
+        const em = mod_build_error_msg(&r)
+        eprintln(__vela_string_concat("t774: brt failover error: ", em))
+        return 135
+    }
+    if mod_build_units_built(&r) != 1 { return 136 }
+    if mod_build_units_failed(&r) != 0 { return 137 }
+    return 0
+}
+
+// ---------------------------------------------------------------------------
+// main
+// ---------------------------------------------------------------------------
+
+fn main() i32 {
+    var rc = t774_test_init_all_healthy()
+    if rc != 0 { return rc }
+    rc = t774_test_mark_down_progression()
+    if rc != 0 { return rc }
+    rc = t774_test_first_healthy_from()
+    if rc != 0 { return rc }
+    rc = t774_test_format_summary()
+    if rc != 0 { return rc }
+    rc = t774_test_wire_parse_ping_basic()
+    if rc != 0 { return rc }
+    rc = t774_test_wire_parse_ping_with_body_rejected()
+    if rc != 0 { return rc }
+    rc = t774_test_wire_parse_ping_with_unit_rejected()
+    if rc != 0 { return rc }
+    rc = t774_test_wire_make_ping_request_round_trip()
+    if rc != 0 { return rc }
+    rc = t774_test_wire_encode_request_ping_round_trip()
+    if rc != 0 { return rc }
+    rc = t774_test_serve_handle_ping()
+    if rc != 0 { return rc }
+    rc = t774_test_serve_handle_compile_after_ping()
+    if rc != 0 { return rc }
+    rc = t774_test_network_failure_heuristic()
+    if rc != 0 { return rc }
+    rc = t774_test_brt_failover_surfaces_health_summary()
+    if rc != 0 { return rc }
+    rc = t774_test_brt_failover_succeeds_with_one_alive_worker()
+    if rc != 0 { return rc }
+    return 0
+}

@@ -11,6 +11,13 @@
 //   \n
 //   <size bytes of body>
 //
+// Liveness probe (D4G): clients send a single PING to verify a worker is
+// reachable. PING has no required headers; if a size header appears it
+// must be 0 and the body must be empty. Servers reply OK with empty body.
+//
+//   PING\n
+//   \n
+//
 // Response:
 //   OK\n   or   ERR\n
 //   size=<decimal>\n
@@ -156,6 +163,13 @@ pub fn wire_find_header_end(buf: string) i64 {
 // ---------------------------------------------------------------------------
 
 pub fn wire_encode_request(req: &WireRequest) string {
+    if req.op == "PING" {
+        // PING carries no headers and no body. Per the wire spec the
+        // parser will reject any unit/source/size headers on PING, so
+        // we must emit only the verb + terminator regardless of the
+        // WireRequest field values.
+        return "PING\n\n"
+    }
     const size_str = __vela_i64_to_string(req.size)
     var s = wcat2(req.op, "\n")
     s = wcat3(s, "unit=", req.unit)
@@ -185,6 +199,14 @@ pub fn wire_make_err_response(msg: string) WireResponse {
 
 pub fn wire_make_ok_response(body: string) WireResponse {
     return WireResponse{ ok: true, size: body.len(), body: body }
+}
+
+pub fn wire_make_ping_request() WireRequest {
+    return WireRequest{ op: "PING", unit: "", source: "", size: 0, body: "" }
+}
+
+pub fn wire_encode_ping_request() string {
+    return "PING\n\n"
 }
 
 // ---------------------------------------------------------------------------
@@ -241,7 +263,7 @@ pub fn wire_parse_request(buf: string) WireParseResult {
     // Parse first line: verb (no '=').
     const verb_eol = wire_next_line(buf, 0, header_end)
     const verb = buf.slice(0, verb_eol)
-    if verb != "COMPILE" {
+    if verb != "COMPILE" and verb != "PING" {
         return WireParseResult{
             ok: false,
             error_msg: wcat2("unsupported op: ", verb),
@@ -291,6 +313,60 @@ pub fn wire_parse_request(buf: string) WireParseResult {
         }
         // Unknown headers are ignored (forward-compatible).
         pos = eol + 1
+    }
+
+    if verb == "PING" {
+        // PING accepts no headers (or size=0). Body must be empty.
+        if have_unit {
+            return WireParseResult{
+                ok: false,
+                error_msg: "PING must not carry a unit header",
+                request: wire_empty_request(),
+            }
+        }
+        if have_source {
+            return WireParseResult{
+                ok: false,
+                error_msg: "PING must not carry a source header",
+                request: wire_empty_request(),
+            }
+        }
+        if have_size {
+            if not wire_is_decimal(size_str) {
+                return WireParseResult{
+                    ok: false,
+                    error_msg: wcat2("invalid size header: ", size_str),
+                    request: wire_empty_request(),
+                }
+            }
+            const ping_size = wire_parse_decimal(size_str)
+            if ping_size != 0 {
+                return WireParseResult{
+                    ok: false,
+                    error_msg: "PING size must be 0",
+                    request: wire_empty_request(),
+                }
+            }
+        }
+        const ping_body_avail = buf.len() - header_end
+        if ping_body_avail != 0 {
+            return WireParseResult{
+                ok: false,
+                error_msg: "PING body must be empty",
+                request: wire_empty_request(),
+            }
+        }
+        return WireParseResult{
+            ok: true,
+            error_msg: "",
+            request: WireRequest{
+                op: verb,
+                unit: "",
+                source: "",
+                size: 0,
+                body: "",
+            },
+        }
     }
 
     if not have_unit {

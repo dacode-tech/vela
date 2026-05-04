@@ -131,7 +131,8 @@ fn t770_test_handle_buffer_velac_missing() i32 {
     const wd = fs_path_join(tmp, "t770_velac_missing")
     const req = t770_make_basic_request()
     const buf = wire_encode_request(&req)
-    const resp = serve_handle_buffer(buf, "/nonexistent/path/velac", wd, 0)
+    const resp_r = serve_handle_buffer(buf, "/nonexistent/path/velac", wd, 0, "")
+    const resp = serve_handle_response(&resp_r)
     if wire_response_ok(&resp) { return 81 }
     const body = wire_response_body(&resp)
     const ok_msg = t770_str_contains(body, "velac") or t770_str_contains(body, "exited") or t770_str_contains(body, "spawn")
@@ -145,7 +146,8 @@ fn t770_test_handle_buffer_velac_fails() i32 {
     const wd = fs_path_join(tmp, "t770_velac_fails")
     const req = t770_make_basic_request()
     const buf = wire_encode_request(&req)
-    const resp = serve_handle_buffer(buf, "/bin/false", wd, 0)
+    const resp_r = serve_handle_buffer(buf, "/bin/false", wd, 0, "")
+    const resp = serve_handle_response(&resp_r)
     if wire_response_ok(&resp) { return 91 }
     const body = wire_response_body(&resp)
     // Acceptable failure modes:
@@ -167,9 +169,11 @@ fn t770_test_handle_buffer_unsupported_op() i32 {
     } else {
         wd = fs_path_join(tmp, "t770_unsupported_op")
     }
-    // Craft a buffer with op "PING" instead of "COMPILE".
-    const buf = "PING\nunit=main\nsource=main.vl\nsize=5\n\nhello"
-    const resp = serve_handle_buffer(buf, "/bin/true", wd, 0)
+    // Craft a buffer with an unsupported op verb. PING is now valid (D4G);
+    // use a clearly-unknown verb to exercise the unsupported-op path.
+    const buf = "FOO\nunit=main\nsource=main.vl\nsize=5\n\nhello"
+    const resp_r = serve_handle_buffer(buf, "/bin/true", wd, 0, "")
+    const resp = serve_handle_response(&resp_r)
     if wire_response_ok(&resp) { return 101 }
     if not t770_str_contains(wire_response_body(&resp), "unsupported op") { return 102 }
     return 0

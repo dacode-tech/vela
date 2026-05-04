@@ -32,6 +32,7 @@ use std.fs_io
 use tools.build.rbe
 use tools.mod.build_plan
 use tools.mod.build_remote_tcp
+use tools.mod.build_remote_health
 use tools.mod.build_executor
 
 fn eprintln(s: string) void
@@ -83,20 +84,24 @@ fn brp_list_i64_set(xs: &List<i64>, i: i64, v: i64) List<i64> {
     return out
 }
 
-// Round-robin scan starting at start_w for a worker whose inflight < cap.
-// Returns -1 if every worker is at capacity.
+// Round-robin scan starting at start_w for a worker whose inflight < cap
+// AND that is not marked down by the per-cluster health tracker.
+// Returns -1 if every worker is at capacity OR down.
 fn brp_pick_worker(
     start_w: i64,
     wcount: i64,
     inflight: &List<i64>,
     capacity: &List<i64>,
+    health: &ClusterHealth,
 ) i64 {
     var k: i64 = 0
     for k < wcount {
         const w = (start_w + k) % wcount
-        const inf: i64 = inflight[w]
-        const cap: i64 = capacity[w]
-        if inf < cap { return w }
+        if not cluster_health_is_down(health, w) {
+            const inf: i64 = inflight[w]
+            const cap: i64 = capacity[w]
+            if inf < cap { return w }
+        }
         k = k + 1
     }
     return -1
@@ -177,6 +182,8 @@ pub fn brp_dispatch_tcp_parallel(
         wi = wi + 1
     }
 
+    var health = cluster_health_new(wcount)
+
     // Per-unit state. state[i]: 0=pending, 1=running, 2=built, 3=failed,
     // 4=cache-hit (skipped — not counted here; caller's earlier loop
     // already accounted for units_skipped).
@@ -184,6 +191,7 @@ pub fn brp_dispatch_tcp_parallel(
     var state = List<i64>.new()
     var pid = List<i64>.new()
     var worker_idx = List<i64>.new()
+    var retry_count = List<i64>.new()
     var pending_count: i64 = 0
     var i: i64 = 0
     for i < n {
@@ -196,6 +204,7 @@ pub fn brp_dispatch_tcp_parallel(
         }
         pid.push(0)
         worker_idx.push(-1)
+        retry_count.push(0)
         i = i + 1
     }
 
@@ -214,7 +223,7 @@ pub fn brp_dispatch_tcp_parallel(
             for li < n {
                 if running_count >= max_jobs { break }
                 if state[li] == 0 {
-                    const w = brp_pick_worker(next_worker % wcount, wcount, &worker_inflight, &worker_capacity)
+                    const w = brp_pick_worker(next_worker % wcount, wcount, &worker_inflight, &worker_capacity, &health)
                     if w < 0 { break }
 
                     const ip = worker_ip[w]
@@ -305,10 +314,35 @@ pub fn brp_dispatch_tcp_parallel(
                                     err_body = brp_cat("child exited ", __vela_i64_to_string(rc))
                                     err_body = brp_cat(err_body, " (no .err)")
                                 }
-                                state = brp_list_i64_set(&state, j, 3)
-                                r.units_failed = r.units_failed + 1
-                                r.error_msg = brp_cat3("brp: unit ", unit_name, brp_cat(": ", err_body))
-                                failed_seen = true
+                                const cur_retries: i64 = retry_count[j]
+                                const is_net = cluster_health_is_network_failure(err_body)
+                                if is_net {
+                                    // Mark this worker down and reschedule
+                                    // the unit on the next healthy worker.
+                                    cluster_health_mark_down(&mut health, w_j, err_body)
+                                    if verbose {
+                                        const addr_s = worker_addr_str[w_j]
+                                        eprintln(brp_cat3("brp: marking ", addr_s, brp_cat(" down: ", err_body)))
+                                    }
+                                    if (cur_retries + 1) < wcount and cluster_health_down_count(&health) < wcount {
+                                        retry_count = brp_list_i64_set(&retry_count, j, cur_retries + 1)
+                                        state = brp_list_i64_set(&state, j, 0)
+                                        pending_count = pending_count + 1
+                                    } else {
+                                        state = brp_list_i64_set(&state, j, 3)
+                                        r.units_failed = r.units_failed + 1
+                                        var em = brp_cat3("brp: unit ", unit_name, brp_cat(": ", err_body))
+                                        em = brp_cat(em, "\nbrp: ")
+                                        em = brp_cat(em, cluster_health_format_summary(&health))
+                                        r.error_msg = em
+                                        failed_seen = true
+                                    }
+                                } else {
+                                    state = brp_list_i64_set(&state, j, 3)
+                                    r.units_failed = r.units_failed + 1
+                                    r.error_msg = brp_cat3("brp: unit ", unit_name, brp_cat(": ", err_body))
+                                    failed_seen = true
+                                }
                             }
                         }
                         const new_inf = worker_inflight[w_j] - 1
@@ -333,6 +367,14 @@ pub fn brp_dispatch_tcp_parallel(
                 __vela_thread_sleep_ns(1000000)
             } else {
                 if pending_count > 0 {
+                    if cluster_health_down_count(&health) >= wcount {
+                        var em = brp_cat("brp: all workers down with ", __vela_i64_to_string(pending_count))
+                        em = brp_cat(em, " unit(s) pending: ")
+                        em = brp_cat(em, cluster_health_format_summary(&health))
+                        r.error_msg = em
+                        r.units_failed = r.units_failed + pending_count
+                        return r
+                    }
                     r.error_msg = "brp: scheduler deadlock"
                     return r
                 }

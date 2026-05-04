@@ -1,0 +1,245 @@
+// t775_worker_cache.vl -- D4H worker cache: key derivation, fanout
+// path layout, store/lookup roundtrip, and stats counters.
+// EXPECT: exit:0
+
+use std.fs
+use std.fs_io
+use tools.worker.cache
+use tools.worker.wire
+use tools.worker.serve
+
+fn eprintln(s: string) void
+fn getenv(name: string) &u8
+fn __libc_strlen(s: &u8) u64
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
+fn fs_getpid() i64
+
+// ---- Helpers ----
+
+fn t775_str_contains(haystack: string, needle: string) bool {
+    if needle.len() == 0 { return true }
+    if haystack.len() < needle.len() { return false }
+    var i: i64 = 0
+    const limit = haystack.len() - needle.len() + 1
+    while i < limit {
+        if haystack.slice(i, i + needle.len()) == needle { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn t775_tmp_root() string {
+    const p = getenv("TEST_TMPDIR")
+    if p == 0 { return "" }
+    return string{ ptr: p, len: __libc_strlen(p) }
+}
+
+fn t775_concat(a: string, b: string) string { return __vela_string_concat(a, b) }
+fn t775_concat3(a: string, b: string, c: string) string {
+    return __vela_string_concat(__vela_string_concat(a, b), c)
+}
+
+// Pick a unique tmp dir under TEST_TMPDIR if available, else fall back
+// to a pid-stamped name (only used when running outside Bazel).
+fn t775_tmp_dir(suffix: string) string {
+    const root = t775_tmp_root()
+    const pid_str = __vela_i64_to_string(fs_getpid())
+    const tag = t775_concat3("vela-test-d4h-", pid_str, suffix)
+    if root == "" {
+        return t775_concat("/tmp/", tag)
+    }
+    return fs_path_join(root, tag)
+}
+
+// ---- Tests ----
+
+// 1. Same (source, velac_path) → same key.
+fn t775_test_key_determinism() i32 {
+    const k1: string = worker_cache_compute_key("hello world", "/path/to/velac")
+    const k2: string = worker_cache_compute_key("hello world", "/path/to/velac")
+    if k1 != k2 { return 1 }
+    if k1.len() != 16 { return 2 }
+    return 0
+}
+
+// 2. Different source → different key. Different velac → different key.
+fn t775_test_key_sensitivity() i32 {
+    const base: string = worker_cache_compute_key("hello world", "/path/to/velac")
+    const diff_src: string = worker_cache_compute_key("hello WORLD", "/path/to/velac")
+    if base == diff_src { return 11 }
+    const diff_velac: string = worker_cache_compute_key("hello world", "/other/velac")
+    if base == diff_velac { return 12 }
+    // Empty body still produces a 16-char key.
+    const k_empty: string = worker_cache_compute_key("", "/path/to/velac")
+    if k_empty.len() != 16 { return 13 }
+    if k_empty == base { return 14 }
+    return 0
+}
+
+// 3. Path layout uses 2-char fanout.
+fn t775_test_path_layout() i32 {
+    const key: string = worker_cache_compute_key("hello", "/v")
+    const path = worker_cache_path("/cache", key)
+    // Expect "/cache/<2hex>/<14hex>.ll".
+    const fanout = key.slice(0, 2)
+    const rest = key.slice(2, 16)
+    const expect = t775_concat3("/cache/", fanout, t775_concat("/", t775_concat(rest, ".ll")))
+    if path != expect { return 21 }
+    if not t775_str_contains(path, ".ll") { return 22 }
+    return 0
+}
+
+// 4. Store + lookup roundtrip.
+fn t775_test_store_lookup_roundtrip() i32 {
+    const tmp = t775_tmp_root()
+    if tmp == "" { return 0 }
+    const dir = t775_tmp_dir("-roundtrip")
+    const key: string = worker_cache_compute_key("source A", "/v")
+    const ok = worker_cache_store(dir, key, "ll-body-A")
+    if not ok { return 31 }
+    const lk = worker_cache_lookup(dir, key)
+    if not worker_cache_lookup_hit(&lk) { return 32 }
+    if worker_cache_lookup_body(&lk) != "ll-body-A" { return 33 }
+    return 0
+}
+
+// 5. Lookup miss returns hit=false, body="".
+fn t775_test_lookup_miss() i32 {
+    const tmp = t775_tmp_root()
+    if tmp == "" { return 0 }
+    const dir = t775_tmp_dir("-miss")
+    // Never stored anything for this key.
+    const key: string = worker_cache_compute_key("nothing-was-stored", "/v")
+    const lk = worker_cache_lookup(dir, key)
+    if worker_cache_lookup_hit(&lk) { return 41 }
+    if worker_cache_lookup_body(&lk) != "" { return 42 }
+    // Empty cache_dir disables: also a miss.
+    const lk2 = worker_cache_lookup("", key)
+    if worker_cache_lookup_hit(&lk2) { return 43 }
+    return 0
+}
+
+// 6. Store overwrite replaces the cached body.
+fn t775_test_store_overwrite() i32 {
+    const tmp = t775_tmp_root()
+    if tmp == "" { return 0 }
+    const dir = t775_tmp_dir("-overwrite")
+    const key: string = worker_cache_compute_key("source B", "/v")
+    if not worker_cache_store(dir, key, "old-body") { return 51 }
+    const lk1 = worker_cache_lookup(dir, key)
+    if worker_cache_lookup_body(&lk1) != "old-body" { return 52 }
+    if not worker_cache_store(dir, key, "new-body") { return 53 }
+    const lk2 = worker_cache_lookup(dir, key)
+    if not worker_cache_lookup_hit(&lk2) { return 54 }
+    if worker_cache_lookup_body(&lk2) != "new-body" { return 55 }
+    return 0
+}
+
+// 7. Stats counters increment correctly.
+fn t775_test_stats() i32 {
+    var stats = worker_cache_stats_new()
+    if worker_cache_stats_hits(&stats) != 0 { return 61 }
+    if worker_cache_stats_misses(&stats) != 0 { return 62 }
+    if worker_cache_stats_stores(&stats) != 0 { return 63 }
+    worker_cache_stats_inc_hits(&stats)
+    worker_cache_stats_inc_hits(&stats)
+    worker_cache_stats_inc_misses(&stats)
+    worker_cache_stats_inc_stores(&stats)
+    worker_cache_stats_inc_stores(&stats)
+    worker_cache_stats_inc_stores(&stats)
+    if worker_cache_stats_hits(&stats) != 2 { return 64 }
+    if worker_cache_stats_misses(&stats) != 1 { return 65 }
+    if worker_cache_stats_stores(&stats) != 3 { return 66 }
+    return 0
+}
+
+// 8. Disabled cache (empty cache_dir) — store returns false, lookup misses.
+fn t775_test_disabled_cache() i32 {
+    const key: string = worker_cache_compute_key("anything", "/v")
+    if worker_cache_store("", key, "body") { return 71 }
+    const lk = worker_cache_lookup("", key)
+    if worker_cache_lookup_hit(&lk) { return 72 }
+    return 0
+}
+
+// 9. D4H end-to-end: a cached entry short-circuits serve_handle_buffer
+//    BEFORE attempting to spawn velac. We pass a /nonexistent/velac path
+//    that would fail to spawn — if the cache fast-path didn't fire we'd
+//    see an ERR response. Cache hit must produce OK with the cached body.
+fn t775_test_serve_handle_cache_hit_skips_spawn() i32 {
+    const tmp = t775_tmp_root()
+    if tmp == "" { return 0 }
+    const wd = t775_tmp_dir("-d4h-hit-wd")
+    const cache_dir = t775_tmp_dir("-d4h-hit-cache")
+    const velac_path = "/nonexistent/velac"
+    const source_body = "hello"
+    const ck: string = worker_cache_compute_key(source_body, velac_path)
+    const cached_body = "; cached body\n"
+    if not worker_cache_store(cache_dir, ck, cached_body) { return 81 }
+
+    const req = WireRequest{
+        op: "COMPILE",
+        unit: "u",
+        source: "u.vl",
+        size: 5,
+        body: source_body,
+    }
+    const buf = wire_encode_request(&req)
+    const result = serve_handle_buffer(buf, velac_path, wd, 0, cache_dir)
+    if not serve_handle_cache_hit(&result) { return 82 }
+    const resp = serve_handle_response(&result)
+    if not wire_response_ok(&resp) { return 83 }
+    if wire_response_body(&resp) != cached_body { return 84 }
+    return 0
+}
+
+// 10. Negative control: same setup with cache_dir="" must FAIL because
+//     the cache is disabled and the spawn of /nonexistent/velac will
+//     error. This proves the cache (not some other accidental success
+//     path) is what makes test 9 succeed.
+fn t775_test_serve_handle_no_cache_fails_to_spawn() i32 {
+    const tmp = t775_tmp_root()
+    if tmp == "" { return 0 }
+    const wd = t775_tmp_dir("-d4h-nocache-wd")
+    const velac_path = "/nonexistent/velac"
+    const req = WireRequest{
+        op: "COMPILE",
+        unit: "u",
+        source: "u.vl",
+        size: 5,
+        body: "hello",
+    }
+    const buf = wire_encode_request(&req)
+    const result = serve_handle_buffer(buf, velac_path, wd, 0, "")
+    if serve_handle_cache_hit(&result) { return 91 }
+    const resp = serve_handle_response(&result)
+    // Spawn of /nonexistent/velac must fail — response.ok must be false.
+    if wire_response_ok(&resp) { return 92 }
+    if wire_response_body(&resp).len() == 0 { return 93 }
+    return 0
+}
+
+fn main() i32 {
+    var rc = t775_test_key_determinism()
+    if rc != 0 { return rc }
+    rc = t775_test_key_sensitivity()
+    if rc != 0 { return rc }
+    rc = t775_test_path_layout()
+    if rc != 0 { return rc }
+    rc = t775_test_store_lookup_roundtrip()
+    if rc != 0 { return rc }
+    rc = t775_test_lookup_miss()
+    if rc != 0 { return rc }
+    rc = t775_test_store_overwrite()
+    if rc != 0 { return rc }
+    rc = t775_test_stats()
+    if rc != 0 { return rc }
+    rc = t775_test_disabled_cache()
+    if rc != 0 { return rc }
+    rc = t775_test_serve_handle_cache_hit_skips_spawn()
+    if rc != 0 { return rc }
+    rc = t775_test_serve_handle_no_cache_fails_to_spawn()
+    if rc != 0 { return rc }
+    return 0
+}

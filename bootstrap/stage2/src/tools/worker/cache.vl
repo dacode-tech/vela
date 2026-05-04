@@ -1,0 +1,154 @@
+// tools/worker/cache.vl -- D4H content-addressed compile cache for
+// `vela worker serve`. The cache is keyed on (source body, velac binary
+// path) and stores the resulting `.ll` text in a 2-char-fanout directory
+// so a single cache_dir scales to many entries without one giant flat
+// directory.
+//
+// Hazard discipline:
+//   H-S2-001: every pub fn here is `worker_cache_*` (verified disjoint
+//             from existing pub fns).
+//   H-S2-002: no `||` / `&&`.
+//   H-S2-008: no cross-module string interpolation -- all error / path
+//             construction goes through `__vela_string_concat`.
+//
+// Invalidation:
+//   The velac path is folded into the key, so swapping the worker's
+//   `--velac` argument (e.g. after rebuilding the compiler at a fresh
+//   path) yields a fresh key space. This is a coarse proxy for a real
+//   compiler version stamp; revisit when the compiler exposes one.
+//
+// Failure handling:
+//   Lookup failures (missing file, permission denied, garbled contents)
+//   are reported as misses. Store failures (mkdir / write errors) are
+//   non-fatal: the next compile of the same input will simply miss
+//   again and re-run velac.
+
+use std.fs
+use std.fs_io
+use tools.build.hash_util
+
+fn __vela_string_concat(a: string, b: string) string
+
+fn fs_path_join(a: string, b: string) string
+fn fs_make_dir_p(path: string, mode: i64) FsWriteResult
+fn fs_write_file(path: string, contents: string) FsWriteResult
+fn fs_read_file(path: string) FsReadResult
+fn fs_write_ok(r: FsWriteResult) bool
+fn fs_read_ok(r: FsReadResult) bool
+fn fs_read_contents(r: FsReadResult) string
+
+// ---- Local helpers ----
+
+fn worker_cache_scat2(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+fn worker_cache_scat3(a: string, b: string, c: string) string {
+    return __vela_string_concat(__vela_string_concat(a, b), c)
+}
+
+// ---- Lookup result ----
+
+pub struct WorkerCacheLookup {
+    hit: bool
+    body: string
+}
+
+pub fn worker_cache_lookup_hit(r: &WorkerCacheLookup) bool { return r.hit }
+pub fn worker_cache_lookup_body(r: &WorkerCacheLookup) string { return r.body }
+
+// ---- Stats ----
+
+pub struct WorkerCacheStats {
+    hits: i64
+    misses: i64
+    stores: i64
+}
+
+pub fn worker_cache_stats_new() WorkerCacheStats {
+    return WorkerCacheStats{ hits: 0, misses: 0, stores: 0 }
+}
+
+pub fn worker_cache_stats_hits(s: &WorkerCacheStats) i64 { return s.hits }
+pub fn worker_cache_stats_misses(s: &WorkerCacheStats) i64 { return s.misses }
+pub fn worker_cache_stats_stores(s: &WorkerCacheStats) i64 { return s.stores }
+
+pub fn worker_cache_stats_inc_hits(s: &mut WorkerCacheStats) void {
+    s.hits = s.hits + 1
+}
+pub fn worker_cache_stats_inc_misses(s: &mut WorkerCacheStats) void {
+    s.misses = s.misses + 1
+}
+pub fn worker_cache_stats_inc_stores(s: &mut WorkerCacheStats) void {
+    s.stores = s.stores + 1
+}
+
+// ---- Key + path ----
+
+// Mix the source body and velac path into a single FNV-1a-64 hash and
+// format as 16 lowercase hex chars. The NUL separator ensures
+// "ab"+"cd" and "abc"+"d" do not collide as different (body, path)
+// pairs.
+pub fn worker_cache_compute_key(source_body: string, velac_path: string) string {
+    const sep = "\x00"
+    const mixed = worker_cache_scat3(source_body, sep, velac_path)
+    const h = hash_util_fnv1a64(mixed)
+    return hash_util_i64_to_hex16(h)
+}
+
+// Returns "<cache_dir>/<first2>/<rest14>.ll". Caller is responsible for
+// supplying a valid 16-char hex key (i.e. one produced by
+// `worker_cache_compute_key`).
+pub fn worker_cache_path(cache_dir: string, key: string) string {
+    if key.len() < 16 {
+        // Defensive: if a short/garbage key slips through, store under
+        // a flat name so debugging is still possible. Not expected at
+        // runtime.
+        return fs_path_join(cache_dir, worker_cache_scat2(key, ".ll"))
+    }
+    const fanout = key.slice(0, 2)
+    const rest = key.slice(2, 16)
+    const dir = fs_path_join(cache_dir, fanout)
+    return fs_path_join(dir, worker_cache_scat2(rest, ".ll"))
+}
+
+// Parent fanout dir for a given (cache_dir, key). Used by `store`.
+fn worker_cache_fanout_dir(cache_dir: string, key: string) string {
+    if key.len() < 16 {
+        return cache_dir
+    }
+    return fs_path_join(cache_dir, key.slice(0, 2))
+}
+
+// ---- Lookup / store ----
+
+pub fn worker_cache_lookup(cache_dir: string, key: string) WorkerCacheLookup {
+    if cache_dir.len() == 0 {
+        return WorkerCacheLookup{ hit: false, body: "" }
+    }
+    const path = worker_cache_path(cache_dir, key)
+    const rd = fs_read_file(path)
+    if not fs_read_ok(rd) {
+        return WorkerCacheLookup{ hit: false, body: "" }
+    }
+    return WorkerCacheLookup{ hit: true, body: fs_read_contents(rd) }
+}
+
+// Best-effort store. Returns true iff the write succeeded. Failures
+// are non-fatal -- the next compile will simply re-run velac.
+pub fn worker_cache_store(cache_dir: string, key: string, body: string) bool {
+    if cache_dir.len() == 0 {
+        return false
+    }
+    const dir = worker_cache_fanout_dir(cache_dir, key)
+    const mk = fs_make_dir_p(dir, 448)  // 0700
+    if not fs_write_ok(mk) {
+        return false
+    }
+    const path = worker_cache_path(cache_dir, key)
+    const wr = fs_write_file(path, body)
+    if not fs_write_ok(wr) {
+        return false
+    }
+    return true
+}

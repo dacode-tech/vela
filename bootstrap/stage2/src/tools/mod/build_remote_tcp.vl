@@ -26,6 +26,7 @@ use std.fs_io
 use tools.build.rbe
 use tools.worker.wire
 use tools.mod.build_plan
+use tools.mod.build_remote_health
 
 fn eprintln(s: string) void
 fn __vela_string_concat(a: string, b: string) string
@@ -460,9 +461,10 @@ pub fn brt_dispatch_tcp(
         return r
     }
 
+    var health = cluster_health_new(wcount)
     const n = build_plan_unit_count(plan)
     var i: i64 = 0
-    var unit_idx: i64 = 0
+    var rr_cursor: i64 = 0
     var failed = false
     for i < n {
         const action = build_plan_unit_action(plan, i)
@@ -470,31 +472,62 @@ pub fn brt_dispatch_tcp(
             i = i + 1
         } else {
             const unit_name = build_plan_unit_name(plan, i)
-            const worker_i = unit_idx % wcount
-            unit_idx = unit_idx + 1
-            const addr_s = rbe_cluster_worker_address_at(cluster, worker_i)
-            const addr = brt_resolve_address(addr_s)
-            if not brt_addr_ok(&addr) {
-                r.units_failed = r.units_failed + 1
-                var em = brt_cat3("brt: unit ", unit_name, ": ")
-                em = brt_cat(em, brt_addr_error_msg(&addr))
-                const remaining = brt_count_remaining_dispatch_units(plan, i + 1)
-                if remaining > 0 {
-                    em = brt_cat(em, "\nbrt: ")
-                    em = brt_cat(em, __vela_i64_to_string(remaining))
-                    em = brt_cat(em, " unit(s) not attempted after failure")
+            var attempts: i64 = 0
+            var unit_done = false
+            var last_err = ""
+            for attempts < wcount {
+                const w = cluster_health_first_healthy_from(&health, rr_cursor)
+                if w < 0 {
+                    var em = brt_cat3("brt: unit ", unit_name, ": all workers down (")
+                    em = brt_cat(em, cluster_health_format_summary(&health))
+                    em = brt_cat(em, ")")
+                    last_err = em
+                    break
                 }
-                r.ok = false
-                r.error_msg = em
-                if verbose { eprintln(em) }
-                failed = true
+                rr_cursor = w + 1
+
+                const addr_s = rbe_cluster_worker_address_at(cluster, w)
+                const addr = brt_resolve_address(addr_s)
+                if not brt_addr_ok(&addr) {
+                    // Bad address is a permanent worker fault — mark down
+                    // and retry on the next healthy worker.
+                    var em = brt_cat3("brt: unit ", unit_name, ": ")
+                    em = brt_cat(em, brt_addr_error_msg(&addr))
+                    last_err = em
+                    cluster_health_mark_down(&mut health, w, brt_addr_error_msg(&addr))
+                    attempts = attempts + 1
+                    continue
+                }
+
+                const outc = brt_dispatch_one(plan, i, &addr, addr_s, verbose)
+                if brt_unit_outcome_ok(&outc) {
+                    unit_done = true
+                    break
+                }
+                const em = brt_unit_outcome_error_msg(&outc)
+                last_err = em
+                if cluster_health_is_network_failure(em) {
+                    cluster_health_mark_down(&mut health, w, em)
+                    if verbose {
+                        eprintln(brt_cat3("brt: marking ", addr_s, brt_cat(" down: ", em)))
+                    }
+                    attempts = attempts + 1
+                    continue
+                }
+                // Non-network failure (compiler ERR / fs error) — do not retry.
                 break
             }
 
-            const outc = brt_dispatch_one(plan, i, &addr, addr_s, verbose)
-            if not brt_unit_outcome_ok(&outc) {
+            if not unit_done {
                 r.units_failed = r.units_failed + 1
-                var em = brt_unit_outcome_error_msg(&outc)
+                var em = last_err
+                if em.len() == 0 {
+                    em = brt_cat("brt: unit ", unit_name)
+                }
+                if cluster_health_down_count(&health) > 0 {
+                    em = brt_cat(em, "\nbrt: ")
+                    em = brt_cat(em, cluster_health_format_summary(&health))
+                }
                 const remaining = brt_count_remaining_dispatch_units(plan, i + 1)
                 if remaining > 0 {
                     em = brt_cat(em, "\nbrt: ")

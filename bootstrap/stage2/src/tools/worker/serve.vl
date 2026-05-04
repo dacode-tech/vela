@@ -12,6 +12,7 @@
 use std.fs
 use std.fs_io
 use tools.worker.wire
+use tools.worker.cache
 use tools.mod.build_executor
 
 // ---- Foreign decls ----
@@ -50,11 +51,31 @@ pub struct WorkerServeResult {
     ok: bool
     error_msg: string
     requests_handled: i64
+    cache_hits: i64
+    cache_misses: i64
 }
 
 pub fn worker_serve_ok(r: &WorkerServeResult) bool { return r.ok }
 pub fn worker_serve_error_msg(r: &WorkerServeResult) string { return r.error_msg }
 pub fn worker_serve_requests_handled(r: &WorkerServeResult) i64 { return r.requests_handled }
+pub fn worker_serve_cache_hits(r: &WorkerServeResult) i64 { return r.cache_hits }
+pub fn worker_serve_cache_misses(r: &WorkerServeResult) i64 { return r.cache_misses }
+
+// ---- Per-request handler result ----
+//
+// `serve_handle_buffer` returns both the wire response and a cache-hit
+// flag so the socket loop can update its counters. Tests that only
+// care about the response use `serve_handle_response()`.
+
+pub struct ServeHandleResult {
+    response: WireResponse
+    cache_hit: bool
+    op: string
+}
+
+pub fn serve_handle_response(r: &ServeHandleResult) WireResponse { return r.response }
+pub fn serve_handle_cache_hit(r: &ServeHandleResult) bool { return r.cache_hit }
+pub fn serve_handle_op(r: &ServeHandleResult) string { return r.op }
 
 // ---- Local helpers ----
 
@@ -91,21 +112,57 @@ pub fn serve_handle_buffer(
     velac_path: string,
     workdir: string,
     seq: i64,
-) WireResponse {
+    cache_dir: string,
+) ServeHandleResult {
     const parsed = wire_parse_request(buf)
     if not wire_parse_ok(&parsed) {
-        return wire_make_err_response(wire_parse_error_msg(&parsed))
+        return ServeHandleResult{
+            response: wire_make_err_response(wire_parse_error_msg(&parsed)),
+            cache_hit: false,
+            op: "",
+        }
     }
     const req = wire_parse_request_get(&parsed)
-    if wire_request_op(&req) != "COMPILE" {
-        return wire_make_err_response(scat2("unsupported op: ", wire_request_op(&req)))
+    const op = wire_request_op(&req)
+    if op == "PING" {
+        return ServeHandleResult{
+            response: wire_make_ok_response(""),
+            cache_hit: false,
+            op: "PING",
+        }
+    }
+    if op != "COMPILE" {
+        return ServeHandleResult{
+            response: wire_make_err_response(scat2("unsupported op: ", op)),
+            cache_hit: false,
+            op: op,
+        }
+    }
+
+    // Cache fast-path: a hit short-circuits the entire spawn/wait/read
+    // sequence. Computing the key requires the parsed body, which we
+    // already have above.
+    if cache_dir.len() > 0 {
+        const ck = worker_cache_compute_key(wire_request_body(&req), velac_path)
+        const lk = worker_cache_lookup(cache_dir, ck)
+        if worker_cache_lookup_hit(&lk) {
+            return ServeHandleResult{
+                response: wire_make_ok_response(worker_cache_lookup_body(&lk)),
+                cache_hit: true,
+                op: "COMPILE",
+            }
+        }
     }
 
     const seq_str = __vela_i64_to_string(seq)
     const req_dir = fs_path_join(workdir, scat2("req-", seq_str))
     const mk = fs_make_dir_p(req_dir, 448)
     if not fs_write_ok(mk) {
-        return wire_make_err_response(scat2("worker: failed to create request dir: ", req_dir))
+        return ServeHandleResult{
+            response: wire_make_err_response(scat2("worker: failed to create request dir: ", req_dir)),
+            cache_hit: false,
+            op: "COMPILE",
+        }
     }
 
     const src_basename = wire_request_source(&req)
@@ -114,7 +171,11 @@ pub fn serve_handle_buffer(
 
     const wr = fs_write_file(src_path, wire_request_body(&req))
     if not fs_write_ok(wr) {
-        return wire_make_err_response(scat2("worker: failed to write source: ", src_path))
+        return ServeHandleResult{
+            response: wire_make_err_response(scat2("worker: failed to write source: ", src_path)),
+            cache_hit: false,
+            op: "COMPILE",
+        }
     }
 
     var argv = List<string>.new()
@@ -126,20 +187,51 @@ pub fn serve_handle_buffer(
     const pid = proc_spawn_local(&argv)
     if pid <= 0 {
         if pid == -1 {
-            return wire_make_err_response("worker: failed to spawn velac (fork unsupported)")
+            return ServeHandleResult{
+                response: wire_make_err_response("worker: failed to spawn velac (fork unsupported)"),
+                cache_hit: false,
+                op: "COMPILE",
+            }
         }
-        return wire_make_err_response(scat2("worker: failed to spawn velac: ", velac_path))
+        return ServeHandleResult{
+            response: wire_make_err_response(scat2("worker: failed to spawn velac: ", velac_path)),
+            cache_hit: false,
+            op: "COMPILE",
+        }
     }
     const status = proc_wait_blocking(pid)
     if status != 0 {
-        return wire_make_err_response(scat2("velac exited with status ", __vela_i64_to_string(status)))
+        return ServeHandleResult{
+            response: wire_make_err_response(scat2("velac exited with status ", __vela_i64_to_string(status))),
+            cache_hit: false,
+            op: "COMPILE",
+        }
     }
 
     const rd = fs_read_file(out_ll_path)
     if not fs_read_ok(rd) {
-        return wire_make_err_response(scat2("worker: failed to read output: ", out_ll_path))
+        return ServeHandleResult{
+            response: wire_make_err_response(scat2("worker: failed to read output: ", out_ll_path)),
+            cache_hit: false,
+            op: "COMPILE",
+        }
     }
-    return wire_make_ok_response(fs_read_contents(rd))
+
+    const body = fs_read_contents(rd)
+
+    // Best-effort store on success. A failure here is silently
+    // tolerated -- the next compile of the same input will simply
+    // miss again and re-run velac.
+    if cache_dir.len() > 0 {
+        const ck2 = worker_cache_compute_key(wire_request_body(&req), velac_path)
+        worker_cache_store(cache_dir, ck2, body)
+    }
+
+    return ServeHandleResult{
+        response: wire_make_ok_response(body),
+        cache_hit: false,
+        op: "COMPILE",
+    }
 }
 
 // ---- Socket loop
@@ -212,6 +304,7 @@ pub fn worker_serve(
     max_requests: i64,
     bind_loopback_only: bool,
     verbose: bool,
+    cache_dir: string,
 ) WorkerServeResult {
     const mk = fs_make_dir_p(workdir, 448)
     if not fs_write_ok(mk) {
@@ -219,6 +312,8 @@ pub fn worker_serve(
             ok: false,
             error_msg: scat2("worker: failed to create workdir: ", workdir),
             requests_handled: 0,
+            cache_hits: 0,
+            cache_misses: 0,
         }
     }
 
@@ -233,6 +328,8 @@ pub fn worker_serve(
             ok: false,
             error_msg: scat2("worker: failed to bind port ", __vela_i64_to_string(port)),
             requests_handled: 0,
+            cache_hits: 0,
+            cache_misses: 0,
         }
     }
 
@@ -242,6 +339,8 @@ pub fn worker_serve(
 
     var seq: i64 = 0
     var handled: i64 = 0
+    var cache_hits: i64 = 0
+    var cache_misses: i64 = 0
     var accept_failures: i64 = 0
     const max_bytes = wire_max_source_bytes()
 
@@ -255,6 +354,8 @@ pub fn worker_serve(
                     ok: false,
                     error_msg: "worker: too many consecutive accept failures",
                     requests_handled: handled,
+                    cache_hits: cache_hits,
+                    cache_misses: cache_misses,
                 }
             }
             __vela_thread_sleep_ns(1000000)
@@ -269,9 +370,26 @@ pub fn worker_serve(
             continue
         }
 
-        const resp = serve_handle_buffer(buf, velac_path, workdir, seq)
+        const handle_result = serve_handle_buffer(buf, velac_path, workdir, seq, cache_dir)
+        const resp = serve_handle_response(&handle_result)
+        const was_hit = serve_handle_cache_hit(&handle_result)
+        const handled_op = serve_handle_op(&handle_result)
         serve_send_response(cfd, &resp)
         tcp_close(cfd)
+
+        // Cache stats reflect COMPILE only — PING and other ops never
+        // touch the cache, so they must not be counted as hits/misses.
+        if cache_dir.len() > 0 {
+            if handled_op == "COMPILE" {
+                if was_hit {
+                    cache_hits = cache_hits + 1
+                } else {
+                    if wire_response_ok(&resp) {
+                        cache_misses = cache_misses + 1
+                    }
+                }
+            }
+        }
 
         if verbose {
             var status = "OK"
@@ -293,5 +411,7 @@ pub fn worker_serve(
         ok: true,
         error_msg: "",
         requests_handled: handled,
+        cache_hits: cache_hits,
+        cache_misses: cache_misses,
     }
 }

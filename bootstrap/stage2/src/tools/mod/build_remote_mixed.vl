@@ -19,6 +19,7 @@ use tools.build.rbe
 use tools.mod.build_plan
 use tools.mod.build_remote_local
 use tools.mod.build_remote_tcp
+use tools.mod.build_remote_health
 
 fn eprintln(s: string) void
 fn __vela_string_concat(a: string, b: string) string
@@ -129,6 +130,7 @@ pub fn brm_dispatch_mixed(
         return r
     }
 
+    var health = cluster_health_new(wcount)
     const n = build_plan_unit_count(plan)
     var i: i64 = 0
     var unit_idx: i64 = 0
@@ -177,23 +179,66 @@ pub fn brm_dispatch_mixed(
                 }
                 r.units_built = r.units_built + 1
             } else {
-                const addr = brt_resolve_address(addr_s)
-                if not brt_addr_ok(&addr) {
-                    r.units_failed = r.units_failed + 1
-                    var em = brm_cat("brt: unit ", unit_name)
-                    em = brm_cat(em, ": ")
-                    em = brm_cat(em, brt_addr_error_msg(&addr))
-                    em = brm_append_remaining_suffix(em, plan, i + 1, "brt: ")
-                    r.ok = false
-                    r.error_msg = em
-                    if verbose { eprintln(em) }
-                    failed = true
+                // TCP branch with D4G failover. If the originally-assigned
+                // worker is down, hop to the next healthy TCP worker;
+                // skip loopback workers when scanning for retries.
+                var attempts: i64 = 0
+                var unit_done = false
+                var last_err = ""
+                var hop = 0
+                for attempts < wcount {
+                    var w = (worker_i + hop) % wcount
+                    var skipped = 0
+                    var picked = false
+                    for skipped < wcount {
+                        const cand_addr = rbe_cluster_worker_address_at(cluster, w)
+                        if (not brm_starts_with_loopback(cand_addr)) and (not cluster_health_is_down(&health, w)) {
+                            picked = true
+                            break
+                        }
+                        w = (w + 1) % wcount
+                        skipped = skipped + 1
+                    }
+                    if not picked {
+                        var em = brm_cat("brm: unit ", unit_name)
+                        em = brm_cat(em, ": all TCP workers down (")
+                        em = brm_cat(em, cluster_health_format_summary(&health))
+                        em = brm_cat(em, ")")
+                        last_err = em
+                        break
+                    }
+                    hop = hop + 1
+                    const cand_addr_s = rbe_cluster_worker_address_at(cluster, w)
+                    const addr = brt_resolve_address(cand_addr_s)
+                    if not brt_addr_ok(&addr) {
+                        var em = brm_cat("brt: unit ", unit_name)
+                        em = brm_cat(em, ": ")
+                        em = brm_cat(em, brt_addr_error_msg(&addr))
+                        last_err = em
+                        cluster_health_mark_down(&mut health, w, brt_addr_error_msg(&addr))
+                        attempts = attempts + 1
+                        continue
+                    }
+                    const outc = brt_dispatch_one(plan, i, &addr, cand_addr_s, verbose)
+                    if brt_unit_outcome_ok(&outc) {
+                        unit_done = true
+                        break
+                    }
+                    const em = brt_unit_outcome_error_msg(&outc)
+                    last_err = em
+                    if cluster_health_is_network_failure(em) {
+                        cluster_health_mark_down(&mut health, w, em)
+                        if verbose {
+                            eprintln(brm_cat("brm: marking down ", cand_addr_s))
+                        }
+                        attempts = attempts + 1
+                        continue
+                    }
                     break
                 }
-                const outc = brt_dispatch_one(plan, i, &addr, addr_s, verbose)
-                if not brt_unit_outcome_ok(&outc) {
+                if not unit_done {
                     r.units_failed = r.units_failed + 1
-                    var em = brt_unit_outcome_error_msg(&outc)
+                    var em = last_err
                     em = brm_append_remaining_suffix(em, plan, i + 1, "brt: ")
                     r.ok = false
                     r.error_msg = em

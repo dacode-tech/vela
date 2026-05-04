@@ -35,7 +35,7 @@ fn worker_arg_to_i64(s: string) i64 {
 }
 
 fn worker_print_usage() void {
-    eprintln("usage: vela worker serve --port N --velac PATH [--workdir DIR] [--bind any|loopback] [--max-requests N] [--verbose]")
+    eprintln("usage: vela worker serve --port N --velac PATH [--workdir DIR] [--bind any|loopback] [--max-requests N] [--cache-dir DIR] [--verbose]")
 }
 
 fn worker_die(msg: string) void {
@@ -60,6 +60,7 @@ pub fn run_worker(argc: i32) void {
     var port: i64 = -1
     var velac_path = ""
     var workdir = ""
+    var cache_dir = ""
     var bind_loopback = true
     var max_requests: i64 = 0
     var verbose = false
@@ -83,6 +84,12 @@ pub fn run_worker(argc: i32) void {
         if arg == "--workdir" {
             if i + 1 >= argc { worker_die("vela worker: --workdir requires an argument") }
             workdir = worker_make_arg_string(i + 1)
+            i = i + 2
+            continue
+        }
+        if arg == "--cache-dir" {
+            if i + 1 >= argc { worker_die("vela worker: --cache-dir requires an argument") }
+            cache_dir = worker_make_arg_string(i + 1)
             i = i + 2
             continue
         }
@@ -124,7 +131,7 @@ pub fn run_worker(argc: i32) void {
         workdir = __vela_string_concat("/tmp/vela-worker-", __vela_i64_to_string(port))
     }
 
-    const r = worker_serve(port, workdir, velac_path, max_requests, bind_loopback, verbose)
+    const r = worker_serve(port, workdir, velac_path, max_requests, bind_loopback, verbose, cache_dir)
     if not worker_serve_ok(&r) {
         eprintln(worker_serve_error_msg(&r))
         __libc_exit(1)
@@ -133,5 +140,12 @@ pub fn run_worker(argc: i32) void {
         const handled_str = __vela_i64_to_string(worker_serve_requests_handled(&r))
         const tail = __vela_string_concat(handled_str, " request(s)")
         eprintln(__vela_string_concat("worker: handled ", tail))
+        if cache_dir != "" {
+            const hits_str = __vela_i64_to_string(worker_serve_cache_hits(&r))
+            const misses_str = __vela_i64_to_string(worker_serve_cache_misses(&r))
+            const cache_msg_a = __vela_string_concat("worker: cache hits=", hits_str)
+            const cache_msg_b = __vela_string_concat(cache_msg_a, " misses=")
+            eprintln(__vela_string_concat(cache_msg_b, misses_str))
+        }
     }
 }
