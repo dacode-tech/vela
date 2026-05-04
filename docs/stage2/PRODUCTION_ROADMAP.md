@@ -208,6 +208,7 @@ are landed. All gated by `velac2_all` and `bootstrap_chain`.
 | D4H — Worker-side artifact cache | ✅ done | d6cc472 | `--cache-dir DIR` flag; FNV1a-64 of `source‖\\0‖velac_path`; `<dir>/<2hex>/<14hex>.ll` fanout; cache hit short-circuits spawn; cache stats scoped to COMPILE; `t775` 10 cases |
 | R1 — stdlib HTTP/1.1 GET client (plain TCP) | ✅ done | c68c571 | `http_get`/`http_parse_response` + `HttpResponse`; case-insensitive chunked rejection; needs_eof drain for no-CL responses (2xx + 4xx/5xx); reuses `tcp_*`/`net_url_*`; `t776` 17 cases |
 | R3 — `vela registry serve` static HTTP server | ✅ done | c68c571 | GET/HEAD only; path traversal blocked (`..`/dotfiles/`//`); root-`/` containment fast-path; loop-strips trailing slashes; CT table; `t777` 17 unit + 1 env-gated E2E |
+| R2 — Registry client (mod-side glue, wraps R1) | ✅ done | 552bc34 | `registry_client_fetch_index/_file`; pre-flight validators mirror R3 path-safety; `translate_fields` exposes pure 404/non-2xx mapping for unit tests; preserves real HTTP status; `t778` 24 unit + 3 env-gated E2E |
 
 (Note: `vela mod init` shipped earlier alongside the original `mod_cli.vl` shell; see
 `bootstrap/stage2/src/tools/mod/mod_init.vl` and the `init` subcommand in `mod_cli.vl`.)
@@ -224,7 +225,6 @@ are landed. All gated by `velac2_all` and `bootstrap_chain`.
 
 **Remaining (non-blocking follow-ups):**
 
-- R2 — Registry client glue (wraps R1 to fetch index + per-file source from `vela registry serve`).
 - R4 — Wire registry into `vela mod add`/resolve flow.
 - HTTPS/TLS for registry (deferred until M9 crypto).
 - Investigate the 3 disputed velac2 hazards surfaced during C1 review on a clean tree.
