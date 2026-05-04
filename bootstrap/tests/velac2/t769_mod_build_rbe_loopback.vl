@@ -218,7 +218,7 @@ fn t769_test_dispatch_loopback_via_run_mod_build() i32 {
     return 0
 }
 
-fn t769_test_mixed_cluster_falls_back_to_stub() i32 {
+fn t769_test_mixed_cluster_routes_to_mixed_dispatcher() i32 {
     const tmp_root = t769_tmp_root()
     if tmp_root == "" { return 70 }
     const plan = t769_make_two_unit_plan(fs_path_join(tmp_root, "t769_mixed"))
@@ -226,8 +226,14 @@ fn t769_test_mixed_cluster_falls_back_to_stub() i32 {
     specs.push("w1@loopback:1")
     specs.push("w2@10.0.0.1:5000")
     const r = execute_plan_remote(&plan, t769_true_path(), "", "", &specs, false)
+    // D4E: router now dispatches mixed clusters via brm. Either the
+    // platform lacks fork (stub-equivalent loopback error surfaces) OR
+    // brm reaches the TCP unit and fails to connect to 10.0.0.1:5000.
+    // Either way the build fails, but NOT with the old "mixed loopback+TCP
+    // clusters not yet supported" stub.
     if mod_build_ok(&r) { return 71 }
-    if not t769_str_contains(mod_build_error_msg(&r), "mixed loopback+TCP clusters not yet supported") { return 72 }
+    const em = mod_build_error_msg(&r)
+    if t769_str_contains(em, "mixed loopback+TCP clusters not yet supported") { return 72 }
     return 0
 }
 
@@ -246,7 +252,7 @@ fn main() i32 {
     if rc != 0 { return rc }
     rc = t769_test_dispatch_loopback_via_run_mod_build()
     if rc != 0 { return rc }
-    rc = t769_test_mixed_cluster_falls_back_to_stub()
+    rc = t769_test_mixed_cluster_routes_to_mixed_dispatcher()
     if rc != 0 { return rc }
     return 0
 }

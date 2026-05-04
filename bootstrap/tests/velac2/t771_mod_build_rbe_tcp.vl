@@ -189,9 +189,9 @@ fn t771_test_dispatch_tcp_connect_refused() i32 {
     return 0
 }
 
-// ---- Mixed cluster falls through to D4E stub ----
+// ---- Mixed cluster routes via brm (D4E) ----
 
-fn t771_test_mixed_cluster_routes_to_stub() i32 {
+fn t771_test_mixed_cluster_routes_to_brm() i32 {
     const tmp_root = t771_tmp_root()
     if tmp_root == "" { return 0 }
     const plan = t771_make_two_unit_plan(fs_path_join(tmp_root, "t771_mixed"))
@@ -200,7 +200,9 @@ fn t771_test_mixed_cluster_routes_to_stub() i32 {
     specs.push("w2@127.0.0.1:5000")
     const r = execute_plan_remote(&plan, "/bin/true", "", "", &specs, false)
     if mod_build_ok(&r) { return 100 }
-    if not t771_str_contains(mod_build_error_msg(&r), "mixed loopback+TCP clusters not yet supported") { return 101 }
+    const em = mod_build_error_msg(&r)
+    // Old stub message is gone.
+    if t771_str_contains(em, "mixed loopback+TCP clusters not yet supported") { return 101 }
     return 0
 }
 
@@ -229,7 +231,7 @@ fn main() i32 {
     if rc != 0 { return rc }
     rc = t771_test_resolve_no_colon()
     if rc != 0 { return rc }
-    rc = t771_test_mixed_cluster_routes_to_stub()
+    rc = t771_test_mixed_cluster_routes_to_brm()
     if rc != 0 { return rc }
     rc = t771_test_dispatch_tcp_connect_refused()
     if rc != 0 { return rc }

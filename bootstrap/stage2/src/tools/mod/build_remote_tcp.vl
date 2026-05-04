@@ -9,6 +9,10 @@
 //
 // Mirrors build_remote_local.vl shape so D4E can later route per-worker.
 //
+// NOTE: This file currently holds both the TCP address detection/resolution
+// helpers and the dispatch loop; if it grows further, split resolver code into
+// build_remote_addr.vl.
+//
 // Hazards:
 //   H-S2-001: pub fns are brt_*-prefixed (verified unique).
 //   H-S2-002: NO `||`/`&&`. Use `or`/`and`/`not`.
@@ -243,7 +247,7 @@ pub fn brt_resolve_address(addr: string) BrtAddr {
 // Per-unit dispatch helpers
 // ---------------------------------------------------------------------------
 
-fn brt_count_remaining_dispatch_units(plan: &BuildPlan, start_i: i64) i64 {
+pub fn brt_count_remaining_dispatch_units(plan: &BuildPlan, start_i: i64) i64 {
     const n = build_plan_unit_count(plan)
     var remaining: i64 = 0
     var i = start_i
@@ -342,6 +346,89 @@ fn brt_recv_response(fd: i64) WireResponseParseResult {
 }
 
 // ---------------------------------------------------------------------------
+// Per-unit outcome (D4E reuse).
+// ---------------------------------------------------------------------------
+
+pub struct BrtUnitOutcome {
+    ok: bool
+    error_msg: string
+}
+
+pub fn brt_unit_outcome_ok(o: &BrtUnitOutcome) bool { return o.ok }
+pub fn brt_unit_outcome_error_msg(o: &BrtUnitOutcome) string { return o.error_msg }
+
+// Compile a single non-cache-hit unit on a specific resolved TCP worker.
+// Caller has already resolved unit_index → addr; addr_s is the original
+// "host:port" string used for error messages.
+pub fn brt_dispatch_one(
+    plan: &BuildPlan,
+    unit_index: i64,
+    addr: &BrtAddr,
+    addr_s: string,
+    verbose: bool,
+) BrtUnitOutcome {
+    var out = BrtUnitOutcome{ ok: false, error_msg: "" }
+    const unit_name = build_plan_unit_name(plan, unit_index)
+    const sc = build_plan_unit_source_count(plan, unit_index)
+    var s: i64 = 0
+    for s < sc {
+        const src_path = build_plan_unit_source_at(plan, unit_index, s)
+        const out_ll_path = build_plan_unit_out_ll_at(plan, unit_index, s)
+        const rd = fs_read_file(src_path)
+        if not fs_read_ok(rd) {
+            out.error_msg = brt_cat("brt: failed to read source: ", src_path)
+            return out
+        }
+        const src_body = fs_read_contents(rd)
+        const src_basename = brt_basename(src_path)
+
+        const fd = tcp_connect(brt_addr_ip(addr), brt_addr_port(addr))
+        if fd <= 0 {
+            out.error_msg = brt_cat3("brt: connect failed to ", addr_s, brt_cat(" for unit ", unit_name))
+            return out
+        }
+
+        const req = WireRequest{
+            op: "COMPILE",
+            unit: unit_name,
+            source: src_basename,
+            size: src_body.len(),
+            body: src_body,
+        }
+        const wire_bytes = wire_encode_request(&req)
+        if not brt_send_all(fd, wire_bytes) {
+            tcp_close_now(fd)
+            out.error_msg = brt_cat("brt: send failed for unit ", unit_name)
+            return out
+        }
+
+        const parsed = brt_recv_response(fd)
+        tcp_close(fd)
+        if not wire_response_parse_ok(&parsed) {
+            out.error_msg = brt_cat3("brt: bad response for unit ", unit_name, brt_cat(": ", wire_response_parse_error_msg(&parsed)))
+            return out
+        }
+        const resp = wire_response_parse_get(&parsed)
+        if not wire_response_ok(&resp) {
+            out.error_msg = brt_cat3("brt: ERR for unit ", unit_name, brt_cat(": ", wire_response_body(&resp)))
+            return out
+        }
+
+        const wr = fs_write_file(out_ll_path, wire_response_body(&resp))
+        if not fs_write_ok(wr) {
+            out.error_msg = brt_cat("brt: failed to write out_ll: ", out_ll_path)
+            return out
+        }
+        s = s + 1
+    }
+    out.ok = true
+    if verbose {
+        eprintln(brt_cat("vela mod build: RBE TCP OK ", unit_name))
+    }
+    return out
+}
+
+// ---------------------------------------------------------------------------
 // brt_dispatch_tcp
 // ---------------------------------------------------------------------------
 
@@ -396,70 +483,10 @@ pub fn brt_dispatch_tcp(
                 break
             }
 
-            const sc = build_plan_unit_source_count(plan, i)
-            var s: i64 = 0
-            var unit_ok = true
-            var unit_err = ""
-            for s < sc {
-                const src_path = build_plan_unit_source_at(plan, i, s)
-                const out_ll_path = build_plan_unit_out_ll_at(plan, i, s)
-                const rd = fs_read_file(src_path)
-                if not fs_read_ok(rd) {
-                    unit_ok = false
-                    unit_err = brt_cat("brt: failed to read source: ", src_path)
-                    break
-                }
-                const src_body = fs_read_contents(rd)
-                const src_basename = brt_basename(src_path)
-
-                const fd = tcp_connect(brt_addr_ip(&addr), brt_addr_port(&addr))
-                if fd <= 0 {
-                    unit_ok = false
-                    unit_err = brt_cat3("brt: connect failed to ", addr_s, brt_cat(" for unit ", unit_name))
-                    break
-                }
-
-                const req = WireRequest{
-                    op: "COMPILE",
-                    unit: unit_name,
-                    source: src_basename,
-                    size: src_body.len(),
-                    body: src_body,
-                }
-                const wire_bytes = wire_encode_request(&req)
-                if not brt_send_all(fd, wire_bytes) {
-                    tcp_close_now(fd)
-                    unit_ok = false
-                    unit_err = brt_cat("brt: send failed for unit ", unit_name)
-                    break
-                }
-
-                const parsed = brt_recv_response(fd)
-                tcp_close(fd)
-                if not wire_response_parse_ok(&parsed) {
-                    unit_ok = false
-                    unit_err = brt_cat3("brt: bad response for unit ", unit_name, brt_cat(": ", wire_response_parse_error_msg(&parsed)))
-                    break
-                }
-                const resp = wire_response_parse_get(&parsed)
-                if not wire_response_ok(&resp) {
-                    unit_ok = false
-                    unit_err = brt_cat3("brt: ERR for unit ", unit_name, brt_cat(": ", wire_response_body(&resp)))
-                    break
-                }
-
-                const wr = fs_write_file(out_ll_path, wire_response_body(&resp))
-                if not fs_write_ok(wr) {
-                    unit_ok = false
-                    unit_err = brt_cat("brt: failed to write out_ll: ", out_ll_path)
-                    break
-                }
-                s = s + 1
-            }
-
-            if not unit_ok {
+            const outc = brt_dispatch_one(plan, i, &addr, addr_s, verbose)
+            if not brt_unit_outcome_ok(&outc) {
                 r.units_failed = r.units_failed + 1
-                var em = unit_err
+                var em = brt_unit_outcome_error_msg(&outc)
                 const remaining = brt_count_remaining_dispatch_units(plan, i + 1)
                 if remaining > 0 {
                     em = brt_cat(em, "\nbrt: ")
@@ -474,9 +501,6 @@ pub fn brt_dispatch_tcp(
             }
 
             r.units_built = r.units_built + 1
-            if verbose {
-                eprintln(brt_cat("vela mod build: RBE TCP OK ", unit_name))
-            }
             i = i + 1
         }
     }

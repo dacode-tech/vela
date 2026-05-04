@@ -1,0 +1,215 @@
+// tools/mod/build_remote_mixed.vl -- D4E per-worker mixed dispatch.
+//
+// Activates when an RBE cluster contains BOTH loopback:* workers AND
+// host:port TCP workers. Each non-cache-hit unit is round-robin assigned
+// to a worker; if that worker's address starts with "loopback:" the unit
+// is dispatched via brl_dispatch_one (fork+execve), otherwise it is
+// resolved as host:port and shipped via brt_dispatch_one.
+//
+// Hazards:
+//   H-S2-001: pub fns prefixed brm_*. Verified unique vs the 19-name
+//             baseline list.
+//   H-S2-002: NO `||`/`&&`. Use `or`/`and`/`not`.
+//   H-S2-003: cross-module struct reads via accessor pub fns
+//             (rbe_cluster_*, brl_unit_outcome_*, brt_unit_outcome_*,
+//              brt_addr_*).
+//   H-S2-008: error messages built via __vela_string_concat chains.
+
+use tools.build.rbe
+use tools.mod.build_plan
+use tools.mod.build_remote_local
+use tools.mod.build_remote_tcp
+
+fn eprintln(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
+
+fn brm_cat(a: string, b: string) string { return __vela_string_concat(a, b) }
+
+// ---------------------------------------------------------------------------
+// Public result type
+// ---------------------------------------------------------------------------
+
+pub struct BrmDispatchResult {
+    ok: bool
+    units_built: i64
+    units_failed: i64
+    error_msg: string
+}
+
+pub fn brm_dispatch_ok(r: &BrmDispatchResult) bool { return r.ok }
+pub fn brm_dispatch_units_built(r: &BrmDispatchResult) i64 { return r.units_built }
+pub fn brm_dispatch_units_failed(r: &BrmDispatchResult) i64 { return r.units_failed }
+pub fn brm_dispatch_error_msg(r: &BrmDispatchResult) string { return r.error_msg }
+
+// ---------------------------------------------------------------------------
+// Detection
+// ---------------------------------------------------------------------------
+
+fn brm_starts_with_loopback(s: string) bool {
+    const prefix = "loopback:"
+    if s.len() < prefix.len() { return false }
+    return s.slice(0, prefix.len()) == prefix
+}
+
+// True iff the cluster has at least one loopback:* worker AND at least
+// one non-loopback worker. Used by the router to pick this dispatcher
+// only after the all-loopback / all-tcp branches have been ruled out.
+pub fn brm_is_mixed_cluster(cluster: &RbeCluster) bool {
+    const n = rbe_cluster_worker_count(cluster)
+    if n < 2 { return false }
+    var have_lb: bool = false
+    var have_tcp: bool = false
+    var i: i64 = 0
+    for i < n {
+        const addr = rbe_cluster_worker_address_at(cluster, i)
+        if brm_starts_with_loopback(addr) {
+            have_lb = true
+        } else {
+            const r = brt_resolve_address(addr)
+            if brt_addr_ok(&r) {
+                have_tcp = true
+            } else {
+                return false
+            }
+        }
+        i = i + 1
+    }
+    return have_lb and have_tcp
+}
+
+// ---------------------------------------------------------------------------
+// brm_count_remaining_dispatch_units
+// ---------------------------------------------------------------------------
+
+fn brm_count_remaining_dispatch_units(plan: &BuildPlan, start_i: i64) i64 {
+    const n = build_plan_unit_count(plan)
+    var remaining: i64 = 0
+    var i = start_i
+    for i < n {
+        if build_plan_unit_action(plan, i) != build_action_cache_hit() {
+            remaining = remaining + 1
+        }
+        i = i + 1
+    }
+    return remaining
+}
+
+fn brm_append_remaining_suffix(em: string, plan: &BuildPlan, next_i: i64, prefix: string) string {
+    const remaining = brm_count_remaining_dispatch_units(plan, next_i)
+    if remaining <= 0 { return em }
+    var out = brm_cat(em, "\n")
+    out = brm_cat(out, prefix)
+    out = brm_cat(out, __vela_i64_to_string(remaining))
+    out = brm_cat(out, " unit(s) not attempted after failure")
+    return out
+}
+
+// ---------------------------------------------------------------------------
+// brm_dispatch_mixed
+// ---------------------------------------------------------------------------
+
+pub fn brm_dispatch_mixed(
+    plan: &BuildPlan,
+    velac_path: string,
+    cache_dir: string,
+    cluster: &RbeCluster,
+    verbose: bool,
+) BrmDispatchResult {
+    var r = BrmDispatchResult{
+        ok: false,
+        units_built: 0,
+        units_failed: 0,
+        error_msg: "",
+    }
+
+    const wcount = rbe_cluster_worker_count(cluster)
+    if wcount == 0 {
+        r.error_msg = "brm: no workers in cluster"
+        return r
+    }
+
+    const n = build_plan_unit_count(plan)
+    var i: i64 = 0
+    var unit_idx: i64 = 0
+    var lb_attempts: i64 = 0
+    var failed = false
+    for i < n {
+        const action = build_plan_unit_action(plan, i)
+        if action == build_action_cache_hit() {
+            i = i + 1
+        } else {
+            const unit_name = build_plan_unit_name(plan, i)
+            const worker_i = unit_idx % wcount
+            unit_idx = unit_idx + 1
+            const addr_s = rbe_cluster_worker_address_at(cluster, worker_i)
+
+            if brm_starts_with_loopback(addr_s) {
+                lb_attempts = lb_attempts + 1
+                const outc = brl_dispatch_one(plan, i, velac_path, cache_dir, lb_attempts, verbose)
+                if brl_unit_outcome_platform_unsupported(&outc) {
+                    if r.units_built == 0 {
+                        r.ok = false
+                        r.units_failed = 0
+                        r.error_msg = brl_unit_outcome_error_msg(&outc)
+                        return r
+                    }
+                    r.units_failed = r.units_failed + 1
+                    var em = brm_cat("brm: unit ", unit_name)
+                    em = brm_cat(em, ": ")
+                    em = brm_cat(em, brl_unit_outcome_error_msg(&outc))
+                    em = brm_append_remaining_suffix(em, plan, i + 1, "brm: ")
+                    r.ok = false
+                    r.error_msg = em
+                    if verbose { eprintln(em) }
+                    failed = true
+                    break
+                }
+                if not brl_unit_outcome_ok(&outc) {
+                    r.units_failed = r.units_failed + 1
+                    var em = brl_unit_outcome_error_msg(&outc)
+                    em = brm_append_remaining_suffix(em, plan, i + 1, "loopback: ")
+                    r.ok = false
+                    r.error_msg = em
+                    if verbose { eprintln(em) }
+                    failed = true
+                    break
+                }
+                r.units_built = r.units_built + 1
+            } else {
+                const addr = brt_resolve_address(addr_s)
+                if not brt_addr_ok(&addr) {
+                    r.units_failed = r.units_failed + 1
+                    var em = brm_cat("brt: unit ", unit_name)
+                    em = brm_cat(em, ": ")
+                    em = brm_cat(em, brt_addr_error_msg(&addr))
+                    em = brm_append_remaining_suffix(em, plan, i + 1, "brt: ")
+                    r.ok = false
+                    r.error_msg = em
+                    if verbose { eprintln(em) }
+                    failed = true
+                    break
+                }
+                const outc = brt_dispatch_one(plan, i, &addr, addr_s, verbose)
+                if not brt_unit_outcome_ok(&outc) {
+                    r.units_failed = r.units_failed + 1
+                    var em = brt_unit_outcome_error_msg(&outc)
+                    em = brm_append_remaining_suffix(em, plan, i + 1, "brt: ")
+                    r.ok = false
+                    r.error_msg = em
+                    if verbose { eprintln(em) }
+                    failed = true
+                    break
+                }
+                r.units_built = r.units_built + 1
+            }
+            i = i + 1
+        }
+    }
+
+    if not failed {
+        r.ok = true
+        r.error_msg = ""
+    }
+    return r
+}

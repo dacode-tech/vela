@@ -12,6 +12,7 @@
 use tools.build.rbe
 use tools.mod.build_plan
 use tools.mod.build_remote_local
+use tools.mod.build_remote_mixed
 use tools.mod.build_remote_tcp
 use tools.mod.mod_build
 use tools.mod.rbe_config_parse
@@ -304,13 +305,28 @@ pub fn execute_plan_remote(
         return r
     }
 
-    // Mixed clusters (some loopback + some TCP) are not yet supported; that's
-    // D4E's per-worker routing job. Fall through with a stub error.
+    // D4E: mixed clusters (≥1 loopback + ≥1 TCP) dispatch per unit.
+    if brm_is_mixed_cluster(&cluster) {
+        const dr = brm_dispatch_mixed(plan, velac_path, cache_dir, &cluster, verbose)
+        r.units_built = brm_dispatch_units_built(&dr)
+        r.units_failed = brm_dispatch_units_failed(&dr)
+        r.ok = brm_dispatch_ok(&dr)
+        if r.ok {
+            r.error_msg = ""
+        } else {
+            r.error_msg = brm_dispatch_error_msg(&dr)
+        }
+        return r
+    }
+
+    // Defensive fallback: any cluster that isn't empty / all-loopback /
+    // all-tcp / mixed (e.g. an address that passes cluster_validate but
+    // is rejected by both brl and brt detection — should be unreachable).
     const worker_n = rbe_worker_count(&cluster)
     var msg = br_cat("vela mod build: RBE workers configured (", __vela_i64_to_string(worker_n))
     msg = br_cat(msg, ") and ")
     msg = br_cat(msg, __vela_i64_to_string(queued_jobs))
-    msg = br_cat(msg, " jobs queued/assigned; mixed loopback+TCP clusters not yet supported (D4E).")
+    msg = br_cat(msg, " jobs queued/assigned; cluster has unsupported worker addresses (no dispatch backend matched).")
     msg = br_cat(msg, summary)
     r.error_msg = msg
     return r

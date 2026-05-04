@@ -40,7 +40,7 @@ pub fn brl_dispatch_units_built(r: &BrlDispatchResult) i64 { r.units_built }
 pub fn brl_dispatch_units_failed(r: &BrlDispatchResult) i64 { r.units_failed }
 pub fn brl_dispatch_error_msg(r: &BrlDispatchResult) string { r.error_msg }
 
-fn brl_count_remaining_dispatch_units(plan: &BuildPlan, start_i: i64) i64 {
+pub fn brl_count_remaining_dispatch_units(plan: &BuildPlan, start_i: i64) i64 {
     const n = build_plan_unit_count(plan)
     var remaining: i64 = 0
     var i = start_i
@@ -51,6 +51,70 @@ fn brl_count_remaining_dispatch_units(plan: &BuildPlan, start_i: i64) i64 {
         i = i + 1
     }
     return remaining
+}
+
+// ---------------------------------------------------------------------------
+// Per-unit outcome (D4E reuse).
+// ---------------------------------------------------------------------------
+
+pub struct BrlUnitOutcome {
+    ok: bool
+    platform_unsupported: bool
+    error_msg: string
+}
+
+pub fn brl_unit_outcome_ok(o: &BrlUnitOutcome) bool { return o.ok }
+pub fn brl_unit_outcome_platform_unsupported(o: &BrlUnitOutcome) bool { return o.platform_unsupported }
+pub fn brl_unit_outcome_error_msg(o: &BrlUnitOutcome) string { return o.error_msg }
+
+// Compile a single non-cache-hit unit on a local loopback worker. The
+// caller increments and passes attempt_seq (1-based) so the existing
+// "first attempt + pid==-1 = platform unsupported" detection from the
+// all-loopback path can be reproduced exactly when D4E routes mixed
+// clusters per unit.
+pub fn brl_dispatch_one(
+    plan: &BuildPlan,
+    unit_index: i64,
+    velac_path: string,
+    cache_dir: string,
+    attempt_seq: i64,
+    verbose: bool,
+) BrlUnitOutcome {
+    var out = BrlUnitOutcome{ ok: false, platform_unsupported: false, error_msg: "" }
+    const unit_name = build_plan_unit_name(plan, unit_index)
+    const argv = bd_build_unit_argv(plan, unit_index, velac_path, cache_dir)
+    const pid = proc_spawn_local(&argv)
+    if pid <= 0 {
+        if attempt_seq == 1 and pid == -1 {
+            out.platform_unsupported = true
+            out.error_msg = "loopback dispatch: fork/exec unsupported on this platform; recompile on Linux or use --rbe-add-worker with a TCP address"
+            return out
+        }
+        var em = brl_cat("loopback: failed to spawn velac for unit ", unit_name)
+        em = brl_cat(em, " (pid=")
+        em = brl_cat(em, __vela_i64_to_string(pid))
+        em = brl_cat(em, ")")
+        out.error_msg = em
+        if verbose { eprintln(em) }
+        return out
+    }
+    if verbose {
+        eprintln(brl_cat("vela mod build: RBE loopback compiling ", unit_name))
+    }
+    const status = proc_wait_blocking(pid)
+    if status != 0 {
+        var em2 = brl_cat("loopback: unit ", unit_name)
+        em2 = brl_cat(em2, " exited with status ")
+        em2 = brl_cat(em2, __vela_i64_to_string(status))
+        out.error_msg = em2
+        if verbose { eprintln(em2) }
+        return out
+    }
+    out.ok = true
+    if verbose {
+        eprintln(brl_cat("vela mod build: RBE loopback OK ", unit_name))
+    }
+    return out
 }
 
 fn brl_starts_with_loopback(s: string) bool {
@@ -91,25 +155,19 @@ pub fn brl_dispatch_loopback(
     for i < n {
         const action = build_plan_unit_action(plan, i)
         if action == build_action_cache_hit() {
-            // Cache-hit units are accounted for by the caller.
             i = i + 1
         } else {
-            const unit_name = build_plan_unit_name(plan, i)
-            const argv = bd_build_unit_argv(plan, i, velac_path, cache_dir)
-            const pid = proc_spawn_local(&argv)
             attempts = attempts + 1
-            if pid <= 0 {
-                if attempts == 1 and pid == -1 {
-                    r.ok = false
-                    r.units_failed = 0
-                    r.error_msg = "loopback dispatch: fork/exec unsupported on this platform; recompile on Linux or use --rbe-add-worker with a TCP address"
-                    return r
-                }
+            const outc = brl_dispatch_one(plan, i, velac_path, cache_dir, attempts, verbose)
+            if brl_unit_outcome_platform_unsupported(&outc) {
+                r.ok = false
+                r.units_failed = 0
+                r.error_msg = brl_unit_outcome_error_msg(&outc)
+                return r
+            }
+            if not brl_unit_outcome_ok(&outc) {
                 r.units_failed = r.units_failed + 1
-                var em = brl_cat("loopback: failed to spawn velac for unit ", unit_name)
-                em = brl_cat(em, " (pid=")
-                em = brl_cat(em, __vela_i64_to_string(pid))
-                em = brl_cat(em, ")")
+                var em = brl_unit_outcome_error_msg(&outc)
                 const remaining = brl_count_remaining_dispatch_units(plan, i + 1)
                 if remaining > 0 {
                     em = brl_cat(em, "\nloopback: ")
@@ -120,33 +178,8 @@ pub fn brl_dispatch_loopback(
                 r.error_msg = em
                 if verbose { eprintln(em) }
                 break
-            } else {
-                if verbose {
-                    eprintln(brl_cat("vela mod build: RBE loopback compiling ", unit_name))
-                }
-                const status = proc_wait_blocking(pid)
-                if status != 0 {
-                    r.units_failed = r.units_failed + 1
-                    var em2 = brl_cat("loopback: unit ", unit_name)
-                    em2 = brl_cat(em2, " exited with status ")
-                    em2 = brl_cat(em2, __vela_i64_to_string(status))
-                    const remaining2 = brl_count_remaining_dispatch_units(plan, i + 1)
-                    if remaining2 > 0 {
-                        em2 = brl_cat(em2, "\nloopback: ")
-                        em2 = brl_cat(em2, __vela_i64_to_string(remaining2))
-                        em2 = brl_cat(em2, " unit(s) not attempted after failure")
-                    }
-                    r.ok = false
-                    r.error_msg = em2
-                    if verbose { eprintln(em2) }
-                    break
-                } else {
-                    r.units_built = r.units_built + 1
-                    if verbose {
-                        eprintln(brl_cat("vela mod build: RBE loopback OK ", unit_name))
-                    }
-                }
             }
+            r.units_built = r.units_built + 1
             i = i + 1
         }
     }
