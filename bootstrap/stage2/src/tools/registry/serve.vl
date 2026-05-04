@@ -1,0 +1,425 @@
+// tools/registry/serve.vl -- R3 static HTTP/1.1 file server backing the
+// package registry. Read-only: GET/HEAD only, no directory listing, no
+// auth (deferred to crypto-era), plain HTTP only (TLS deferred to M9).
+//
+// Mirrors the worker `serve.vl` separation: a pure handler
+// (`registry_handle_buffer`) drives all logic from a fully-buffered request
+// and returns the wire bytes; `registry_serve` runs the live socket loop.
+//
+// Hazards:
+//   H-S2-001: every `pub fn` is `registry_*`-prefixed (verified unique).
+//   H-S2-002: no `||`/`&&`.
+//   H-S2-003: cross-module struct field reads via accessor pub fns.
+//   H-S2-008: error/diagnostic strings built via __vela_string_concat
+//             chains, never via cross-module string interpolation.
+
+use std.fs
+use std.fs_io
+use tools.registry.wire
+
+// ---- Foreign decls ----
+
+fn println(s: string) void
+fn eprintln(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
+fn __vela_thread_sleep_ns(ns: i64) void
+
+// TCP from stdlib/net_tcp.vl
+fn tcp_listen_loopback(port: i64) i64
+fn tcp_listen_any(port: i64) i64
+fn tcp_accept(server_fd: i64) i64
+fn tcp_close(fd: i64) i64
+fn tcp_close_now(fd: i64) i64
+fn tcp_recv_str(fd: i64, max_len: i64) string
+fn tcp_send_str(fd: i64, msg: string) i64
+
+// fs from std.fs / std.fs_io
+fn fs_path_join(a: string, b: string) string
+fn fs_file_exists(path: string) bool
+fn fs_read_file(path: string) FsReadResult
+fn fs_read_ok(r: FsReadResult) bool
+fn fs_read_contents(r: FsReadResult) string
+
+// ---- Public result type ----
+
+pub struct RegistryServeResult {
+    ok: bool
+    error_msg: string
+    requests_handled: i64
+    bytes_served: i64
+}
+
+pub fn registry_serve_ok(r: &RegistryServeResult) bool { return r.ok }
+pub fn registry_serve_error_msg(r: &RegistryServeResult) string { return r.error_msg }
+pub fn registry_serve_requests_handled(r: &RegistryServeResult) i64 { return r.requests_handled }
+pub fn registry_serve_bytes_served(r: &RegistryServeResult) i64 { return r.bytes_served }
+
+// ---- Local helpers ----
+
+fn rcat2(a: string, b: string) string { return __vela_string_concat(a, b) }
+fn rcat3(a: string, b: string, c: string) string {
+    return __vela_string_concat(__vela_string_concat(a, b), c)
+}
+
+// Detect ASCII suffix (case-sensitive — registry filenames are normalised
+// lowercase in our layout).
+fn registry_has_suffix(s: string, suf: string) bool {
+    const ns = s.len()
+    const nf = suf.len()
+    if nf == 0 { return true }
+    if ns < nf { return false }
+    return s.slice(ns - nf, ns) == suf
+}
+
+// Map filename → content-type. Minimal v1 set; everything else is bytes.
+fn registry_content_type_for(path: string) string {
+    if registry_has_suffix(path, ".json") { return "application/json" }
+    if registry_has_suffix(path, ".toml") { return "application/toml" }
+    if registry_has_suffix(path, ".vl") { return "text/plain" }
+    if registry_has_suffix(path, ".tar") { return "application/x-tar" }
+    return "application/octet-stream"
+}
+
+// ---------------------------------------------------------------------------
+// Path-safety
+// ---------------------------------------------------------------------------
+//
+// Guarantee: the returned absolute path is a strict descendant of `root`.
+// On failure returns "" and the caller emits 400.
+//
+// Rules (lexical only — we do not have realpath in v1):
+//   * Path must start with '/'.
+//   * No segment may equal "..".
+//   * No segment may begin with '.'  (covers ".hidden", ".git/...", etc.)
+//   * No empty segment after the first '/' (rejects "//absolute").
+//   * After joining with root, the result must start with "<root>/" (or
+//     equal root, which we then reject as a directory request).
+//
+// Returns the absolute resolved path on success.
+
+struct PathSafeResult {
+    ok: bool
+    abs_path: string
+    error_msg: string
+}
+
+fn registry_path_safe(url_path: string, root: string) PathSafeResult {
+    // url_path is guaranteed by rwire_parse_request to start with '/'.
+    const n = url_path.len()
+    if n < 1 {
+        return PathSafeResult{ ok: false, abs_path: "", error_msg: "empty path" }
+    }
+    if url_path[0] != 47 {
+        return PathSafeResult{ ok: false, abs_path: "", error_msg: "path must start with '/'" }
+    }
+    // Disallow request for root itself ("/") — no directory listing.
+    if n == 1 {
+        return PathSafeResult{ ok: false, abs_path: "", error_msg: "directory listing not supported" }
+    }
+
+    // Walk the path scanning segments.
+    var seg_start: i64 = 1   // skip leading '/'
+    var i: i64 = 1
+    while i <= n {
+        var seg_end = i
+        var at_terminator = false
+        if i == n {
+            at_terminator = true
+        } else {
+            if url_path[i] == 47 {
+                at_terminator = true
+            }
+        }
+        if at_terminator {
+            const seg_len = seg_end - seg_start
+            if seg_len == 0 {
+                return PathSafeResult{
+                    ok: false,
+                    abs_path: "",
+                    error_msg: "empty path segment (double slash)",
+                }
+            }
+            const seg = url_path.slice(seg_start, seg_end)
+            if seg == ".." {
+                return PathSafeResult{
+                    ok: false,
+                    abs_path: "",
+                    error_msg: "parent-directory segment not allowed",
+                }
+            }
+            // 46 = '.'
+            if seg[0] == 46 {
+                return PathSafeResult{
+                    ok: false,
+                    abs_path: "",
+                    error_msg: "dotfile segment not allowed",
+                }
+            }
+            seg_start = i + 1
+        }
+        i = i + 1
+    }
+
+    // Build the relative path (strip the leading '/') and join with root.
+    const rel = url_path.slice(1, n)
+    const abs = fs_path_join(root, rel)
+
+    // Lexical containment check.
+    //
+    // Special case: root == "/" (filesystem root). After fs_path_join("/",
+    // rel) the result will start with "/"; treating root.len()==1 like the
+    // general case would require abs[1]=='/' which fails for any non-empty
+    // rel that doesn't itself start with '/'. So short-circuit: any abs
+    // starting with '/' is contained in '/'.
+    const root_n = root.len()
+    if root_n == 1 {
+        if root == "/" {
+            if abs.len() < 1 {
+                return PathSafeResult{
+                    ok: false,
+                    abs_path: "",
+                    error_msg: "resolved path escapes root",
+                }
+            }
+            if abs[0] != 47 {
+                return PathSafeResult{
+                    ok: false,
+                    abs_path: "",
+                    error_msg: "resolved path escapes root",
+                }
+            }
+            return PathSafeResult{ ok: true, abs_path: abs, error_msg: "" }
+        }
+    }
+
+    // General case: abs must start with "<root>/" (or equal root, which
+    // we already rejected above as a directory listing request).
+    if abs.len() <= root_n {
+        return PathSafeResult{
+            ok: false,
+            abs_path: "",
+            error_msg: "resolved path escapes root",
+        }
+    }
+    if abs.slice(0, root_n) != root {
+        return PathSafeResult{
+            ok: false,
+            abs_path: "",
+            error_msg: "resolved path escapes root",
+        }
+    }
+    // 47 = '/'
+    if abs[root_n] != 47 {
+        return PathSafeResult{
+            ok: false,
+            abs_path: "",
+            error_msg: "resolved path escapes root",
+        }
+    }
+
+    return PathSafeResult{ ok: true, abs_path: abs, error_msg: "" }
+}
+
+// ---------------------------------------------------------------------------
+// registry_handle_buffer
+//
+// Pure handler used by both the live socket loop and the unit tests.
+// Returns the wire bytes ready to send. Never throws, never closes a
+// socket. On parse failure or I/O error returns the appropriate 4xx/5xx
+// response.
+// ---------------------------------------------------------------------------
+
+// Strip ALL trailing '/' characters from a path, but preserve "/" itself.
+// The containment check below requires `abs[root.len()] == '/'` after
+// fs_path_join; if the operator passed `--root /srv/foo//`, root.len()
+// points past the join's '/' separator and rejects every request. cli.vl
+// normalizes once on entry, but we repeat here as defense-in-depth so the
+// pure handler is correct regardless of caller hygiene -- and we strip
+// repeatedly so multiple trailing slashes ("/srv/foo//", "/srv/foo///")
+// collapse correctly.
+fn registry_normalize_root(root: string) string {
+    var r = root
+    // 47 = '/'. Loop guard r.len() > 1 preserves "/" (filesystem root).
+    for r.len() > 1 {
+        if r[r.len() - 1] != 47 { break }
+        r = r.slice(0, r.len() - 1)
+    }
+    return r
+}
+
+pub fn registry_handle_buffer(buf_in: string, root_in: string) string {
+    const root = registry_normalize_root(root_in)
+    const buf = buf_in
+    const parsed = rwire_parse_request(buf)
+    if not rwire_parse_ok(&parsed) {
+        const msg = rwire_parse_error_msg(&parsed)
+        // Map specific error-msg shapes to the expected status code.
+        if msg == "incomplete request" {
+            // Pure handler should not see this in practice (the socket
+            // loop drains until the headers are complete); emit 400 so
+            // any test that hands an incomplete buffer gets a stable
+            // result.
+            return rwire_status_400("incomplete request")
+        }
+        if msg.len() >= 19 {
+            if msg.slice(0, 19) == "method not allowed:" {
+                return rwire_status_405()
+            }
+        }
+        if msg.len() >= 14 {
+            if msg.slice(0, 14) == "path too long:" {
+                return rwire_status_414()
+            }
+        }
+        return rwire_status_400(msg)
+    }
+
+    const req = rwire_parse_request_get(&parsed)
+    const method = rwire_request_method(&req)
+    const url_path = rwire_request_path(&req)
+
+    const safe = registry_path_safe(url_path, root)
+    if not safe.ok {
+        return rwire_status_400(safe.error_msg)
+    }
+
+    const abs = safe.abs_path
+    if not fs_file_exists(abs) {
+        return rwire_status_404(url_path)
+    }
+
+    const rd = fs_read_file(abs)
+    if not fs_read_ok(rd) {
+        return rwire_status_500(rcat2("read failed: ", url_path))
+    }
+    const body = fs_read_contents(rd)
+    const body_len = body.len()
+    const ct = registry_content_type_for(url_path)
+    if method == "HEAD" {
+        return rwire_encode_response_with_length(200, ct, body_len, "")
+    }
+    return rwire_encode_response_with_length(200, ct, body_len, body)
+}
+
+// ---------------------------------------------------------------------------
+// Socket loop
+// ---------------------------------------------------------------------------
+
+// Drain a single connection until the request headers are seen. We do not
+// support request bodies, so once we have CRLFCRLF the request is complete.
+// Returns the buffered request bytes on success, or "" on EOF / oversize
+// header section.
+fn registry_drain_request(cfd: i64, max_header_bytes: i64) string {
+    var buf = ""
+    var loops: i64 = 0
+    for loops < 65536 {
+        if buf.len() > max_header_bytes {
+            // Headers section ran past the cap — hard close.
+            return ""
+        }
+        // Cheap header-end probe: re-parse on each chunk. The caller will
+        // re-parse anyway; we only need to decide when to stop draining.
+        const probe = rwire_parse_request(buf)
+        if rwire_parse_ok(&probe) { return buf }
+        const msg = rwire_parse_error_msg(&probe)
+        if msg != "incomplete request" {
+            // Headers parsed but rejected (malformed line, bad method,
+            // etc.) — return what we have so the handler can emit the
+            // matching error response.
+            return buf
+        }
+        const chunk = tcp_recv_str(cfd, 4096)
+        if chunk.len() == 0 {
+            // EOF before request complete.
+            return ""
+        }
+        buf = rcat2(buf, chunk)
+        loops = loops + 1
+    }
+    return ""
+}
+
+pub fn registry_serve(
+    port: i64,
+    root: string,
+    max_requests: i64,
+    bind_loopback_only: bool,
+    verbose: bool,
+) RegistryServeResult {
+    var server_fd: i64 = 0
+    if bind_loopback_only {
+        server_fd = tcp_listen_loopback(port)
+    } else {
+        server_fd = tcp_listen_any(port)
+    }
+    if server_fd <= 0 {
+        return RegistryServeResult{
+            ok: false,
+            error_msg: rcat2("registry: failed to bind port ", __vela_i64_to_string(port)),
+            requests_handled: 0,
+            bytes_served: 0,
+        }
+    }
+
+    if verbose {
+        eprintln(rcat3("registry: listening on port ", __vela_i64_to_string(port), ""))
+    }
+
+    var handled: i64 = 0
+    var bytes_served: i64 = 0
+    var accept_failures: i64 = 0
+    // Cap on the request-header section. Path is bounded by 4096 bytes;
+    // 16 KiB leaves ample room for any tolerated header lines.
+    const max_header_bytes: i64 = 16384
+
+    for true {
+        const cfd = tcp_accept(server_fd)
+        if cfd <= 0 {
+            accept_failures = accept_failures + 1
+            if accept_failures >= 100 {
+                tcp_close(server_fd)
+                return RegistryServeResult{
+                    ok: false,
+                    error_msg: "registry: too many consecutive accept failures",
+                    requests_handled: handled,
+                    bytes_served: bytes_served,
+                }
+            }
+            __vela_thread_sleep_ns(1000000)
+            continue
+        }
+        accept_failures = 0
+
+        const buf = registry_drain_request(cfd, max_header_bytes)
+        if buf.len() == 0 {
+            tcp_close_now(cfd)
+            continue
+        }
+
+        const wire = registry_handle_buffer(buf, root)
+        tcp_send_str(cfd, wire)
+        tcp_close(cfd)
+
+        bytes_served = bytes_served + wire.len()
+        handled = handled + 1
+
+        if verbose {
+            const head = rcat3("registry: req#", __vela_i64_to_string(handled - 1), " ")
+            const tail = rcat3(" (", __vela_i64_to_string(wire.len()), " bytes)")
+            eprintln(rcat2(head, tail))
+        }
+
+        if max_requests > 0 {
+            if handled >= max_requests { break }
+        }
+    }
+
+    tcp_close(server_fd)
+    return RegistryServeResult{
+        ok: true,
+        error_msg: "",
+        requests_handled: handled,
+        bytes_served: bytes_served,
+    }
+}

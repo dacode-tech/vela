@@ -1,0 +1,351 @@
+// tools/registry/wire.vl -- R3 HTTP/1.1 wire codec for `vela registry serve`.
+//
+// Pure encoding/decoding. NO I/O. The serve layer reads bytes off the socket
+// and hands a fully-buffered request here. Mirrors the worker `wire.vl`
+// separation of concerns.
+//
+// Supported subset:
+//   * Methods: GET, HEAD only. Anything else → status 405 (built by caller).
+//   * Path: must begin with '/'. No query string handling for v1
+//           (anything from the first '?' onward is dropped).
+//   * Headers: tolerated but ignored.
+//   * Bodies: not supported (request is GET/HEAD only; has_body=false).
+//
+// Hazards:
+//   H-S2-001: every `pub fn` is `rwire_*`-prefixed (verified unique).
+//   H-S2-002: no `||`/`&&` (only `and`/`or`/`not`).
+//   H-S2-003: cross-module struct field reads via the rwire_* accessors.
+//   H-S2-008: error/response strings built via __vela_string_concat chains,
+//             never via cross-module string interpolation.
+
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
+
+// ---------------------------------------------------------------------------
+// Public types
+// ---------------------------------------------------------------------------
+
+pub struct HttpRequest {
+    method: string
+    path: string
+    has_body: bool
+}
+
+pub struct HttpRequestParseResult {
+    ok: bool
+    error_msg: string
+    request: HttpRequest
+}
+
+// ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
+
+pub fn rwire_max_path_bytes() i64 { return 4096 }
+
+// ---------------------------------------------------------------------------
+// Accessors (H-S2-003 — cross-module callers MUST use these)
+// ---------------------------------------------------------------------------
+
+pub fn rwire_request_method(r: &HttpRequest) string { return r.method }
+pub fn rwire_request_path(r: &HttpRequest) string { return r.path }
+pub fn rwire_request_has_body(r: &HttpRequest) bool { return r.has_body }
+
+pub fn rwire_parse_ok(r: &HttpRequestParseResult) bool { return r.ok }
+pub fn rwire_parse_error_msg(r: &HttpRequestParseResult) string { return r.error_msg }
+pub fn rwire_parse_request_get(r: &HttpRequestParseResult) HttpRequest { return r.request }
+
+// ---------------------------------------------------------------------------
+// Local helpers
+// ---------------------------------------------------------------------------
+
+fn rcat2(a: string, b: string) string { return __vela_string_concat(a, b) }
+
+fn rcat3(a: string, b: string, c: string) string {
+    return __vela_string_concat(__vela_string_concat(a, b), c)
+}
+
+fn rcat4(a: string, b: string, c: string, d: string) string {
+    const ab = __vela_string_concat(a, b)
+    const cd = __vela_string_concat(c, d)
+    return __vela_string_concat(ab, cd)
+}
+
+fn rwire_empty_request() HttpRequest {
+    return HttpRequest{ method: "", path: "", has_body: false }
+}
+
+fn rwire_status_text(code: i64) string {
+    if code == 200 { return "OK" }
+    if code == 400 { return "Bad Request" }
+    if code == 404 { return "Not Found" }
+    if code == 405 { return "Method Not Allowed" }
+    if code == 414 { return "URI Too Long" }
+    if code == 500 { return "Internal Server Error" }
+    return "Unknown"
+}
+
+// Find first occurrence of CRLFCRLF in buf. Returns the index immediately
+// past the terminator, or -1 if not present.
+fn rwire_find_header_end(buf: string) i64 {
+    const n = buf.len()
+    if n < 4 { return -1 }
+    var i: i64 = 0
+    const limit = n - 3
+    while i < limit {
+        if buf[i] == 13 {
+            if buf[i + 1] == 10 {
+                if buf[i + 2] == 13 {
+                    if buf[i + 3] == 10 { return i + 4 }
+                }
+            }
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+// Find next CRLF starting at `start`. Returns index of '\r' or -1.
+fn rwire_find_crlf(buf: string, start: i64, header_end: i64) i64 {
+    var i = start
+    const limit = header_end - 1
+    while i < limit {
+        if buf[i] == 13 {
+            if buf[i + 1] == 10 { return i }
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+// Split request-line "METHOD SP PATH SP VERSION" into its three parts.
+// Returns true on success and writes results via the result struct fields
+// produced by the parser. We use a small private struct here to avoid
+// multiple-return juggling.
+struct RequestLineParts {
+    ok: bool
+    method: string
+    path: string
+    version: string
+}
+
+fn rwire_split_request_line(line: string) RequestLineParts {
+    const n = line.len()
+    var first_sp: i64 = -1
+    var second_sp: i64 = -1
+    var i: i64 = 0
+    while i < n {
+        if line[i] == 32 {
+            if first_sp < 0 {
+                first_sp = i
+            } else {
+                if second_sp < 0 {
+                    second_sp = i
+                }
+            }
+        }
+        i = i + 1
+    }
+    if first_sp < 0 {
+        return RequestLineParts{ ok: false, method: "", path: "", version: "" }
+    }
+    if second_sp < 0 {
+        return RequestLineParts{ ok: false, method: "", path: "", version: "" }
+    }
+    const method = line.slice(0, first_sp)
+    const path = line.slice(first_sp + 1, second_sp)
+    const version = line.slice(second_sp + 1, n)
+    return RequestLineParts{ ok: true, method: method, path: path, version: version }
+}
+
+// Strip "?query" from a path. v1 ignores query strings entirely.
+fn rwire_strip_query(path: string) string {
+    const n = path.len()
+    var i: i64 = 0
+    while i < n {
+        if path[i] == 63 { return path.slice(0, i) }
+        i = i + 1
+    }
+    return path
+}
+
+fn rwire_path_has_nul(path: string) bool {
+    const n = path.len()
+    var i: i64 = 0
+    while i < n {
+        if path[i] == 0 { return true }
+        i = i + 1
+    }
+    return false
+}
+
+// ---------------------------------------------------------------------------
+// rwire_parse_request
+//
+// Parses a fully-buffered request. On success: ok=true and request fully
+// populated. On any failure: ok=false with a descriptive error_msg; the
+// request struct is empty.
+//
+// "incomplete request" is reserved for the case where no \r\n\r\n has been
+// seen yet, so the caller knows to read more from the socket.
+// ---------------------------------------------------------------------------
+
+pub fn rwire_parse_request(buf: string) HttpRequestParseResult {
+    const header_end = rwire_find_header_end(buf)
+    if header_end < 0 {
+        return HttpRequestParseResult{
+            ok: false,
+            error_msg: "incomplete request",
+            request: rwire_empty_request(),
+        }
+    }
+
+    // Find first CRLF — bounds the request-line.
+    const line_end = rwire_find_crlf(buf, 0, header_end)
+    if line_end < 0 {
+        return HttpRequestParseResult{
+            ok: false,
+            error_msg: "malformed request line",
+            request: rwire_empty_request(),
+        }
+    }
+    const request_line = buf.slice(0, line_end)
+    const parts = rwire_split_request_line(request_line)
+    if not parts.ok {
+        return HttpRequestParseResult{
+            ok: false,
+            error_msg: "malformed request line",
+            request: rwire_empty_request(),
+        }
+    }
+
+    // Method validation: GET or HEAD only.
+    if parts.method != "GET" {
+        if parts.method != "HEAD" {
+            return HttpRequestParseResult{
+                ok: false,
+                error_msg: rcat2("method not allowed: ", parts.method),
+                request: rwire_empty_request(),
+            }
+        }
+    }
+
+    // HTTP version: accept HTTP/1.0 or HTTP/1.1; we treat both the same.
+    if parts.version != "HTTP/1.0" {
+        if parts.version != "HTTP/1.1" {
+            return HttpRequestParseResult{
+                ok: false,
+                error_msg: rcat2("unsupported HTTP version: ", parts.version),
+                request: rwire_empty_request(),
+            }
+        }
+    }
+
+    // Path validation: must start with '/', cannot contain NUL, cannot
+    // exceed the per-request path-byte limit.
+    const raw_path = parts.path
+    if raw_path.len() == 0 {
+        return HttpRequestParseResult{
+            ok: false,
+            error_msg: "empty path",
+            request: rwire_empty_request(),
+        }
+    }
+    if raw_path.len() > rwire_max_path_bytes() {
+        return HttpRequestParseResult{
+            ok: false,
+            error_msg: rcat2("path too long: ", __vela_i64_to_string(raw_path.len())),
+            request: rwire_empty_request(),
+        }
+    }
+    if raw_path[0] != 47 {
+        return HttpRequestParseResult{
+            ok: false,
+            error_msg: "path must start with '/'",
+            request: rwire_empty_request(),
+        }
+    }
+    if rwire_path_has_nul(raw_path) {
+        return HttpRequestParseResult{
+            ok: false,
+            error_msg: "path contains NUL byte",
+            request: rwire_empty_request(),
+        }
+    }
+
+    // Headers (between request-line + 2 (CRLF) and header_end - 2) are
+    // tolerated but ignored. v1 does not require any incoming header.
+
+    const path_no_query = rwire_strip_query(raw_path)
+    return HttpRequestParseResult{
+        ok: true,
+        error_msg: "",
+        request: HttpRequest{
+            method: parts.method,
+            path: path_no_query,
+            has_body: false,
+        },
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Response encoding
+// ---------------------------------------------------------------------------
+//
+// Always emits HTTP/1.1 status line + Content-Length + Content-Type +
+// Connection: close + CRLFCRLF + body. Caller is responsible for stripping
+// the body when the request method was HEAD.
+
+// Like rwire_encode_response but lets the caller specify the
+// Content-Length header independently of the trailing body. Used for HEAD
+// responses where the headers must reflect the would-be body size but the
+// body itself is omitted.
+pub fn rwire_encode_response_with_length(
+    status_code: i64,
+    content_type: string,
+    content_length: i64,
+    body: string,
+) string {
+    const status_str = __vela_i64_to_string(status_code)
+    const len_str = __vela_i64_to_string(content_length)
+    const reason = rwire_status_text(status_code)
+
+    var s = rcat3("HTTP/1.1 ", status_str, " ")
+    s = rcat3(s, reason, "\r\n")
+    s = rcat4(s, "Content-Type: ", content_type, "\r\n")
+    s = rcat4(s, "Content-Length: ", len_str, "\r\n")
+    s = rcat2(s, "Connection: close\r\n")
+    s = rcat2(s, "\r\n")
+    s = rcat2(s, body)
+    return s
+}
+
+pub fn rwire_encode_response(status_code: i64, content_type: string, body: string) string {
+    return rwire_encode_response_with_length(status_code, content_type, body.len(), body)
+}
+
+// Convenience builders. Each returns the full wire bytes for an error
+// response. Body is text/plain with a short human-readable diagnostic.
+
+pub fn rwire_status_404(reason_path: string) string {
+    const body = rcat2("404 Not Found: ", reason_path)
+    return rwire_encode_response(404, "text/plain", body)
+}
+
+pub fn rwire_status_400(reason: string) string {
+    const body = rcat2("400 Bad Request: ", reason)
+    return rwire_encode_response(400, "text/plain", body)
+}
+
+pub fn rwire_status_405() string {
+    return rwire_encode_response(405, "text/plain", "405 Method Not Allowed")
+}
+
+pub fn rwire_status_414() string {
+    return rwire_encode_response(414, "text/plain", "414 URI Too Long")
+}
+
+pub fn rwire_status_500(reason: string) string {
+    const body = rcat2("500 Internal Server Error: ", reason)
+    return rwire_encode_response(500, "text/plain", body)
+}

@@ -1,0 +1,142 @@
+// tools/registry/cli.vl -- R3 subcommand dispatcher for `vela registry serve`.
+//
+// Usage:
+//   vela registry serve --port N --root DIR
+//                       [--bind any|loopback] [--max-requests N] [--verbose]
+
+use tools.registry.serve
+
+fn __vela_get_argc() i32
+fn __vela_get_arg_cstr(i: i32) &u8
+fn __libc_exit(code: i32) void
+
+fn eprintln(s: string) void
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
+
+fn registry_make_arg_string(i: i32) string {
+    return __vela_get_arg_cstr(i)
+}
+
+fn registry_arg_to_i64(s: string) i64 {
+    var v: i64 = 0
+    const n = s.len()
+    if n == 0 { return -1 }
+    var i: i64 = 0
+    while i < n {
+        const c = s[i]
+        if c < 48 { return -1 }
+        if c > 57 { return -1 }
+        v = v * 10 + (c - 48)
+        i = i + 1
+    }
+    return v
+}
+
+fn registry_print_usage() void {
+    eprintln("usage: vela registry serve --port N --root DIR [--bind any|loopback] [--max-requests N] [--verbose]")
+}
+
+fn registry_die(msg: string) void {
+    eprintln(msg)
+    registry_print_usage()
+    __libc_exit(1)
+}
+
+pub fn run_registry(argc: i32) void {
+    // Expect: argv[0]=vela, argv[1]=registry, argv[2]=serve, argv[3..]=flags.
+    if argc < 3 {
+        registry_print_usage()
+        __libc_exit(1)
+    }
+    const sub = registry_make_arg_string(2)
+    if sub != "serve" {
+        eprintln(__vela_string_concat("vela registry: unknown subcommand: ", sub))
+        registry_print_usage()
+        __libc_exit(1)
+    }
+
+    var port: i64 = -1
+    var root = ""
+    var bind_loopback = true
+    var max_requests: i64 = 0
+    var verbose = false
+
+    var i: i32 = 3
+    for i < argc {
+        const arg = registry_make_arg_string(i)
+        if arg == "--port" {
+            if i + 1 >= argc { registry_die("vela registry: --port requires an argument") }
+            port = registry_arg_to_i64(registry_make_arg_string(i + 1))
+            if port < 0 { registry_die("vela registry: invalid --port value") }
+            i = i + 2
+            continue
+        }
+        if arg == "--root" {
+            if i + 1 >= argc { registry_die("vela registry: --root requires an argument") }
+            root = registry_make_arg_string(i + 1)
+            i = i + 2
+            continue
+        }
+        if arg == "--bind" {
+            if i + 1 >= argc { registry_die("vela registry: --bind requires an argument") }
+            const v = registry_make_arg_string(i + 1)
+            if v == "any" {
+                bind_loopback = false
+            } else if v == "loopback" {
+                bind_loopback = true
+            } else {
+                registry_die(__vela_string_concat("vela registry: invalid --bind value: ", v))
+            }
+            i = i + 2
+            continue
+        }
+        if arg == "--max-requests" {
+            if i + 1 >= argc { registry_die("vela registry: --max-requests requires an argument") }
+            max_requests = registry_arg_to_i64(registry_make_arg_string(i + 1))
+            if max_requests < 0 { registry_die("vela registry: invalid --max-requests value") }
+            i = i + 2
+            continue
+        }
+        if arg == "--verbose" {
+            verbose = true
+            i = i + 1
+            continue
+        }
+        registry_die(__vela_string_concat("vela registry: unknown flag: ", arg))
+    }
+
+    if port < 0 {
+        registry_die("vela registry: --port is required")
+    }
+    if root == "" {
+        registry_die("vela registry: --root is required")
+    }
+    // Strip ALL trailing '/' so the lexical containment check in
+    // registry_path_safe (root_n + 1 == '/') succeeds. Operators commonly
+    // pass `--root /srv/foo/` or even `/srv/foo//`; without this every
+    // request would 400. Preserve "/" (filesystem root) -- handle_buffer
+    // has a special-case for it.
+    for root.len() > 1 {
+        if root[root.len() - 1] != 47 { break }
+        root = root.slice(0, root.len() - 1)
+    }
+    if root == "" {
+        registry_die("vela registry: --root resolved to empty after normalization")
+    }
+
+    const r = registry_serve(port, root, max_requests, bind_loopback, verbose)
+    if not registry_serve_ok(&r) {
+        eprintln(registry_serve_error_msg(&r))
+        __libc_exit(1)
+    }
+    if verbose {
+        const handled_str = __vela_i64_to_string(registry_serve_requests_handled(&r))
+        const bytes_str = __vela_i64_to_string(registry_serve_bytes_served(&r))
+        const a = __vela_string_concat("registry: handled ", handled_str)
+        const b = __vela_string_concat(a, " request(s), served ")
+        const c = __vela_string_concat(b, bytes_str)
+        eprintln(__vela_string_concat(c, " bytes"))
+    }
+}

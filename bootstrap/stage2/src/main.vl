@@ -79,6 +79,9 @@ fn run_net_test(argc: i64) void
 // Worker daemon (from tools/worker/cli.vl — dispatched as subcommand)
 fn run_worker(argc: i32) void
 
+// Registry server (from tools/registry/cli.vl — dispatched as subcommand)
+fn run_registry(argc: i32) void
+
 // LSP server (from lsp/main_loop.vl — dispatched as subcommand)
 fn run_lsp() void
 
@@ -679,6 +682,10 @@ fn main() void {
     }
     if first_arg == "worker" {
         run_worker(argc)
+        return
+    }
+    if first_arg == "registry" {
+        run_registry(argc)
         return
     }
 

@@ -1,0 +1,425 @@
+// stdlib/http_client.vl -- Minimal HTTP/1.1 GET client (plain TCP, no TLS).
+//
+// Provides a small client API that the registry client (R2) and other
+// tools can use to fetch resources over plain HTTP. HTTPS is deferred
+// until M9 crypto lands.
+//
+// Public API (all pub fn names are http_*-prefixed to avoid cross-file
+// pub-fn collisions per H-S2-001):
+//   - HttpResponse struct + accessor pub fns
+//   - http_make_get_request(host, path) -- pure builder, used by tests
+//   - http_parse_response(buf)          -- pure parser over a full buffer
+//   - http_get(url)                     -- connect + send + drain + parse
+//
+// Wire format (request):
+//   GET <path> HTTP/1.1\r\n
+//   Host: <host>\r\n
+//   User-Agent: vela-http/1\r\n
+//   Connection: close\r\n
+//   Accept: */*\r\n
+//   \r\n
+//
+// Response handling:
+//   - Status line "HTTP/1.1 <code> <reason>\r\n" -> status_code (i64).
+//   - Headers parsed case-insensitively for Content-Length / Content-Type
+//     / Transfer-Encoding.
+//   - Body is exactly Content-Length bytes when advertised; otherwise the
+//     remainder of the buffer (Connection: close style).
+//   - Transfer-Encoding: chunked is rejected with a clear diagnostic.
+//
+// Hazards observed:
+//   H-S2-001: pub fns are http_*-prefixed (verified unique).
+//   H-S2-002: NO `||` / `&&`. Use `or` / `and` / `not` only.
+//   H-S2-003: cross-module struct reads via accessor pub fns.
+//   H-S2-008: error messages built via __vela_string_concat chains, no
+//             cross-module string interpolation.
+
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
+
+fn net_url_scheme(url: string) string
+fn net_url_host(url: string) string
+fn net_url_port(url: string) i64
+fn net_url_path(url: string) string
+fn net_inaddr_loopback() i64
+fn net_validate_ipv4(addr: string) bool
+fn net_ipv4_to_u32(addr: string) i64
+
+fn tcp_connect(ip: i64, port: i64) i64
+fn tcp_send_str(fd: i64, msg: string) i64
+fn tcp_recv_str(fd: i64, max_len: i64) string
+fn tcp_close(fd: i64) i64
+fn tcp_close_now(fd: i64) i64
+
+// ---------------------------------------------------------------------------
+// Local helpers
+// ---------------------------------------------------------------------------
+
+fn http_cat(a: string, b: string) string { return __vela_string_concat(a, b) }
+fn http_cat3(a: string, b: string, c: string) string {
+    return __vela_string_concat(__vela_string_concat(a, b), c)
+}
+
+fn http_to_lower(c: i64) i64 {
+    if c >= 65 {
+        if c <= 90 { return c + 32 }
+    }
+    return c
+}
+
+fn http_eq_ascii_ci(a: string, b: string) bool {
+    if a.len() != b.len() { return false }
+    var i: i64 = 0
+    for i < a.len() {
+        if http_to_lower(a[i]) != http_to_lower(b[i]) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+fn http_find_substring(s: string, needle: string, from: i64) i64 {
+    const nlen = needle.len()
+    if nlen == 0 { return from }
+    if s.len() < nlen { return 0 - 1 }
+    var i = from
+    const limit = s.len() - nlen + 1
+    for i < limit {
+        if s.slice(i, i + nlen) == needle { return i }
+        i = i + 1
+    }
+    return 0 - 1
+}
+
+fn http_is_ws(c: i64) bool {
+    if c == 32 { return true }
+    if c == 9 { return true }
+    return false
+}
+
+fn http_trim(s: string) string {
+    var lo: i64 = 0
+    var hi: i64 = s.len()
+    for lo < hi {
+        if not http_is_ws(s[lo]) { break }
+        lo = lo + 1
+    }
+    for hi > lo {
+        if not http_is_ws(s[hi - 1]) { break }
+        hi = hi - 1
+    }
+    return s.slice(lo, hi)
+}
+
+fn http_parse_int_str(s: string) i64 {
+    if s.len() == 0 { return 0 - 1 }
+    var v: i64 = 0
+    var i: i64 = 0
+    for i < s.len() {
+        const c = s[i]
+        if c < 48 { return 0 - 1 }
+        if c > 57 { return 0 - 1 }
+        v = v * 10 + (c - 48)
+        i = i + 1
+    }
+    return v
+}
+
+// ---------------------------------------------------------------------------
+// HttpResponse
+// ---------------------------------------------------------------------------
+
+pub struct HttpResponse {
+    ok: bool
+    error_msg: string
+    status_code: i64
+    body: string
+    content_type: string
+    content_length: i64
+    // True when the response parsed successfully but has no Content-Length
+    // header — body is "complete-so-far" but the caller (http_drain) must
+    // keep reading until EOF and then re-parse the full buffer. False for
+    // both definitive success (Content-Length satisfied) and error cases.
+    needs_eof: bool
+}
+
+pub fn http_response_ok(r: &HttpResponse) bool { return r.ok }
+pub fn http_response_error_msg(r: &HttpResponse) string { return r.error_msg }
+pub fn http_response_status_code(r: &HttpResponse) i64 { return r.status_code }
+pub fn http_response_body(r: &HttpResponse) string { return r.body }
+pub fn http_response_content_type(r: &HttpResponse) string { return r.content_type }
+pub fn http_response_content_length(r: &HttpResponse) i64 { return r.content_length }
+pub fn http_response_needs_eof(r: &HttpResponse) bool { return r.needs_eof }
+
+fn http_err(msg: string) HttpResponse {
+    return HttpResponse{
+        ok: false,
+        error_msg: msg,
+        status_code: 0,
+        body: "",
+        content_type: "",
+        content_length: 0 - 1,
+        needs_eof: false,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Request builder
+// ---------------------------------------------------------------------------
+
+pub fn http_make_get_request(host: string, path: string) string {
+    var p = path
+    if p.len() == 0 { p = "/" }
+    var s = http_cat3("GET ", p, " HTTP/1.1\r\n")
+    s = http_cat(s, http_cat3("Host: ", host, "\r\n"))
+    s = http_cat(s, "User-Agent: vela-http/1\r\n")
+    s = http_cat(s, "Connection: close\r\n")
+    s = http_cat(s, "Accept: */*\r\n")
+    s = http_cat(s, "\r\n")
+    return s
+}
+
+// ---------------------------------------------------------------------------
+// Response parser
+// ---------------------------------------------------------------------------
+
+// Parse the status line "HTTP/1.x <code> <reason>". Returns -1 on malformed.
+fn http_parse_status_line(line: string) i64 {
+    const slash = http_find_substring(line, "/", 0)
+    if slash != 4 { return 0 - 1 }
+    if line.slice(0, 4) != "HTTP" { return 0 - 1 }
+    const sp1 = http_find_substring(line, " ", 0)
+    if sp1 < 0 { return 0 - 1 }
+    if sp1 < 8 { return 0 - 1 }
+    const after = sp1 + 1
+    if after >= line.len() { return 0 - 1 }
+    var sp2 = http_find_substring(line, " ", after)
+    if sp2 < 0 { sp2 = line.len() }
+    const code_str = line.slice(after, sp2)
+    if code_str.len() != 3 { return 0 - 1 }
+    const code = http_parse_int_str(code_str)
+    if code < 0 { return 0 - 1 }
+    return code
+}
+
+pub fn http_parse_response(buf: string) HttpResponse {
+    if buf.len() == 0 {
+        return http_err("incomplete response")
+    }
+    const sep = http_find_substring(buf, "\r\n\r\n", 0)
+    if sep < 0 {
+        return http_err("incomplete response")
+    }
+    // Status line: bytes [0 .. first \r\n).
+    const eol = http_find_substring(buf, "\r\n", 0)
+    if eol < 0 {
+        return http_err("malformed status line: no CRLF")
+    }
+    if eol > sep {
+        return http_err("malformed status line: no CRLF before headers end")
+    }
+    const status_line = buf.slice(0, eol)
+    const code = http_parse_status_line(status_line)
+    if code < 0 {
+        return http_err(http_cat("malformed status line: ", status_line))
+    }
+
+    // Walk headers between [eol+2 .. sep) splitting on \r\n.
+    var content_length: i64 = 0 - 1
+    var content_type = ""
+    var line_start = eol + 2
+    for line_start < sep {
+        var line_end = http_find_substring(buf, "\r\n", line_start)
+        if line_end < 0 { line_end = sep }
+        if line_end > sep { line_end = sep }
+        if line_end <= line_start {
+            line_start = line_end + 2
+            continue
+        }
+        const header = buf.slice(line_start, line_end)
+        const colon = http_find_substring(header, ":", 0)
+        if colon > 0 {
+            const key = http_trim(header.slice(0, colon))
+            const val = http_trim(header.slice(colon + 1, header.len()))
+            if http_eq_ascii_ci(key, "content-length") {
+                const cl = http_parse_int_str(val)
+                if cl >= 0 { content_length = cl }
+            }
+            if http_eq_ascii_ci(key, "content-type") {
+                content_type = val
+            }
+            if http_eq_ascii_ci(key, "transfer-encoding") {
+                // Reject any chunked transfer-encoding form.
+                if http_substr_ci_contains(val, "chunked") {
+                    return http_err("http: chunked transfer encoding not supported")
+                }
+            }
+        }
+        line_start = line_end + 2
+    }
+
+    const body_start = sep + 4
+    var body = ""
+    var final_len = content_length
+    var needs_eof = false
+    if content_length >= 0 {
+        const have = buf.len() - body_start
+        if have < content_length {
+            return http_err("incomplete response")
+        }
+        body = buf.slice(body_start, body_start + content_length)
+    } else {
+        // No Content-Length advertised: body = remainder so far. The
+        // caller (http_drain) must keep reading until EOF, since we
+        // cannot tell from headers alone whether more bytes are coming.
+        if body_start < buf.len() {
+            body = buf.slice(body_start, buf.len())
+        }
+        final_len = body.len()
+        needs_eof = true
+    }
+
+    var ok_flag = false
+    if code >= 200 {
+        if code <= 299 { ok_flag = true }
+    }
+    var err_msg = ""
+    if not ok_flag {
+        err_msg = http_cat("http: status ", __vela_i64_to_string(code))
+    }
+    return HttpResponse{
+        ok: ok_flag,
+        error_msg: err_msg,
+        status_code: code,
+        body: body,
+        content_type: content_type,
+        content_length: final_len,
+        needs_eof: needs_eof,
+    }
+}
+
+// Case-insensitive substring search, ASCII only. Used only for the
+// Transfer-Encoding chunked check (small inputs).
+fn http_substr_ci_contains(haystack: string, needle: string) bool {
+    if needle.len() == 0 { return true }
+    if haystack.len() < needle.len() { return false }
+    var i: i64 = 0
+    const limit = haystack.len() - needle.len() + 1
+    for i < limit {
+        if http_eq_ascii_ci(haystack.slice(i, i + needle.len()), needle) {
+            return true
+        }
+        i = i + 1
+    }
+    return false
+}
+
+// ---------------------------------------------------------------------------
+// Host resolution (mirrors brt_resolve_address restrictions: dotted IPv4,
+// "localhost", "127.0.0.1" only -- no DNS).
+// ---------------------------------------------------------------------------
+
+fn http_resolve_host(host: string) i64 {
+    if host == "localhost" { return net_inaddr_loopback() }
+    if host == "127.0.0.1" { return net_inaddr_loopback() }
+    if net_validate_ipv4(host) { return net_ipv4_to_u32(host) }
+    return 0 - 1
+}
+
+// ---------------------------------------------------------------------------
+// http_get: full GET round-trip
+// ---------------------------------------------------------------------------
+
+fn http_send_all(fd: i64, payload: string) bool {
+    var sent: i64 = 0
+    const total = payload.len()
+    var attempts: i64 = 0
+    for sent < total {
+        const remaining = payload.slice(sent, total)
+        const n = tcp_send_str(fd, remaining)
+        if n <= 0 { return false }
+        sent = sent + n
+        attempts = attempts + 1
+        if attempts > 65536 { return false }
+    }
+    return true
+}
+
+// Drain the connection until either the parser succeeds or peer closes.
+// Mirrors brt_recv_response: bounded loop, parse-on-progress.
+//
+// Termination rules (parser invariants):
+//   * ok=true,  needs_eof=false -> definitive success (CL satisfied).
+//   * ok=false, needs_eof=false, error_msg="incomplete response"
+//                                  -> headers/body not fully buffered yet.
+//   * ok=false, needs_eof=false, error_msg!="incomplete response"
+//                                  -> definitive protocol error
+//                                     (malformed status line, chunked TE, ...).
+//   * needs_eof=true             -> headers parsed but no Content-Length;
+//                                   must keep draining until EOF, then re-parse
+//                                   to capture the full body. Applies to BOTH
+//                                   2xx (ok=true) and non-2xx (ok=false) --
+//                                   the latter is the 4xx/5xx-without-CL case
+//                                   that previously returned a truncated body.
+fn http_drain(fd: i64) HttpResponse {
+    var buf = ""
+    var loops: i64 = 0
+    for loops < 65536 {
+        const probe = http_parse_response(buf)
+        // Definitive protocol error: bail without further reads.
+        if not probe.ok and not probe.needs_eof and probe.error_msg != "incomplete response" {
+            return probe
+        }
+        // Definitive success: CL satisfied, no further reads needed.
+        if probe.ok and not probe.needs_eof {
+            return probe
+        }
+        // Otherwise: either still incomplete, or headers parsed but no
+        // Content-Length (needs_eof=true, regardless of ok). Keep reading.
+        const chunk = tcp_recv_str(fd, 65536)
+        if chunk.len() == 0 {
+            // Peer closed. Re-parse: if Content-Length was missing the
+            // parser will accept the buffer-as-body path.
+            if buf.len() == 0 {
+                return http_err("http: peer closed before any response")
+            }
+            return http_parse_response(buf)
+        }
+        buf = http_cat(buf, chunk)
+        loops = loops + 1
+    }
+    return http_err("http: response read loop bound exceeded")
+}
+
+pub fn http_get(url: string) HttpResponse {
+    const scheme = net_url_scheme(url)
+    if scheme == "" {
+        return http_err(http_cat("http: missing URL scheme: ", url))
+    }
+    if scheme != "http" {
+        return http_err(http_cat3("http: unsupported scheme '", scheme, "': only plain http is supported (TLS/https deferred)"))
+    }
+    const host = net_url_host(url)
+    if host.len() == 0 {
+        return http_err(http_cat("http: missing host in URL: ", url))
+    }
+    var port = net_url_port(url)
+    if port <= 0 { port = 80 }
+    const path = net_url_path(url)
+
+    const ip = http_resolve_host(host)
+    if ip < 0 {
+        return http_err(http_cat("http: cannot resolve host (only dotted IPv4 / 127.0.0.1 / localhost supported): ", host))
+    }
+    const fd = tcp_connect(ip, port)
+    if fd <= 0 {
+        return http_err(http_cat3("http: connect failed to ", host, http_cat(":", __vela_i64_to_string(port))))
+    }
+    const req = http_make_get_request(host, path)
+    if not http_send_all(fd, req) {
+        tcp_close_now(fd)
+        return http_err(http_cat("http: send failed for ", url))
+    }
+    const resp = http_drain(fd)
+    tcp_close(fd)
+    return resp
+}

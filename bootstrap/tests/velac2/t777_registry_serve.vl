@@ -1,0 +1,442 @@
+// t777_registry_serve.vl -- R3 unit + (env-gated) e2e tests for
+// `vela registry serve`. Always-run tests cover the wire codec and the
+// pure handler (`registry_handle_buffer`) against a freshly created
+// document root under TEST_TMPDIR. The final test spawns a real
+// `vela registry serve --max-requests 1` and round-trips a GET via TCP;
+// it skips unless VELA_REGISTRY_BIN is set AND fork is supported.
+// EXPECT: exit:0
+
+use std.fs
+use std.fs_io
+use tools.registry.wire
+use tools.registry.serve
+use tools.mod.build_executor
+
+fn eprintln(s: string) void
+fn getenv(name: string) &u8
+fn __libc_strlen(s: &u8) u64
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
+fn __vela_thread_sleep_ns(ns: i64) void
+
+// TCP for the e2e test.
+fn tcp_connect_loopback(port: i64) i64
+fn tcp_send_str(fd: i64, msg: string) i64
+fn tcp_recv_str(fd: i64, max_len: i64) string
+fn tcp_close(fd: i64) i64
+
+// ---- Helpers ----
+
+fn t777_str_contains(haystack: string, needle: string) bool {
+    if needle.len() == 0 { return true }
+    if haystack.len() < needle.len() { return false }
+    var i: i64 = 0
+    const limit = haystack.len() - needle.len() + 1
+    while i < limit {
+        if haystack.slice(i, i + needle.len()) == needle { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn t777_starts_with(s: string, prefix: string) bool {
+    if prefix.len() == 0 { return true }
+    if s.len() < prefix.len() { return false }
+    return s.slice(0, prefix.len()) == prefix
+}
+
+fn t777_tmp_root() string {
+    const p = getenv("TEST_TMPDIR")
+    if p == 0 { return "" }
+    return string{ ptr: p, len: __libc_strlen(p) }
+}
+
+fn t777_getenv_str(name: string) string {
+    const raw = getenv(name)
+    if raw == 0 { return "" }
+    return string{ ptr: raw, len: __libc_strlen(raw) }
+}
+
+// Build a fresh document root with two test files. Returns the root path
+// (or "" on failure).
+fn t777_setup_root() string {
+    const tmp = t777_tmp_root()
+    if tmp == "" { return "" }
+    const root = fs_path_join(tmp, "t777_registry_root")
+    if not fs_write_ok(fs_make_dir_p(root, 493)) { return "" }
+    if not fs_write_ok(fs_write_file(fs_path_join(root, "hello.json"), "\{\"ok\":1\}")) { return "" }
+    const sub = fs_path_join(root, "pkgs")
+    if not fs_write_ok(fs_make_dir_p(sub, 493)) { return "" }
+    const sub_foo = fs_path_join(sub, "foo")
+    if not fs_write_ok(fs_make_dir_p(sub_foo, 493)) { return "" }
+    if not fs_write_ok(fs_write_file(fs_path_join(sub_foo, "index.json"), "\{\"name\":\"foo\"\}")) { return "" }
+    return root
+}
+
+fn t777_make_get(path: string) string {
+    var s = __vela_string_concat("GET ", path)
+    s = __vela_string_concat(s, " HTTP/1.1\r\nHost: x\r\n\r\n")
+    return s
+}
+
+fn t777_make_head(path: string) string {
+    var s = __vela_string_concat("HEAD ", path)
+    s = __vela_string_concat(s, " HTTP/1.1\r\nHost: x\r\n\r\n")
+    return s
+}
+
+fn t777_make_post(path: string) string {
+    var s = __vela_string_concat("POST ", path)
+    s = __vela_string_concat(s, " HTTP/1.1\r\nHost: x\r\n\r\n")
+    return s
+}
+
+// ---- Wire-codec tests ----
+
+fn t777_test_encode_response_basic() i32 {
+    const got = rwire_encode_response(200, "text/plain", "hi")
+    const want = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 2\r\nConnection: close\r\n\r\nhi"
+    if got != want { return 11 }
+    return 0
+}
+
+fn t777_test_parse_request_basic() i32 {
+    const buf = "GET /hello.json HTTP/1.1\r\nHost: x\r\n\r\n"
+    const parsed = rwire_parse_request(buf)
+    if not rwire_parse_ok(&parsed) { return 21 }
+    const req = rwire_parse_request_get(&parsed)
+    if rwire_request_method(&req) != "GET" { return 22 }
+    if rwire_request_path(&req) != "/hello.json" { return 23 }
+    return 0
+}
+
+fn t777_test_parse_request_strips_query() i32 {
+    const buf = "GET /a?b=c HTTP/1.1\r\nHost: x\r\n\r\n"
+    const parsed = rwire_parse_request(buf)
+    if not rwire_parse_ok(&parsed) { return 31 }
+    const req = rwire_parse_request_get(&parsed)
+    if rwire_request_path(&req) != "/a" { return 32 }
+    return 0
+}
+
+fn t777_test_parse_request_method_not_allowed() i32 {
+    const buf = "POST /x HTTP/1.1\r\n\r\n"
+    const parsed = rwire_parse_request(buf)
+    if rwire_parse_ok(&parsed) { return 41 }
+    if not t777_str_contains(rwire_parse_error_msg(&parsed), "method not allowed") { return 42 }
+    return 0
+}
+
+fn t777_test_parse_request_incomplete() i32 {
+    const buf = "GET /x HTTP/1.1\r\nHost: x\r\n"
+    const parsed = rwire_parse_request(buf)
+    if rwire_parse_ok(&parsed) { return 51 }
+    if rwire_parse_error_msg(&parsed) != "incomplete request" { return 52 }
+    return 0
+}
+
+// ---- registry_handle_buffer tests (require TEST_TMPDIR) ----
+
+fn t777_test_handle_get_json() i32 {
+    const root = t777_setup_root()
+    if root == "" { return 0 }
+    const wire = registry_handle_buffer(t777_make_get("/hello.json"), root)
+    if not t777_starts_with(wire, "HTTP/1.1 200 OK\r\n") { return 61 }
+    if not t777_str_contains(wire, "Content-Type: application/json\r\n") { return 62 }
+    if not t777_str_contains(wire, "Content-Length: 8\r\n") { return 63 }
+    if not t777_str_contains(wire, "Connection: close\r\n") { return 64 }
+    if not t777_str_contains(wire, "\r\n\r\n\{\"ok\":1\}") { return 65 }
+    return 0
+}
+
+fn t777_test_handle_get_subdir() i32 {
+    const root = t777_setup_root()
+    if root == "" { return 0 }
+    const wire = registry_handle_buffer(t777_make_get("/pkgs/foo/index.json"), root)
+    if not t777_starts_with(wire, "HTTP/1.1 200 OK\r\n") { return 71 }
+    if not t777_str_contains(wire, "Content-Type: application/json\r\n") { return 72 }
+    if not t777_str_contains(wire, "\{\"name\":\"foo\"\}") { return 73 }
+    return 0
+}
+
+fn t777_test_handle_head_no_body() i32 {
+    const root = t777_setup_root()
+    if root == "" { return 0 }
+    const wire = registry_handle_buffer(t777_make_head("/hello.json"), root)
+    if not t777_starts_with(wire, "HTTP/1.1 200 OK\r\n") { return 81 }
+    // Content-Length is preserved on HEAD even though body is omitted.
+    if not t777_str_contains(wire, "Content-Length: 8\r\n") { return 82 }
+    // Body is dropped: no "\{\"ok\":1\}" anywhere.
+    if t777_str_contains(wire, "\{\"ok\":1\}") { return 83 }
+    // Wire must contain the CRLFCRLF header terminator (no body follows
+    // on HEAD). We verify via str_contains rather than .len()-based
+    // slicing to sidestep cross-module string-return type hazards
+    // (cf. P-LIVE-038 family).
+    if not t777_str_contains(wire, "Connection: close\r\n\r\n") { return 84 }
+    return 0
+}
+
+fn t777_test_handle_missing_file() i32 {
+    const root = t777_setup_root()
+    if root == "" { return 0 }
+    const wire = registry_handle_buffer(t777_make_get("/missing.json"), root)
+    if not t777_starts_with(wire, "HTTP/1.1 404 Not Found\r\n") { return 91 }
+    if not t777_str_contains(wire, "/missing.json") { return 92 }
+    return 0
+}
+
+fn t777_test_handle_path_traversal_dotdot() i32 {
+    const root = t777_setup_root()
+    if root == "" { return 0 }
+    const wire = registry_handle_buffer(t777_make_get("/../etc/passwd"), root)
+    if not t777_starts_with(wire, "HTTP/1.1 400 Bad Request\r\n") { return 101 }
+    if not t777_str_contains(wire, "parent-directory") { return 102 }
+    return 0
+}
+
+fn t777_test_handle_dotfile_blocked() i32 {
+    const root = t777_setup_root()
+    if root == "" { return 0 }
+    const wire = registry_handle_buffer(t777_make_get("/.hidden"), root)
+    if not t777_starts_with(wire, "HTTP/1.1 400 Bad Request\r\n") { return 111 }
+    if not t777_str_contains(wire, "dotfile") { return 112 }
+    return 0
+}
+
+fn t777_test_handle_deep_traversal() i32 {
+    const root = t777_setup_root()
+    if root == "" { return 0 }
+    const wire = registry_handle_buffer(t777_make_get("/../../etc/passwd"), root)
+    if not t777_starts_with(wire, "HTTP/1.1 400 Bad Request\r\n") { return 121 }
+    return 0
+}
+
+fn t777_test_handle_double_slash() i32 {
+    const root = t777_setup_root()
+    if root == "" { return 0 }
+    const wire = registry_handle_buffer(t777_make_get("//absolute"), root)
+    if not t777_starts_with(wire, "HTTP/1.1 400 Bad Request\r\n") { return 131 }
+    if not t777_str_contains(wire, "double slash") { return 132 }
+    return 0
+}
+
+fn t777_test_handle_method_not_allowed() i32 {
+    const root = t777_setup_root()
+    if root == "" { return 0 }
+    const wire = registry_handle_buffer(t777_make_post("/whatever"), root)
+    if not t777_starts_with(wire, "HTTP/1.1 405 Method Not Allowed\r\n") { return 141 }
+    return 0
+}
+
+fn t777_test_handle_malformed_request_line() i32 {
+    const root = t777_setup_root()
+    if root == "" { return 0 }
+    // No spaces — completely malformed request line.
+    const wire = registry_handle_buffer("GARBAGE\r\n\r\n", root)
+    if not t777_starts_with(wire, "HTTP/1.1 400 Bad Request\r\n") { return 151 }
+    return 0
+}
+
+// ---- Trailing-slash root must not 400 every request (R3 fix). ----
+fn t777_test_handle_trailing_slash_root() i32 {
+    const root = t777_setup_root()
+    if root == "" { return 0 }
+    const root_slash = __vela_string_concat(root, "/")
+    const wire = registry_handle_buffer(t777_make_get("/hello.json"), root_slash)
+    if not t777_starts_with(wire, "HTTP/1.1 200 OK\r\n") { return 161 }
+    if not t777_str_contains(wire, "\{\"ok\":1\}") { return 162 }
+    return 0
+}
+
+// ---- Multiple trailing slashes on root must collapse cleanly. ----
+fn t777_test_handle_multiple_trailing_slash_root() i32 {
+    const root = t777_setup_root()
+    if root == "" { return 0 }
+    const root_slashes = __vela_string_concat(root, "///")
+    const wire = registry_handle_buffer(t777_make_get("/hello.json"), root_slashes)
+    if not t777_starts_with(wire, "HTTP/1.1 200 OK\r\n") { return 1611 }
+    if not t777_str_contains(wire, "\{\"ok\":1\}") { return 1612 }
+    return 0
+}
+
+// ---- root == "/" must not 400 path-safe lookups. We don't read a real
+//      file (sandbox-dependent); a 404 on a guaranteed-missing path is
+//      proof that registry_path_safe accepted root="/" instead of 400'ing.
+fn t777_test_handle_root_filesystem_root() i32 {
+    const wire = registry_handle_buffer(t777_make_get("/__t777_definitely_missing_xyz"), "/")
+    // Either 404 (path-safe passed, file absent) is acceptable. A 400
+    // would mean path-safety wrongly rejected root="/".
+    if not t777_starts_with(wire, "HTTP/1.1 404 Not Found\r\n") { return 1621 }
+    return 0
+}
+
+// ---- URIs longer than rwire_max_path_bytes() must yield 414. ----
+fn t777_long_path_str(n: i64) string {
+    var s = "/"
+    var chunk = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    while s.len() < n {
+        s = __vela_string_concat(s, chunk)
+    }
+    return s
+}
+
+fn t777_test_handle_uri_too_long() i32 {
+    const root = t777_setup_root()
+    if root == "" { return 0 }
+    const long_path = t777_long_path_str(5000)
+    const wire = registry_handle_buffer(t777_make_get(long_path), root)
+    if not t777_starts_with(wire, "HTTP/1.1 414 ") { return 171 }
+    return 0
+}
+
+// ---- E2E test (env-gated) ----
+
+fn t777_one(s: string) List<string> {
+    var xs = List<string>.new()
+    xs.push(s)
+    return xs
+}
+
+fn t777_true_path() string {
+    const bin_true = "/bin/true"
+    var argv = List<string>.new()
+    argv.push(bin_true)
+    const p = proc_spawn_local(&argv)
+    if p == -1 { return bin_true }
+    if p > 0 {
+        proc_wait_blocking(p)
+        return bin_true
+    }
+    return "/usr/bin/true"
+}
+
+fn t777_fork_supported() bool {
+    var argv = List<string>.new()
+    argv.push(t777_true_path())
+    const pid = proc_spawn_local(&argv)
+    if pid <= 0 { return false }
+    var tries: i64 = 0
+    for tries < 50 {
+        const rc = proc_try_reap(pid)
+        if rc == -1 {
+            __vela_thread_sleep_ns(1000000)
+        } else {
+            return rc == 0
+        }
+        tries = tries + 1
+    }
+    proc_wait_blocking(pid)
+    return false
+}
+
+fn t777_test_e2e_live_serve() i32 {
+    const bin = t777_getenv_str("VELA_REGISTRY_BIN")
+    if bin == "" {
+        eprintln("t777: SKIP e2e_live_serve (VELA_REGISTRY_BIN unset)")
+        return 0
+    }
+    if not t777_fork_supported() {
+        eprintln("t777: SKIP e2e_live_serve (fork unsupported)")
+        return 0
+    }
+    const root = t777_setup_root()
+    if root == "" {
+        eprintln("t777: SKIP e2e_live_serve (no TEST_TMPDIR)")
+        return 0
+    }
+
+    const port: i64 = 47777
+    const port_str = __vela_i64_to_string(port)
+    var argv = List<string>.new()
+    argv.push(bin)
+    argv.push("registry")
+    argv.push("serve")
+    argv.push("--port")
+    argv.push(port_str)
+    argv.push("--root")
+    argv.push(root)
+    argv.push("--max-requests")
+    argv.push("1")
+    argv.push("--bind")
+    argv.push("loopback")
+    const pid = proc_spawn_local(&argv)
+    if pid <= 0 {
+        eprintln("t777: SKIP e2e_live_serve (registry spawn failed)")
+        return 0
+    }
+    // Give the registry time to bind.
+    __vela_thread_sleep_ns(100000000)
+
+    const cfd = tcp_connect_loopback(port)
+    if cfd <= 0 {
+        proc_wait_blocking(pid)
+        return 161
+    }
+    const sent = tcp_send_str(cfd, t777_make_get("/hello.json"))
+    if sent <= 0 {
+        tcp_close(cfd)
+        proc_wait_blocking(pid)
+        return 162
+    }
+    // Drain the response — single recv is sufficient for our small body.
+    var resp = ""
+    var rdrains: i64 = 0
+    for rdrains < 16 {
+        const chunk = tcp_recv_str(cfd, 4096)
+        if chunk.len() == 0 { break }
+        resp = __vela_string_concat(resp, chunk)
+        if t777_str_contains(resp, "\{\"ok\":1\}") { break }
+        rdrains = rdrains + 1
+    }
+    tcp_close(cfd)
+    proc_wait_blocking(pid)
+
+    if not t777_starts_with(resp, "HTTP/1.1 200 OK\r\n") { return 163 }
+    if not t777_str_contains(resp, "Content-Type: application/json\r\n") { return 164 }
+    if not t777_str_contains(resp, "\{\"ok\":1\}") { return 165 }
+    return 0
+}
+
+fn main() i32 {
+    var rc = t777_test_encode_response_basic()
+    if rc != 0 { return rc }
+    rc = t777_test_parse_request_basic()
+    if rc != 0 { return rc }
+    rc = t777_test_parse_request_strips_query()
+    if rc != 0 { return rc }
+    rc = t777_test_parse_request_method_not_allowed()
+    if rc != 0 { return rc }
+    rc = t777_test_parse_request_incomplete()
+    if rc != 0 { return rc }
+    rc = t777_test_handle_get_json()
+    if rc != 0 { return rc }
+    rc = t777_test_handle_get_subdir()
+    if rc != 0 { return rc }
+    rc = t777_test_handle_head_no_body()
+    if rc != 0 { return rc }
+    rc = t777_test_handle_missing_file()
+    if rc != 0 { return rc }
+    rc = t777_test_handle_path_traversal_dotdot()
+    if rc != 0 { return rc }
+    rc = t777_test_handle_dotfile_blocked()
+    if rc != 0 { return rc }
+    rc = t777_test_handle_deep_traversal()
+    if rc != 0 { return rc }
+    rc = t777_test_handle_double_slash()
+    if rc != 0 { return rc }
+    rc = t777_test_handle_method_not_allowed()
+    if rc != 0 { return rc }
+    rc = t777_test_handle_malformed_request_line()
+    if rc != 0 { return rc }
+    rc = t777_test_handle_trailing_slash_root()
+    if rc != 0 { return rc }
+    rc = t777_test_handle_multiple_trailing_slash_root()
+    if rc != 0 { return rc }
+    rc = t777_test_handle_root_filesystem_root()
+    if rc != 0 { return rc }
+    rc = t777_test_handle_uri_too_long()
+    if rc != 0 { return rc }
+    rc = t777_test_e2e_live_serve()
+    if rc != 0 { return rc }
+    return 0
+}

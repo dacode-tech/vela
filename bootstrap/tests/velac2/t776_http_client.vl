@@ -1,0 +1,305 @@
+// t776_http_client.vl -- Plain HTTP/1.1 GET client unit tests.
+//
+// Always-run unit tests exercise the pure parser / request builder over
+// synthetic buffers; no network access required. An optional env-gated
+// end-to-end smoke test runs when VELA_HTTP_TEST_URL is set.
+//
+// EXPECT: exit:0
+
+use std.http_client
+
+fn eprintln(s: string) void
+fn getenv(name: string) &u8
+fn __libc_strlen(s: &u8) u64
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
+
+fn t776_concat(a: string, b: string) string { return __vela_string_concat(a, b) }
+fn t776_concat3(a: string, b: string, c: string) string {
+    return __vela_string_concat(__vela_string_concat(a, b), c)
+}
+
+fn t776_str_contains(haystack: string, needle: string) bool {
+    if needle.len() == 0 { return true }
+    if haystack.len() < needle.len() { return false }
+    var i: i64 = 0
+    const limit = haystack.len() - needle.len() + 1
+    while i < limit {
+        if haystack.slice(i, i + needle.len()) == needle { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn t776_getenv_str(name: string) string {
+    const raw = getenv(name)
+    if raw == 0 { return "" }
+    return string{ ptr: raw, len: __libc_strlen(raw) }
+}
+
+// ---- 1. 200 OK with Content-Length ----
+fn t776_test_ok_with_length() i32 {
+    const buf = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 11\r\n\r\nhello world"
+    const r = http_parse_response(buf)
+    if not http_response_ok(&r) { return 11 }
+    if http_response_status_code(&r) != 200 { return 12 }
+    if http_response_body(&r) != "hello world" { return 13 }
+    if http_response_content_length(&r) != 11 { return 14 }
+    if http_response_content_type(&r) != "text/plain" { return 15 }
+    if http_response_error_msg(&r) != "" { return 16 }
+    return 0
+}
+
+// ---- 2. 200 OK without Content-Length, Connection: close style ----
+fn t776_test_ok_no_length() i32 {
+    const buf = "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nbody-without-length"
+    const r = http_parse_response(buf)
+    if not http_response_ok(&r) { return 21 }
+    if http_response_status_code(&r) != 200 { return 22 }
+    if http_response_body(&r) != "body-without-length" { return 23 }
+    if http_response_content_length(&r) != 19 { return 24 }
+    return 0
+}
+
+// ---- 3. 404 Not Found preserves body and reports error ----
+fn t776_test_not_found() i32 {
+    const buf = "HTTP/1.1 404 Not Found\r\nContent-Length: 9\r\n\r\nnot here!"
+    const r = http_parse_response(buf)
+    if http_response_ok(&r) { return 31 }
+    if http_response_status_code(&r) != 404 { return 32 }
+    if http_response_body(&r) != "not here!" { return 33 }
+    if http_response_error_msg(&r).len() == 0 { return 34 }
+    if not t776_str_contains(http_response_error_msg(&r), "404") { return 35 }
+    return 0
+}
+
+// ---- 4. 500 Internal Server Error ----
+fn t776_test_server_error() i32 {
+    const buf = "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\n\r\n"
+    const r = http_parse_response(buf)
+    if http_response_ok(&r) { return 41 }
+    if http_response_status_code(&r) != 500 { return 42 }
+    if http_response_body(&r) != "" { return 43 }
+    return 0
+}
+
+// ---- 5. Malformed status line ----
+fn t776_test_bad_status() i32 {
+    const buf = "HTLP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"
+    const r = http_parse_response(buf)
+    if http_response_ok(&r) { return 51 }
+    if http_response_status_code(&r) != 0 { return 52 }
+    if http_response_error_msg(&r).len() == 0 { return 53 }
+    if not t776_str_contains(http_response_error_msg(&r), "malformed") { return 54 }
+    return 0
+}
+
+// ---- 6. Incomplete: missing CRLFCRLF ----
+fn t776_test_incomplete() i32 {
+    const buf = "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n"
+    const r = http_parse_response(buf)
+    if http_response_ok(&r) { return 61 }
+    if http_response_error_msg(&r) != "incomplete response" { return 62 }
+    return 0
+}
+
+// ---- 7. Header lookup is case-insensitive ----
+fn t776_test_header_ci() i32 {
+    const buf = "HTTP/1.1 200 OK\r\ncontent-length: 5\r\nCONTENT-TYPE: app/x\r\n\r\nhello"
+    const r = http_parse_response(buf)
+    if not http_response_ok(&r) { return 71 }
+    if http_response_content_length(&r) != 5 { return 72 }
+    if http_response_content_type(&r) != "app/x" { return 73 }
+    if http_response_body(&r) != "hello" { return 74 }
+    return 0
+}
+
+// ---- 8. Reject Transfer-Encoding: chunked ----
+fn t776_test_reject_chunked() i32 {
+    const buf = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n"
+    const r = http_parse_response(buf)
+    if http_response_ok(&r) { return 81 }
+    if not t776_str_contains(http_response_error_msg(&r), "chunked") { return 82 }
+    return 0
+}
+
+// ---- 8b. Reject chunked case-insensitively (uppercase) ----
+fn t776_test_reject_chunked_upper() i32 {
+    const buf = "HTTP/1.1 200 OK\r\nTransfer-Encoding: CHUNKED\r\n\r\n0\r\n\r\n"
+    const r = http_parse_response(buf)
+    if http_response_ok(&r) { return 821 }
+    if not t776_str_contains(http_response_error_msg(&r), "chunked") { return 822 }
+    return 0
+}
+
+// ---- 8c. Reject chunked case-insensitively (mixed case) ----
+fn t776_test_reject_chunked_mixed() i32 {
+    const buf = "HTTP/1.1 200 OK\r\nTransfer-Encoding: Chunked\r\n\r\n0\r\n\r\n"
+    const r = http_parse_response(buf)
+    if http_response_ok(&r) { return 831 }
+    if not t776_str_contains(http_response_error_msg(&r), "chunked") { return 832 }
+    return 0
+}
+
+// ---- 8d. Reject chunked when it appears in a list ----
+fn t776_test_reject_chunked_list() i32 {
+    const buf = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked, gzip\r\n\r\n0\r\n\r\n"
+    const r = http_parse_response(buf)
+    if http_response_ok(&r) { return 841 }
+    if not t776_str_contains(http_response_error_msg(&r), "chunked") { return 842 }
+    return 0
+}
+
+// ---- 8e. HTTP/1.0 status line is accepted ----
+fn t776_test_http10_status() i32 {
+    const buf = "HTTP/1.0 200 OK\r\nContent-Length: 5\r\n\r\nhello"
+    const r = http_parse_response(buf)
+    if not http_response_ok(&r) { return 851 }
+    if http_response_status_code(&r) != 200 { return 852 }
+    if http_response_body(&r) != "hello" { return 853 }
+    return 0
+}
+
+// ---- 8f. Connection: close, no Content-Length: needs_eof flagged ----
+fn t776_test_needs_eof_when_no_length() i32 {
+    const buf = "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nbody-without-length"
+    const r = http_parse_response(buf)
+    if not http_response_ok(&r) { return 861 }
+    if not http_response_needs_eof(&r) { return 862 }
+    return 0
+}
+
+// ---- 8g. Content-Length present: needs_eof must be false ----
+fn t776_test_needs_eof_false_with_length() i32 {
+    const buf = "HTTP/1.1 200 OK\r\nContent-Length: 11\r\n\r\nhello world"
+    const r = http_parse_response(buf)
+    if not http_response_ok(&r) { return 871 }
+    if http_response_needs_eof(&r) { return 872 }
+    return 0
+}
+
+// ---- 8h. 4xx without Content-Length: needs_eof must be true so http_drain
+//          keeps reading until peer EOF (regression: previously returned a
+//          truncated body because http_drain bailed on ok=false). ----
+fn t776_test_404_no_length_needs_eof() i32 {
+    // First "recv": status line + headers + partial body.
+    const buf1 = "HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\nNot fou"
+    const r1 = http_parse_response(buf1)
+    if http_response_ok(&r1) { return 881 }
+    if http_response_status_code(&r1) != 404 { return 882 }
+    // Critical: needs_eof must be true so http_drain keeps draining.
+    if not http_response_needs_eof(&r1) { return 883 }
+    // After concatenating the rest and EOF, the re-parse captures the
+    // full body.
+    const buf2 = "HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\nNot found here."
+    const r2 = http_parse_response(buf2)
+    if http_response_ok(&r2) { return 884 }
+    if http_response_status_code(&r2) != 404 { return 885 }
+    if not http_response_needs_eof(&r2) { return 886 }
+    if http_response_body(&r2) != "Not found here." { return 887 }
+    return 0
+}
+
+// ---- 8i. 5xx without Content-Length: same needs_eof contract. ----
+fn t776_test_500_no_length_needs_eof() i32 {
+    const buf = "HTTP/1.1 500 Internal Server Error\r\nConnection: close\r\n\r\nboom"
+    const r = http_parse_response(buf)
+    if http_response_ok(&r) { return 891 }
+    if http_response_status_code(&r) != 500 { return 892 }
+    if not http_response_needs_eof(&r) { return 893 }
+    if http_response_body(&r) != "boom" { return 894 }
+    return 0
+}
+
+// ---- 9. Request builder produces the expected wire bytes ----
+fn t776_test_make_request() i32 {
+    const got: string = http_make_get_request("example.com", "/foo")
+    const want = "GET /foo HTTP/1.1\r\nHost: example.com\r\nUser-Agent: vela-http/1\r\nConnection: close\r\nAccept: */*\r\n\r\n"
+    if got.len() != want.len() {
+        eprintln(t776_concat3("t776: got_len=", __vela_i64_to_string(got.len()),
+            t776_concat(" want_len=", __vela_i64_to_string(want.len()))))
+        return 91
+    }
+    var i: i64 = 0
+    while i < want.len() {
+        if got[i] != want[i] { return 92 }
+        i = i + 1
+    }
+    // Empty path defaults to "/"
+    const got2: string = http_make_get_request("example.com", "")
+    if not t776_str_contains(got2, "GET / HTTP/1.1\r\n") { return 93 }
+    return 0
+}
+
+// ---- 10. Scheme rejection: https short-circuits to ok=false ----
+fn t776_test_https_rejected() i32 {
+    const r = http_get("https://example.com/")
+    if http_response_ok(&r) { return 101 }
+    if not t776_str_contains(http_response_error_msg(&r), "scheme") { return 102 }
+    if not t776_str_contains(http_response_error_msg(&r), "http") { return 103 }
+    // Missing scheme is also rejected.
+    const r2 = http_get("example.com/")
+    if http_response_ok(&r2) { return 104 }
+    return 0
+}
+
+// ---- Optional env-gated end-to-end test ----
+fn t776_test_e2e_env() i32 {
+    const url = t776_getenv_str("VELA_HTTP_TEST_URL")
+    if url == "" {
+        eprintln("t776: SKIP e2e (VELA_HTTP_TEST_URL unset)")
+        return 0
+    }
+    const r = http_get(url)
+    if not http_response_ok(&r) {
+        eprintln(t776_concat3("t776: e2e FAIL: ", http_response_error_msg(&r), ""))
+        return 111
+    }
+    if http_response_body(&r).len() == 0 {
+        eprintln("t776: e2e FAIL: empty body")
+        return 112
+    }
+    return 0
+}
+
+fn main() i32 {
+    var rc = t776_test_ok_with_length()
+    if rc != 0 { return rc }
+    rc = t776_test_ok_no_length()
+    if rc != 0 { return rc }
+    rc = t776_test_not_found()
+    if rc != 0 { return rc }
+    rc = t776_test_server_error()
+    if rc != 0 { return rc }
+    rc = t776_test_bad_status()
+    if rc != 0 { return rc }
+    rc = t776_test_incomplete()
+    if rc != 0 { return rc }
+    rc = t776_test_header_ci()
+    if rc != 0 { return rc }
+    rc = t776_test_reject_chunked()
+    if rc != 0 { return rc }
+    rc = t776_test_reject_chunked_upper()
+    if rc != 0 { return rc }
+    rc = t776_test_reject_chunked_mixed()
+    if rc != 0 { return rc }
+    rc = t776_test_reject_chunked_list()
+    if rc != 0 { return rc }
+    rc = t776_test_http10_status()
+    if rc != 0 { return rc }
+    rc = t776_test_needs_eof_when_no_length()
+    if rc != 0 { return rc }
+    rc = t776_test_needs_eof_false_with_length()
+    if rc != 0 { return rc }
+    rc = t776_test_404_no_length_needs_eof()
+    if rc != 0 { return rc }
+    rc = t776_test_500_no_length_needs_eof()
+    if rc != 0 { return rc }
+    rc = t776_test_make_request()
+    if rc != 0 { return rc }
+    rc = t776_test_https_rejected()
+    if rc != 0 { return rc }
+    rc = t776_test_e2e_env()
+    if rc != 0 { return rc }
+    return 0
+}
