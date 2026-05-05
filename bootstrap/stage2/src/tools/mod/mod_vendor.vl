@@ -339,23 +339,21 @@ fn vendor_extract_tar(arch: &TarArchive, dst_dir: string, err_out: &mut List<str
     return copied
 }
 
-// R4-B: fetch + extract a single registry dep. Returns files-copied, or -1
-// with an error pushed onto `err_out` on failure.
-fn vendor_fetch_registry_dep(base_url: string, pkg: string, ver: string,
-                             target_dir: string, err_out: &mut List<string>) i64 {
-    const url = registry_tarball_url(base_url, pkg, ver)
-    const resp = http_get(url)
-    if not http_response_ok(&resp) {
-        const code = http_response_status_code(&resp)
-        const emsg = http_response_error_msg(&resp)
-        var detail = emsg
-        if code != 0 {
-            detail = mod_vendor_concat(__vela_i64_to_string(code), mod_vendor_concat(": ", emsg))
+// R5-B: pure response-processor. Decomposed HTTP fields + body so unit
+// tests can drive the failure paths (HTTP error / tar parse error / unsafe
+// entry / valid extract) without a live server. Returns files-copied (>=0)
+// on success, or -1 with an error pushed onto `err_out` on failure.
+pub fn vendor_process_fetch_response(http_ok: bool, status_code: i64, error_msg: string,
+                                     body: string, target_dir: string,
+                                     err_out: &mut List<string>) i64 {
+    if not http_ok {
+        var detail = error_msg
+        if status_code != 0 {
+            detail = mod_vendor_concat(__vela_i64_to_string(status_code), mod_vendor_concat(": ", error_msg))
         }
-        err_out.push(mod_vendor_concat(mod_vendor_concat("registry fetch ", url), mod_vendor_concat(": HTTP ", detail)))
+        err_out.push(mod_vendor_concat("registry fetch: HTTP ", detail))
         return -1
     }
-    const body: string = http_response_body(&resp)
     const arch = tar_parse(body)
     if not tar_archive_ok_flag(&arch) {
         const tmsg: string = tar_archive_error_msg(&arch)
@@ -363,6 +361,27 @@ fn vendor_fetch_registry_dep(base_url: string, pkg: string, ver: string,
         return -1
     }
     return vendor_extract_tar(&arch, target_dir, err_out)
+}
+
+// R4-B: fetch + extract a single registry dep. Returns files-copied, or -1
+// with an error pushed onto `err_out` on failure.
+fn vendor_fetch_registry_dep(base_url: string, pkg: string, ver: string,
+                             target_dir: string, err_out: &mut List<string>) i64 {
+    const url = registry_tarball_url(base_url, pkg, ver)
+    const resp = http_get(url)
+    const ok = http_response_ok(&resp)
+    const code = http_response_status_code(&resp)
+    const emsg = http_response_error_msg(&resp)
+    const body: string = http_response_body(&resp)
+    if not ok {
+        var detail = emsg
+        if code != 0 {
+            detail = mod_vendor_concat(__vela_i64_to_string(code), mod_vendor_concat(": ", emsg))
+        }
+        err_out.push(mod_vendor_concat(mod_vendor_concat("registry fetch ", url), mod_vendor_concat(": HTTP ", detail)))
+        return -1
+    }
+    return vendor_process_fetch_response(ok, code, emsg, body, target_dir, err_out)
 }
 
 // Local helper: i64 -> string (kept as a thin alias to make refactoring

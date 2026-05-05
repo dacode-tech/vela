@@ -61,6 +61,8 @@ fn default_velac_path() string
 // Cross-module entry points
 fn mod_init(name: string) string
 fn mod_add(existing: string, dep_name: string, dep_version: string) string
+fn mod_has_dep(content: string, dep_name: string) bool
+fn registry_resolve_latest_version(base_url: string, pkg: string) string
 
 fn scat(a: string, b: string) string {
     return __vela_string_concat(a, b)
@@ -309,8 +311,7 @@ pub fn run_mod(argc: i32) void {
         return
     }
     if subcmd == "add" {
-        mod_reject_global_registry(cli_url_global)
-        run_mod_add(argc)
+        run_mod_add_args(&parsed, cli_url_global)
         return
     }
     if subcmd == "tidy" {
@@ -374,16 +375,16 @@ fn run_mod_init(argc: i32) void {
     eprintln(name)
 }
 
-fn run_mod_add(argc: i32) void {
-    if argc < 4 {
+fn run_mod_add_args(parsed: &ModGlobalArgs, cli_url_global: string) void {
+    const flen: i64 = mod_global_args_filtered_len(parsed)
+    if flen < 4 {
         eprintln("vela mod add: missing dependency argument")
         eprintln("Usage: vela mod add @ns/pkg@version")
         __libc_exit(1)
     }
 
-    const dep_arg = mod_make_arg(3)
+    const dep_arg: string = mod_global_args_filtered_at(parsed, 3)
 
-    // Parse @ns/pkg@version — find the last @ for version split
     var dep_name = dep_arg
     var dep_version = ""
     var at_pos: i64 = -1
@@ -402,7 +403,22 @@ fn run_mod_add(argc: i32) void {
         __libc_exit(1)
     }
 
-    // Read existing vela.mod
+    if dep_version == "" {
+        const cwd = mod_cli_cwd()
+        const env_url = mod_cli_getenv_str("VELA_REGISTRY_URL")
+        const manifest_url = mod_cli_manifest_registry_url(cwd)
+        const reg_url = resolve_registry_url(cli_url_global, env_url, manifest_url)
+        if reg_url != "" {
+            // Strip leading '@' for registry lookup (registry uses bare names)
+            var reg_pkg = dep_name
+            if dep_name.len() > 0 {
+                if dep_name[0] == 64 { reg_pkg = dep_name.slice(1, dep_name.len()) }
+            }
+            const latest = registry_resolve_latest_version(reg_url, reg_pkg)
+            if latest != "" { dep_version = latest }
+        }
+    }
+
     const path_str = "vela.mod"
     const path_cstr = mod_cstr_path(path_str)
     const existing = mod_read_file(path_cstr)
@@ -411,7 +427,6 @@ fn run_mod_add(argc: i32) void {
         __libc_exit(1)
     }
 
-    // Check for duplicate
     if mod_has_dep(existing, dep_name) {
         eprint("vela mod add: dependency already exists: ")
         eprintln(dep_name)
@@ -431,40 +446,6 @@ fn run_mod_add(argc: i32) void {
     } else {
         eprintln(dep_name)
     }
-}
-
-fn mod_has_dep(content: string, dep_name: string) bool {
-    // Search for dep_name in content with word-boundary check.
-    // After a match, the next character must be ' ', '=', '\n', or end-of-content
-    // to avoid false positives on prefix matches (e.g., @vela/http vs @vela/http-server).
-    const nlen = dep_name.len()
-    const clen = content.len()
-    if nlen == 0 or clen == 0 { return false }
-    if nlen > clen { return false }
-    var i: i64 = 0
-    for i <= clen - nlen {
-        var matched = true
-        var j: i64 = 0
-        for j < nlen {
-            if content[i + j] != dep_name[j] {
-                matched = false
-                j = nlen
-            } else {
-                j = j + 1
-            }
-        }
-        if matched {
-            // Check word boundary after match
-            const end_pos = i + nlen
-            if end_pos == clen { return true }
-            const next_ch = content[end_pos]
-            if next_ch == 32 or next_ch == 61 or next_ch == 10 {
-                return true
-            }
-        }
-        i = i + 1
-    }
-    return false
 }
 
 // Tiny integer parser for --jobs.

@@ -163,3 +163,38 @@ pub fn mod_add(existing: string, dep_name: string, dep_version: string) string {
     result = scat_add(result, after)
     return result
 }
+
+// Check whether `content` already declares a dependency named `dep_name`.
+// Word-boundary check: after the match, the next char must be ' ', '=', '\n',
+// or end-of-content. Avoids false positives on prefix matches (e.g.,
+// @vela/http vs @vela/http-server). Moved here from mod_cli.vl to keep that
+// file under its 700-LOC ceiling.
+pub fn mod_has_dep(content: string, dep_name: string) bool {
+    const nlen = dep_name.len()
+    const clen = content.len()
+    if nlen == 0 or clen == 0 { return false }
+    if nlen > clen { return false }
+    var i: i64 = 0
+    for i <= clen - nlen {
+        var matched = true
+        var j: i64 = 0
+        for j < nlen {
+            if content[i + j] != dep_name[j] {
+                matched = false
+                j = nlen
+            } else {
+                j = j + 1
+            }
+        }
+        if matched {
+            const end_pos = i + nlen
+            if end_pos == clen { return true }
+            const next_ch = content[end_pos]
+            if next_ch == 32 or next_ch == 61 or next_ch == 10 {
+                return true
+            }
+        }
+        i = i + 1
+    }
+    return false
+}
