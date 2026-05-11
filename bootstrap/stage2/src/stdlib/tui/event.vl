@@ -1,0 +1,150 @@
+// stdlib/tui/event.vl — TUI event model
+//
+// Structured event types for terminal input. Each backend produces raw
+// key codes; this module wraps them into typed events with modifiers.
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn strlen(s: string) u64
+
+// Re-export key constants from backend.vl (for standalone compilation these
+// are duplicated; in a full build they link to the same symbols)
+pub const TUI_KEY_UP: i64 = 256
+pub const TUI_KEY_DOWN: i64 = 257
+pub const TUI_KEY_RIGHT: i64 = 258
+pub const TUI_KEY_LEFT: i64 = 259
+pub const TUI_KEY_ENTER: i64 = 10
+pub const TUI_KEY_SPACE: i64 = 32
+pub const TUI_KEY_ESC: i64 = 27
+pub const TUI_KEY_TAB: i64 = 9
+pub const TUI_KEY_BACKSPACE: i64 = 127
+pub const TUI_KEY_DELETE: i64 = 330
+pub const TUI_KEY_HOME: i64 = 262
+pub const TUI_KEY_END: i64 = 360
+pub const TUI_KEY_PGUP: i64 = 339
+pub const TUI_KEY_PGDN: i64 = 338
+pub const TUI_KEY_F1: i64 = 265
+pub const TUI_KEY_EOF: i64 = -1
+
+// Event kind discriminator
+pub const TUI_EVENT_NONE: i64 = 0
+pub const TUI_EVENT_KEY: i64 = 1
+pub const TUI_EVENT_RESIZE: i64 = 2
+pub const TUI_EVENT_MOUSE: i64 = 3
+
+// Modifier flags (combine with addition)
+pub const TUI_MOD_NONE: i64 = 0
+pub const TUI_MOD_CTRL: i64 = 1
+pub const TUI_MOD_ALT: i64 = 2
+pub const TUI_MOD_SHIFT: i64 = 4
+
+pub struct TuiEvent {
+    kind: i64
+    key: i64
+    mod_flags: i64
+    rows: i64
+    cols: i64
+}
+
+pub fn tui_event_key(key: i64) TuiEvent {
+    var e: TuiEvent = TuiEvent { kind: TUI_EVENT_KEY, key: key, mod_flags: 0, rows: 0, cols: 0 }
+    return e
+}
+
+pub fn tui_event_key_mod(key: i64, mods: i64) TuiEvent {
+    var e: TuiEvent = TuiEvent { kind: TUI_EVENT_KEY, key: key, mod_flags: mods, rows: 0, cols: 0 }
+    return e
+}
+
+pub fn tui_event_resize(rows: i64, cols: i64) TuiEvent {
+    var e: TuiEvent = TuiEvent { kind: TUI_EVENT_RESIZE, key: 0, mod_flags: 0, rows: rows, cols: cols }
+    return e
+}
+
+pub fn tui_event_none() TuiEvent {
+    var e: TuiEvent = TuiEvent { kind: TUI_EVENT_NONE, key: 0, mod_flags: 0, rows: 0, cols: 0 }
+    return e
+}
+
+pub fn tui_event_is_key(e: &TuiEvent, k: i64) bool {
+    if e.kind != TUI_EVENT_KEY { return false }
+    return e.key == k
+}
+
+pub fn tui_event_is_any_key(e: &TuiEvent) bool {
+    return e.kind == TUI_EVENT_KEY
+}
+
+pub fn tui_event_is_resize(e: &TuiEvent) bool {
+    return e.kind == TUI_EVENT_RESIZE
+}
+
+pub fn tui_event_has_ctrl(e: &TuiEvent) bool {
+    if (e.mod_flags / 1) - ((e.mod_flags / 2) * 2) != 0 {
+        return true
+    }
+    return false
+}
+
+pub fn tui_event_has_alt(e: &TuiEvent) bool {
+    if (e.mod_flags / 2) - ((e.mod_flags / 4) * 2) != 0 {
+        return true
+    }
+    return false
+}
+
+pub fn tui_event_has_shift(e: &TuiEvent) bool {
+    if (e.mod_flags / 4) - ((e.mod_flags / 8) * 2) != 0 {
+        return true
+    }
+    return false
+}
+
+pub fn tui_event_char(e: &TuiEvent) i64 {
+    if e.kind != TUI_EVENT_KEY { return 0 }
+    if e.key >= 32 {
+        if e.key < 127 {
+            return e.key
+        }
+    }
+    return 0
+}
+
+pub fn tui_event_is_nav(e: &TuiEvent) bool {
+    if e.kind != TUI_EVENT_KEY { return false }
+    if e.key == TUI_KEY_UP { return true }
+    if e.key == TUI_KEY_DOWN { return true }
+    if e.key == TUI_KEY_LEFT { return true }
+    if e.key == TUI_KEY_RIGHT { return true }
+    if e.key == TUI_KEY_HOME { return true }
+    if e.key == TUI_KEY_END { return true }
+    if e.key == TUI_KEY_PGUP { return true }
+    if e.key == TUI_KEY_PGDN { return true }
+    return false
+}
+
+pub fn tui_event_is_quit(e: &TuiEvent) bool {
+    if e.kind != TUI_EVENT_KEY { return false }
+    // Raw Ctrl-C / Ctrl-D codes
+    if e.key == 3 { return true }
+    if e.key == 4 { return true }
+    if e.key == TUI_KEY_EOF { return true }
+    // Normalized Ctrl+c / Ctrl+d (after tui_event_from_raw)
+    if e.key == 99 {
+        if tui_event_has_ctrl(e) { return true }
+    }
+    if e.key == 100 {
+        if tui_event_has_ctrl(e) { return true }
+    }
+    return false
+}
+
+pub fn tui_event_from_raw(raw_key: i64) TuiEvent {
+    if raw_key >= 1 {
+        if raw_key <= 26 {
+            const letter: i64 = raw_key + 96
+            return tui_event_key_mod(letter, TUI_MOD_CTRL)
+        }
+    }
+    return tui_event_key(raw_key)
+}

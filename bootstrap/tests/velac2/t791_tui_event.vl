@@ -1,0 +1,239 @@
+// t791_tui_event.vl — Tests for the TUI event model
+//
+// EXPECT: PASS event_key_create
+// EXPECT: PASS event_resize_create
+// EXPECT: PASS event_none_create
+// EXPECT: PASS event_is_key
+// EXPECT: PASS event_is_nav
+// EXPECT: PASS event_is_quit
+// EXPECT: PASS event_char
+// EXPECT: PASS event_modifiers
+// EXPECT: PASS event_from_raw_ctrl
+// EXPECT: PASS event_from_raw_normal
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+
+fn tcat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+const TUI_KEY_UP: i64 = 256
+const TUI_KEY_DOWN: i64 = 257
+const TUI_KEY_RIGHT: i64 = 258
+const TUI_KEY_LEFT: i64 = 259
+const TUI_KEY_HOME: i64 = 262
+const TUI_KEY_END: i64 = 360
+const TUI_KEY_PGUP: i64 = 339
+const TUI_KEY_PGDN: i64 = 338
+const TUI_KEY_EOF: i64 = -1
+
+const TUI_EVENT_NONE: i64 = 0
+const TUI_EVENT_KEY: i64 = 1
+const TUI_EVENT_RESIZE: i64 = 2
+
+const TUI_MOD_NONE: i64 = 0
+const TUI_MOD_CTRL: i64 = 1
+const TUI_MOD_ALT: i64 = 2
+const TUI_MOD_SHIFT: i64 = 4
+
+struct TuiEvent {
+    kind: i64
+    key: i64
+    mod_flags: i64
+    rows: i64
+    cols: i64
+}
+
+fn tui_event_key(key: i64) TuiEvent {
+    var e: TuiEvent = TuiEvent { kind: TUI_EVENT_KEY, key: key, mod_flags: 0, rows: 0, cols: 0 }
+    return e
+}
+
+fn tui_event_key_mod(key: i64, mods: i64) TuiEvent {
+    var e: TuiEvent = TuiEvent { kind: TUI_EVENT_KEY, key: key, mod_flags: mods, rows: 0, cols: 0 }
+    return e
+}
+
+fn tui_event_resize(rows: i64, cols: i64) TuiEvent {
+    var e: TuiEvent = TuiEvent { kind: TUI_EVENT_RESIZE, key: 0, mod_flags: 0, rows: rows, cols: cols }
+    return e
+}
+
+fn tui_event_none() TuiEvent {
+    var e: TuiEvent = TuiEvent { kind: TUI_EVENT_NONE, key: 0, mod_flags: 0, rows: 0, cols: 0 }
+    return e
+}
+
+fn tui_event_is_key(e: &TuiEvent, k: i64) bool {
+    if e.kind != TUI_EVENT_KEY { return false }
+    return e.key == k
+}
+
+fn tui_event_is_any_key(e: &TuiEvent) bool {
+    return e.kind == TUI_EVENT_KEY
+}
+
+fn tui_event_is_resize(e: &TuiEvent) bool {
+    return e.kind == TUI_EVENT_RESIZE
+}
+
+fn tui_event_has_ctrl(e: &TuiEvent) bool {
+    if (e.mod_flags / 1) - ((e.mod_flags / 2) * 2) != 0 {
+        return true
+    }
+    return false
+}
+
+fn tui_event_has_alt(e: &TuiEvent) bool {
+    if (e.mod_flags / 2) - ((e.mod_flags / 4) * 2) != 0 {
+        return true
+    }
+    return false
+}
+
+fn tui_event_has_shift(e: &TuiEvent) bool {
+    if (e.mod_flags / 4) - ((e.mod_flags / 8) * 2) != 0 {
+        return true
+    }
+    return false
+}
+
+fn tui_event_char(e: &TuiEvent) i64 {
+    if e.kind != TUI_EVENT_KEY { return 0 }
+    if e.key >= 32 {
+        if e.key < 127 {
+            return e.key
+        }
+    }
+    return 0
+}
+
+fn tui_event_is_nav(e: &TuiEvent) bool {
+    if e.kind != TUI_EVENT_KEY { return false }
+    if e.key == TUI_KEY_UP { return true }
+    if e.key == TUI_KEY_DOWN { return true }
+    if e.key == TUI_KEY_LEFT { return true }
+    if e.key == TUI_KEY_RIGHT { return true }
+    if e.key == TUI_KEY_HOME { return true }
+    if e.key == TUI_KEY_END { return true }
+    if e.key == TUI_KEY_PGUP { return true }
+    if e.key == TUI_KEY_PGDN { return true }
+    return false
+}
+
+fn tui_event_is_quit(e: &TuiEvent) bool {
+    if e.kind != TUI_EVENT_KEY { return false }
+    if e.key == 3 { return true }
+    if e.key == 4 { return true }
+    if e.key == TUI_KEY_EOF { return true }
+    // Normalized Ctrl+c / Ctrl+d
+    if e.key == 99 {
+        if tui_event_has_ctrl(e) { return true }
+    }
+    if e.key == 100 {
+        if tui_event_has_ctrl(e) { return true }
+    }
+    return false
+}
+
+fn tui_event_from_raw(raw_key: i64) TuiEvent {
+    if raw_key >= 1 {
+        if raw_key <= 26 {
+            const letter: i64 = raw_key + 96
+            return tui_event_key_mod(letter, TUI_MOD_CTRL)
+        }
+    }
+    return tui_event_key(raw_key)
+}
+
+fn pass(name: string) void {
+    println(tcat("PASS ", name))
+}
+
+fn fail(name: string) void {
+    println(tcat("FAIL ", name))
+}
+
+fn check(name: string, cond: bool) void {
+    if cond {
+        pass(name)
+    } else {
+        fail(name)
+    }
+}
+
+fn main() void {
+    var e_key = tui_event_key(65)
+    var key_ok: bool = true
+    if e_key.kind != TUI_EVENT_KEY { key_ok = false }
+    if e_key.key != 65 { key_ok = false }
+    if e_key.mod_flags != TUI_MOD_NONE { key_ok = false }
+    check("event_key_create", key_ok)
+
+    var e_resize = tui_event_resize(24, 80)
+    var resize_ok: bool = true
+    if not tui_event_is_resize(&e_resize) { resize_ok = false }
+    if e_resize.rows != 24 { resize_ok = false }
+    if e_resize.cols != 80 { resize_ok = false }
+    check("event_resize_create", resize_ok)
+
+    var e_none = tui_event_none()
+    var none_ok: bool = true
+    if e_none.kind != TUI_EVENT_NONE { none_ok = false }
+    if tui_event_is_any_key(&e_none) { none_ok = false }
+    check("event_none_create", none_ok)
+
+    var e_up = tui_event_key(TUI_KEY_UP)
+    var is_key_ok: bool = true
+    if not tui_event_is_key(&e_up, TUI_KEY_UP) { is_key_ok = false }
+    if tui_event_is_key(&e_up, TUI_KEY_DOWN) { is_key_ok = false }
+    check("event_is_key", is_key_ok)
+
+    var nav_ok: bool = true
+    if not tui_event_is_nav(&e_up) { nav_ok = false }
+    if not tui_event_is_nav(&tui_event_key(TUI_KEY_HOME)) { nav_ok = false }
+    if not tui_event_is_nav(&tui_event_key(TUI_KEY_END)) { nav_ok = false }
+    if not tui_event_is_nav(&tui_event_key(TUI_KEY_PGUP)) { nav_ok = false }
+    if not tui_event_is_nav(&tui_event_key(TUI_KEY_PGDN)) { nav_ok = false }
+    if tui_event_is_nav(&tui_event_key(65)) { nav_ok = false }
+    check("event_is_nav", nav_ok)
+
+    var quit_ok: bool = true
+    if not tui_event_is_quit(&tui_event_key(3)) { quit_ok = false }
+    if not tui_event_is_quit(&tui_event_key(4)) { quit_ok = false }
+    if not tui_event_is_quit(&tui_event_key(TUI_KEY_EOF)) { quit_ok = false }
+    if tui_event_is_quit(&tui_event_key(65)) { quit_ok = false }
+    // Normalized Ctrl+C also detected as quit
+    var ctrl_c = tui_event_from_raw(3)
+    if not tui_event_is_quit(&ctrl_c) { quit_ok = false }
+    check("event_is_quit", quit_ok)
+
+    var char_ok: bool = true
+    if tui_event_char(&e_key) != 65 { char_ok = false }
+    if tui_event_char(&e_up) != 0 { char_ok = false }
+    if tui_event_char(&tui_event_none()) != 0 { char_ok = false }
+    check("event_char", char_ok)
+
+    var mods = tui_event_key_mod(120, TUI_MOD_CTRL + TUI_MOD_ALT + TUI_MOD_SHIFT)
+    var mod_ok: bool = true
+    if not tui_event_has_ctrl(&mods) { mod_ok = false }
+    if not tui_event_has_alt(&mods) { mod_ok = false }
+    if not tui_event_has_shift(&mods) { mod_ok = false }
+    if tui_event_has_ctrl(&e_key) { mod_ok = false }
+    check("event_modifiers", mod_ok)
+
+    var from_ctrl = tui_event_from_raw(3)
+    var from_ctrl_ok: bool = true
+    if from_ctrl.kind != TUI_EVENT_KEY { from_ctrl_ok = false }
+    if from_ctrl.key != 99 { from_ctrl_ok = false }
+    if from_ctrl.mod_flags != TUI_MOD_CTRL { from_ctrl_ok = false }
+    check("event_from_raw_ctrl", from_ctrl_ok)
+
+    var from_normal = tui_event_from_raw(65)
+    var from_normal_ok: bool = true
+    if from_normal.kind != TUI_EVENT_KEY { from_normal_ok = false }
+    if from_normal.key != 65 { from_normal_ok = false }
+    if from_normal.mod_flags != TUI_MOD_NONE { from_normal_ok = false }
+    check("event_from_raw_normal", from_normal_ok)
+}
