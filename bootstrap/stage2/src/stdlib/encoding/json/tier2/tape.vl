@@ -1,0 +1,320 @@
+// stdlib/encoding/json/tier2/tape.vl -- Tape builder (simdjson Stage 2)
+// Walks structural positions from the indexer to produce a flat tape of
+// (type_tag, payload) pairs for zero-allocation DOM navigation.
+
+fn println(s: string) void
+fn __vela_page_alloc(size: i64) i64
+fn __tui_buf_store(buf: i64, offset: i64, value: i64) void
+fn __tui_buf_load(buf: i64, offset: i64) i64
+fn __tui_str_byte(s: string, idx: i64) i64
+fn strlen(s: string) u64
+fn json_structural_scan(input: string) i64
+fn json_structural_count(handle: i64) i64
+fn json_structural_get(handle: i64, idx: i64) i64
+fn json_structural_char_at(input: string, handle: i64, idx: i64) i64
+fn json_skip_whitespace(input: string, pos: i64) i64
+fn json_skip_number(input: string, pos: i64) i64
+
+// --- Type tag constants ---
+pub fn TAPE_OBJ_OPEN() i64 { return 1 }
+pub fn TAPE_OBJ_CLOSE() i64 { return 2 }
+pub fn TAPE_ARR_OPEN() i64 { return 3 }
+pub fn TAPE_ARR_CLOSE() i64 { return 4 }
+pub fn TAPE_STRING() i64 { return 5 }
+pub fn TAPE_NUMBER() i64 { return 6 }
+pub fn TAPE_TRUE() i64 { return 7 }
+pub fn TAPE_FALSE() i64 { return 8 }
+pub fn TAPE_NULL() i64 { return 9 }
+pub fn TAPE_KEY() i64 { return 10 }
+pub fn TAPE_ROOT() i64 { return 11 }
+
+// --- Tape handle layout ---
+// offset 0:  tape entry count
+// offset 8:  entry[0] tag
+// offset 16: entry[0] payload
+// offset 24: entry[1] tag
+// offset 32: entry[1] payload
+// entry[i] at offset 8 + i*16 (tag) and 8 + i*16 + 8 (payload)
+
+// tape_new -- allocate a tape buffer with given capacity (number of entries).
+fn tape_new(capacity: i64) i64 {
+    const size: i64 = 8 + capacity * 16
+    const handle: i64 = __vela_page_alloc(size)
+    __tui_buf_store(handle, 0, 0)
+    return handle
+}
+
+// tape_emit -- append a (tag, payload) entry to the tape.
+fn tape_emit(tape: i64, tag: i64, payload: i64) void {
+    const count: i64 = __tui_buf_load(tape, 0)
+    const offset: i64 = 8 + count * 16
+    __tui_buf_store(tape, offset, tag)
+    __tui_buf_store(tape, offset + 8, payload)
+    __tui_buf_store(tape, 0, count + 1)
+}
+
+// tape_patch_payload -- patch the payload of an existing tape entry.
+fn tape_patch_payload(tape: i64, idx: i64, payload: i64) void {
+    const offset: i64 = 8 + idx * 16 + 8
+    __tui_buf_store(tape, offset, payload)
+}
+
+// --- Context stack ---
+// Tracks whether current scope is object (1) or array (2).
+// Uses a page-allocated buffer as a simple stack.
+
+fn ctx_stack_new(capacity: i64) i64 {
+    const size: i64 = (capacity + 1) * 8
+    const buf: i64 = __vela_page_alloc(size)
+    __tui_buf_store(buf, 0, 0)
+    return buf
+}
+
+fn ctx_stack_push(stack: i64, value: i64) void {
+    const depth: i64 = __tui_buf_load(stack, 0)
+    __tui_buf_store(stack, (depth + 1) * 8, value)
+    __tui_buf_store(stack, 0, depth + 1)
+}
+
+fn ctx_stack_pop(stack: i64) i64 {
+    const depth: i64 = __tui_buf_load(stack, 0)
+    if depth < 1 { return 0 }
+    const value: i64 = __tui_buf_load(stack, depth * 8)
+    __tui_buf_store(stack, 0, depth - 1)
+    return value
+}
+
+fn ctx_stack_top(stack: i64) i64 {
+    const depth: i64 = __tui_buf_load(stack, 0)
+    if depth < 1 { return 0 }
+    return __tui_buf_load(stack, depth * 8)
+}
+
+fn ctx_stack_depth(stack: i64) i64 {
+    return __tui_buf_load(stack, 0)
+}
+
+// --- Scope stack ---
+// Tracks tape indices of open braces/brackets for back-patching.
+
+fn scope_stack_new(capacity: i64) i64 {
+    const size: i64 = (capacity + 1) * 8
+    const buf: i64 = __vela_page_alloc(size)
+    __tui_buf_store(buf, 0, 0)
+    return buf
+}
+
+fn scope_stack_push(stack: i64, value: i64) void {
+    const depth: i64 = __tui_buf_load(stack, 0)
+    __tui_buf_store(stack, (depth + 1) * 8, value)
+    __tui_buf_store(stack, 0, depth + 1)
+}
+
+fn scope_stack_pop(stack: i64) i64 {
+    const depth: i64 = __tui_buf_load(stack, 0)
+    if depth < 1 { return 0 }
+    const value: i64 = __tui_buf_load(stack, depth * 8)
+    __tui_buf_store(stack, 0, depth - 1)
+    return value
+}
+
+// CTX constants: 1 = object, 2 = array
+fn CTX_OBJECT() i64 { return 1 }
+fn CTX_ARRAY() i64 { return 2 }
+
+// try_emit_scalar -- check if a scalar value (number, true, false, null)
+// starts at or after position `from` in the input. If so, emit the
+// appropriate tape entry. Scalars don't have structural positions so we
+// detect them by peeking at the input bytes.
+fn try_emit_scalar(tape: i64, input: string, from: i64) void {
+    const len: i64 = strlen(input)
+    if from >= len { return }
+    const pos: i64 = json_skip_whitespace(input, from)
+    if pos >= len { return }
+    const ch: i64 = __tui_str_byte(input, pos)
+    // 34 = "  (string — handled by structural quote)
+    // 123 = {  (object — handled by structural brace)
+    // 91 = [   (array — handled by structural bracket)
+    if ch == 34 { return }
+    if ch == 123 { return }
+    if ch == 91 { return }
+    // 116 = 't' (true)
+    if ch == 116 {
+        tape_emit(tape, 7, 0)
+        return
+    }
+    // 102 = 'f' (false)
+    if ch == 102 {
+        tape_emit(tape, 8, 0)
+        return
+    }
+    // 110 = 'n' (null)
+    if ch == 110 {
+        tape_emit(tape, 9, 0)
+        return
+    }
+    // 48-57 = '0'-'9', 45 = '-'
+    if ch == 45 {
+        tape_emit(tape, 6, pos)
+        return
+    }
+    if ch >= 48 {
+        if ch <= 57 {
+            tape_emit(tape, 6, pos)
+            return
+        }
+    }
+}
+
+// json_tape_from_structural -- build tape from input and pre-scanned structural index.
+pub fn json_tape_from_structural(input: string, struct_handle: i64) i64 {
+    const scount: i64 = json_structural_count(struct_handle)
+    // Allocate tape with capacity = structural count + 4 (root scalar + extras)
+    var capacity: i64 = scount + 4
+    if capacity < 8 {
+        capacity = 8
+    }
+    const tape: i64 = tape_new(capacity)
+
+    // Handle top-level scalar: no structural chars but non-empty input
+    if scount == 0 {
+        const len: i64 = strlen(input)
+        if len > 0 {
+            try_emit_scalar(tape, input, 0)
+        }
+        return tape
+    }
+
+    // Context stacks
+    const scope: i64 = scope_stack_new(capacity)
+    const ctx: i64 = ctx_stack_new(capacity)
+
+    var expecting_key: bool = false
+    var si: i64 = 0
+
+    for si < scount {
+        const ch: i64 = json_structural_char_at(input, struct_handle, si)
+        const pos: i64 = json_structural_get(struct_handle, si)
+
+        // 123 = '{'
+        if ch == 123 {
+            const tape_idx: i64 = __tui_buf_load(tape, 0)
+            tape_emit(tape, 1, 0)
+            scope_stack_push(scope, tape_idx)
+            ctx_stack_push(ctx, 1)
+            expecting_key = true
+            si = si + 1
+            continue
+        }
+
+        // 125 = '}'
+        if ch == 125 {
+            const open_idx: i64 = scope_stack_pop(scope)
+            const dummy_ctx: i64 = ctx_stack_pop(ctx)
+            const close_idx: i64 = __tui_buf_load(tape, 0)
+            tape_emit(tape, 2, open_idx)
+            tape_patch_payload(tape, open_idx, close_idx)
+            const top: i64 = ctx_stack_top(ctx)
+            if top == 1 {
+                expecting_key = true
+            } else {
+                expecting_key = false
+            }
+            si = si + 1
+            continue
+        }
+
+        // 91 = '['
+        if ch == 91 {
+            const tape_idx: i64 = __tui_buf_load(tape, 0)
+            tape_emit(tape, 3, 0)
+            scope_stack_push(scope, tape_idx)
+            ctx_stack_push(ctx, 2)
+            expecting_key = false
+            // After [, check for scalar value
+            try_emit_scalar(tape, input, pos + 1)
+            si = si + 1
+            continue
+        }
+
+        // 93 = ']'
+        if ch == 93 {
+            const open_idx: i64 = scope_stack_pop(scope)
+            const dummy_ctx: i64 = ctx_stack_pop(ctx)
+            const close_idx: i64 = __tui_buf_load(tape, 0)
+            tape_emit(tape, 4, open_idx)
+            tape_patch_payload(tape, open_idx, close_idx)
+            const top: i64 = ctx_stack_top(ctx)
+            if top == 1 {
+                expecting_key = true
+            } else {
+                expecting_key = false
+            }
+            si = si + 1
+            continue
+        }
+
+        // 34 = '"'
+        if ch == 34 {
+            if expecting_key {
+                tape_emit(tape, 10, pos + 1)
+                expecting_key = false
+            } else {
+                tape_emit(tape, 5, pos + 1)
+            }
+            // Skip closing quote structural position
+            si = si + 2
+            continue
+        }
+
+        // 58 = ':'
+        if ch == 58 {
+            // After colon, check for scalar value
+            try_emit_scalar(tape, input, pos + 1)
+            si = si + 1
+            continue
+        }
+
+        // 44 = ','
+        if ch == 44 {
+            const top: i64 = ctx_stack_top(ctx)
+            if top == 1 {
+                expecting_key = true
+            } else {
+                expecting_key = false
+                // In array context, check for scalar after comma
+                try_emit_scalar(tape, input, pos + 1)
+            }
+            si = si + 1
+            continue
+        }
+
+        // Unknown structural char — skip
+        si = si + 1
+    }
+
+    return tape
+}
+
+// json_tape_build -- build tape from input string (scans structural first).
+pub fn json_tape_build(input: string) i64 {
+    const struct_handle: i64 = json_structural_scan(input)
+    return json_tape_from_structural(input, struct_handle)
+}
+
+// json_tape_count -- return the number of tape entries.
+pub fn json_tape_count(tape: i64) i64 {
+    return __tui_buf_load(tape, 0)
+}
+
+// json_tape_tag -- return the type tag at the given tape index.
+pub fn json_tape_tag(tape: i64, idx: i64) i64 {
+    const offset: i64 = 8 + idx * 16
+    return __tui_buf_load(tape, offset)
+}
+
+// json_tape_payload -- return the payload at the given tape index.
+pub fn json_tape_payload(tape: i64, idx: i64) i64 {
+    const offset: i64 = 8 + idx * 16 + 8
+    return __tui_buf_load(tape, offset)
+}

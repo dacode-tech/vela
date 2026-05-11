@@ -1,0 +1,363 @@
+// t812_json_tape.vl — Tests for the tier2 tape builder
+//
+// EXPECT: PASS empty_object
+// EXPECT: PASS empty_array
+// EXPECT: PASS simple_string_value
+// EXPECT: PASS number_value
+// EXPECT: PASS bool_null_values
+// EXPECT: PASS nested_object
+// EXPECT: PASS nested_array
+// EXPECT: PASS scope_crossref
+// EXPECT: PASS key_value_distinction
+// EXPECT: PASS root_number
+// EXPECT: PASS root_bool_null
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn json_tape_build(input: string) i64
+fn json_tape_count(tape: i64) i64
+fn json_tape_tag(tape: i64, idx: i64) i64
+fn json_tape_payload(tape: i64, idx: i64) i64
+fn TAPE_OBJ_OPEN() i64
+fn TAPE_OBJ_CLOSE() i64
+fn TAPE_ARR_OPEN() i64
+fn TAPE_ARR_CLOSE() i64
+fn TAPE_STRING() i64
+fn TAPE_NUMBER() i64
+fn TAPE_TRUE() i64
+fn TAPE_FALSE() i64
+fn TAPE_NULL() i64
+fn TAPE_KEY() i64
+fn TAPE_ROOT() i64
+
+fn report_result(name: string, ok: bool) void {
+    if ok {
+        println(__vela_string_concat("PASS ", name))
+        return
+    }
+    println(__vela_string_concat("FAIL ", name))
+}
+
+// --- Tests ---
+
+fn test_empty_object() void {
+    // {} -> OBJ_OPEN, OBJ_CLOSE
+    const input: string = "\{\}"
+    const tape: i64 = json_tape_build(input)
+    const count: i64 = json_tape_count(tape)
+    var ok: bool = count == 2
+    if ok {
+        const t0: i64 = json_tape_tag(tape, 0)
+        if t0 != 1 { ok = false }
+    }
+    if ok {
+        const t1: i64 = json_tape_tag(tape, 1)
+        if t1 != 2 { ok = false }
+    }
+    report_result("empty_object", ok)
+}
+
+fn test_empty_array() void {
+    // [] -> ARR_OPEN, ARR_CLOSE
+    const input: string = "[]"
+    const tape: i64 = json_tape_build(input)
+    const count: i64 = json_tape_count(tape)
+    var ok: bool = count == 2
+    if ok {
+        const t0: i64 = json_tape_tag(tape, 0)
+        if t0 != 3 { ok = false }
+    }
+    if ok {
+        const t1: i64 = json_tape_tag(tape, 1)
+        if t1 != 4 { ok = false }
+    }
+    report_result("empty_array", ok)
+}
+
+fn test_simple_string_value() void {
+    // {"a":"b"} -> OBJ_OPEN, KEY, STRING, OBJ_CLOSE
+    const input: string = "\{\"a\":\"b\"\}"
+    const tape: i64 = json_tape_build(input)
+    const count: i64 = json_tape_count(tape)
+    var ok: bool = count == 4
+    if ok {
+        const t0: i64 = json_tape_tag(tape, 0)
+        if t0 != 1 { ok = false }
+    }
+    if ok {
+        const t1: i64 = json_tape_tag(tape, 1)
+        if t1 != 10 { ok = false }
+    }
+    if ok {
+        const t2: i64 = json_tape_tag(tape, 2)
+        if t2 != 5 { ok = false }
+    }
+    if ok {
+        const t3: i64 = json_tape_tag(tape, 3)
+        if t3 != 2 { ok = false }
+    }
+    report_result("simple_string_value", ok)
+}
+
+fn test_number_value() void {
+    // {"x":42} -> OBJ_OPEN, KEY, NUMBER, OBJ_CLOSE
+    const input: string = "\{\"x\":42\}"
+    const tape: i64 = json_tape_build(input)
+    const count: i64 = json_tape_count(tape)
+    var ok: bool = count == 4
+    if ok {
+        const t0: i64 = json_tape_tag(tape, 0)
+        if t0 != 1 { ok = false }
+    }
+    if ok {
+        const t1: i64 = json_tape_tag(tape, 1)
+        if t1 != 10 { ok = false }
+    }
+    if ok {
+        const t2: i64 = json_tape_tag(tape, 2)
+        if t2 != 6 { ok = false }
+    }
+    if ok {
+        // NUMBER payload should point to digit position (byte 5 in {"x":42})
+        const p2: i64 = json_tape_payload(tape, 2)
+        if p2 != 5 { ok = false }
+    }
+    if ok {
+        const t3: i64 = json_tape_tag(tape, 3)
+        if t3 != 2 { ok = false }
+    }
+    report_result("number_value", ok)
+}
+
+fn test_bool_null_values() void {
+    // [true,false,null] -> ARR_OPEN, TRUE, FALSE, NULL, ARR_CLOSE
+    const input: string = "[true,false,null]"
+    const tape: i64 = json_tape_build(input)
+    const count: i64 = json_tape_count(tape)
+    var ok: bool = count == 5
+    if ok {
+        const t0: i64 = json_tape_tag(tape, 0)
+        if t0 != 3 { ok = false }
+    }
+    if ok {
+        const t1: i64 = json_tape_tag(tape, 1)
+        if t1 != 7 { ok = false }
+    }
+    if ok {
+        const t2: i64 = json_tape_tag(tape, 2)
+        if t2 != 8 { ok = false }
+    }
+    if ok {
+        const t3: i64 = json_tape_tag(tape, 3)
+        if t3 != 9 { ok = false }
+    }
+    if ok {
+        const t4: i64 = json_tape_tag(tape, 4)
+        if t4 != 4 { ok = false }
+    }
+    report_result("bool_null_values", ok)
+}
+
+fn test_nested_object() void {
+    // {"a":{"b":1}} -> OBJ_OPEN, KEY, OBJ_OPEN, KEY, NUMBER, OBJ_CLOSE, OBJ_CLOSE
+    const input: string = "\{\"a\":\{\"b\":1\}\}"
+    const tape: i64 = json_tape_build(input)
+    const count: i64 = json_tape_count(tape)
+    var ok: bool = count == 7
+    if ok {
+        const t0: i64 = json_tape_tag(tape, 0)
+        if t0 != 1 { ok = false }
+    }
+    if ok {
+        const t1: i64 = json_tape_tag(tape, 1)
+        if t1 != 10 { ok = false }
+    }
+    if ok {
+        const t2: i64 = json_tape_tag(tape, 2)
+        if t2 != 1 { ok = false }
+    }
+    if ok {
+        const t3: i64 = json_tape_tag(tape, 3)
+        if t3 != 10 { ok = false }
+    }
+    if ok {
+        const t4: i64 = json_tape_tag(tape, 4)
+        if t4 != 6 { ok = false }
+    }
+    if ok {
+        const t5: i64 = json_tape_tag(tape, 5)
+        if t5 != 2 { ok = false }
+    }
+    if ok {
+        const t6: i64 = json_tape_tag(tape, 6)
+        if t6 != 2 { ok = false }
+    }
+    // Verify inner object cross-refs: OBJ_OPEN[2].payload = 5, OBJ_CLOSE[5].payload = 2
+    if ok {
+        const p2: i64 = json_tape_payload(tape, 2)
+        if p2 != 5 { ok = false }
+    }
+    if ok {
+        const p5: i64 = json_tape_payload(tape, 5)
+        if p5 != 2 { ok = false }
+    }
+    report_result("nested_object", ok)
+}
+
+fn test_nested_array() void {
+    // [[1,2],[3]] -> ARR_OPEN, ARR_OPEN, NUMBER, NUMBER, ARR_CLOSE, ARR_OPEN, NUMBER, ARR_CLOSE, ARR_CLOSE
+    const input: string = "[[1,2],[3]]"
+    const tape: i64 = json_tape_build(input)
+    const count: i64 = json_tape_count(tape)
+    var ok: bool = count == 9
+    if ok {
+        const t0: i64 = json_tape_tag(tape, 0)
+        if t0 != 3 { ok = false }
+    }
+    if ok {
+        const t1: i64 = json_tape_tag(tape, 1)
+        if t1 != 3 { ok = false }
+    }
+    if ok {
+        const t2: i64 = json_tape_tag(tape, 2)
+        if t2 != 6 { ok = false }
+    }
+    if ok {
+        const t3: i64 = json_tape_tag(tape, 3)
+        if t3 != 6 { ok = false }
+    }
+    if ok {
+        const t4: i64 = json_tape_tag(tape, 4)
+        if t4 != 4 { ok = false }
+    }
+    if ok {
+        const t5: i64 = json_tape_tag(tape, 5)
+        if t5 != 3 { ok = false }
+    }
+    if ok {
+        const t6: i64 = json_tape_tag(tape, 6)
+        if t6 != 6 { ok = false }
+    }
+    if ok {
+        const t7: i64 = json_tape_tag(tape, 7)
+        if t7 != 4 { ok = false }
+    }
+    if ok {
+        const t8: i64 = json_tape_tag(tape, 8)
+        if t8 != 4 { ok = false }
+    }
+    report_result("nested_array", ok)
+}
+
+fn test_scope_crossref() void {
+    // {"a":[1,2]} -> OBJ_OPEN, KEY, ARR_OPEN, NUMBER, NUMBER, ARR_CLOSE, OBJ_CLOSE
+    const input: string = "\{\"a\":[1,2]\}"
+    const tape: i64 = json_tape_build(input)
+    const count: i64 = json_tape_count(tape)
+    var ok: bool = count == 7
+    // OBJ_OPEN[0].payload should point to OBJ_CLOSE at index 6
+    if ok {
+        const p0: i64 = json_tape_payload(tape, 0)
+        if p0 != 6 { ok = false }
+    }
+    // OBJ_CLOSE[6].payload should point back to OBJ_OPEN at index 0
+    if ok {
+        const p6: i64 = json_tape_payload(tape, 6)
+        if p6 != 0 { ok = false }
+    }
+    // ARR_OPEN[2].payload should point to ARR_CLOSE at index 5
+    if ok {
+        const p2: i64 = json_tape_payload(tape, 2)
+        if p2 != 5 { ok = false }
+    }
+    // ARR_CLOSE[5].payload should point back to ARR_OPEN at index 2
+    if ok {
+        const p5: i64 = json_tape_payload(tape, 5)
+        if p5 != 2 { ok = false }
+    }
+    report_result("scope_crossref", ok)
+}
+
+fn test_key_value_distinction() void {
+    // {"k":"v"} -> OBJ_OPEN, KEY(tag=10), STRING(tag=5), OBJ_CLOSE
+    const input: string = "\{\"k\":\"v\"\}"
+    const tape: i64 = json_tape_build(input)
+    const count: i64 = json_tape_count(tape)
+    var ok: bool = count == 4
+    // First string is KEY (tag 10)
+    if ok {
+        const t1: i64 = json_tape_tag(tape, 1)
+        if t1 != 10 { ok = false }
+    }
+    // Second string is STRING (tag 5)
+    if ok {
+        const t2: i64 = json_tape_tag(tape, 2)
+        if t2 != 5 { ok = false }
+    }
+    // KEY payload points to byte after opening quote (content start)
+    if ok {
+        const p1: i64 = json_tape_payload(tape, 1)
+        // {"k":"v"} — opening quote of key is at pos 1, so payload = 2
+        if p1 != 2 { ok = false }
+    }
+    // STRING payload points to byte after opening quote of value
+    if ok {
+        const p2: i64 = json_tape_payload(tape, 2)
+        // opening quote of value is at pos 5, so payload = 6
+        if p2 != 6 { ok = false }
+    }
+    report_result("key_value_distinction", ok)
+}
+
+fn test_root_number() void {
+    // Top-level scalar: 42 -> NUMBER
+    const input: string = "42"
+    const tape: i64 = json_tape_build(input)
+    const count: i64 = json_tape_count(tape)
+    var ok: bool = count == 1
+    if ok {
+        const t0: i64 = json_tape_tag(tape, 0)
+        if t0 != 6 { ok = false }
+    }
+    if ok {
+        const p0: i64 = json_tape_payload(tape, 0)
+        if p0 != 0 { ok = false }
+    }
+    report_result("root_number", ok)
+}
+
+fn test_root_bool_null() void {
+    // Top-level true -> TRUE
+    const input1: string = "true"
+    const tape1: i64 = json_tape_build(input1)
+    var ok: bool = json_tape_count(tape1) == 1
+    if ok {
+        const t0: i64 = json_tape_tag(tape1, 0)
+        if t0 != 7 { ok = false }
+    }
+    // Top-level null -> NULL
+    if ok {
+        const input2: string = "null"
+        const tape2: i64 = json_tape_build(input2)
+        if json_tape_count(tape2) != 1 { ok = false }
+        if ok {
+            const t1: i64 = json_tape_tag(tape2, 0)
+            if t1 != 9 { ok = false }
+        }
+    }
+    report_result("root_bool_null", ok)
+}
+
+fn main() void {
+    test_empty_object()
+    test_empty_array()
+    test_simple_string_value()
+    test_number_value()
+    test_bool_null_values()
+    test_nested_object()
+    test_nested_array()
+    test_scope_crossref()
+    test_key_value_distinction()
+    test_root_number()
+    test_root_bool_null()
+}
