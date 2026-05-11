@@ -72,8 +72,8 @@ fn test_detect_type_bool() void {
     const t1 = json_detect_type("true")
     const t2 = json_detect_type("false")
     var ok: bool = false
-    if t1 == "boolean" {
-        if t2 == "boolean" {
+    if t1 == "bool" {
+        if t2 == "bool" {
             ok = true
         }
     }

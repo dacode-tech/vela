@@ -322,8 +322,8 @@ pub fn json_detect_type(input: string) string {
     if tag == 3 { return "array" }
     if tag == 5 { return "string" }
     if tag == 6 { return "number" }
-    if tag == 7 { return "boolean" }
-    if tag == 8 { return "boolean" }
+    if tag == 7 { return "bool" }
+    if tag == 8 { return "bool" }
     if tag == 9 { return "null" }
     return "unknown"
 }
