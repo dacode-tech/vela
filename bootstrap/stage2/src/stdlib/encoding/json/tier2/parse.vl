@@ -3,6 +3,11 @@
 // Selected via: bazel build --define json_tier=2
 
 fn println(s: string) void
+fn __vela_page_alloc(size: i64) i64
+fn __tui_buf_store(buf: i64, offset: i64, value: i64) void
+fn __tui_buf_load(buf: i64, offset: i64) i64
+fn __tui_str_byte(s: string, idx: i64) i64
+fn strlen(s: string) u64
 fn json_is_whitespace(ch: i64) bool
 fn json_skip_whitespace(input: string, pos: i64) i64
 fn json_is_valid_escape(b: i64) bool
@@ -12,67 +17,459 @@ fn json_skip_string(input: string, pos: i64) i64
 fn json_skip_number(input: string, pos: i64) i64
 fn json_cat(a: string, b: string) string
 fn str_eq(a: string, b: string) i64
+fn json_structural_scan(input: string) i64
+fn json_structural_count(handle: i64) i64
+fn json_structural_get(handle: i64, idx: i64) i64
+fn json_structural_char_at(input: string, handle: i64, idx: i64) i64
+fn json_structural_valid(input: string, handle: i64) bool
+fn json_tape_build(input: string) i64
+fn json_tape_count(tape: i64) i64
+fn json_tape_tag(tape: i64, idx: i64) i64
+fn json_tape_payload(tape: i64, idx: i64) i64
+fn TAPE_OBJ_OPEN() i64
+fn TAPE_OBJ_CLOSE() i64
+fn TAPE_ARR_OPEN() i64
+fn TAPE_ARR_CLOSE() i64
+fn TAPE_STRING() i64
+fn TAPE_NUMBER() i64
+fn TAPE_TRUE() i64
+fn TAPE_FALSE() i64
+fn TAPE_NULL() i64
+fn TAPE_KEY() i64
+fn TAPE_ROOT() i64
+
+// --- Internal helpers ---
+
+// parse_integer -- parse an integer starting at pos in input.
+fn parse_integer(input: string, pos: i64) i64 {
+    const len: i64 = strlen(input)
+    var p: i64 = pos
+    var neg: bool = false
+    if p < len {
+        if __tui_str_byte(input, p) == 45 {
+            neg = true
+            p = p + 1
+        }
+    }
+    var result: i64 = 0
+    for p < len {
+        const b: i64 = __tui_str_byte(input, p)
+        if b >= 48 {
+            if b <= 57 {
+                result = result * 10 + (b - 48)
+                p = p + 1
+                continue
+            }
+        }
+        if neg { return 0 - result }
+        return result
+    }
+    if neg { return 0 - result }
+    return result
+}
+
+// tape_key_matches -- compare key content at tape index with target key.
+// Only works for keys without escape sequences.
+fn tape_key_matches(input: string, tape: i64, idx: i64, key: string) bool {
+    const tag: i64 = json_tape_tag(tape, idx)
+    if tag != 10 { return false }
+    const payload: i64 = json_tape_payload(tape, idx)
+    const klen: i64 = strlen(key)
+    var i: i64 = 0
+    for i < klen {
+        const a: i64 = __tui_str_byte(input, payload + i)
+        const b: i64 = __tui_str_byte(key, i)
+        if a != b { return false }
+        i = i + 1
+    }
+    // Next byte must be closing quote
+    if __tui_str_byte(input, payload + klen) != 34 { return false }
+    return true
+}
+
+// tape_extract_key -- extract key text from a KEY tape entry.
+fn tape_extract_key(input: string, tape: i64, idx: i64) string {
+    const payload: i64 = json_tape_payload(tape, idx)
+    // payload points to first char after opening quote;
+    // use json_skip_string from opening quote to find closing quote.
+    const end: i64 = json_skip_string(input, payload - 1)
+    return input.slice(payload, end - 1)
+}
+
+// tape_value_start_after_key -- find the start position of the value
+// following a KEY entry by scanning past the key string and colon.
+fn tape_value_start_after_key(input: string, tape: i64, key_idx: i64) i64 {
+    const payload: i64 = json_tape_payload(tape, key_idx)
+    // Skip from opening quote to after closing quote
+    var p: i64 = json_skip_string(input, payload - 1)
+    p = json_skip_whitespace(input, p)
+    // Skip colon
+    if __tui_str_byte(input, p) == 58 {
+        p = p + 1
+    }
+    p = json_skip_whitespace(input, p)
+    return p
+}
+
+// tape_extract_value_str -- extract raw JSON substring for a value entry.
+// Handles STRING, NUMBER, TRUE, FALSE, NULL. For objects/arrays, returns "".
+fn tape_extract_value_str(input: string, tape: i64, idx: i64) string {
+    const tag: i64 = json_tape_tag(tape, idx)
+    const payload: i64 = json_tape_payload(tape, idx)
+    if tag == 5 {
+        const start: i64 = payload - 1
+        const end_pos: i64 = json_skip_string(input, start)
+        return input.slice(start, end_pos)
+    }
+    if tag == 6 {
+        const end_pos: i64 = json_skip_number(input, payload)
+        return input.slice(payload, end_pos)
+    }
+    if tag == 7 { return "true" }
+    if tag == 8 { return "false" }
+    if tag == 9 { return "null" }
+    return ""
+}
+
+// tape_skip_value -- advance past a value entry in the tape.
+// For nested objects/arrays, jumps to the entry after the close.
+fn tape_skip_value(tape: i64, idx: i64) i64 {
+    const tag: i64 = json_tape_tag(tape, idx)
+    if tag == 1 { return json_tape_payload(tape, idx) + 1 }
+    if tag == 3 { return json_tape_payload(tape, idx) + 1 }
+    return idx + 1
+}
+
+// --- Public API: skip functions (direct scanning, no tape) ---
 
 pub fn json_skip_value(input: string, pos: i64) i64 {
-    return 0
+    const len: i64 = strlen(input)
+    var p: i64 = json_skip_whitespace(input, pos)
+    if p >= len { return p }
+    const ch: i64 = __tui_str_byte(input, p)
+    if ch == 34 { return json_skip_string(input, p) }
+    if ch == 123 { return json_skip_object(input, p) }
+    if ch == 91 { return json_skip_array(input, p) }
+    if ch == 116 {
+        if p + 4 <= len { return p + 4 }
+    }
+    if ch == 102 {
+        if p + 5 <= len { return p + 5 }
+    }
+    if ch == 110 {
+        if p + 4 <= len { return p + 4 }
+    }
+    if ch == 45 { return json_skip_number(input, p) }
+    if ch >= 48 {
+        if ch <= 57 { return json_skip_number(input, p) }
+    }
+    return p + 1
 }
 
 pub fn json_skip_object(input: string, pos: i64) i64 {
-    return 0
+    const len: i64 = strlen(input)
+    var p: i64 = pos + 1
+    p = json_skip_whitespace(input, p)
+    if p < len {
+        if __tui_str_byte(input, p) == 125 { return p + 1 }
+    }
+    for p < len {
+        p = json_skip_whitespace(input, p)
+        if p >= len { return p }
+        if __tui_str_byte(input, p) == 34 {
+            p = json_skip_string(input, p)
+        } else {
+            return p
+        }
+        p = json_skip_whitespace(input, p)
+        if p >= len { return p }
+        if __tui_str_byte(input, p) != 58 { return p }
+        p = p + 1
+        p = json_skip_value(input, p)
+        p = json_skip_whitespace(input, p)
+        if p >= len { return p }
+        if __tui_str_byte(input, p) == 125 { return p + 1 }
+        if __tui_str_byte(input, p) == 44 { p = p + 1 }
+    }
+    return p
 }
 
 pub fn json_skip_array(input: string, pos: i64) i64 {
-    return 0
+    const len: i64 = strlen(input)
+    var p: i64 = pos + 1
+    p = json_skip_whitespace(input, p)
+    if p < len {
+        if __tui_str_byte(input, p) == 93 { return p + 1 }
+    }
+    for p < len {
+        p = json_skip_value(input, p)
+        p = json_skip_whitespace(input, p)
+        if p >= len { return p }
+        if __tui_str_byte(input, p) == 93 { return p + 1 }
+        if __tui_str_byte(input, p) == 44 { p = p + 1 }
+    }
+    return p
 }
 
+// --- Public API: scalar parsing ---
+
 pub fn json_parse_string(input: string) string {
-    return ""
+    const len: i64 = strlen(input)
+    var pos: i64 = json_skip_whitespace(input, 0)
+    if pos >= len { return "" }
+    if __tui_str_byte(input, pos) != 34 { return "" }
+    return json_extract_string(input, pos)
 }
 
 pub fn json_extract_string(input: string, pos: i64) string {
-    return ""
+    const len: i64 = strlen(input)
+    var p: i64 = pos + 1
+    const dq: string = json_dq_char()
+    const bs: string = json_bs_char()
+    var result: string = ""
+    for p < len {
+        const b: i64 = __tui_str_byte(input, p)
+        if b == 34 { return result }
+        if b == 92 {
+            p = p + 1
+            if p >= len { return result }
+            const esc: i64 = __tui_str_byte(input, p)
+            if esc == 34 {
+                result = json_cat(result, dq)
+            } else if esc == 92 {
+                result = json_cat(result, bs)
+            } else if esc == 110 {
+                result = json_cat(result, "\n")
+            } else if esc == 116 {
+                result = json_cat(result, "\t")
+            } else if esc == 114 {
+                result = json_cat(result, "\r")
+            } else if esc == 47 {
+                result = json_cat(result, "/")
+            } else if esc == 98 {
+                result = json_cat(result, " ")
+            } else if esc == 102 {
+                result = json_cat(result, " ")
+            } else if esc == 117 {
+                if p + 4 <= len { p = p + 4 }
+                result = json_cat(result, "?")
+            }
+        } else {
+            const ch: string = input.slice(p, p + 1)
+            result = json_cat(result, ch)
+        }
+        p = p + 1
+    }
+    return result
 }
 
 pub fn json_parse_number(input: string) i64 {
-    return 0
+    const len: i64 = strlen(input)
+    var pos: i64 = json_skip_whitespace(input, 0)
+    if pos >= len { return 0 }
+    return parse_integer(input, pos)
 }
 
 pub fn json_parse_bool(input: string) bool {
+    const len: i64 = strlen(input)
+    var pos: i64 = json_skip_whitespace(input, 0)
+    if pos >= len { return false }
+    if __tui_str_byte(input, pos) == 116 {
+        if pos + 4 <= len {
+            if input.slice(pos, pos + 4) == "true" { return true }
+        }
+    }
     return false
 }
 
 pub fn json_validate_string(input: string) bool {
+    const len: i64 = strlen(input)
+    var pos: i64 = json_skip_whitespace(input, 0)
+    if pos >= len { return false }
+    if __tui_str_byte(input, pos) != 34 { return false }
+    pos = pos + 1
+    for pos < len {
+        const b: i64 = __tui_str_byte(input, pos)
+        if b == 34 { return true }
+        if b == 92 {
+            pos = pos + 1
+            if pos >= len { return false }
+            const esc: i64 = __tui_str_byte(input, pos)
+            if esc == 117 {
+                if pos + 4 >= len { return false }
+                pos = pos + 4
+            } else {
+                if not json_is_valid_escape(esc) { return false }
+            }
+        } else {
+            if b < 32 { return false }
+        }
+        pos = pos + 1
+    }
     return false
 }
 
+// --- Public API: tape-based type detection and validation ---
+
 pub fn json_detect_type(input: string) string {
+    const len: i64 = strlen(input)
+    if len == 0 { return "unknown" }
+    const tape: i64 = json_tape_build(input)
+    const count: i64 = json_tape_count(tape)
+    if count == 0 { return "unknown" }
+    const tag: i64 = json_tape_tag(tape, 0)
+    if tag == 1 { return "object" }
+    if tag == 3 { return "array" }
+    if tag == 5 { return "string" }
+    if tag == 6 { return "number" }
+    if tag == 7 { return "boolean" }
+    if tag == 8 { return "boolean" }
+    if tag == 9 { return "null" }
     return "unknown"
 }
 
+pub fn json_validate(input: string) bool {
+    const len: i64 = strlen(input)
+    if len == 0 { return false }
+    var p: i64 = json_skip_whitespace(input, 0)
+    if p >= len { return false }
+    const handle: i64 = json_structural_scan(input)
+    if not json_structural_valid(input, handle) { return false }
+    const end: i64 = json_skip_value(input, p)
+    const final_pos: i64 = json_skip_whitespace(input, end)
+    if final_pos == len { return true }
+    return false
+}
+
+// --- Public API: tape-based object navigation ---
+
 pub fn json_object_get(input: string, key: string) string {
+    const tape: i64 = json_tape_build(input)
+    const count: i64 = json_tape_count(tape)
+    if count < 2 { return "" }
+    if json_tape_tag(tape, 0) != 1 { return "" }
+    const close_idx: i64 = json_tape_payload(tape, 0)
+    var i: i64 = 1
+    for i < close_idx {
+        const tag: i64 = json_tape_tag(tape, i)
+        if tag == 10 {
+            if tape_key_matches(input, tape, i, key) {
+                const val_start: i64 = tape_value_start_after_key(input, tape, i)
+                const val_end: i64 = json_skip_value(input, val_start)
+                return input.slice(val_start, val_end)
+            }
+            i = i + 1
+            i = tape_skip_value(tape, i)
+        } else {
+            i = i + 1
+        }
+    }
     return ""
 }
 
 pub fn json_object_count(input: string) i64 {
-    return 0
+    const tape: i64 = json_tape_build(input)
+    const count: i64 = json_tape_count(tape)
+    if count < 1 { return 0 }
+    if json_tape_tag(tape, 0) != 1 { return 0 }
+    const close_idx: i64 = json_tape_payload(tape, 0)
+    var result: i64 = 0
+    var i: i64 = 1
+    for i < close_idx {
+        const tag: i64 = json_tape_tag(tape, i)
+        if tag == 10 {
+            result = result + 1
+            i = i + 1
+            i = tape_skip_value(tape, i)
+        } else {
+            i = i + 1
+        }
+    }
+    return result
 }
 
 pub fn json_object_keys(input: string) string {
-    return ""
+    const tape: i64 = json_tape_build(input)
+    const count: i64 = json_tape_count(tape)
+    if count < 1 { return "" }
+    if json_tape_tag(tape, 0) != 1 { return "" }
+    const close_idx: i64 = json_tape_payload(tape, 0)
+    var result: string = ""
+    var first: bool = true
+    var i: i64 = 1
+    for i < close_idx {
+        const tag: i64 = json_tape_tag(tape, i)
+        if tag == 10 {
+            const k: string = tape_extract_key(input, tape, i)
+            if first {
+                result = k
+                first = false
+            } else {
+                result = json_cat(json_cat(result, ","), k)
+            }
+            i = i + 1
+            i = tape_skip_value(tape, i)
+        } else {
+            i = i + 1
+        }
+    }
+    return result
 }
 
+// --- Public API: array navigation (direct scanning) ---
+
 pub fn json_array_get(input: string, idx: i64) string {
+    const len: i64 = strlen(input)
+    var p: i64 = json_skip_whitespace(input, 0)
+    if p >= len { return "" }
+    if __tui_str_byte(input, p) != 91 { return "" }
+    p = p + 1
+    p = json_skip_whitespace(input, p)
+    if p < len {
+        if __tui_str_byte(input, p) == 93 { return "" }
+    }
+    var elem: i64 = 0
+    for p < len {
+        p = json_skip_whitespace(input, p)
+        if p >= len { return "" }
+        if __tui_str_byte(input, p) == 93 { return "" }
+        if elem == idx {
+            const val_start: i64 = p
+            const val_end: i64 = json_skip_value(input, p)
+            return input.slice(val_start, val_end)
+        }
+        p = json_skip_value(input, p)
+        elem = elem + 1
+        p = json_skip_whitespace(input, p)
+        if p < len {
+            if __tui_str_byte(input, p) == 44 { p = p + 1 }
+        }
+    }
     return ""
 }
 
 pub fn json_array_count(input: string) i64 {
-    return 0
+    const tape: i64 = json_tape_build(input)
+    const count: i64 = json_tape_count(tape)
+    if count < 1 { return 0 }
+    if json_tape_tag(tape, 0) != 3 { return 0 }
+    const close_idx: i64 = json_tape_payload(tape, 0)
+    var result: i64 = 0
+    var i: i64 = 1
+    for i < close_idx {
+        result = result + 1
+        i = tape_skip_value(tape, i)
+    }
+    return result
 }
 
-pub fn json_validate(input: string) bool {
-    return false
-}
+// --- Public API: value extraction ---
 
 pub fn json_parse_value_at(input: string, pos: i64) string {
-    return ""
+    const len: i64 = strlen(input)
+    var p: i64 = json_skip_whitespace(input, pos)
+    if p >= len { return "" }
+    const end: i64 = json_skip_value(input, p)
+    if end == p { return "" }
+    return input.slice(p, end)
 }

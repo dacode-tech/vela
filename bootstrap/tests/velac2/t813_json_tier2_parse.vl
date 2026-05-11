@@ -1,0 +1,179 @@
+// t813_json_tier2_parse.vl — Comprehensive tests for tier2 parse API
+//
+// EXPECT: PASS detect_type_object
+// EXPECT: PASS detect_type_array
+// EXPECT: PASS detect_type_string
+// EXPECT: PASS detect_type_number
+// EXPECT: PASS detect_type_bool
+// EXPECT: PASS detect_type_null
+// EXPECT: PASS parse_string_basic
+// EXPECT: PASS parse_number_positive
+// EXPECT: PASS parse_number_negative
+// EXPECT: PASS parse_bool_true
+// EXPECT: PASS parse_bool_false
+// EXPECT: PASS validate_valid_object
+// EXPECT: PASS validate_invalid
+// EXPECT: PASS object_get_found
+// EXPECT: PASS object_get_missing
+// EXPECT: PASS object_count
+// EXPECT: PASS array_get_first
+// EXPECT: PASS array_get_last
+// EXPECT: PASS array_count
+// EXPECT: PASS skip_value_basic
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn json_detect_type(input: string) string
+fn json_parse_string(input: string) string
+fn json_parse_number(input: string) i64
+fn json_parse_bool(input: string) bool
+fn json_validate(input: string) bool
+fn json_validate_string(input: string) bool
+fn json_object_get(input: string, key: string) string
+fn json_object_count(input: string) i64
+fn json_object_keys(input: string) string
+fn json_array_get(input: string, idx: i64) string
+fn json_array_count(input: string) i64
+fn json_skip_value(input: string, pos: i64) i64
+fn json_skip_object(input: string, pos: i64) i64
+fn json_skip_array(input: string, pos: i64) i64
+fn json_extract_string(input: string, pos: i64) string
+fn json_parse_value_at(input: string, pos: i64) string
+
+fn report_result(name: string, ok: bool) void {
+    if ok {
+        println(__vela_string_concat("PASS ", name))
+        return
+    }
+    println(__vela_string_concat("FAIL ", name))
+}
+
+fn test_detect_type_object() void {
+    const t = json_detect_type("\{\"a\":1\}")
+    report_result("detect_type_object", t == "object")
+}
+
+fn test_detect_type_array() void {
+    const t = json_detect_type("[1,2]")
+    report_result("detect_type_array", t == "array")
+}
+
+fn test_detect_type_string() void {
+    const t = json_detect_type("\"hello\"")
+    report_result("detect_type_string", t == "string")
+}
+
+fn test_detect_type_number() void {
+    const t = json_detect_type("42")
+    report_result("detect_type_number", t == "number")
+}
+
+fn test_detect_type_bool() void {
+    const t1 = json_detect_type("true")
+    const t2 = json_detect_type("false")
+    var ok: bool = false
+    if t1 == "boolean" {
+        if t2 == "boolean" {
+            ok = true
+        }
+    }
+    report_result("detect_type_bool", ok)
+}
+
+fn test_detect_type_null() void {
+    const t = json_detect_type("null")
+    report_result("detect_type_null", t == "null")
+}
+
+fn test_parse_string_basic() void {
+    const s = json_parse_string("\"hello\"")
+    report_result("parse_string_basic", s == "hello")
+}
+
+fn test_parse_number_positive() void {
+    const n = json_parse_number("42")
+    report_result("parse_number_positive", n == 42)
+}
+
+fn test_parse_number_negative() void {
+    const n = json_parse_number("-7")
+    report_result("parse_number_negative", n == 0 - 7)
+}
+
+fn test_parse_bool_true() void {
+    const b = json_parse_bool("true")
+    report_result("parse_bool_true", b)
+}
+
+fn test_parse_bool_false() void {
+    const b = json_parse_bool("false")
+    report_result("parse_bool_false", not b)
+}
+
+fn test_validate_valid_object() void {
+    const ok = json_validate("\{\"a\":1\}")
+    report_result("validate_valid_object", ok)
+}
+
+fn test_validate_invalid() void {
+    const ok = json_validate("\{")
+    report_result("validate_invalid", not ok)
+}
+
+fn test_object_get_found() void {
+    const v = json_object_get("\{\"name\":\"Alice\"\}", "name")
+    report_result("object_get_found", v == "\"Alice\"")
+}
+
+fn test_object_get_missing() void {
+    const v = json_object_get("\{\"name\":\"Alice\"\}", "age")
+    report_result("object_get_missing", v == "")
+}
+
+fn test_object_count() void {
+    const n = json_object_count("\{\"a\":1,\"b\":2\}")
+    report_result("object_count", n == 2)
+}
+
+fn test_array_get_first() void {
+    const v = json_array_get("[1,2,3]", 0)
+    report_result("array_get_first", v == "1")
+}
+
+fn test_array_get_last() void {
+    const v = json_array_get("[1,2,3]", 2)
+    report_result("array_get_last", v == "3")
+}
+
+fn test_array_count() void {
+    const n = json_array_count("[1,2,3]")
+    report_result("array_count", n == 3)
+}
+
+fn test_skip_value_basic() void {
+    const end = json_skip_value("42", 0)
+    report_result("skip_value_basic", end == 2)
+}
+
+fn main() void {
+    test_detect_type_object()
+    test_detect_type_array()
+    test_detect_type_string()
+    test_detect_type_number()
+    test_detect_type_bool()
+    test_detect_type_null()
+    test_parse_string_basic()
+    test_parse_number_positive()
+    test_parse_number_negative()
+    test_parse_bool_true()
+    test_parse_bool_false()
+    test_validate_valid_object()
+    test_validate_invalid()
+    test_object_get_found()
+    test_object_get_missing()
+    test_object_count()
+    test_array_get_first()
+    test_array_get_last()
+    test_array_count()
+    test_skip_value_basic()
+}

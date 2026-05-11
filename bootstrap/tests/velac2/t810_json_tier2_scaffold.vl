@@ -1,11 +1,11 @@
-// EXPECT: PASS detect_type_default
-// EXPECT: PASS parse_string_empty
-// EXPECT: PASS parse_number_zero
-// EXPECT: PASS parse_bool_false
-// EXPECT: PASS validate_false
-// EXPECT: PASS object_count_zero
-// EXPECT: PASS array_count_zero
-// EXPECT: PASS parse_value_at_empty
+// EXPECT: PASS detect_type_unknown
+// EXPECT: PASS parse_string_hello
+// EXPECT: PASS parse_number_123
+// EXPECT: PASS parse_bool_true
+// EXPECT: PASS validate_object
+// EXPECT: PASS object_count_one
+// EXPECT: PASS array_count_three
+// EXPECT: PASS parse_value_at_object
 
 fn println(s: string) void
 fn __vela_string_concat(a: string, b: string) string
@@ -26,53 +26,53 @@ fn report_result(name: string, ok: bool) void {
     println(__vela_string_concat("FAIL ", name))
 }
 
-fn test_detect_type_default() void {
+fn test_detect_type_unknown() void {
     const t = json_detect_type("")
-    report_result("detect_type_default", t == "unknown")
+    report_result("detect_type_unknown", t == "unknown")
 }
 
-fn test_parse_string_empty() void {
+fn test_parse_string_hello() void {
     const s = json_parse_string("\"hello\"")
-    report_result("parse_string_empty", s == "")
+    report_result("parse_string_hello", s == "hello")
 }
 
-fn test_parse_number_zero() void {
+fn test_parse_number_123() void {
     const n = json_parse_number("123")
-    report_result("parse_number_zero", n == 0)
+    report_result("parse_number_123", n == 123)
 }
 
-fn test_parse_bool_false() void {
+fn test_parse_bool_true() void {
     const b = json_parse_bool("true")
-    report_result("parse_bool_false", not b)
+    report_result("parse_bool_true", b)
 }
 
-fn test_validate_false() void {
-    const ok = json_validate("{}")
-    report_result("validate_false", not ok)
+fn test_validate_object() void {
+    const ok = json_validate("\{\}")
+    report_result("validate_object", ok)
 }
 
-fn test_object_count_zero() void {
-    const n = json_object_count("{\"a\":1}")
-    report_result("object_count_zero", n == 0)
+fn test_object_count_one() void {
+    const n = json_object_count("\{\"a\":1\}")
+    report_result("object_count_one", n == 1)
 }
 
-fn test_array_count_zero() void {
+fn test_array_count_three() void {
     const n = json_array_count("[1,2,3]")
-    report_result("array_count_zero", n == 0)
+    report_result("array_count_three", n == 3)
 }
 
-fn test_parse_value_at_empty() void {
-    const v = json_parse_value_at("{}", 0)
-    report_result("parse_value_at_empty", v == "")
+fn test_parse_value_at_object() void {
+    const v = json_parse_value_at("\{\}", 0)
+    report_result("parse_value_at_object", v == "\{\}")
 }
 
 fn main() void {
-    test_detect_type_default()
-    test_parse_string_empty()
-    test_parse_number_zero()
-    test_parse_bool_false()
-    test_validate_false()
-    test_object_count_zero()
-    test_array_count_zero()
-    test_parse_value_at_empty()
+    test_detect_type_unknown()
+    test_parse_string_hello()
+    test_parse_number_123()
+    test_parse_bool_true()
+    test_validate_object()
+    test_object_count_one()
+    test_array_count_three()
+    test_parse_value_at_object()
 }
