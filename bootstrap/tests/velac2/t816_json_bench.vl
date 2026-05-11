@@ -1,0 +1,138 @@
+// t816_json_bench.vl — Benchmark harness for JSON parser backends
+//
+// EXPECT: BENCH small done
+// EXPECT: BENCH medium done
+// EXPECT: BENCH large done
+// EXPECT: DONE
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn clock() i64
+fn strlen(s: string) u64
+
+fn json_detect_type(input: string) string
+fn json_parse_string(input: string) string
+fn json_parse_number(input: string) i64
+fn json_parse_bool(input: string) bool
+fn json_validate(input: string) bool
+fn json_validate_string(input: string) bool
+fn json_object_get(input: string, key: string) string
+fn json_object_count(input: string) i64
+fn json_object_keys(input: string) string
+fn json_array_get(input: string, idx: i64) string
+fn json_array_count(input: string) i64
+fn json_skip_value(input: string, pos: i64) i64
+fn json_skip_object(input: string, pos: i64) i64
+fn json_skip_array(input: string, pos: i64) i64
+fn json_extract_string(input: string, pos: i64) string
+fn json_parse_value_at(input: string, pos: i64) string
+
+fn concat3(a: string, b: string, c: string) string {
+    return __vela_string_concat(__vela_string_concat(a, b), c)
+}
+
+fn concat4(a: string, b: string, c: string, d: string) string {
+    return __vela_string_concat(__vela_string_concat(a, b), __vela_string_concat(c, d))
+}
+
+fn i64_to_str(n: i64) string {
+    if n == 0 {
+        return "0"
+    }
+    var value: i64 = n
+    var negative: bool = false
+    if value < 0 {
+        negative = true
+        value = 0 - value
+    }
+    var out = ""
+    const digits: string = "0123456789"
+    while value > 0 {
+        const digit: i64 = value % 10
+        const ch = digits.slice(digit, digit + 1)
+        out = __vela_string_concat(ch, out)
+        value = value / 10
+    }
+    if negative {
+        return __vela_string_concat("-", out)
+    }
+    return out
+}
+
+fn bench_now_ns() i64 {
+    return clock() * 1000
+}
+
+fn small_payload() string {
+    return "\{\"name\":\"Alice\",\"age\":30,\"active\":true,\"city\":\"Paris\",\"team\":\"core\"\}"
+}
+
+fn medium_payload() string {
+    return concat4(
+        "\{\"name\":\"config-service\",\"version\":7,\"active\":true,\"region\":\"us-east-1\",\"ports\":[8080,8081,8082,8083],",
+        "\"owners\":[\"ops\",\"dev\",\"qa\",\"sec\"],\"features\":\{\"auth\":true,\"cache\":true,\"metrics\":true,\"audit\":false\},",
+        "\"thresholds\":\{\"warn\":70,\"crit\":90,\"retry\":5\},\"nested\":\{\"env\":\"prod\",\"zone\":\"1a\",\"labels\":[\"blue\",\"green\",\"fast\"],",
+        "\"replicas\":[\{\"id\":1,\"state\":\"ok\"\},\{\"id\":2,\"state\":\"ok\"\},\{\"id\":3,\"state\":\"drain\"\}]\}\}"
+    )
+}
+
+fn large_payload() string {
+    return __vela_string_concat(
+        concat4(
+            "\{\"name\":\"analytics-cluster\",\"version\":19,\"active\":true,\"meta\":\{\"owner\":\"data\",\"region\":\"eu-west-1\",\"tier\":\"prod\"",
+            ",\"build\":\"2026.03\",\"flags\":[\"ingest\",\"query\",\"archive\",\"report\"]\},\"nodes\":[",
+            "\{\"id\":1,\"host\":\"n1\",\"role\":\"ingest\",\"cpu\":16,\"mem\":64,\"tags\":[\"hot\",\"blue\"],\"metrics\":\{\"qps\":1100,\"lat\":12\}\},",
+            "\{\"id\":2,\"host\":\"n2\",\"role\":\"ingest\",\"cpu\":16,\"mem\":64,\"tags\":[\"hot\",\"green\"],\"metrics\":\{\"qps\":1088,\"lat\":13\}\},"
+        ),
+        __vela_string_concat(
+            concat4(
+                "\{\"id\":3,\"host\":\"n3\",\"role\":\"query\",\"cpu\":32,\"mem\":128,\"tags\":[\"warm\",\"blue\"],\"metrics\":\{\"qps\":980,\"lat\":16\}\},",
+                "\{\"id\":4,\"host\":\"n4\",\"role\":\"query\",\"cpu\":32,\"mem\":128,\"tags\":[\"warm\",\"green\"],\"metrics\":\{\"qps\":975,\"lat\":17\}\},",
+                "\{\"id\":5,\"host\":\"n5\",\"role\":\"archive\",\"cpu\":8,\"mem\":256,\"tags\":[\"cold\",\"blue\"],\"metrics\":\{\"qps\":210,\"lat\":44\}\},",
+                "\{\"id\":6,\"host\":\"n6\",\"role\":\"archive\",\"cpu\":8,\"mem\":256,\"tags\":[\"cold\",\"green\"],\"metrics\":\{\"qps\":205,\"lat\":45\}\}"
+            ),
+            __vela_string_concat(
+                concat4(
+                    "],\"pipelines\":[\{\"name\":\"events\",\"enabled\":true,\"steps\":[\"parse\",\"route\",\"store\",\"compact\"]\},",
+                    "\{\"name\":\"sessions\",\"enabled\":true,\"steps\":[\"scan\",\"group\",\"store\",\"ship\"]\},",
+                    "\{\"name\":\"billing\",\"enabled\":false,\"steps\":[\"load\",\"join\",\"emit\"]\}],\"windows\":[60,300,900,3600],",
+                    "\"alerts\":[\{\"kind\":\"cpu\",\"level\":\"warn\",\"value\":70\},\{\"kind\":\"cpu\",\"level\":\"crit\",\"value\":90\},"
+                ),
+                "\{\"kind\":\"latency\",\"level\":\"warn\",\"value\":25\},\{\"kind\":\"latency\",\"level\":\"crit\",\"value\":50\}],\"limits\":\{\"max_clients\":4000,\"max_jobs\":12000,\"max_batch\":256\}\}"
+            )
+        )
+    )
+}
+
+fn bench_payload(name: string, payload: string, iters: i64) void {
+    const start: i64 = bench_now_ns()
+    var i: i64 = 0
+    var sink: i64 = 0
+    while i < iters {
+        if json_validate(payload) {
+            sink = sink + 1
+        }
+        sink = sink + json_object_count(payload)
+        const name_value: string = json_object_get(payload, "name")
+        if name_value != "" {
+            sink = sink + 1
+        }
+        i = i + 1
+    }
+    const end: i64 = bench_now_ns()
+    const elapsed_ns: i64 = end - start
+    const elapsed_ms: i64 = elapsed_ns / 1000000
+    var ops_per_sec: i64 = 0
+    if elapsed_ns > 0 {
+        ops_per_sec = iters * 1000000000 / elapsed_ns
+    }
+
+    println(__vela_string_concat("BENCH ", __vela_string_concat(name, " done")))
+}
+
+fn main() void {
+    bench_payload("small", small_payload(), 10000)
+    bench_payload("medium", medium_payload(), 5000)
+    bench_payload("large", large_payload(), 1000)
+    println("DONE")
+}

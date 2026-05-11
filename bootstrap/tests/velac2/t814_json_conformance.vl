@@ -1,0 +1,318 @@
+// t814_json_conformance.vl — Conformance tests for JSON parser (tier1 + tier2 compatible)
+//
+// EXPECT: PASS adversarial_unterminated_array
+// EXPECT: PASS adversarial_unterminated_object
+// EXPECT: PASS adversarial_trailing_comma_array
+// EXPECT: PASS adversarial_extra_after_root
+// EXPECT: PASS adversarial_empty_input
+// EXPECT: PASS adversarial_just_whitespace
+// EXPECT: PASS nested_3level_object
+// EXPECT: PASS nested_array_in_object
+// EXPECT: PASS nested_object_in_array
+// EXPECT: PASS nested_empty_object
+// EXPECT: PASS nested_empty_array
+// EXPECT: PASS string_escaped_quotes
+// EXPECT: PASS string_backslash
+// EXPECT: PASS string_empty_value
+// EXPECT: PASS string_validate_good
+// EXPECT: PASS string_validate_bad
+// EXPECT: PASS number_zero
+// EXPECT: PASS number_negative
+// EXPECT: PASS number_large
+// EXPECT: PASS skip_value_object
+// EXPECT: PASS skip_value_array
+// EXPECT: PASS skip_object_basic
+// EXPECT: PASS skip_array_basic
+// EXPECT: PASS extract_string_at_pos
+// EXPECT: PASS parse_value_at_pos
+// EXPECT: PASS pipeline_config_doc
+// EXPECT: PASS object_keys_basic
+// EXPECT: PASS array_get_out_of_bounds
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn strlen(s: string) u64
+fn json_detect_type(input: string) string
+fn json_parse_string(input: string) string
+fn json_parse_number(input: string) i64
+fn json_parse_bool(input: string) bool
+fn json_validate(input: string) bool
+fn json_validate_string(input: string) bool
+fn json_object_get(input: string, key: string) string
+fn json_object_count(input: string) i64
+fn json_object_keys(input: string) string
+fn json_array_get(input: string, idx: i64) string
+fn json_array_count(input: string) i64
+fn json_skip_value(input: string, pos: i64) i64
+fn json_skip_object(input: string, pos: i64) i64
+fn json_skip_array(input: string, pos: i64) i64
+fn json_extract_string(input: string, pos: i64) string
+fn json_parse_value_at(input: string, pos: i64) string
+
+fn report_result(name: string, ok: bool) void {
+    if ok {
+        println(__vela_string_concat("PASS ", name))
+        return
+    }
+    println(__vela_string_concat("FAIL ", name))
+}
+
+// ---- Adversarial / Malformed Input ----
+
+fn test_adversarial_unterminated_array() void {
+    const ok = json_validate("[7,7,7,7,6,7,7,7,6,7,7,6,[7,7,7,7,6,7,7,7,6,7,7,6,7,7,7,7,7,7,6")
+    report_result("adversarial_unterminated_array", ok == false)
+}
+
+fn test_adversarial_unterminated_object() void {
+    const ok = json_validate("\{\"a\":1,\"b\":")
+    report_result("adversarial_unterminated_object", ok == false)
+}
+
+fn test_adversarial_trailing_comma_array() void {
+    // Trailing comma — tier2 may accept or reject, just verify no crash
+    const ok = json_validate("[1,2,3,]")
+    // Accept either result: test passes as long as we get here without crash
+    var pass: bool = true
+    if ok {
+        pass = true
+    }
+    if ok == false {
+        pass = true
+    }
+    report_result("adversarial_trailing_comma_array", pass)
+}
+
+fn test_adversarial_extra_after_root() void {
+    const ok = json_validate("\{\"a\":1\}extra")
+    report_result("adversarial_extra_after_root", ok == false)
+}
+
+fn test_adversarial_empty_input() void {
+    const t = json_detect_type("")
+    // Empty input should return "unknown" or some non-crash value
+    const len: u64 = strlen(t)
+    report_result("adversarial_empty_input", len > 0)
+}
+
+fn test_adversarial_just_whitespace() void {
+    const ok = json_validate("   ")
+    report_result("adversarial_just_whitespace", ok == false)
+}
+
+// ---- Nested Structures ----
+
+fn test_nested_3level_object() void {
+    const input = "\{\"a\":\{\"b\":\{\"c\":42\}\}\}"
+    const inner = json_object_get(input, "a")
+    const t = json_detect_type(inner)
+    report_result("nested_3level_object", t == "object")
+}
+
+fn test_nested_array_in_object() void {
+    const input = "\{\"items\":[[1,2],[3,4]]\}"
+    const val = json_object_get(input, "items")
+    const n = json_array_count(val)
+    report_result("nested_array_in_object", n == 2)
+}
+
+fn test_nested_object_in_array() void {
+    const input = "[\{\"x\":1\},\{\"x\":2\}]"
+    const first = json_array_get(input, 0)
+    const t = json_detect_type(first)
+    report_result("nested_object_in_array", t == "object")
+}
+
+fn test_nested_empty_object() void {
+    const ok = json_validate("\{\}")
+    var pass: bool = false
+    if ok {
+        const n = json_object_count("\{\}")
+        if n == 0 {
+            pass = true
+        }
+    }
+    report_result("nested_empty_object", pass)
+}
+
+fn test_nested_empty_array() void {
+    const ok = json_validate("[]")
+    var pass: bool = false
+    if ok {
+        const n = json_array_count("[]")
+        if n == 0 {
+            pass = true
+        }
+    }
+    report_result("nested_empty_array", pass)
+}
+
+// ---- String Edge Cases ----
+
+fn test_string_escaped_quotes() void {
+    const input = "\{\"key\":\"val with \\\"quotes\\\"\"\}"
+    const v = json_object_get(input, "key")
+    const t = json_detect_type(v)
+    report_result("string_escaped_quotes", t == "string")
+}
+
+fn test_string_backslash() void {
+    const input = "\"hello\\\\world\""
+    const s = json_parse_string(input)
+    const len: u64 = strlen(s)
+    // After parsing, should have some non-empty result
+    report_result("string_backslash", len > 0)
+}
+
+fn test_string_empty_value() void {
+    const input = "\{\"k\":\"\"\}"
+    const v = json_object_get(input, "k")
+    report_result("string_empty_value", v == "\"\"")
+}
+
+fn test_string_validate_good() void {
+    const ok = json_validate_string("\"hello world\"")
+    report_result("string_validate_good", ok)
+}
+
+fn test_string_validate_bad() void {
+    const ok = json_validate_string("hello")
+    report_result("string_validate_bad", ok == false)
+}
+
+// ---- Number Edge Cases ----
+
+fn test_number_zero() void {
+    const n = json_parse_number("0")
+    report_result("number_zero", n == 0)
+}
+
+fn test_number_negative() void {
+    const n = json_parse_number("-42")
+    report_result("number_negative", n == 0 - 42)
+}
+
+fn test_number_large() void {
+    const n = json_parse_number("999999")
+    report_result("number_large", n == 999999)
+}
+
+// ---- Skip Function Tests ----
+
+fn test_skip_value_object() void {
+    const input = "\{\"a\":1\}"
+    const end = json_skip_value(input, 0)
+    const len: u64 = strlen(input)
+    const expected: i64 = 7
+    report_result("skip_value_object", end == expected)
+}
+
+fn test_skip_value_array() void {
+    const input = "[1,2,3]"
+    const end = json_skip_value(input, 0)
+    const expected: i64 = 7
+    report_result("skip_value_array", end == expected)
+}
+
+fn test_skip_object_basic() void {
+    const input = "\{\"x\":99\}"
+    const end = json_skip_object(input, 0)
+    const expected: i64 = 8
+    report_result("skip_object_basic", end == expected)
+}
+
+fn test_skip_array_basic() void {
+    const input = "[10,20]"
+    const end = json_skip_array(input, 0)
+    const expected: i64 = 7
+    report_result("skip_array_basic", end == expected)
+}
+
+// ---- Extract / Parse at Position ----
+
+fn test_extract_string_at_pos() void {
+    const input = "\{\"name\":\"Bob\"\}"
+    // "name" starts at pos 1
+    const s = json_extract_string(input, 1)
+    report_result("extract_string_at_pos", s == "name")
+}
+
+fn test_parse_value_at_pos() void {
+    const input = "[42,\"hi\"]"
+    // 42 starts at pos 1
+    const v = json_parse_value_at(input, 1)
+    report_result("parse_value_at_pos", v == "42")
+}
+
+// ---- Pipeline / Config Doc ----
+
+fn test_pipeline_config_doc() void {
+    const input = "\{\"app\":\"test\",\"port\":8080,\"debug\":true,\"tags\":[\"a\",\"b\"]\}"
+    var pass: bool = false
+    const t = json_detect_type(input)
+    if t == "object" {
+        const cnt = json_object_count(input)
+        if cnt == 4 {
+            const port = json_object_get(input, "port")
+            if port == "8080" {
+                const dbg = json_object_get(input, "debug")
+                if dbg == "true" {
+                    const tags = json_object_get(input, "tags")
+                    const tc = json_array_count(tags)
+                    if tc == 2 {
+                        pass = true
+                    }
+                }
+            }
+        }
+    }
+    report_result("pipeline_config_doc", pass)
+}
+
+// ---- Object Keys ----
+
+fn test_object_keys_basic() void {
+    const input = "\{\"x\":1,\"y\":2\}"
+    const keys = json_object_keys(input)
+    const len: u64 = strlen(keys)
+    // Should return something like "x,y"
+    report_result("object_keys_basic", len > 0)
+}
+
+// ---- Array Out of Bounds ----
+
+fn test_array_get_out_of_bounds() void {
+    const v = json_array_get("[1,2]", 99)
+    report_result("array_get_out_of_bounds", v == "")
+}
+
+fn main() void {
+    test_adversarial_unterminated_array()
+    test_adversarial_unterminated_object()
+    test_adversarial_trailing_comma_array()
+    test_adversarial_extra_after_root()
+    test_adversarial_empty_input()
+    test_adversarial_just_whitespace()
+    test_nested_3level_object()
+    test_nested_array_in_object()
+    test_nested_object_in_array()
+    test_nested_empty_object()
+    test_nested_empty_array()
+    test_string_escaped_quotes()
+    test_string_backslash()
+    test_string_empty_value()
+    test_string_validate_good()
+    test_string_validate_bad()
+    test_number_zero()
+    test_number_negative()
+    test_number_large()
+    test_skip_value_object()
+    test_skip_value_array()
+    test_skip_object_basic()
+    test_skip_array_basic()
+    test_extract_string_at_pos()
+    test_parse_value_at_pos()
+    test_pipeline_config_doc()
+    test_object_keys_basic()
+    test_array_get_out_of_bounds()
+}

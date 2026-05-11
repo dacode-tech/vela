@@ -1179,6 +1179,18 @@ vela_test(
 )
 
 vela_test(
+    name = "t814_json_conformance",
+    size = "small",
+    src = "velac2/t814_json_conformance.vl",
+    compiler = "//bootstrap/stage2:velac2_frozen",
+    runtime = [
+        "//bootstrap/stage2:stdlib_lib",
+        "//bootstrap/stage2:stage2_lib_json_tier2",
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+)
+
+vela_test(
     name = "t815_json_kconfig",
     size = "small",
     src = "velac2/t815_json_kconfig.vl",
@@ -1190,9 +1202,35 @@ vela_test(
     ],
 )
 
+vela_test(
+    name = "t816_json_bench_naive",
+    size = "small",
+    src = "velac2/t816_json_bench.vl",
+    compiler = "//bootstrap/stage2:velac2_frozen",
+    runtime = [
+        "//bootstrap/stage2:stdlib_lib",
+        "//bootstrap/stage2:stage2_lib",
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+    tags = ["manual"],
+)
+
+vela_test(
+    name = "t816_json_bench_simd",
+    size = "small",
+    src = "velac2/t816_json_bench.vl",
+    compiler = "//bootstrap/stage2:velac2_frozen",
+    runtime = [
+        "//bootstrap/stage2:stdlib_lib",
+        "//bootstrap/stage2:stage2_lib_json_tier2",
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+    tags = ["manual"],
+)
+
 test_suite(
     name = "stage2_all",
-    tests = [":" + t for t in _STAGE2_TESTS] + [":t449_json_objects", ":t450_lsp_loop", ":t451_lsp_symbols", ":t452_lsp_resolve", ":t532_unsafe_parse", ":t537_ffi_declare_ir", ":t538_ffi_shim_emit", ":t539_ffi_ir_shapes", ":t610_sandbox_install", ":t611_sandbox_parse_errors", ":t612_sandbox_multi", ":t618_sandbox_violation_api", ":t619_capabilities_parse", ":t619b_capabilities_parse_errors", ":t619c_capabilities_check", ":t619d_capabilities_check_ok", ":t619e_capabilities_codegen", ":t619f_capabilities_call_smoke", ":t619g_capabilities_trap_runtime_linux", ":t619h_link_invoke_validation", ":t619h_capabilities_errno_runtime_linux", ":t650_xfile_list_field", ":t651_xfile_struct_types", ":t651b_xfile_struct_types_ir_diff", ":t652_xfile_func_ret_type", ":t653_xfile_enum_payload", ":t654_list_index_field_local", ":t655_payload_enum_rewrap", ":t656_list_index_field_assign", ":t671_for_iter_typed_field", ":t672_lexer_rejects_andand", ":t675_interp_empty", ":t675_interp_trailing", ":t675_interp_unterminated", ":t659_async_hir_shape", ":t659b_async_hir_await", ":t620_process_shims_smoke", ":t621_process_spawn_smoke_darwin", ":t621_process_spawn_smoke_linux", ":t630_isolated_parse", ":t631_isolated_parse_errors", ":t632_isolated_check", ":t633_isolated_codegen", ":t633b_isolated_ordering", ":t634_isolated_call_smoke_linux", ":t635_isolated_crash_restart_linux", ":t636_isolated_pool_linux", ":t637_isolated_batch_linux", ":t640_await_parse", ":t660_async_simple_await", ":t661_async_countdown", ":t662_async_two_awaits", ":t663_sync_caller_async", ":t664_async_var_await", ":t665_async_discard_await", ":t666_async_await_propagate_poison", ":t667_async_executor_smoke", ":t668_async_taskgroup_smoke", ":t669_async_channel_smoke", ":t815_json_kconfig", ":t810_json_tier2_scaffold", ":t811_json_structural", ":t812_json_tape", ":t813_json_tier2_parse"],
+    tests = [":" + t for t in _STAGE2_TESTS] + [":t449_json_objects", ":t450_lsp_loop", ":t451_lsp_symbols", ":t452_lsp_resolve", ":t532_unsafe_parse", ":t537_ffi_declare_ir", ":t538_ffi_shim_emit", ":t539_ffi_ir_shapes", ":t610_sandbox_install", ":t611_sandbox_parse_errors", ":t612_sandbox_multi", ":t618_sandbox_violation_api", ":t619_capabilities_parse", ":t619b_capabilities_parse_errors", ":t619c_capabilities_check", ":t619d_capabilities_check_ok", ":t619e_capabilities_codegen", ":t619f_capabilities_call_smoke", ":t619g_capabilities_trap_runtime_linux", ":t619h_link_invoke_validation", ":t619h_capabilities_errno_runtime_linux", ":t650_xfile_list_field", ":t651_xfile_struct_types", ":t651b_xfile_struct_types_ir_diff", ":t652_xfile_func_ret_type", ":t653_xfile_enum_payload", ":t654_list_index_field_local", ":t655_payload_enum_rewrap", ":t656_list_index_field_assign", ":t671_for_iter_typed_field", ":t672_lexer_rejects_andand", ":t675_interp_empty", ":t675_interp_trailing", ":t675_interp_unterminated", ":t659_async_hir_shape", ":t659b_async_hir_await", ":t620_process_shims_smoke", ":t621_process_spawn_smoke_darwin", ":t621_process_spawn_smoke_linux", ":t630_isolated_parse", ":t631_isolated_parse_errors", ":t632_isolated_check", ":t633_isolated_codegen", ":t633b_isolated_ordering", ":t634_isolated_call_smoke_linux", ":t635_isolated_crash_restart_linux", ":t636_isolated_pool_linux", ":t637_isolated_batch_linux", ":t640_await_parse", ":t660_async_simple_await", ":t661_async_countdown", ":t662_async_two_awaits", ":t663_sync_caller_async", ":t664_async_var_await", ":t665_async_discard_await", ":t666_async_await_propagate_poison", ":t667_async_executor_smoke", ":t668_async_taskgroup_smoke", ":t669_async_channel_smoke", ":t815_json_kconfig", ":t810_json_tier2_scaffold", ":t811_json_structural", ":t812_json_tape", ":t813_json_tier2_parse", ":t814_json_conformance"],
 )
 
 # ============================================================
