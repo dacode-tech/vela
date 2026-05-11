@@ -160,6 +160,13 @@ pub fn tui_menu_move_down(m: &mut TuiMenu) void {
         const en: i64 = __tui_buf_load(m.items_enabled, next * 8)
         if en == 1 {
             m.cursor = next
+            // Adjust scroll when cursor moves below visible area
+            // visible_height is area.height-1 but we don't have area here;
+            // use a default visible window of 10 (render will clamp)
+            const vis: i64 = 10
+            if m.cursor >= m.scroll_offset + vis {
+                m.scroll_offset = m.cursor - vis + 1
+            }
             return
         }
         next = next + 1
@@ -201,7 +208,9 @@ pub fn tui_menu_render(m: &TuiMenu, buf: &mut TuiBuffer, area: &TuiRect) void {
             tui_buffer_set(buf, row, area.col, 62, attr, TUI_COLOR_DEFAULT)
         }
         if enabled == 0 {
-            attr = TUI_ATTR_DIM
+            if item_idx != m.cursor {
+                attr = TUI_ATTR_DIM
+            }
         }
         // Prefix indicator
         const kind: i64 = __tui_buf_load(m.items_kinds, item_idx * 8)
@@ -228,6 +237,7 @@ pub fn tui_menu_handle_key(m: &mut TuiMenu, key: i64) i64 {
         return -2
     }
     if key == TUI_KEY_ENTER {
+        if m.count == 0 { return -1 }
         const kind: i64 = __tui_buf_load(m.items_kinds, m.cursor * 8)
         if kind == 1 {
             tui_menu_toggle_item(m)
@@ -240,6 +250,7 @@ pub fn tui_menu_handle_key(m: &mut TuiMenu, key: i64) i64 {
         return m.cursor
     }
     if key == 32 {
+        if m.count == 0 { return -1 }
         const kind2: i64 = __tui_buf_load(m.items_kinds, m.cursor * 8)
         if kind2 == 1 {
             tui_menu_toggle_item(m)
