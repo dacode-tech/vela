@@ -1,0 +1,255 @@
+// stdlib/tui/menu.vl — Menu widget for TUI
+//
+// Renders a scrollable list of items with cursor navigation.
+// Supports action, toggle, and submenu item kinds.
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_page_alloc(size: i64) i64
+fn strlen(s: string) u64
+fn __tui_buf_store(base: i64, offset: i64, val: i64) void
+fn __tui_buf_load(base: i64, offset: i64) i64
+fn __tui_str_byte(s: string, idx: i64) i64
+fn __tui_char_to_str(ch: i64) string
+
+fn tui_buffer_set(buf: &mut TuiBuffer, row: i64, col: i64, ch: i64, attr: i64, color: i64) void
+fn tui_buffer_write_str(buf: &mut TuiBuffer, row: i64, col: i64, s: string, attr: i64, color: i64) void
+fn tui_buffer_draw_box(buf: &mut TuiBuffer, row: i64, col: i64, height: i64, width: i64, attr: i64, color: i64) void
+fn tui_buffer_hline(buf: &mut TuiBuffer, row: i64, col: i64, width: i64, ch: i64, attr: i64, color: i64) void
+fn tui_buffer_get_ch(buf: &TuiBuffer, row: i64, col: i64) i64
+
+// Constants
+const TUI_ATTR_NORMAL: i64 = 0
+const TUI_ATTR_REVERSE: i64 = 4
+const TUI_ATTR_DIM: i64 = 2
+const TUI_COLOR_DEFAULT: i64 = 0
+const TUI_KEY_UP: i64 = 256
+const TUI_KEY_DOWN: i64 = 257
+const TUI_KEY_ENTER: i64 = 10
+const TUI_KEY_ESC: i64 = 27
+
+// Item kind constants
+const TUI_MENU_ACTION: i64 = 0
+const TUI_MENU_TOGGLE_OFF: i64 = 1
+const TUI_MENU_TOGGLE_ON: i64 = 2
+const TUI_MENU_SUBMENU: i64 = 3
+
+struct TuiRect {
+    row: i64
+    col: i64
+    height: i64
+    width: i64
+}
+
+struct TuiBuffer {
+    cells: i64
+    width: i64
+    height: i64
+}
+
+pub struct TuiMenuItem {
+    label: string
+    kind: i64
+    enabled: i64
+}
+
+pub struct TuiMenu {
+    items_labels: i64
+    items_kinds: i64
+    items_enabled: i64
+    count: i64
+    capacity: i64
+    cursor: i64
+    scroll_offset: i64
+    title: string
+}
+
+pub fn tui_menu_new(title: string) TuiMenu {
+    const cap: i64 = 16
+    const labels_ptr: i64 = __vela_page_alloc(cap * 8)
+    const kinds_ptr: i64 = __vela_page_alloc(cap * 8)
+    const enabled_ptr: i64 = __vela_page_alloc(cap * 8)
+    var m: TuiMenu = TuiMenu {
+        items_labels: labels_ptr,
+        items_kinds: kinds_ptr,
+        items_enabled: enabled_ptr,
+        count: 0,
+        capacity: cap,
+        cursor: 0,
+        scroll_offset: 0,
+        title: title
+    }
+    return m
+}
+
+fn tui_menu_grow(m: &mut TuiMenu) void {
+    const new_cap: i64 = m.capacity * 2
+    const new_labels: i64 = __vela_page_alloc(new_cap * 8)
+    const new_kinds: i64 = __vela_page_alloc(new_cap * 8)
+    const new_enabled: i64 = __vela_page_alloc(new_cap * 8)
+    var i: i64 = 0
+    for i < m.count {
+        __tui_buf_store(new_labels, i * 8, __tui_buf_load(m.items_labels, i * 8))
+        __tui_buf_store(new_kinds, i * 8, __tui_buf_load(m.items_kinds, i * 8))
+        __tui_buf_store(new_enabled, i * 8, __tui_buf_load(m.items_enabled, i * 8))
+        i = i + 1
+    }
+    m.items_labels = new_labels
+    m.items_kinds = new_kinds
+    m.items_enabled = new_enabled
+    m.capacity = new_cap
+}
+
+pub fn tui_menu_add_item(m: &mut TuiMenu, label: string, kind: i64, enabled: i64) void {
+    if m.count >= m.capacity {
+        tui_menu_grow(m)
+    }
+    __tui_buf_store(m.items_labels, m.count * 8, label)
+    __tui_buf_store(m.items_kinds, m.count * 8, kind)
+    __tui_buf_store(m.items_enabled, m.count * 8, enabled)
+    m.count = m.count + 1
+}
+
+pub fn tui_menu_item_count(m: &TuiMenu) i64 {
+    return m.count
+}
+
+pub fn tui_menu_get_label(m: &TuiMenu, idx: i64) string {
+    if idx < 0 { return "" }
+    if idx >= m.count { return "" }
+    return __tui_buf_load(m.items_labels, idx * 8)
+}
+
+pub fn tui_menu_get_kind(m: &TuiMenu, idx: i64) i64 {
+    if idx < 0 { return -1 }
+    if idx >= m.count { return -1 }
+    return __tui_buf_load(m.items_kinds, idx * 8)
+}
+
+pub fn tui_menu_cursor(m: &TuiMenu) i64 {
+    return m.cursor
+}
+
+pub fn tui_menu_set_cursor(m: &mut TuiMenu, idx: i64) void {
+    if idx < 0 { return }
+    if idx >= m.count { return }
+    m.cursor = idx
+}
+
+pub fn tui_menu_move_up(m: &mut TuiMenu) void {
+    if m.count == 0 { return }
+    var next: i64 = m.cursor - 1
+    for next >= 0 {
+        const en: i64 = __tui_buf_load(m.items_enabled, next * 8)
+        if en == 1 {
+            m.cursor = next
+            // Adjust scroll
+            if m.cursor < m.scroll_offset {
+                m.scroll_offset = m.cursor
+            }
+            return
+        }
+        next = next - 1
+    }
+}
+
+pub fn tui_menu_move_down(m: &mut TuiMenu) void {
+    if m.count == 0 { return }
+    var next: i64 = m.cursor + 1
+    for next < m.count {
+        const en: i64 = __tui_buf_load(m.items_enabled, next * 8)
+        if en == 1 {
+            m.cursor = next
+            return
+        }
+        next = next + 1
+    }
+}
+
+pub fn tui_menu_toggle_item(m: &mut TuiMenu) void {
+    if m.cursor < 0 { return }
+    if m.cursor >= m.count { return }
+    const kind: i64 = __tui_buf_load(m.items_kinds, m.cursor * 8)
+    if kind == 1 {
+        __tui_buf_store(m.items_kinds, m.cursor * 8, 2)
+    }
+    if kind == 2 {
+        __tui_buf_store(m.items_kinds, m.cursor * 8, 1)
+    }
+}
+
+pub fn tui_menu_render(m: &TuiMenu, buf: &mut TuiBuffer, area: &TuiRect) void {
+    // Title at top row, centered
+    const title_len: i64 = strlen(m.title)
+    var title_col: i64 = area.col + (area.width - title_len) / 2
+    if title_col < area.col { title_col = area.col }
+    tui_buffer_write_str(buf, area.row, title_col, m.title, TUI_ATTR_NORMAL, TUI_COLOR_DEFAULT)
+
+    // Items start at row+1
+    const visible_height: i64 = area.height - 1
+    var i: i64 = 0
+    for i < visible_height {
+        const item_idx: i64 = m.scroll_offset + i
+        if item_idx >= m.count { return }
+        const row: i64 = area.row + 1 + i
+        const label: string = __tui_buf_load(m.items_labels, item_idx * 8)
+        const enabled: i64 = __tui_buf_load(m.items_enabled, item_idx * 8)
+        var attr: i64 = TUI_ATTR_NORMAL
+        if item_idx == m.cursor {
+            attr = TUI_ATTR_REVERSE
+            // Draw cursor indicator '>'
+            tui_buffer_set(buf, row, area.col, 62, attr, TUI_COLOR_DEFAULT)
+        }
+        if enabled == 0 {
+            attr = TUI_ATTR_DIM
+        }
+        // Prefix indicator
+        const kind: i64 = __tui_buf_load(m.items_kinds, item_idx * 8)
+        var prefix: string = "  "
+        if kind == 1 { prefix = "[ ] " }
+        if kind == 2 { prefix = "[x] " }
+        if kind == 3 { prefix = " > " }
+        const display: string = __vela_string_concat(prefix, label)
+        tui_buffer_write_str(buf, row, area.col + 2, display, attr, TUI_COLOR_DEFAULT)
+        i = i + 1
+    }
+}
+
+pub fn tui_menu_handle_key(m: &mut TuiMenu, key: i64) i64 {
+    if key == TUI_KEY_UP {
+        tui_menu_move_up(m)
+        return -1
+    }
+    if key == TUI_KEY_DOWN {
+        tui_menu_move_down(m)
+        return -1
+    }
+    if key == TUI_KEY_ESC {
+        return -2
+    }
+    if key == TUI_KEY_ENTER {
+        const kind: i64 = __tui_buf_load(m.items_kinds, m.cursor * 8)
+        if kind == 1 {
+            tui_menu_toggle_item(m)
+            return -1
+        }
+        if kind == 2 {
+            tui_menu_toggle_item(m)
+            return -1
+        }
+        return m.cursor
+    }
+    if key == 32 {
+        const kind2: i64 = __tui_buf_load(m.items_kinds, m.cursor * 8)
+        if kind2 == 1 {
+            tui_menu_toggle_item(m)
+            return -1
+        }
+        if kind2 == 2 {
+            tui_menu_toggle_item(m)
+            return -1
+        }
+        return m.cursor
+    }
+    return -1
+}

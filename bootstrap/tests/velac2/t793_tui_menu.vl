@@ -1,0 +1,724 @@
+// t793_tui_menu.vl — Tests for TUI menu and dialog widgets
+//
+// EXPECT: PASS menu_new
+// EXPECT: PASS menu_add_items
+// EXPECT: PASS menu_navigation
+// EXPECT: PASS menu_skip_disabled
+// EXPECT: PASS menu_toggle
+// EXPECT: PASS menu_handle_key
+// EXPECT: PASS menu_render
+// EXPECT: PASS dialog_new
+// EXPECT: PASS dialog_buttons
+// EXPECT: PASS dialog_handle_key
+// EXPECT: PASS dialog_render
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_page_alloc(size: i64) i64
+fn strlen(s: string) u64
+
+// Buffer helpers (linked from tui_buffer_helpers.ll)
+fn __tui_buf_store(base: i64, offset: i64, val: i64) void
+fn __tui_buf_load(base: i64, offset: i64) i64
+fn __tui_str_byte(s: string, idx: i64) i64
+fn __tui_char_to_str(ch: i64) string
+
+fn tcat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+// --- Constants ---
+
+const TUI_ATTR_NORMAL: i64 = 0
+const TUI_ATTR_REVERSE: i64 = 4
+const TUI_ATTR_DIM: i64 = 2
+const TUI_COLOR_DEFAULT: i64 = 0
+const TUI_KEY_UP: i64 = 256
+const TUI_KEY_DOWN: i64 = 257
+const TUI_KEY_RIGHT: i64 = 258
+const TUI_KEY_LEFT: i64 = 259
+const TUI_KEY_ENTER: i64 = 10
+const TUI_KEY_ESC: i64 = 27
+
+const TUI_MENU_ACTION: i64 = 0
+const TUI_MENU_TOGGLE_OFF: i64 = 1
+const TUI_MENU_TOGGLE_ON: i64 = 2
+const TUI_MENU_SUBMENU: i64 = 3
+
+// --- TuiRect ---
+
+struct TuiRect {
+    row: i64
+    col: i64
+    height: i64
+    width: i64
+}
+
+fn tui_rect_new(row: i64, col: i64, height: i64, width: i64) TuiRect {
+    var r: TuiRect = TuiRect { row: row, col: col, height: height, width: width }
+    return r
+}
+
+// --- TuiBuffer ---
+
+struct TuiBuffer {
+    cells: i64
+    width: i64
+    height: i64
+}
+
+fn tui_buffer_new(width: i64, height: i64) TuiBuffer {
+    const cell_size: i64 = 24
+    const total: i64 = width * height * cell_size
+    const ptr: i64 = __vela_page_alloc(total)
+    var i: i64 = 0
+    const count: i64 = width * height
+    for i < count {
+        const offset: i64 = i * cell_size
+        __tui_buf_store(ptr, offset, 32)
+        __tui_buf_store(ptr, offset + 8, 0)
+        __tui_buf_store(ptr, offset + 16, 0)
+        i = i + 1
+    }
+    var buf: TuiBuffer = TuiBuffer { cells: ptr, width: width, height: height }
+    return buf
+}
+
+fn tui_buffer_set(buf: &mut TuiBuffer, row: i64, col: i64, ch: i64, attr: i64, color: i64) void {
+    if row < 0 { return }
+    if col < 0 { return }
+    if row >= buf.height { return }
+    if col >= buf.width { return }
+    const idx: i64 = row * buf.width + col
+    const offset: i64 = idx * 24
+    __tui_buf_store(buf.cells, offset, ch)
+    __tui_buf_store(buf.cells, offset + 8, attr)
+    __tui_buf_store(buf.cells, offset + 16, color)
+}
+
+fn tui_buffer_get_ch(buf: &TuiBuffer, row: i64, col: i64) i64 {
+    if row < 0 { return 32 }
+    if col < 0 { return 32 }
+    if row >= buf.height { return 32 }
+    if col >= buf.width { return 32 }
+    const idx: i64 = row * buf.width + col
+    const offset: i64 = idx * 24
+    return __tui_buf_load(buf.cells, offset)
+}
+
+fn tui_buffer_get_attr(buf: &TuiBuffer, row: i64, col: i64) i64 {
+    if row < 0 { return 0 }
+    if col < 0 { return 0 }
+    if row >= buf.height { return 0 }
+    if col >= buf.width { return 0 }
+    const idx: i64 = row * buf.width + col
+    const offset: i64 = idx * 24
+    return __tui_buf_load(buf.cells, offset + 8)
+}
+
+fn tui_buffer_write_str(buf: &mut TuiBuffer, row: i64, col: i64, s: string, attr: i64, color: i64) void {
+    if row < 0 { return }
+    if row >= buf.height { return }
+    const slen: i64 = strlen(s)
+    var i: i64 = 0
+    for i < slen {
+        const cx: i64 = col + i
+        if cx >= buf.width { return }
+        if cx >= 0 {
+            const ch: i64 = __tui_str_byte(s, i)
+            tui_buffer_set(buf, row, cx, ch, attr, color)
+        }
+        i = i + 1
+    }
+}
+
+fn tui_buffer_hline(buf: &mut TuiBuffer, row: i64, col: i64, width: i64, ch: i64, attr: i64, color: i64) void {
+    var i: i64 = 0
+    for i < width {
+        tui_buffer_set(buf, row, col + i, ch, attr, color)
+        i = i + 1
+    }
+}
+
+fn tui_buffer_vline(buf: &mut TuiBuffer, row: i64, col: i64, height: i64, ch: i64, attr: i64, color: i64) void {
+    var i: i64 = 0
+    for i < height {
+        tui_buffer_set(buf, row + i, col, ch, attr, color)
+        i = i + 1
+    }
+}
+
+fn tui_buffer_draw_box(buf: &mut TuiBuffer, row: i64, col: i64, height: i64, width: i64, attr: i64, color: i64) void {
+    if height < 2 { return }
+    if width < 2 { return }
+    tui_buffer_set(buf, row, col, 43, attr, color)
+    tui_buffer_set(buf, row, col + width - 1, 43, attr, color)
+    tui_buffer_set(buf, row + height - 1, col, 43, attr, color)
+    tui_buffer_set(buf, row + height - 1, col + width - 1, 43, attr, color)
+    tui_buffer_hline(buf, row, col + 1, width - 2, 45, attr, color)
+    tui_buffer_hline(buf, row + height - 1, col + 1, width - 2, 45, attr, color)
+    tui_buffer_vline(buf, row + 1, col, height - 2, 124, attr, color)
+    tui_buffer_vline(buf, row + 1, col + width - 1, height - 2, 124, attr, color)
+}
+
+// --- TuiMenu ---
+
+struct TuiMenu {
+    items_labels: i64
+    items_kinds: i64
+    items_enabled: i64
+    count: i64
+    capacity: i64
+    cursor: i64
+    scroll_offset: i64
+    title: string
+}
+
+fn tui_menu_new(title: string) TuiMenu {
+    const cap: i64 = 16
+    const labels_ptr: i64 = __vela_page_alloc(cap * 8)
+    const kinds_ptr: i64 = __vela_page_alloc(cap * 8)
+    const enabled_ptr: i64 = __vela_page_alloc(cap * 8)
+    var m: TuiMenu = TuiMenu {
+        items_labels: labels_ptr,
+        items_kinds: kinds_ptr,
+        items_enabled: enabled_ptr,
+        count: 0,
+        capacity: cap,
+        cursor: 0,
+        scroll_offset: 0,
+        title: title
+    }
+    return m
+}
+
+fn tui_menu_grow(m: &mut TuiMenu) void {
+    const new_cap: i64 = m.capacity * 2
+    const new_labels: i64 = __vela_page_alloc(new_cap * 8)
+    const new_kinds: i64 = __vela_page_alloc(new_cap * 8)
+    const new_enabled: i64 = __vela_page_alloc(new_cap * 8)
+    var i: i64 = 0
+    for i < m.count {
+        __tui_buf_store(new_labels, i * 8, __tui_buf_load(m.items_labels, i * 8))
+        __tui_buf_store(new_kinds, i * 8, __tui_buf_load(m.items_kinds, i * 8))
+        __tui_buf_store(new_enabled, i * 8, __tui_buf_load(m.items_enabled, i * 8))
+        i = i + 1
+    }
+    m.items_labels = new_labels
+    m.items_kinds = new_kinds
+    m.items_enabled = new_enabled
+    m.capacity = new_cap
+}
+
+fn tui_menu_add_item(m: &mut TuiMenu, label: string, kind: i64, enabled: i64) void {
+    if m.count >= m.capacity {
+        tui_menu_grow(m)
+    }
+    __tui_buf_store(m.items_labels, m.count * 8, label)
+    __tui_buf_store(m.items_kinds, m.count * 8, kind)
+    __tui_buf_store(m.items_enabled, m.count * 8, enabled)
+    m.count = m.count + 1
+}
+
+fn tui_menu_item_count(m: &TuiMenu) i64 {
+    return m.count
+}
+
+fn tui_menu_get_label(m: &TuiMenu, idx: i64) string {
+    if idx < 0 { return "" }
+    if idx >= m.count { return "" }
+    return __tui_buf_load(m.items_labels, idx * 8)
+}
+
+fn tui_menu_get_kind(m: &TuiMenu, idx: i64) i64 {
+    if idx < 0 { return -1 }
+    if idx >= m.count { return -1 }
+    return __tui_buf_load(m.items_kinds, idx * 8)
+}
+
+fn tui_menu_cursor(m: &TuiMenu) i64 {
+    return m.cursor
+}
+
+fn tui_menu_set_cursor(m: &mut TuiMenu, idx: i64) void {
+    if idx < 0 { return }
+    if idx >= m.count { return }
+    m.cursor = idx
+}
+
+fn tui_menu_move_up(m: &mut TuiMenu) void {
+    if m.count == 0 { return }
+    var next: i64 = m.cursor - 1
+    for next >= 0 {
+        const en: i64 = __tui_buf_load(m.items_enabled, next * 8)
+        if en == 1 {
+            m.cursor = next
+            if m.cursor < m.scroll_offset {
+                m.scroll_offset = m.cursor
+            }
+            return
+        }
+        next = next - 1
+    }
+}
+
+fn tui_menu_move_down(m: &mut TuiMenu) void {
+    if m.count == 0 { return }
+    var next: i64 = m.cursor + 1
+    for next < m.count {
+        const en: i64 = __tui_buf_load(m.items_enabled, next * 8)
+        if en == 1 {
+            m.cursor = next
+            return
+        }
+        next = next + 1
+    }
+}
+
+fn tui_menu_toggle_item(m: &mut TuiMenu) void {
+    if m.cursor < 0 { return }
+    if m.cursor >= m.count { return }
+    const kind: i64 = __tui_buf_load(m.items_kinds, m.cursor * 8)
+    if kind == 1 {
+        __tui_buf_store(m.items_kinds, m.cursor * 8, 2)
+    }
+    if kind == 2 {
+        __tui_buf_store(m.items_kinds, m.cursor * 8, 1)
+    }
+}
+
+fn tui_menu_render(m: &TuiMenu, buf: &mut TuiBuffer, area: &TuiRect) void {
+    const title_len: i64 = strlen(m.title)
+    var title_col: i64 = area.col + (area.width - title_len) / 2
+    if title_col < area.col { title_col = area.col }
+    tui_buffer_write_str(buf, area.row, title_col, m.title, TUI_ATTR_NORMAL, TUI_COLOR_DEFAULT)
+
+    const visible_height: i64 = area.height - 1
+    var i: i64 = 0
+    for i < visible_height {
+        const item_idx: i64 = m.scroll_offset + i
+        if item_idx >= m.count { return }
+        const row: i64 = area.row + 1 + i
+        const label: string = __tui_buf_load(m.items_labels, item_idx * 8)
+        const enabled: i64 = __tui_buf_load(m.items_enabled, item_idx * 8)
+        var attr: i64 = TUI_ATTR_NORMAL
+        if item_idx == m.cursor {
+            attr = TUI_ATTR_REVERSE
+            tui_buffer_set(buf, row, area.col, 62, attr, TUI_COLOR_DEFAULT)
+        }
+        if enabled == 0 {
+            attr = TUI_ATTR_DIM
+        }
+        const kind: i64 = __tui_buf_load(m.items_kinds, item_idx * 8)
+        var prefix: string = "  "
+        if kind == 1 { prefix = "[ ] " }
+        if kind == 2 { prefix = "[x] " }
+        if kind == 3 { prefix = " > " }
+        const display: string = __vela_string_concat(prefix, label)
+        tui_buffer_write_str(buf, row, area.col + 2, display, attr, TUI_COLOR_DEFAULT)
+        i = i + 1
+    }
+}
+
+fn tui_menu_handle_key(m: &mut TuiMenu, key: i64) i64 {
+    if key == TUI_KEY_UP {
+        tui_menu_move_up(m)
+        return -1
+    }
+    if key == TUI_KEY_DOWN {
+        tui_menu_move_down(m)
+        return -1
+    }
+    if key == TUI_KEY_ESC {
+        return -2
+    }
+    if key == TUI_KEY_ENTER {
+        const kind: i64 = __tui_buf_load(m.items_kinds, m.cursor * 8)
+        if kind == 1 {
+            tui_menu_toggle_item(m)
+            return -1
+        }
+        if kind == 2 {
+            tui_menu_toggle_item(m)
+            return -1
+        }
+        return m.cursor
+    }
+    if key == 32 {
+        const kind2: i64 = __tui_buf_load(m.items_kinds, m.cursor * 8)
+        if kind2 == 1 {
+            tui_menu_toggle_item(m)
+            return -1
+        }
+        if kind2 == 2 {
+            tui_menu_toggle_item(m)
+            return -1
+        }
+        return m.cursor
+    }
+    return -1
+}
+
+// --- TuiDialog ---
+
+struct TuiDialog {
+    title: string
+    message: string
+    btn_labels: i64
+    btn_count: i64
+    selected: i64
+}
+
+fn tui_dialog_new(title: string, message: string) TuiDialog {
+    const btn_ptr: i64 = __vela_page_alloc(8 * 8)
+    var d: TuiDialog = TuiDialog {
+        title: title,
+        message: message,
+        btn_labels: btn_ptr,
+        btn_count: 0,
+        selected: 0
+    }
+    return d
+}
+
+fn tui_dialog_add_button(d: &mut TuiDialog, label: string) void {
+    __tui_buf_store(d.btn_labels, d.btn_count * 8, label)
+    d.btn_count = d.btn_count + 1
+}
+
+fn tui_dialog_selected(d: &TuiDialog) i64 {
+    return d.selected
+}
+
+fn tui_dialog_move_left(d: &mut TuiDialog) void {
+    if d.selected > 0 {
+        d.selected = d.selected - 1
+    }
+}
+
+fn tui_dialog_move_right(d: &mut TuiDialog) void {
+    if d.selected < d.btn_count - 1 {
+        d.selected = d.selected + 1
+    }
+}
+
+fn tui_dialog_render(d: &TuiDialog, buf: &mut TuiBuffer, area: &TuiRect) void {
+    tui_buffer_draw_box(buf, area.row, area.col, area.height, area.width, TUI_ATTR_NORMAL, TUI_COLOR_DEFAULT)
+
+    const title_len: i64 = strlen(d.title)
+    var title_col: i64 = area.col + (area.width - title_len) / 2
+    if title_col < area.col + 1 { title_col = area.col + 1 }
+    tui_buffer_write_str(buf, area.row, title_col, d.title, TUI_ATTR_NORMAL, TUI_COLOR_DEFAULT)
+
+    const msg_len: i64 = strlen(d.message)
+    var msg_col: i64 = area.col + (area.width - msg_len) / 2
+    if msg_col < area.col + 1 { msg_col = area.col + 1 }
+    tui_buffer_write_str(buf, area.row + 2, msg_col, d.message, TUI_ATTR_NORMAL, TUI_COLOR_DEFAULT)
+
+    const btn_row: i64 = area.row + area.height - 2
+    var total_width: i64 = 0
+    var bi: i64 = 0
+    for bi < d.btn_count {
+        const lbl: string = __tui_buf_load(d.btn_labels, bi * 8)
+        const llen: i64 = strlen(lbl)
+        total_width = total_width + llen + 4
+        bi = bi + 1
+    }
+    if d.btn_count > 1 {
+        total_width = total_width + (d.btn_count - 1) * 2
+    }
+
+    var btn_col: i64 = area.col + (area.width - total_width) / 2
+    if btn_col < area.col + 1 { btn_col = area.col + 1 }
+
+    var j: i64 = 0
+    for j < d.btn_count {
+        const blbl: string = __tui_buf_load(d.btn_labels, j * 8)
+        const blen: i64 = strlen(blbl)
+        var attr: i64 = TUI_ATTR_NORMAL
+        if j == d.selected {
+            attr = TUI_ATTR_REVERSE
+        }
+        tui_buffer_write_str(buf, btn_row, btn_col, "[ ", attr, TUI_COLOR_DEFAULT)
+        tui_buffer_write_str(buf, btn_row, btn_col + 2, blbl, attr, TUI_COLOR_DEFAULT)
+        tui_buffer_write_str(buf, btn_row, btn_col + 2 + blen, " ]", attr, TUI_COLOR_DEFAULT)
+        btn_col = btn_col + blen + 4 + 2
+        j = j + 1
+    }
+}
+
+fn tui_dialog_handle_key(d: &mut TuiDialog, key: i64) i64 {
+    if key == TUI_KEY_LEFT {
+        tui_dialog_move_left(d)
+        return -1
+    }
+    if key == TUI_KEY_RIGHT {
+        tui_dialog_move_right(d)
+        return -1
+    }
+    if key == TUI_KEY_ENTER {
+        return d.selected
+    }
+    if key == TUI_KEY_ESC {
+        return -2
+    }
+    return -1
+}
+
+// ============================================================
+// Tests
+// ============================================================
+
+fn test_menu_new() i64 {
+    var m: TuiMenu = tui_menu_new("Test Menu")
+    if tui_menu_item_count(&m) != 0 { return 0 }
+    if tui_menu_cursor(&m) != 0 { return 0 }
+    return 1
+}
+
+fn test_menu_add_items() i64 {
+    var m: TuiMenu = tui_menu_new("Items")
+    tui_menu_add_item(&mut m, "Open", 0, 1)
+    tui_menu_add_item(&mut m, "Save", 0, 1)
+    tui_menu_add_item(&mut m, "Quit", 0, 1)
+    if tui_menu_item_count(&m) != 3 { return 0 }
+    // Check labels via strlen (string identity)
+    const l0: string = tui_menu_get_label(&m, 0)
+    if strlen(l0) != 4 { return 0 }
+    const l1: string = tui_menu_get_label(&m, 1)
+    if strlen(l1) != 4 { return 0 }
+    const l2: string = tui_menu_get_label(&m, 2)
+    if strlen(l2) != 4 { return 0 }
+    // Check kinds
+    if tui_menu_get_kind(&m, 0) != 0 { return 0 }
+    if tui_menu_get_kind(&m, 1) != 0 { return 0 }
+    if tui_menu_get_kind(&m, 2) != 0 { return 0 }
+    return 1
+}
+
+fn test_menu_navigation() i64 {
+    var m: TuiMenu = tui_menu_new("Nav")
+    tui_menu_add_item(&mut m, "A", 0, 1)
+    tui_menu_add_item(&mut m, "B", 0, 1)
+    tui_menu_add_item(&mut m, "C", 0, 1)
+    // Starts at 0
+    if tui_menu_cursor(&m) != 0 { return 0 }
+    // Move down
+    tui_menu_move_down(&mut m)
+    if tui_menu_cursor(&m) != 1 { return 0 }
+    tui_menu_move_down(&mut m)
+    if tui_menu_cursor(&m) != 2 { return 0 }
+    // Move down at end: stays
+    tui_menu_move_down(&mut m)
+    if tui_menu_cursor(&m) != 2 { return 0 }
+    // Move up
+    tui_menu_move_up(&mut m)
+    if tui_menu_cursor(&m) != 1 { return 0 }
+    tui_menu_move_up(&mut m)
+    if tui_menu_cursor(&m) != 0 { return 0 }
+    // Move up at top: stays
+    tui_menu_move_up(&mut m)
+    if tui_menu_cursor(&m) != 0 { return 0 }
+    return 1
+}
+
+fn test_menu_skip_disabled() i64 {
+    var m: TuiMenu = tui_menu_new("Skip")
+    tui_menu_add_item(&mut m, "A", 0, 1)
+    tui_menu_add_item(&mut m, "B", 0, 0)
+    tui_menu_add_item(&mut m, "C", 0, 1)
+    // Cursor at 0, move down should skip B (disabled) to C
+    tui_menu_move_down(&mut m)
+    if tui_menu_cursor(&m) != 2 { return 0 }
+    // Move up should skip B back to A
+    tui_menu_move_up(&mut m)
+    if tui_menu_cursor(&m) != 0 { return 0 }
+    return 1
+}
+
+fn test_menu_toggle() i64 {
+    var m: TuiMenu = tui_menu_new("Toggle")
+    tui_menu_add_item(&mut m, "Opt1", 1, 1)
+    tui_menu_add_item(&mut m, "Opt2", 2, 1)
+    // Toggle item 0: off(1) -> on(2)
+    tui_menu_set_cursor(&mut m, 0)
+    tui_menu_toggle_item(&mut m)
+    if tui_menu_get_kind(&m, 0) != 2 { return 0 }
+    // Toggle again: on(2) -> off(1)
+    tui_menu_toggle_item(&mut m)
+    if tui_menu_get_kind(&m, 0) != 1 { return 0 }
+    // Toggle item 1: on(2) -> off(1)
+    tui_menu_set_cursor(&mut m, 1)
+    tui_menu_toggle_item(&mut m)
+    if tui_menu_get_kind(&m, 1) != 1 { return 0 }
+    return 1
+}
+
+fn test_menu_handle_key() i64 {
+    var m: TuiMenu = tui_menu_new("Keys")
+    tui_menu_add_item(&mut m, "Action", 0, 1)
+    tui_menu_add_item(&mut m, "Other", 0, 1)
+    // Enter returns cursor index
+    const r1: i64 = tui_menu_handle_key(&mut m, TUI_KEY_ENTER)
+    if r1 != 0 { return 0 }
+    // Escape returns -2
+    const r2: i64 = tui_menu_handle_key(&mut m, TUI_KEY_ESC)
+    if r2 != -2 { return 0 }
+    // Down returns -1
+    const r3: i64 = tui_menu_handle_key(&mut m, TUI_KEY_DOWN)
+    if r3 != -1 { return 0 }
+    // After down, cursor=1, enter returns 1
+    const r4: i64 = tui_menu_handle_key(&mut m, TUI_KEY_ENTER)
+    if r4 != 1 { return 0 }
+    return 1
+}
+
+fn test_menu_render() i64 {
+    var m: TuiMenu = tui_menu_new("Menu")
+    tui_menu_add_item(&mut m, "Open", 0, 1)
+    tui_menu_add_item(&mut m, "Save", 0, 1)
+    var buf: TuiBuffer = tui_buffer_new(40, 10)
+    var area: TuiRect = tui_rect_new(0, 0, 5, 30)
+    tui_menu_render(&m, &mut buf, &area)
+    // Title "Menu" should be centered in 30 cols: col = (30-4)/2 = 13
+    // 'M' = 77
+    if tui_buffer_get_ch(&buf, 0, 13) != 77 { return 0 }
+    // Cursor indicator '>' = 62 at row 1, col 0 (first item highlighted)
+    if tui_buffer_get_ch(&buf, 1, 0) != 62 { return 0 }
+    // First item attr should be REVERSE (4)
+    if tui_buffer_get_attr(&buf, 1, 0) != 4 { return 0 }
+    return 1
+}
+
+fn test_dialog_new() i64 {
+    var d: TuiDialog = tui_dialog_new("Alert", "Something happened")
+    if tui_dialog_selected(&d) != 0 { return 0 }
+    if strlen(d.title) != 5 { return 0 }
+    if strlen(d.message) != 18 { return 0 }
+    return 1
+}
+
+fn test_dialog_buttons() i64 {
+    var d: TuiDialog = tui_dialog_new("Confirm", "Are you sure?")
+    tui_dialog_add_button(&mut d, "Yes")
+    tui_dialog_add_button(&mut d, "No")
+    if d.btn_count != 2 { return 0 }
+    // Initially selected=0
+    if tui_dialog_selected(&d) != 0 { return 0 }
+    // Move right
+    tui_dialog_move_right(&mut d)
+    if tui_dialog_selected(&d) != 1 { return 0 }
+    // Move right at end: stays
+    tui_dialog_move_right(&mut d)
+    if tui_dialog_selected(&d) != 1 { return 0 }
+    // Move left
+    tui_dialog_move_left(&mut d)
+    if tui_dialog_selected(&d) != 0 { return 0 }
+    // Move left at start: stays
+    tui_dialog_move_left(&mut d)
+    if tui_dialog_selected(&d) != 0 { return 0 }
+    return 1
+}
+
+fn test_dialog_handle_key() i64 {
+    var d: TuiDialog = tui_dialog_new("Test", "msg")
+    tui_dialog_add_button(&mut d, "OK")
+    tui_dialog_add_button(&mut d, "Cancel")
+    // Enter returns selected (0)
+    const r1: i64 = tui_dialog_handle_key(&mut d, TUI_KEY_ENTER)
+    if r1 != 0 { return 0 }
+    // Move right
+    const r2: i64 = tui_dialog_handle_key(&mut d, TUI_KEY_RIGHT)
+    if r2 != -1 { return 0 }
+    if tui_dialog_selected(&d) != 1 { return 0 }
+    // Enter returns 1
+    const r3: i64 = tui_dialog_handle_key(&mut d, TUI_KEY_ENTER)
+    if r3 != 1 { return 0 }
+    // Escape returns -2
+    const r4: i64 = tui_dialog_handle_key(&mut d, TUI_KEY_ESC)
+    if r4 != -2 { return 0 }
+    return 1
+}
+
+fn test_dialog_render() i64 {
+    var d: TuiDialog = tui_dialog_new("Info", "Hello")
+    tui_dialog_add_button(&mut d, "OK")
+    var buf: TuiBuffer = tui_buffer_new(40, 10)
+    var area: TuiRect = tui_rect_new(0, 0, 8, 30)
+    tui_dialog_render(&d, &mut buf, &area)
+    // Top-left corner should be '+' = 43 (from draw_box)
+    if tui_buffer_get_ch(&buf, 0, 0) != 43 { return 0 }
+    // Bottom-right corner
+    if tui_buffer_get_ch(&buf, 7, 29) != 43 { return 0 }
+    // Title "Info" centered on top edge: col = (30-4)/2 = 13
+    // 'I' = 73
+    if tui_buffer_get_ch(&buf, 0, 13) != 73 { return 0 }
+    // Message "Hello" at row 2, centered: col = (30-5)/2 = 12
+    // 'H' = 72
+    if tui_buffer_get_ch(&buf, 2, 12) != 72 { return 0 }
+    // Button "[ OK ]" at bottom row (row 6)
+    // Check that 'O' = 79 appears somewhere in row 6
+    // Button total width: 4 + 2 = 6 for "[ OK ]", centered in 30: col = (30-6)/2 = 12
+    // "[ " at col 12, "OK" at col 14
+    if tui_buffer_get_ch(&buf, 6, 14) != 79 { return 0 }
+    return 1
+}
+
+fn main() i64 {
+    if test_menu_new() == 1 {
+        println("PASS menu_new")
+    } else {
+        println("FAIL menu_new")
+    }
+    if test_menu_add_items() == 1 {
+        println("PASS menu_add_items")
+    } else {
+        println("FAIL menu_add_items")
+    }
+    if test_menu_navigation() == 1 {
+        println("PASS menu_navigation")
+    } else {
+        println("FAIL menu_navigation")
+    }
+    if test_menu_skip_disabled() == 1 {
+        println("PASS menu_skip_disabled")
+    } else {
+        println("FAIL menu_skip_disabled")
+    }
+    if test_menu_toggle() == 1 {
+        println("PASS menu_toggle")
+    } else {
+        println("FAIL menu_toggle")
+    }
+    if test_menu_handle_key() == 1 {
+        println("PASS menu_handle_key")
+    } else {
+        println("FAIL menu_handle_key")
+    }
+    if test_menu_render() == 1 {
+        println("PASS menu_render")
+    } else {
+        println("FAIL menu_render")
+    }
+    if test_dialog_new() == 1 {
+        println("PASS dialog_new")
+    } else {
+        println("FAIL dialog_new")
+    }
+    if test_dialog_buttons() == 1 {
+        println("PASS dialog_buttons")
+    } else {
+        println("FAIL dialog_buttons")
+    }
+    if test_dialog_handle_key() == 1 {
+        println("PASS dialog_handle_key")
+    } else {
+        println("FAIL dialog_handle_key")
+    }
+    if test_dialog_render() == 1 {
+        println("PASS dialog_render")
+    } else {
+        println("FAIL dialog_render")
+    }
+    return 0
+}

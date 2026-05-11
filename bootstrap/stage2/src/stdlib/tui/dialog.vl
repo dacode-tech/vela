@@ -1,0 +1,151 @@
+// stdlib/tui/dialog.vl — Dialog widget for TUI
+//
+// Renders a centered dialog box with title, message, and buttons.
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_page_alloc(size: i64) i64
+fn strlen(s: string) u64
+fn __tui_buf_store(base: i64, offset: i64, val: i64) void
+fn __tui_buf_load(base: i64, offset: i64) i64
+fn __tui_str_byte(s: string, idx: i64) i64
+fn __tui_char_to_str(ch: i64) string
+
+fn tui_buffer_set(buf: &mut TuiBuffer, row: i64, col: i64, ch: i64, attr: i64, color: i64) void
+fn tui_buffer_write_str(buf: &mut TuiBuffer, row: i64, col: i64, s: string, attr: i64, color: i64) void
+fn tui_buffer_draw_box(buf: &mut TuiBuffer, row: i64, col: i64, height: i64, width: i64, attr: i64, color: i64) void
+fn tui_buffer_hline(buf: &mut TuiBuffer, row: i64, col: i64, width: i64, ch: i64, attr: i64, color: i64) void
+fn tui_buffer_get_ch(buf: &TuiBuffer, row: i64, col: i64) i64
+
+// Constants
+const TUI_ATTR_NORMAL: i64 = 0
+const TUI_ATTR_REVERSE: i64 = 4
+const TUI_COLOR_DEFAULT: i64 = 0
+const TUI_KEY_LEFT: i64 = 259
+const TUI_KEY_RIGHT: i64 = 258
+const TUI_KEY_ENTER: i64 = 10
+const TUI_KEY_ESC: i64 = 27
+
+struct TuiRect {
+    row: i64
+    col: i64
+    height: i64
+    width: i64
+}
+
+struct TuiBuffer {
+    cells: i64
+    width: i64
+    height: i64
+}
+
+pub struct TuiDialog {
+    title: string
+    message: string
+    btn_labels: i64
+    btn_count: i64
+    selected: i64
+}
+
+pub fn tui_dialog_new(title: string, message: string) TuiDialog {
+    const btn_ptr: i64 = __vela_page_alloc(8 * 8)
+    var d: TuiDialog = TuiDialog {
+        title: title,
+        message: message,
+        btn_labels: btn_ptr,
+        btn_count: 0,
+        selected: 0
+    }
+    return d
+}
+
+pub fn tui_dialog_add_button(d: &mut TuiDialog, label: string) void {
+    __tui_buf_store(d.btn_labels, d.btn_count * 8, label)
+    d.btn_count = d.btn_count + 1
+}
+
+pub fn tui_dialog_selected(d: &TuiDialog) i64 {
+    return d.selected
+}
+
+pub fn tui_dialog_move_left(d: &mut TuiDialog) void {
+    if d.selected > 0 {
+        d.selected = d.selected - 1
+    }
+}
+
+pub fn tui_dialog_move_right(d: &mut TuiDialog) void {
+    if d.selected < d.btn_count - 1 {
+        d.selected = d.selected + 1
+    }
+}
+
+pub fn tui_dialog_render(d: &TuiDialog, buf: &mut TuiBuffer, area: &TuiRect) void {
+    // Draw border box
+    tui_buffer_draw_box(buf, area.row, area.col, area.height, area.width, TUI_ATTR_NORMAL, TUI_COLOR_DEFAULT)
+
+    // Title centered on top edge
+    const title_len: i64 = strlen(d.title)
+    var title_col: i64 = area.col + (area.width - title_len) / 2
+    if title_col < area.col + 1 { title_col = area.col + 1 }
+    tui_buffer_write_str(buf, area.row, title_col, d.title, TUI_ATTR_NORMAL, TUI_COLOR_DEFAULT)
+
+    // Message below title (row+2)
+    const msg_len: i64 = strlen(d.message)
+    var msg_col: i64 = area.col + (area.width - msg_len) / 2
+    if msg_col < area.col + 1 { msg_col = area.col + 1 }
+    tui_buffer_write_str(buf, area.row + 2, msg_col, d.message, TUI_ATTR_NORMAL, TUI_COLOR_DEFAULT)
+
+    // Buttons at bottom row (area.row + area.height - 2), horizontally centered
+    const btn_row: i64 = area.row + area.height - 2
+    // Calculate total button width: sum of (label_len + 4) for brackets + spacing
+    var total_width: i64 = 0
+    var bi: i64 = 0
+    for bi < d.btn_count {
+        const lbl: string = __tui_buf_load(d.btn_labels, bi * 8)
+        const llen: i64 = strlen(lbl)
+        total_width = total_width + llen + 4
+        bi = bi + 1
+    }
+    // Add spacing between buttons
+    if d.btn_count > 1 {
+        total_width = total_width + (d.btn_count - 1) * 2
+    }
+
+    var btn_col: i64 = area.col + (area.width - total_width) / 2
+    if btn_col < area.col + 1 { btn_col = area.col + 1 }
+
+    var j: i64 = 0
+    for j < d.btn_count {
+        const blbl: string = __tui_buf_load(d.btn_labels, j * 8)
+        const blen: i64 = strlen(blbl)
+        var attr: i64 = TUI_ATTR_NORMAL
+        if j == d.selected {
+            attr = TUI_ATTR_REVERSE
+        }
+        // Render as "[ label ]"
+        tui_buffer_write_str(buf, btn_row, btn_col, "[ ", attr, TUI_COLOR_DEFAULT)
+        tui_buffer_write_str(buf, btn_row, btn_col + 2, blbl, attr, TUI_COLOR_DEFAULT)
+        tui_buffer_write_str(buf, btn_row, btn_col + 2 + blen, " ]", attr, TUI_COLOR_DEFAULT)
+        btn_col = btn_col + blen + 4 + 2
+        j = j + 1
+    }
+}
+
+pub fn tui_dialog_handle_key(d: &mut TuiDialog, key: i64) i64 {
+    if key == TUI_KEY_LEFT {
+        tui_dialog_move_left(d)
+        return -1
+    }
+    if key == TUI_KEY_RIGHT {
+        tui_dialog_move_right(d)
+        return -1
+    }
+    if key == TUI_KEY_ENTER {
+        return d.selected
+    }
+    if key == TUI_KEY_ESC {
+        return -2
+    }
+    return -1
+}
