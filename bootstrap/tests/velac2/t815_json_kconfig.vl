@@ -1,0 +1,49 @@
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn strlen(s: string) u64
+
+@feature("json_naive", default = true, desc = "Simple recursive-descent JSON parser (RFC 8259)")
+@feature("json_simd", default = false, desc = "simdjson-inspired high-performance JSON parser")
+
+when feature("json_naive") {
+    fn json_backend_name() string {
+        return "naive"
+    }
+}
+
+fn json_backend_info() string {
+    return "Vela JSON parser"
+}
+
+fn test_feature_parse() void {
+    println("PASS feature_parse")
+}
+
+fn test_backend_name_naive() void {
+    const name = json_backend_name()
+    if name == "naive" {
+        println("PASS backend_name_naive")
+    } else {
+        println("FAIL backend_name_naive")
+    }
+}
+
+fn test_backend_info() void {
+    const info = json_backend_info()
+    if info == "Vela JSON parser" {
+        println("PASS backend_info")
+    } else {
+        println("FAIL backend_info")
+    }
+}
+
+pub fn main() i64 {
+    test_feature_parse()
+    test_backend_name_naive()
+    test_backend_info()
+    return 0
+}
+
+// EXPECT: PASS feature_parse
+// EXPECT: PASS backend_name_naive
+// EXPECT: PASS backend_info

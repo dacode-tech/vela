@@ -1,0 +1,42 @@
+// stdlib/encoding/json/json_config.vl -- JSON backend feature declarations
+//
+// Configures which JSON parser backend is used at build time.
+// Use `vela configure` to select interactively, or edit .velaconfig directly.
+//
+// Available backends:
+//   json_naive (tier1) — Simple recursive-descent parser (default)
+//   json_simd  (tier2) — High-performance simdjson-inspired parser
+
+@feature("json_naive", default = true, desc = "Simple recursive-descent JSON parser (RFC 8259)")
+@feature("json_simd", default = false, desc = "simdjson-inspired high-performance JSON parser")
+
+// NOTE: json_naive and json_simd are mutually exclusive.
+// The build system maps these features to --define json_tier=1 or json_tier=2.
+// When json_simd is enabled, json_naive should be disabled.
+//
+// .velaconfig example:
+//   [features]
+//   json_naive = false
+//   json_simd = true
+//
+// Build mapping:
+//   json_naive=true  → bazel build --define json_tier=1  (default)
+//   json_simd=true   → bazel build --define json_tier=2
+
+fn println(s: string) void
+
+when feature("json_naive") {
+    pub fn json_backend_name() string {
+        return "naive"
+    }
+}
+
+when feature("json_simd") {
+    pub fn json_backend_name() string {
+        return "simd"
+    }
+}
+
+pub fn json_backend_info() string {
+    return "Vela JSON parser"
+}
