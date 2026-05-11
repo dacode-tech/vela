@@ -1,0 +1,86 @@
+// t794_tui_ansi_backend.vl — Tests for ANSI TUI backend escape helpers
+//
+// EXPECT: PASS ansi_cursor_str_basic
+// EXPECT: PASS ansi_cursor_str_origin
+// EXPECT: PASS ansi_attr_bold
+// EXPECT: PASS ansi_attr_reverse
+// EXPECT: PASS ansi_attr_combined
+// EXPECT: PASS ansi_color_default
+// EXPECT: PASS ansi_color_red
+// EXPECT: PASS ansi_color_green
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: i64) string
+
+fn tcat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+fn ansi_cursor_str(row: i64, col: i64) string {
+    const row1: i64 = row + 1
+    const col1: i64 = col + 1
+    const row_s: string = __vela_i64_to_string(row1)
+    const col_s: string = __vela_i64_to_string(col1)
+    const p0: string = __vela_string_concat("\x1b[", row_s)
+    const p1: string = __vela_string_concat(p0, ";")
+    const p2: string = __vela_string_concat(p1, col_s)
+    return __vela_string_concat(p2, "H")
+}
+
+fn ansi_attr_str(attr: i64) string {
+    var s: string = "\x1b[0m"
+    if (attr / 1) - ((attr / 2) * 2) != 0 {
+        s = __vela_string_concat(s, "\x1b[1m")
+    }
+    if (attr / 2) - ((attr / 4) * 2) != 0 {
+        s = __vela_string_concat(s, "\x1b[2m")
+    }
+    if (attr / 4) - ((attr / 8) * 2) != 0 {
+        s = __vela_string_concat(s, "\x1b[7m")
+    }
+    if (attr / 8) - ((attr / 16) * 2) != 0 {
+        s = __vela_string_concat(s, "\x1b[4m")
+    }
+    return s
+}
+
+fn ansi_color_str(pair: i64) string {
+    if pair == 0 { return "\x1b[39;49m" }
+    if pair == 1 { return "\x1b[31m" }
+    if pair == 2 { return "\x1b[32m" }
+    if pair == 3 { return "\x1b[33m" }
+    if pair == 4 { return "\x1b[34m" }
+    if pair == 5 { return "\x1b[35m" }
+    if pair == 6 { return "\x1b[36m" }
+    if pair == 7 { return "\x1b[37m" }
+    return "\x1b[39;49m"
+}
+
+fn pass(name: string) void {
+    println(tcat("PASS ", name))
+}
+
+fn fail(name: string) void {
+    println(tcat("FAIL ", name))
+}
+
+fn check(name: string, cond: bool) void {
+    if cond {
+        pass(name)
+    } else {
+        fail(name)
+    }
+}
+
+fn main() i64 {
+    check("ansi_cursor_str_basic", ansi_cursor_str(4, 9) == "\x1b[5;10H")
+    check("ansi_cursor_str_origin", ansi_cursor_str(0, 0) == "\x1b[1;1H")
+    check("ansi_attr_bold", ansi_attr_str(1) == "\x1b[0m\x1b[1m")
+    check("ansi_attr_reverse", ansi_attr_str(4) == "\x1b[0m\x1b[7m")
+    check("ansi_attr_combined", ansi_attr_str(13) == "\x1b[0m\x1b[1m\x1b[7m\x1b[4m")
+    check("ansi_color_default", ansi_color_str(0) == "\x1b[39;49m")
+    check("ansi_color_red", ansi_color_str(1) == "\x1b[31m")
+    check("ansi_color_green", ansi_color_str(2) == "\x1b[32m")
+    return 0
+}

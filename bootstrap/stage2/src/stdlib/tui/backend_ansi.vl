@@ -1,0 +1,119 @@
+// stdlib/tui/backend_ansi.vl — ANSI fallback backend implementation
+//
+// Implements the tui_backend_* interface using raw ANSI escape sequences
+// plus runtime TUI helpers. This backend has no external library dependency.
+
+fn __tui_enter_raw_mode() void
+fn __tui_exit_raw_mode() void
+fn __tui_read_key() i64
+fn __tui_get_terminal_size(rows: &mut i64, cols: &mut i64) void
+fn __tui_write_str(s: string) void
+fn __tui_write_byte(b: i64) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: i64) string
+fn strlen(s: string) u64
+
+fn ansi_cursor_str(row: i64, col: i64) string {
+    const row1: i64 = row + 1
+    const col1: i64 = col + 1
+    const row_s: string = __vela_i64_to_string(row1)
+    const col_s: string = __vela_i64_to_string(col1)
+    const p0: string = __vela_string_concat("\x1b[", row_s)
+    const p1: string = __vela_string_concat(p0, ";")
+    const p2: string = __vela_string_concat(p1, col_s)
+    return __vela_string_concat(p2, "H")
+}
+
+fn ansi_attr_str(attr: i64) string {
+    var s: string = "\x1b[0m"
+    if (attr / 1) - ((attr / 2) * 2) != 0 {
+        s = __vela_string_concat(s, "\x1b[1m")
+    }
+    if (attr / 2) - ((attr / 4) * 2) != 0 {
+        s = __vela_string_concat(s, "\x1b[2m")
+    }
+    if (attr / 4) - ((attr / 8) * 2) != 0 {
+        s = __vela_string_concat(s, "\x1b[7m")
+    }
+    if (attr / 8) - ((attr / 16) * 2) != 0 {
+        s = __vela_string_concat(s, "\x1b[4m")
+    }
+    return s
+}
+
+fn ansi_color_str(pair: i64) string {
+    if pair == 0 { return "\x1b[39;49m" }
+    if pair == 1 { return "\x1b[31m" }
+    if pair == 2 { return "\x1b[32m" }
+    if pair == 3 { return "\x1b[33m" }
+    if pair == 4 { return "\x1b[34m" }
+    if pair == 5 { return "\x1b[35m" }
+    if pair == 6 { return "\x1b[36m" }
+    if pair == 7 { return "\x1b[37m" }
+    return "\x1b[39;49m"
+}
+
+pub fn tui_backend_init() void {
+    __tui_enter_raw_mode()
+    __tui_write_str("\x1b[?25l")
+    __tui_write_str("\x1b[2J")
+}
+
+pub fn tui_backend_shutdown() void {
+    __tui_write_str("\x1b[?25h")
+    __tui_write_str("\x1b[0m")
+    __tui_exit_raw_mode()
+}
+
+pub fn tui_backend_clear() void {
+    __tui_write_str("\x1b[2J\x1b[H")
+}
+
+pub fn tui_backend_size() TuiSize {
+    var rows: i64 = 0
+    var cols: i64 = 0
+    var sz: TuiSize = TuiSize { rows: 0, cols: 0 }
+    __tui_get_terminal_size(&mut rows, &mut cols)
+    sz.rows = rows
+    sz.cols = cols
+    return sz
+}
+
+pub fn tui_backend_move_cursor(row: i64, col: i64) void {
+    const s: string = ansi_cursor_str(row, col)
+    __tui_write_str(s)
+}
+
+pub fn tui_backend_print(s: string) void {
+    __tui_write_str(s)
+}
+
+pub fn tui_backend_print_at(row: i64, col: i64, s: string) void {
+    tui_backend_move_cursor(row, col)
+    tui_backend_print(s)
+}
+
+pub fn tui_backend_set_attr(attr: i64) void {
+    const s: string = ansi_attr_str(attr)
+    __tui_write_str(s)
+}
+
+pub fn tui_backend_set_color(pair: i64) void {
+    const s: string = ansi_color_str(pair)
+    __tui_write_str(s)
+}
+
+pub fn tui_backend_read_key() i64 {
+    return __tui_read_key()
+}
+
+pub fn tui_backend_read_event() i64 {
+    return tui_backend_read_key()
+}
+
+pub fn tui_backend_flush() void {
+}
+
+pub fn tui_backend_has_colors() bool {
+    return true
+}
