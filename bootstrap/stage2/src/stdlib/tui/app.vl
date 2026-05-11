@@ -1,0 +1,147 @@
+// stdlib/tui/app.vl — TUI application event loop
+//
+// Ties together buffer + backend + widgets. Provides:
+// - Application state management
+// - Caller-driven loop: clear buffer → render → flush → read event → dispatch
+// - Default quit handling (ESC / Ctrl+C)
+// - Terminal resize support via tui_app_rect()
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_page_alloc(size: i64) i64
+fn strlen(s: string) u64
+fn __tui_buf_store(base: i64, offset: i64, val: i64) void
+fn __tui_buf_load(base: i64, offset: i64) i64
+fn __tui_str_byte(s: string, idx: i64) i64
+fn __tui_char_to_str(ch: i64) string
+
+// Backend interface (resolved at link time)
+fn tui_backend_init() void
+fn tui_backend_shutdown() void
+fn tui_backend_clear() void
+fn tui_backend_size() TuiSize
+fn tui_backend_move_cursor(row: i64, col: i64) void
+fn tui_backend_print(s: string) void
+fn tui_backend_set_attr(attr: i64) void
+fn tui_backend_set_color(pair: i64) void
+fn tui_backend_flush() void
+fn tui_backend_read_event() i64
+
+// Buffer functions
+fn tui_buffer_new(width: i64, height: i64) TuiBuffer
+fn tui_buffer_clear(buf: &mut TuiBuffer) void
+fn tui_buffer_flush_all(buf: &TuiBuffer) void
+
+// --- Data structures ---
+
+pub struct TuiSize {
+    rows: i64
+    cols: i64
+}
+
+pub struct TuiBuffer {
+    cells: i64
+    width: i64
+    height: i64
+}
+
+pub struct TuiRect {
+    row: i64
+    col: i64
+    height: i64
+    width: i64
+}
+
+pub struct TuiApp {
+    running: i64
+    buffer: TuiBuffer
+    width: i64
+    height: i64
+}
+
+// --- App functions ---
+
+// Create a new app with placeholder dimensions (call tui_app_start to init backend + get real size)
+pub fn tui_app_new() TuiApp {
+    const buf: TuiBuffer = tui_buffer_new(1, 1)
+    var app: TuiApp = TuiApp {
+        running: 1,
+        buffer: buf,
+        width: 1,
+        height: 1
+    }
+    return app
+}
+
+// Request quit (sets running to 0)
+pub fn tui_app_quit(app: &mut TuiApp) void {
+    app.running = 0
+}
+
+// Check if app is still running (1 = yes, 0 = no)
+pub fn tui_app_is_running(app: &TuiApp) i64 {
+    return app.running
+}
+
+// Get terminal width
+pub fn tui_app_width(app: &TuiApp) i64 {
+    return app.width
+}
+
+// Get terminal height
+pub fn tui_app_height(app: &TuiApp) i64 {
+    return app.height
+}
+
+// Get mutable reference to the app's buffer
+pub fn tui_app_buffer(app: &mut TuiApp) &mut TuiBuffer {
+    return &mut app.buffer
+}
+
+// Initialize the backend and query real terminal size
+pub fn tui_app_start(app: &mut TuiApp) void {
+    tui_backend_init()
+    const size: TuiSize = tui_backend_size()
+    app.width = size.cols
+    app.height = size.rows
+    app.buffer = tui_buffer_new(size.cols, size.rows)
+}
+
+// Shutdown the backend (call after the main loop)
+pub fn tui_app_stop(app: &mut TuiApp) void {
+    tui_backend_shutdown()
+}
+
+// Flush buffer to terminal, then clear for next frame
+pub fn tui_app_render(app: &mut TuiApp) void {
+    tui_buffer_flush_all(&app.buffer)
+    tui_buffer_clear(&mut app.buffer)
+}
+
+// Read an event from the backend
+pub fn tui_app_read_event(app: &mut TuiApp) i64 {
+    return tui_backend_read_event()
+}
+
+// Default tick handler: quit on ESC (27) or Ctrl+C (3)
+pub fn tui_app_tick(app: &mut TuiApp, key: i64) void {
+    if key == 27 {
+        tui_app_quit(app)
+        return
+    }
+    if key == 3 {
+        tui_app_quit(app)
+        return
+    }
+}
+
+// Get a TuiRect covering the full terminal area
+pub fn tui_app_rect(app: &TuiApp) TuiRect {
+    var r: TuiRect = TuiRect {
+        row: 0,
+        col: 0,
+        height: app.height,
+        width: app.width
+    }
+    return r
+}

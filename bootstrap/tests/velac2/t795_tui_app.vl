@@ -1,0 +1,258 @@
+// t795_tui_app.vl — Tests for TUI app event loop
+//
+// EXPECT: PASS app_new
+// EXPECT: PASS app_quit
+// EXPECT: PASS app_rect
+// EXPECT: PASS app_tick_esc
+// EXPECT: PASS app_tick_ctrl_c
+// EXPECT: PASS app_tick_other_key
+// EXPECT: PASS app_dimensions
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_page_alloc(size: i64) i64
+fn strlen(s: string) u64
+
+// Buffer helpers (linked from tui_buffer_helpers.ll)
+fn __tui_buf_store(base: i64, offset: i64, val: i64) void
+fn __tui_buf_load(base: i64, offset: i64) i64
+fn __tui_str_byte(s: string, idx: i64) i64
+fn __tui_char_to_str(ch: i64) string
+
+fn tcat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+// --- Stub backend (mocked for testing) ---
+
+var stub_init_called: i64 = 0
+var stub_shutdown_called: i64 = 0
+var stub_rows: i64 = 24
+var stub_cols: i64 = 80
+
+struct TuiSize {
+    rows: i64
+    cols: i64
+}
+
+fn tui_backend_init() void {
+    stub_init_called = 1
+}
+
+fn tui_backend_shutdown() void {
+    stub_shutdown_called = 1
+}
+
+fn tui_backend_size() TuiSize {
+    var s: TuiSize = TuiSize { rows: stub_rows, cols: stub_cols }
+    return s
+}
+
+fn tui_backend_clear() void {}
+fn tui_backend_move_cursor(row: i64, col: i64) void {}
+fn tui_backend_print(s: string) void {}
+fn tui_backend_set_attr(attr: i64) void {}
+fn tui_backend_set_color(pair: i64) void {}
+fn tui_backend_flush() void {}
+
+fn tui_backend_read_event() i64 {
+    return -1
+}
+
+// --- Buffer (inline minimal impl for test) ---
+
+struct TuiBuffer {
+    cells: i64
+    width: i64
+    height: i64
+}
+
+fn tui_buffer_new(width: i64, height: i64) TuiBuffer {
+    const cell_size: i64 = 24
+    const total: i64 = width * height * cell_size
+    const ptr: i64 = __vela_page_alloc(total)
+    var i: i64 = 0
+    const count: i64 = width * height
+    for i < count {
+        const offset: i64 = i * cell_size
+        __tui_buf_store(ptr, offset, 32)
+        __tui_buf_store(ptr, offset + 8, 0)
+        __tui_buf_store(ptr, offset + 16, 0)
+        i = i + 1
+    }
+    var buf: TuiBuffer = TuiBuffer { cells: ptr, width: width, height: height }
+    return buf
+}
+
+fn tui_buffer_clear(buf: &mut TuiBuffer) void {
+    const cell_size: i64 = 24
+    const count: i64 = buf.width * buf.height
+    var i: i64 = 0
+    for i < count {
+        const offset: i64 = i * cell_size
+        __tui_buf_store(buf.cells, offset, 32)
+        __tui_buf_store(buf.cells, offset + 8, 0)
+        __tui_buf_store(buf.cells, offset + 16, 0)
+        i = i + 1
+    }
+}
+
+fn tui_buffer_flush_all(buf: &TuiBuffer) void {
+    // No-op for testing — just validates the call works
+}
+
+// --- TuiRect ---
+
+struct TuiRect {
+    row: i64
+    col: i64
+    height: i64
+    width: i64
+}
+
+// --- TuiApp ---
+
+struct TuiApp {
+    running: i64
+    buffer: TuiBuffer
+    width: i64
+    height: i64
+}
+
+fn tui_app_new() TuiApp {
+    const buf: TuiBuffer = tui_buffer_new(1, 1)
+    var app: TuiApp = TuiApp {
+        running: 1,
+        buffer: buf,
+        width: 1,
+        height: 1
+    }
+    return app
+}
+
+fn tui_app_quit(app: &mut TuiApp) void {
+    app.running = 0
+}
+
+fn tui_app_is_running(app: &TuiApp) i64 {
+    return app.running
+}
+
+fn tui_app_width(app: &TuiApp) i64 {
+    return app.width
+}
+
+fn tui_app_height(app: &TuiApp) i64 {
+    return app.height
+}
+
+fn tui_app_buffer(app: &mut TuiApp) &mut TuiBuffer {
+    return &mut app.buffer
+}
+
+fn tui_app_start(app: &mut TuiApp) void {
+    tui_backend_init()
+    const size: TuiSize = tui_backend_size()
+    app.width = size.cols
+    app.height = size.rows
+    app.buffer = tui_buffer_new(size.cols, size.rows)
+}
+
+fn tui_app_stop(app: &mut TuiApp) void {
+    tui_backend_shutdown()
+}
+
+fn tui_app_render(app: &mut TuiApp) void {
+    tui_buffer_flush_all(&app.buffer)
+    tui_buffer_clear(&mut app.buffer)
+}
+
+fn tui_app_read_event(app: &mut TuiApp) i64 {
+    return tui_backend_read_event()
+}
+
+fn tui_app_tick(app: &mut TuiApp, key: i64) void {
+    if key == 27 {
+        tui_app_quit(app)
+        return
+    }
+    if key == 3 {
+        tui_app_quit(app)
+        return
+    }
+}
+
+fn tui_app_rect(app: &TuiApp) TuiRect {
+    var r: TuiRect = TuiRect {
+        row: 0,
+        col: 0,
+        height: app.height,
+        width: app.width
+    }
+    return r
+}
+
+// --- Tests ---
+
+pub fn main() i64 {
+    // Test: app_new
+    var app: TuiApp = tui_app_new()
+    if app.running == 1 {
+        println("PASS app_new")
+    }
+
+    // Test: app_quit
+    var app2: TuiApp = tui_app_new()
+    tui_app_quit(&mut app2)
+    if app2.running == 0 {
+        println("PASS app_quit")
+    }
+
+    // Test: app_rect (after start, size is 80x24)
+    var app3: TuiApp = tui_app_new()
+    tui_app_start(&mut app3)
+    const rect: TuiRect = tui_app_rect(&app3)
+    if rect.row == 0 {
+        if rect.col == 0 {
+            if rect.height == 24 {
+                if rect.width == 80 {
+                    println("PASS app_rect")
+                }
+            }
+        }
+    }
+
+    // Test: app_tick_esc
+    var app4: TuiApp = tui_app_new()
+    tui_app_tick(&mut app4, 27)
+    if app4.running == 0 {
+        println("PASS app_tick_esc")
+    }
+
+    // Test: app_tick_ctrl_c
+    var app5: TuiApp = tui_app_new()
+    tui_app_tick(&mut app5, 3)
+    if app5.running == 0 {
+        println("PASS app_tick_ctrl_c")
+    }
+
+    // Test: app_tick_other_key
+    var app6: TuiApp = tui_app_new()
+    tui_app_tick(&mut app6, 65)
+    if app6.running == 1 {
+        println("PASS app_tick_other_key")
+    }
+
+    // Test: app_dimensions (after start)
+    var app7: TuiApp = tui_app_new()
+    tui_app_start(&mut app7)
+    const w: i64 = tui_app_width(&app7)
+    const h: i64 = tui_app_height(&app7)
+    if w == 80 {
+        if h == 24 {
+            println("PASS app_dimensions")
+        }
+    }
+
+    return 0
+}
