@@ -1,0 +1,816 @@
+// t796_tui_menuconfig.vl — Tests for TUI menuconfig widget
+//
+// EXPECT: PASS tree_new
+// EXPECT: PASS tree_add_nodes
+// EXPECT: PASS tree_child_count
+// EXPECT: PASS tree_nth_child
+// EXPECT: PASS state_new
+// EXPECT: PASS mcfg_navigate
+// EXPECT: PASS mcfg_enter_submenu
+// EXPECT: PASS mcfg_back
+// EXPECT: PASS mcfg_toggle_bool
+// EXPECT: PASS mcfg_cycle_tristate
+// EXPECT: PASS mcfg_render
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_page_alloc(size: i64) i64
+fn strlen(s: string) u64
+
+// Buffer helpers (linked from tui_buffer_helpers.ll)
+fn __tui_buf_store(base: i64, offset: i64, val: i64) void
+fn __tui_buf_load(base: i64, offset: i64) i64
+fn __tui_str_byte(s: string, idx: i64) i64
+fn __tui_char_to_str(ch: i64) string
+
+fn tcat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+// --- Constants ---
+
+const TUI_ATTR_NORMAL: i64 = 0
+const TUI_ATTR_REVERSE: i64 = 4
+const TUI_ATTR_DIM: i64 = 2
+const TUI_COLOR_DEFAULT: i64 = 0
+const TUI_KEY_UP: i64 = 256
+const TUI_KEY_DOWN: i64 = 257
+const TUI_KEY_LEFT: i64 = 259
+const TUI_KEY_ENTER: i64 = 10
+const TUI_KEY_ESC: i64 = 27
+
+const MCFG_BOOL: i64 = 0
+const MCFG_TRISTATE: i64 = 1
+const MCFG_STRING: i64 = 2
+const MCFG_SUBMENU: i64 = 3
+const MCFG_CHOICE: i64 = 4
+
+// --- TuiRect ---
+
+struct TuiRect {
+    row: i64
+    col: i64
+    height: i64
+    width: i64
+}
+
+// --- TuiBuffer ---
+
+struct TuiBuffer {
+    cells: i64
+    width: i64
+    height: i64
+}
+
+fn tui_buffer_new(width: i64, height: i64) TuiBuffer {
+    const cell_size: i64 = 24
+    const total: i64 = width * height * cell_size
+    const ptr: i64 = __vela_page_alloc(total)
+    var i: i64 = 0
+    const count: i64 = width * height
+    for i < count {
+        const offset: i64 = i * cell_size
+        __tui_buf_store(ptr, offset, 32)
+        __tui_buf_store(ptr, offset + 8, 0)
+        __tui_buf_store(ptr, offset + 16, 0)
+        i = i + 1
+    }
+    var buf: TuiBuffer = TuiBuffer { cells: ptr, width: width, height: height }
+    return buf
+}
+
+fn tui_buffer_set(buf: &mut TuiBuffer, row: i64, col: i64, ch: i64, attr: i64, color: i64) void {
+    if row < 0 { return }
+    if col < 0 { return }
+    if row >= buf.height { return }
+    if col >= buf.width { return }
+    const idx: i64 = row * buf.width + col
+    const offset: i64 = idx * 24
+    __tui_buf_store(buf.cells, offset, ch)
+    __tui_buf_store(buf.cells, offset + 8, attr)
+    __tui_buf_store(buf.cells, offset + 16, color)
+}
+
+fn tui_buffer_get_ch(buf: &TuiBuffer, row: i64, col: i64) i64 {
+    if row < 0 { return 32 }
+    if col < 0 { return 32 }
+    if row >= buf.height { return 32 }
+    if col >= buf.width { return 32 }
+    const idx: i64 = row * buf.width + col
+    const offset: i64 = idx * 24
+    return __tui_buf_load(buf.cells, offset)
+}
+
+fn tui_buffer_get_attr(buf: &TuiBuffer, row: i64, col: i64) i64 {
+    if row < 0 { return 0 }
+    if col < 0 { return 0 }
+    if row >= buf.height { return 0 }
+    if col >= buf.width { return 0 }
+    const idx: i64 = row * buf.width + col
+    const offset: i64 = idx * 24
+    return __tui_buf_load(buf.cells, offset + 8)
+}
+
+fn tui_buffer_write_str(buf: &mut TuiBuffer, row: i64, col: i64, s: string, attr: i64, color: i64) void {
+    if row < 0 { return }
+    if row >= buf.height { return }
+    const slen: i64 = strlen(s)
+    var i: i64 = 0
+    for i < slen {
+        const cx: i64 = col + i
+        if cx >= buf.width { return }
+        if cx >= 0 {
+            const ch: i64 = __tui_str_byte(s, i)
+            tui_buffer_set(buf, row, cx, ch, attr, color)
+        }
+        i = i + 1
+    }
+}
+
+fn tui_buffer_draw_box(buf: &mut TuiBuffer, row: i64, col: i64, height: i64, width: i64, attr: i64, color: i64) void {
+    // Corners
+    tui_buffer_set(buf, row, col, 43, attr, color)
+    tui_buffer_set(buf, row, col + width - 1, 43, attr, color)
+    tui_buffer_set(buf, row + height - 1, col, 43, attr, color)
+    tui_buffer_set(buf, row + height - 1, col + width - 1, 43, attr, color)
+    // Top/bottom edges
+    var i: i64 = 1
+    for i < width - 1 {
+        tui_buffer_set(buf, row, col + i, 45, attr, color)
+        tui_buffer_set(buf, row + height - 1, col + i, 45, attr, color)
+        i = i + 1
+    }
+    // Left/right edges
+    var j: i64 = 1
+    for j < height - 1 {
+        tui_buffer_set(buf, row + j, col, 124, attr, color)
+        tui_buffer_set(buf, row + j, col + width - 1, 124, attr, color)
+        j = j + 1
+    }
+}
+
+fn tui_buffer_hline(buf: &mut TuiBuffer, row: i64, col: i64, width: i64, ch: i64, attr: i64, color: i64) void {
+    var i: i64 = 0
+    for i < width {
+        tui_buffer_set(buf, row, col + i, ch, attr, color)
+        i = i + 1
+    }
+}
+
+fn tui_buffer_fill(buf: &mut TuiBuffer, area: &TuiRect, ch: i64, attr: i64, color: i64) void {
+    var r: i64 = 0
+    for r < area.height {
+        var c: i64 = 0
+        for c < area.width {
+            tui_buffer_set(buf, area.row + r, area.col + c, ch, attr, color)
+            c = c + 1
+        }
+        r = r + 1
+    }
+}
+
+// --- McfgTree ---
+
+struct McfgTree {
+    labels: i64
+    helps: i64
+    kinds: i64
+    values: i64
+    str_values: i64
+    parents: i64
+    count: i64
+    capacity: i64
+}
+
+fn tui_mcfg_tree_new() McfgTree {
+    const cap: i64 = 32
+    const labels_ptr: i64 = __vela_page_alloc(cap * 8)
+    const helps_ptr: i64 = __vela_page_alloc(cap * 8)
+    const kinds_ptr: i64 = __vela_page_alloc(cap * 8)
+    const values_ptr: i64 = __vela_page_alloc(cap * 8)
+    const str_values_ptr: i64 = __vela_page_alloc(cap * 8)
+    const parents_ptr: i64 = __vela_page_alloc(cap * 8)
+    var t: McfgTree = McfgTree {
+        labels: labels_ptr,
+        helps: helps_ptr,
+        kinds: kinds_ptr,
+        values: values_ptr,
+        str_values: str_values_ptr,
+        parents: parents_ptr,
+        count: 0,
+        capacity: cap
+    }
+    return t
+}
+
+fn tui_mcfg_tree_grow(tree: &mut McfgTree) void {
+    const new_cap: i64 = tree.capacity * 2
+    const new_labels: i64 = __vela_page_alloc(new_cap * 8)
+    const new_helps: i64 = __vela_page_alloc(new_cap * 8)
+    const new_kinds: i64 = __vela_page_alloc(new_cap * 8)
+    const new_values: i64 = __vela_page_alloc(new_cap * 8)
+    const new_str_values: i64 = __vela_page_alloc(new_cap * 8)
+    const new_parents: i64 = __vela_page_alloc(new_cap * 8)
+    var i: i64 = 0
+    for i < tree.count {
+        __tui_buf_store(new_labels, i * 8, __tui_buf_load(tree.labels, i * 8))
+        __tui_buf_store(new_helps, i * 8, __tui_buf_load(tree.helps, i * 8))
+        __tui_buf_store(new_kinds, i * 8, __tui_buf_load(tree.kinds, i * 8))
+        __tui_buf_store(new_values, i * 8, __tui_buf_load(tree.values, i * 8))
+        __tui_buf_store(new_str_values, i * 8, __tui_buf_load(tree.str_values, i * 8))
+        __tui_buf_store(new_parents, i * 8, __tui_buf_load(tree.parents, i * 8))
+        i = i + 1
+    }
+    tree.labels = new_labels
+    tree.helps = new_helps
+    tree.kinds = new_kinds
+    tree.values = new_values
+    tree.str_values = new_str_values
+    tree.parents = new_parents
+    tree.capacity = new_cap
+}
+
+fn tui_mcfg_tree_add(tree: &mut McfgTree, label: string, help: string, kind: i64, parent: i64) i64 {
+    if tree.count >= tree.capacity {
+        tui_mcfg_tree_grow(tree)
+    }
+    const idx: i64 = tree.count
+    __tui_buf_store(tree.labels, idx * 8, label)
+    __tui_buf_store(tree.helps, idx * 8, help)
+    __tui_buf_store(tree.kinds, idx * 8, kind)
+    __tui_buf_store(tree.values, idx * 8, 0)
+    __tui_buf_store(tree.str_values, idx * 8, "")
+    __tui_buf_store(tree.parents, idx * 8, parent)
+    tree.count = tree.count + 1
+    return idx
+}
+
+fn tui_mcfg_tree_set_value(tree: &mut McfgTree, idx: i64, value: i64) void {
+    if idx < 0 { return }
+    if idx >= tree.count { return }
+    __tui_buf_store(tree.values, idx * 8, value)
+}
+
+fn tui_mcfg_tree_get_value(tree: &McfgTree, idx: i64) i64 {
+    if idx < 0 { return 0 }
+    if idx >= tree.count { return 0 }
+    return __tui_buf_load(tree.values, idx * 8)
+}
+
+fn tui_mcfg_tree_get_label(tree: &McfgTree, idx: i64) string {
+    if idx < 0 { return "" }
+    if idx >= tree.count { return "" }
+    return __tui_buf_load(tree.labels, idx * 8)
+}
+
+fn tui_mcfg_tree_get_kind(tree: &McfgTree, idx: i64) i64 {
+    if idx < 0 { return -1 }
+    if idx >= tree.count { return -1 }
+    return __tui_buf_load(tree.kinds, idx * 8)
+}
+
+fn tui_mcfg_tree_get_help(tree: &McfgTree, idx: i64) string {
+    if idx < 0 { return "" }
+    if idx >= tree.count { return "" }
+    return __tui_buf_load(tree.helps, idx * 8)
+}
+
+fn tui_mcfg_tree_get_parent(tree: &McfgTree, idx: i64) i64 {
+    if idx < 0 { return -1 }
+    if idx >= tree.count { return -1 }
+    return __tui_buf_load(tree.parents, idx * 8)
+}
+
+fn tui_mcfg_tree_count(tree: &McfgTree) i64 {
+    return tree.count
+}
+
+fn tui_mcfg_tree_child_count(tree: &McfgTree, parent: i64) i64 {
+    var count: i64 = 0
+    var i: i64 = 0
+    for i < tree.count {
+        const p: i64 = __tui_buf_load(tree.parents, i * 8)
+        if p == parent {
+            count = count + 1
+        }
+        i = i + 1
+    }
+    return count
+}
+
+fn tui_mcfg_tree_nth_child(tree: &McfgTree, parent: i64, n: i64) i64 {
+    var found: i64 = 0
+    var i: i64 = 0
+    for i < tree.count {
+        const p: i64 = __tui_buf_load(tree.parents, i * 8)
+        if p == parent {
+            if found == n {
+                return i
+            }
+            found = found + 1
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+// --- McfgState ---
+
+struct McfgState {
+    tree: McfgTree
+    cursor: i64
+    current_parent: i64
+    scroll_offset: i64
+    visible_height: i64
+}
+
+fn tui_mcfg_state_new(tree: McfgTree) McfgState {
+    var st: McfgState = McfgState {
+        tree: tree,
+        cursor: 0,
+        current_parent: -1,
+        scroll_offset: 0,
+        visible_height: 20
+    }
+    return st
+}
+
+fn tui_mcfg_state_cursor(st: &McfgState) i64 {
+    return st.cursor
+}
+
+fn tui_mcfg_state_parent(st: &McfgState) i64 {
+    return st.current_parent
+}
+
+fn tui_mcfg_move_up(st: &mut McfgState) void {
+    if st.cursor <= 0 { return }
+    st.cursor = st.cursor - 1
+    if st.cursor < st.scroll_offset {
+        st.scroll_offset = st.cursor
+    }
+}
+
+fn tui_mcfg_move_down(st: &mut McfgState) void {
+    const child_count: i64 = tui_mcfg_tree_child_count(&st.tree, st.current_parent)
+    if st.cursor >= child_count - 1 { return }
+    st.cursor = st.cursor + 1
+    if st.cursor >= st.scroll_offset + st.visible_height {
+        st.scroll_offset = st.cursor - st.visible_height + 1
+    }
+}
+
+fn tui_mcfg_enter(st: &mut McfgState) i64 {
+    const child_count: i64 = tui_mcfg_tree_child_count(&st.tree, st.current_parent)
+    if child_count == 0 { return -1 }
+    if st.cursor >= child_count { return -1 }
+    const node_idx: i64 = tui_mcfg_tree_nth_child(&st.tree, st.current_parent, st.cursor)
+    if node_idx < 0 { return -1 }
+    const kind: i64 = __tui_buf_load(st.tree.kinds, node_idx * 8)
+    if kind == MCFG_SUBMENU {
+        st.current_parent = node_idx
+        st.cursor = 0
+        st.scroll_offset = 0
+        return 0
+    }
+    if kind == MCFG_BOOL {
+        const val: i64 = __tui_buf_load(st.tree.values, node_idx * 8)
+        if val == 0 {
+            __tui_buf_store(st.tree.values, node_idx * 8, 1)
+        }
+        if val == 1 {
+            __tui_buf_store(st.tree.values, node_idx * 8, 0)
+        }
+        return 1
+    }
+    if kind == MCFG_TRISTATE {
+        const val2: i64 = __tui_buf_load(st.tree.values, node_idx * 8)
+        if val2 == 0 {
+            __tui_buf_store(st.tree.values, node_idx * 8, 1)
+            return 1
+        }
+        if val2 == 1 {
+            __tui_buf_store(st.tree.values, node_idx * 8, 2)
+            return 1
+        }
+        if val2 == 2 {
+            __tui_buf_store(st.tree.values, node_idx * 8, 0)
+            return 1
+        }
+        return 1
+    }
+    return -1
+}
+
+fn tui_mcfg_back(st: &mut McfgState) i64 {
+    if st.current_parent == -1 {
+        return -1
+    }
+    const parent_of_parent: i64 = __tui_buf_load(st.tree.parents, st.current_parent * 8)
+    st.current_parent = parent_of_parent
+    st.cursor = 0
+    st.scroll_offset = 0
+    return 0
+}
+
+fn tui_mcfg_render(st: &mut McfgState, buf: &mut TuiBuffer, area: &TuiRect) void {
+    tui_buffer_draw_box(buf, area.row, area.col, area.height, area.width, TUI_ATTR_NORMAL, TUI_COLOR_DEFAULT)
+
+    var title: string = "Configuration"
+    if st.current_parent >= 0 {
+        title = __tui_buf_load(st.tree.labels, st.current_parent * 8)
+    }
+    const title_len: i64 = strlen(title)
+    var title_col: i64 = area.col + (area.width - title_len) / 2
+    if title_col < area.col + 1 {
+        title_col = area.col + 1
+    }
+    tui_buffer_write_str(buf, area.row, title_col, title, TUI_ATTR_NORMAL, TUI_COLOR_DEFAULT)
+
+    const help_start: i64 = area.row + area.height - 4
+    tui_buffer_hline(buf, help_start, area.col + 1, area.width - 2, 196, TUI_ATTR_NORMAL, TUI_COLOR_DEFAULT)
+
+    const status_row: i64 = area.row + area.height - 2
+    const status: string = "Arrows:nav Enter:select Esc:back q:quit"
+    tui_buffer_write_str(buf, status_row, area.col + 2, status, TUI_ATTR_DIM, TUI_COLOR_DEFAULT)
+
+    const child_count: i64 = tui_mcfg_tree_child_count(&st.tree, st.current_parent)
+    if child_count > 0 {
+        if st.cursor < child_count {
+            const help_node: i64 = tui_mcfg_tree_nth_child(&st.tree, st.current_parent, st.cursor)
+            if help_node >= 0 {
+                const help_text: string = __tui_buf_load(st.tree.helps, help_node * 8)
+                tui_buffer_write_str(buf, help_start + 1, area.col + 2, help_text, TUI_ATTR_DIM, TUI_COLOR_DEFAULT)
+            }
+        }
+    }
+
+    const list_start: i64 = area.row + 1
+    const list_height: i64 = help_start - list_start
+    var i: i64 = 0
+    for i < list_height {
+        const child_n: i64 = st.scroll_offset + i
+        if child_n >= child_count { return }
+        const node_idx: i64 = tui_mcfg_tree_nth_child(&st.tree, st.current_parent, child_n)
+        if node_idx < 0 { return }
+        const row: i64 = list_start + i
+        const label: string = __tui_buf_load(st.tree.labels, node_idx * 8)
+        const kind: i64 = __tui_buf_load(st.tree.kinds, node_idx * 8)
+        const val: i64 = __tui_buf_load(st.tree.values, node_idx * 8)
+
+        var attr: i64 = TUI_ATTR_NORMAL
+        if child_n == st.cursor {
+            attr = TUI_ATTR_REVERSE
+        }
+
+        var prefix: string = "    "
+        if kind == MCFG_BOOL {
+            if val == 1 {
+                prefix = "[y] "
+            }
+            if val == 0 {
+                prefix = "[ ] "
+            }
+        }
+        if kind == MCFG_TRISTATE {
+            if val == 0 {
+                prefix = "[ ] "
+            }
+            if val == 1 {
+                prefix = "[y] "
+            }
+            if val == 2 {
+                prefix = "[m] "
+            }
+        }
+        if kind == MCFG_CHOICE {
+            if val == 1 {
+                prefix = "(*) "
+            }
+            if val == 0 {
+                prefix = "( ) "
+            }
+        }
+
+        var suffix: string = ""
+        if kind == MCFG_SUBMENU {
+            suffix = " >"
+        }
+        if kind == MCFG_STRING {
+            const sv: string = __tui_buf_load(st.tree.str_values, node_idx * 8)
+            suffix = __vela_string_concat("= ", sv)
+        }
+
+        const display: string = __vela_string_concat(__vela_string_concat(prefix, label), suffix)
+        tui_buffer_write_str(buf, row, area.col + 1, display, attr, TUI_COLOR_DEFAULT)
+        i = i + 1
+    }
+}
+
+fn tui_mcfg_handle_key(st: &mut McfgState, key: i64) i64 {
+    if key == TUI_KEY_UP {
+        tui_mcfg_move_up(st)
+        return 0
+    }
+    if key == TUI_KEY_DOWN {
+        tui_mcfg_move_down(st)
+        return 0
+    }
+    if key == TUI_KEY_ENTER {
+        return tui_mcfg_enter(st)
+    }
+    if key == 32 {
+        return tui_mcfg_enter(st)
+    }
+    if key == TUI_KEY_ESC {
+        return tui_mcfg_back(st)
+    }
+    if key == TUI_KEY_LEFT {
+        return tui_mcfg_back(st)
+    }
+    if key == 113 {
+        return -2
+    }
+    return 0
+}
+
+// --- Helper to build a test tree ---
+// Root: "Enable Debug" (BOOL), "Subsystem" (SUBMENU)
+// Subsystem children: "Verbose" (TRISTATE), "Log Path" (STRING)
+
+fn build_test_tree() McfgTree {
+    var tree: McfgTree = tui_mcfg_tree_new()
+    // idx 0: root bool
+    tui_mcfg_tree_add(&mut tree, "Enable Debug", "Toggle debug mode", MCFG_BOOL, -1)
+    // idx 1: root submenu
+    tui_mcfg_tree_add(&mut tree, "Subsystem", "Configure subsystem", MCFG_SUBMENU, -1)
+    // idx 2: child of submenu (Verbose tristate)
+    tui_mcfg_tree_add(&mut tree, "Verbose", "Verbose logging level", MCFG_TRISTATE, 1)
+    // idx 3: child of submenu (Log Path string)
+    tui_mcfg_tree_add(&mut tree, "Log Path", "Path for log files", MCFG_STRING, 1)
+    return tree
+}
+
+// ===== TESTS =====
+
+fn test_tree_new() void {
+    var tree: McfgTree = tui_mcfg_tree_new()
+    if tui_mcfg_tree_count(&tree) != 0 {
+        println("FAIL tree_new: count not 0")
+        return
+    }
+    println("PASS tree_new")
+}
+
+fn test_tree_add_nodes() void {
+    var tree: McfgTree = build_test_tree()
+    if tui_mcfg_tree_count(&tree) != 4 {
+        println("FAIL tree_add_nodes: count not 4")
+        return
+    }
+    const lbl0: string = tui_mcfg_tree_get_label(&tree, 0)
+    if strlen(lbl0) != 12 {
+        println("FAIL tree_add_nodes: label 0 wrong")
+        return
+    }
+    const kind1: i64 = tui_mcfg_tree_get_kind(&tree, 1)
+    if kind1 != MCFG_SUBMENU {
+        println("FAIL tree_add_nodes: kind 1 not SUBMENU")
+        return
+    }
+    const parent2: i64 = tui_mcfg_tree_get_parent(&tree, 2)
+    if parent2 != 1 {
+        println("FAIL tree_add_nodes: parent of 2 not 1")
+        return
+    }
+    println("PASS tree_add_nodes")
+}
+
+fn test_tree_child_count() void {
+    var tree: McfgTree = build_test_tree()
+    const root_children: i64 = tui_mcfg_tree_child_count(&tree, -1)
+    if root_children != 2 {
+        println("FAIL tree_child_count: root not 2")
+        return
+    }
+    const sub_children: i64 = tui_mcfg_tree_child_count(&tree, 1)
+    if sub_children != 2 {
+        println("FAIL tree_child_count: submenu not 2")
+        return
+    }
+    println("PASS tree_child_count")
+}
+
+fn test_tree_nth_child() void {
+    var tree: McfgTree = build_test_tree()
+    const first_root: i64 = tui_mcfg_tree_nth_child(&tree, -1, 0)
+    if first_root != 0 {
+        println("FAIL tree_nth_child: first root not 0")
+        return
+    }
+    const second_root: i64 = tui_mcfg_tree_nth_child(&tree, -1, 1)
+    if second_root != 1 {
+        println("FAIL tree_nth_child: second root not 1")
+        return
+    }
+    const first_sub: i64 = tui_mcfg_tree_nth_child(&tree, 1, 0)
+    if first_sub != 2 {
+        println("FAIL tree_nth_child: first sub not 2")
+        return
+    }
+    const oob: i64 = tui_mcfg_tree_nth_child(&tree, -1, 5)
+    if oob != -1 {
+        println("FAIL tree_nth_child: oob not -1")
+        return
+    }
+    println("PASS tree_nth_child")
+}
+
+fn test_state_new() void {
+    var tree: McfgTree = build_test_tree()
+    var st: McfgState = tui_mcfg_state_new(tree)
+    if tui_mcfg_state_cursor(&st) != 0 {
+        println("FAIL state_new: cursor not 0")
+        return
+    }
+    if tui_mcfg_state_parent(&st) != -1 {
+        println("FAIL state_new: parent not -1")
+        return
+    }
+    println("PASS state_new")
+}
+
+fn test_mcfg_navigate() void {
+    var tree: McfgTree = build_test_tree()
+    var st: McfgState = tui_mcfg_state_new(tree)
+    // Start at cursor=0, move down to 1
+    tui_mcfg_move_down(&mut st)
+    if tui_mcfg_state_cursor(&st) != 1 {
+        println("FAIL mcfg_navigate: down to 1")
+        return
+    }
+    // Move down again — should stay at 1 (only 2 root children)
+    tui_mcfg_move_down(&mut st)
+    if tui_mcfg_state_cursor(&st) != 1 {
+        println("FAIL mcfg_navigate: clamp at 1")
+        return
+    }
+    // Move up back to 0
+    tui_mcfg_move_up(&mut st)
+    if tui_mcfg_state_cursor(&st) != 0 {
+        println("FAIL mcfg_navigate: up to 0")
+        return
+    }
+    // Move up again — should stay at 0
+    tui_mcfg_move_up(&mut st)
+    if tui_mcfg_state_cursor(&st) != 0 {
+        println("FAIL mcfg_navigate: clamp at 0")
+        return
+    }
+    println("PASS mcfg_navigate")
+}
+
+fn test_mcfg_enter_submenu() void {
+    var tree: McfgTree = build_test_tree()
+    var st: McfgState = tui_mcfg_state_new(tree)
+    // Move to submenu (index 1 in root)
+    tui_mcfg_move_down(&mut st)
+    const res: i64 = tui_mcfg_enter(&mut st)
+    if res != 0 {
+        println("FAIL mcfg_enter_submenu: result not 0")
+        return
+    }
+    if tui_mcfg_state_parent(&st) != 1 {
+        println("FAIL mcfg_enter_submenu: parent not 1")
+        return
+    }
+    if tui_mcfg_state_cursor(&st) != 0 {
+        println("FAIL mcfg_enter_submenu: cursor not 0")
+        return
+    }
+    println("PASS mcfg_enter_submenu")
+}
+
+fn test_mcfg_back() void {
+    var tree: McfgTree = build_test_tree()
+    var st: McfgState = tui_mcfg_state_new(tree)
+    // Enter submenu first
+    tui_mcfg_move_down(&mut st)
+    tui_mcfg_enter(&mut st)
+    // Now go back
+    const res: i64 = tui_mcfg_back(&mut st)
+    if res != 0 {
+        println("FAIL mcfg_back: result not 0")
+        return
+    }
+    if tui_mcfg_state_parent(&st) != -1 {
+        println("FAIL mcfg_back: parent not -1")
+        return
+    }
+    // Already at root, back returns -1
+    const res2: i64 = tui_mcfg_back(&mut st)
+    if res2 != -1 {
+        println("FAIL mcfg_back: root back not -1")
+        return
+    }
+    println("PASS mcfg_back")
+}
+
+fn test_mcfg_toggle_bool() void {
+    var tree: McfgTree = build_test_tree()
+    var st: McfgState = tui_mcfg_state_new(tree)
+    // Cursor at 0 = "Enable Debug" (BOOL, value=0)
+    const res: i64 = tui_mcfg_enter(&mut st)
+    if res != 1 {
+        println("FAIL mcfg_toggle_bool: result not 1")
+        return
+    }
+    const val: i64 = tui_mcfg_tree_get_value(&st.tree, 0)
+    if val != 1 {
+        println("FAIL mcfg_toggle_bool: value not 1")
+        return
+    }
+    // Toggle again
+    tui_mcfg_enter(&mut st)
+    const val2: i64 = tui_mcfg_tree_get_value(&st.tree, 0)
+    if val2 != 0 {
+        println("FAIL mcfg_toggle_bool: value not 0 after re-toggle")
+        return
+    }
+    println("PASS mcfg_toggle_bool")
+}
+
+fn test_mcfg_cycle_tristate() void {
+    var tree: McfgTree = build_test_tree()
+    var st: McfgState = tui_mcfg_state_new(tree)
+    // Enter submenu (cursor 1)
+    tui_mcfg_move_down(&mut st)
+    tui_mcfg_enter(&mut st)
+    // Now at submenu, cursor 0 = "Verbose" (TRISTATE, value=0)
+    // Cycle: 0 -> 1
+    tui_mcfg_enter(&mut st)
+    const v1: i64 = tui_mcfg_tree_get_value(&st.tree, 2)
+    if v1 != 1 {
+        println("FAIL mcfg_cycle_tristate: not 1")
+        return
+    }
+    // Cycle: 1 -> 2
+    tui_mcfg_enter(&mut st)
+    const v2: i64 = tui_mcfg_tree_get_value(&st.tree, 2)
+    if v2 != 2 {
+        println("FAIL mcfg_cycle_tristate: not 2")
+        return
+    }
+    // Cycle: 2 -> 0
+    tui_mcfg_enter(&mut st)
+    const v3: i64 = tui_mcfg_tree_get_value(&st.tree, 2)
+    if v3 != 0 {
+        println("FAIL mcfg_cycle_tristate: not 0")
+        return
+    }
+    println("PASS mcfg_cycle_tristate")
+}
+
+fn test_mcfg_render() void {
+    var tree: McfgTree = build_test_tree()
+    var st: McfgState = tui_mcfg_state_new(tree)
+    var buf: TuiBuffer = tui_buffer_new(60, 20)
+    var area: TuiRect = TuiRect { row: 0, col: 0, height: 20, width: 60 }
+    tui_mcfg_render(&mut st, &mut buf, &area)
+    // Check box corner (top-left = '+' = 43)
+    const tl: i64 = tui_buffer_get_ch(&buf, 0, 0)
+    if tl != 43 {
+        println("FAIL mcfg_render: no box corner")
+        return
+    }
+    // Check first item row has cursor highlight (attr = REVERSE at row 1)
+    const attr_row1: i64 = tui_buffer_get_attr(&buf, 1, 1)
+    if attr_row1 != TUI_ATTR_REVERSE {
+        println("FAIL mcfg_render: cursor not highlighted")
+        return
+    }
+    // Check title "Configuration" is present at row 0 somewhere
+    // 'C' = 67
+    const title_ch: i64 = tui_buffer_get_ch(&buf, 0, 23)
+    if title_ch != 67 {
+        // Try center calc: (60 - 13) / 2 = 23
+        println("FAIL mcfg_render: title not found")
+        return
+    }
+    println("PASS mcfg_render")
+}
+
+fn main() i64 {
+    test_tree_new()
+    test_tree_add_nodes()
+    test_tree_child_count()
+    test_tree_nth_child()
+    test_state_new()
+    test_mcfg_navigate()
+    test_mcfg_enter_submenu()
+    test_mcfg_back()
+    test_mcfg_toggle_bool()
+    test_mcfg_cycle_tristate()
+    test_mcfg_render()
+    return 0
+}
