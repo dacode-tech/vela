@@ -1,0 +1,202 @@
+// t811_json_structural.vl — Tests for the tier2 structural character indexer
+//
+// EXPECT: PASS empty_input
+// EXPECT: PASS simple_object
+// EXPECT: PASS simple_array
+// EXPECT: PASS nested_object
+// EXPECT: PASS string_with_escapes
+// EXPECT: PASS string_with_structural_chars
+// EXPECT: PASS number_array
+// EXPECT: PASS bool_null_values
+// EXPECT: PASS whitespace_handling
+// EXPECT: PASS deeply_nested
+// EXPECT: PASS misnested_invalid
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn json_structural_scan(input: string) i64
+fn json_structural_count(handle: i64) i64
+fn json_structural_get(handle: i64, idx: i64) i64
+fn json_structural_char_at(input: string, handle: i64, idx: i64) i64
+fn json_structural_valid(input: string, handle: i64) bool
+
+fn report_result(name: string, ok: bool) void {
+    if ok {
+        println(__vela_string_concat("PASS ", name))
+        return
+    }
+    println(__vela_string_concat("FAIL ", name))
+}
+
+// --- Tests ---
+
+fn test_empty_input() void {
+    const input: string = ""
+    const h: i64 = json_structural_scan(input)
+    const count: i64 = json_structural_count(h)
+    report_result("empty_input", count == 0)
+}
+
+fn test_simple_object() void {
+    // {"a":1} -> { " " : }  = 5 structural positions
+    const input: string = "\{\"a\":1\}"
+    const h: i64 = json_structural_scan(input)
+    const count: i64 = json_structural_count(h)
+    var ok: bool = count == 5
+    // Verify positions: { at 0, " at 1, " at 3, : at 4, } at 6
+    if ok {
+        const p0: i64 = json_structural_get(h, 0)
+        if p0 != 0 { ok = false }
+    }
+    if ok {
+        const p1: i64 = json_structural_get(h, 1)
+        if p1 != 1 { ok = false }
+    }
+    if ok {
+        const p2: i64 = json_structural_get(h, 2)
+        if p2 != 3 { ok = false }
+    }
+    if ok {
+        const p3: i64 = json_structural_get(h, 3)
+        if p3 != 4 { ok = false }
+    }
+    if ok {
+        const p4: i64 = json_structural_get(h, 4)
+        if p4 != 6 { ok = false }
+    }
+    report_result("simple_object", ok)
+}
+
+fn test_simple_array() void {
+    // [1,2,3] -> [ , , ]  = 4 structural positions
+    const input: string = "[1,2,3]"
+    const h: i64 = json_structural_scan(input)
+    const count: i64 = json_structural_count(h)
+    var ok: bool = count == 4
+    if ok {
+        const c0: i64 = json_structural_char_at(input, h, 0)
+        if c0 != 91 { ok = false }
+    }
+    if ok {
+        const c1: i64 = json_structural_char_at(input, h, 1)
+        if c1 != 44 { ok = false }
+    }
+    if ok {
+        const c2: i64 = json_structural_char_at(input, h, 2)
+        if c2 != 44 { ok = false }
+    }
+    if ok {
+        const c3: i64 = json_structural_char_at(input, h, 3)
+        if c3 != 93 { ok = false }
+    }
+    report_result("simple_array", ok)
+}
+
+fn test_nested_object() void {
+    // {"a":{"b":2}} -> { " " : { " " : } }  = 10 structural positions
+    const input: string = "\{\"a\":\{\"b\":2\}\}"
+    const h: i64 = json_structural_scan(input)
+    const count: i64 = json_structural_count(h)
+    var ok: bool = count == 10
+    if ok {
+        const valid: bool = json_structural_valid(input, h)
+        if not valid { ok = false }
+    }
+    report_result("nested_object", ok)
+}
+
+fn test_string_with_escapes() void {
+    // {"key":"val\"ue"} — the \" inside the string should NOT
+    // generate a structural position; the escaped quote should not end the string.
+    // Positions: { " " : " " }  = 7
+    // Bytes:     { " k e y " : " v a l \ " u e " }
+    // Index:     0 1 2 3 4 5 6 7 8 9 ...
+    const input: string = "\{\"key\":\"val\\\"ue\"\}"
+    const h: i64 = json_structural_scan(input)
+    const count: i64 = json_structural_count(h)
+    // { at 0, " at 1, " at 5, : at 6, " at 7, " at 14, } at 15
+    var ok: bool = count == 7
+    if ok {
+        const valid: bool = json_structural_valid(input, h)
+        if not valid { ok = false }
+    }
+    report_result("string_with_escapes", ok)
+}
+
+fn test_string_with_structural_chars() void {
+    // {"a":"[{:}]"} — structural chars inside strings should NOT be indexed
+    // Positions: { " " : " " }  = 7
+    const input: string = "\{\"a\":\"[\{:\}]\"\}"
+    const h: i64 = json_structural_scan(input)
+    const count: i64 = json_structural_count(h)
+    var ok: bool = count == 7
+    if ok {
+        const valid: bool = json_structural_valid(input, h)
+        if not valid { ok = false }
+    }
+    // The last structural char should be } at the end
+    if ok {
+        const last_ch: i64 = json_structural_char_at(input, h, 6)
+        if last_ch != 125 { ok = false }
+    }
+    report_result("string_with_structural_chars", ok)
+}
+
+fn test_number_array() void {
+    // [42,-7,0] -> [ , , ]  = 4
+    const input: string = "[42,-7,0]"
+    const h: i64 = json_structural_scan(input)
+    const count: i64 = json_structural_count(h)
+    report_result("number_array", count == 4)
+}
+
+fn test_bool_null_values() void {
+    // [true,false,null] -> [ , , ]  = 4
+    const input: string = "[true,false,null]"
+    const h: i64 = json_structural_scan(input)
+    const count: i64 = json_structural_count(h)
+    report_result("bool_null_values", count == 4)
+}
+
+fn test_whitespace_handling() void {
+    // {  "a"  :  1  } — same structural positions as {"a":1}  = 5
+    const input: string = "\{  \"a\"  :  1  \}"
+    const h: i64 = json_structural_scan(input)
+    const count: i64 = json_structural_count(h)
+    report_result("whitespace_handling", count == 5)
+}
+
+fn test_deeply_nested() void {
+    // [[[[]]]] -> 8 structural positions (4 opens + 4 closes)
+    const input: string = "[[[[]]]]"
+    const h: i64 = json_structural_scan(input)
+    const count: i64 = json_structural_count(h)
+    var ok: bool = count == 8
+    if ok {
+        const valid: bool = json_structural_valid(input, h)
+        if not valid { ok = false }
+    }
+    report_result("deeply_nested", ok)
+}
+
+fn test_misnested_invalid() void {
+    // [{]} — mis-nested: [ opened first, then { opened, but ] closes before }
+    const input: string = "[\{]\}"
+    const h: i64 = json_structural_scan(input)
+    const valid: bool = json_structural_valid(input, h)
+    report_result("misnested_invalid", not valid)
+}
+
+fn main() void {
+    test_empty_input()
+    test_simple_object()
+    test_simple_array()
+    test_nested_object()
+    test_string_with_escapes()
+    test_string_with_structural_chars()
+    test_number_array()
+    test_bool_null_values()
+    test_whitespace_handling()
+    test_deeply_nested()
+    test_misnested_invalid()
+}

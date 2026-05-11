@@ -1,0 +1,195 @@
+// stdlib/encoding/json/tier2/structural.vl -- Structural character indexer
+// simdjson Stage 1: pre-scan input to find positions of structural characters
+// while correctly handling string interiors and escape sequences.
+// Produces a flat array of byte positions for the tape builder (J3).
+
+fn println(s: string) void
+fn __vela_page_alloc(size: i64) i64
+fn __tui_buf_store(buf: i64, offset: i64, value: i64) void
+fn __tui_buf_load(buf: i64, offset: i64) i64
+fn __tui_str_byte(s: string, idx: i64) i64
+fn strlen(s: string) u64
+
+// Handle layout:
+//   offset 0:  count (number of structural positions found)
+//   offset 8:  pos[0]
+//   offset 16: pos[1]
+//   ...
+//   pos[i] at offset (i+1)*8
+
+// Default capacity: 4096 positions = (4096+1)*8 = 32776 bytes
+
+// --- ASCII constants ---
+// 34  = "
+// 44  = ,
+// 58  = :
+// 91  = [
+// 92  = backslash
+// 93  = ]
+// 123 = {
+// 125 = }
+
+// json_structural_new -- allocate a positions buffer with given capacity.
+// Returns a handle (pointer to the buffer).
+pub fn json_structural_new(capacity: i64) i64 {
+    const size: i64 = (capacity + 1) * 8
+    const handle: i64 = __vela_page_alloc(size)
+    __tui_buf_store(handle, 0, 0)
+    return handle
+}
+
+// json_is_structural_char -- check if a byte value is a JSON structural character.
+pub fn json_is_structural_char(ch: i64) bool {
+    if ch == 91 { return true }
+    if ch == 93 { return true }
+    if ch == 123 { return true }
+    if ch == 125 { return true }
+    if ch == 58 { return true }
+    if ch == 44 { return true }
+    if ch == 34 { return true }
+    return false
+}
+
+// json_structural_append -- append a position to the handle buffer.
+// Internal helper.
+fn json_structural_append(handle: i64, pos: i64) void {
+    const count: i64 = __tui_buf_load(handle, 0)
+    const offset: i64 = (count + 1) * 8
+    __tui_buf_store(handle, offset, pos)
+    __tui_buf_store(handle, 0, count + 1)
+}
+
+// json_structural_scan -- scan input string, find all structural character
+// positions, return a handle to the positions buffer.
+pub fn json_structural_scan(input: string) i64 {
+    const len: i64 = strlen(input)
+    // Allocate with default capacity (4096) or input length, whichever is larger
+    var cap: i64 = 4096
+    if len > cap {
+        cap = len
+    }
+    const handle: i64 = json_structural_new(cap)
+
+    var i: i64 = 0
+    var in_string: bool = false
+    var escaped: bool = false
+
+    for i < len {
+        const ch: i64 = __tui_str_byte(input, i)
+
+        if escaped {
+            escaped = false
+            i = i + 1
+            continue
+        }
+
+        if ch == 92 {
+            if in_string {
+                escaped = true
+                i = i + 1
+                continue
+            }
+        }
+
+        if ch == 34 {
+            json_structural_append(handle, i)
+            if in_string {
+                in_string = false
+            } else {
+                in_string = true
+            }
+            i = i + 1
+            continue
+        }
+
+        if in_string {
+            i = i + 1
+            continue
+        }
+
+        if json_is_structural_char(ch) {
+            json_structural_append(handle, i)
+        }
+
+        i = i + 1
+    }
+
+    return handle
+}
+
+// json_structural_count -- return the number of structural positions found.
+pub fn json_structural_count(handle: i64) i64 {
+    return __tui_buf_load(handle, 0)
+}
+
+// json_structural_get -- return the byte position at the given index.
+pub fn json_structural_get(handle: i64, idx: i64) i64 {
+    const offset: i64 = (idx + 1) * 8
+    return __tui_buf_load(handle, offset)
+}
+
+// json_structural_char_at -- return the byte value at the structural position.
+pub fn json_structural_char_at(input: string, handle: i64, idx: i64) i64 {
+    const pos: i64 = json_structural_get(handle, idx)
+    return __tui_str_byte(input, pos)
+}
+
+// json_structural_valid -- validate structural index for proper nesting.
+// Checks:
+//   1. Quotes come in pairs (even count of quote structural chars)
+//   2. Brackets/braces are properly nested (not just balanced — rejects [{]})
+// Uses a stack to detect mis-nesting.
+pub fn json_structural_valid(input: string, handle: i64) bool {
+    const count: i64 = json_structural_count(handle)
+    if count == 0 {
+        return true
+    }
+
+    // Stack for nesting: store opener chars (91='[' or 123='{')
+    const stack: i64 = __vela_page_alloc(count * 8)
+    var depth: i64 = 0
+    var quote_count: i64 = 0
+    var i: i64 = 0
+
+    for i < count {
+        const ch: i64 = json_structural_char_at(input, handle, i)
+
+        if ch == 34 {
+            quote_count = quote_count + 1
+        }
+        if ch == 91 {
+            __tui_buf_store(stack, depth * 8, 91)
+            depth = depth + 1
+        }
+        if ch == 123 {
+            __tui_buf_store(stack, depth * 8, 123)
+            depth = depth + 1
+        }
+        if ch == 93 {
+            if depth < 1 { return false }
+            const top: i64 = __tui_buf_load(stack, (depth - 1) * 8)
+            if top != 91 { return false }
+            depth = depth - 1
+        }
+        if ch == 125 {
+            if depth < 1 { return false }
+            const top: i64 = __tui_buf_load(stack, (depth - 1) * 8)
+            if top != 123 { return false }
+            depth = depth - 1
+        }
+
+        i = i + 1
+    }
+
+    // Quotes must come in pairs
+    const rem: i64 = quote_count - (quote_count / 2) * 2
+    if rem != 0 {
+        return false
+    }
+
+    if depth != 0 {
+        return false
+    }
+
+    return true
+}
