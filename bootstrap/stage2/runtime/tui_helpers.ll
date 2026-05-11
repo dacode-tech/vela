@@ -163,8 +163,61 @@ define void @conf_buf_set_str(ptr %buf, i64 %idx, ptr %str) {
 declare ptr @fopen(ptr, ptr)
 declare i64 @fwrite(ptr, i64, i64, ptr)
 declare i32 @fclose(ptr)
+declare i32 @ioctl(i32, i64, ...)
 
 @.mode_w = private constant [2 x i8] c"w\00"
+
+; --- Generic write helpers for ANSI backend ---
+
+; Write a null-terminated string to stdout
+define void @__tui_write_str(ptr %s) {
+  %len = call i64 @strlen(ptr %s)
+  call i64 @write(i32 1, ptr %s, i64 %len)
+  ret void
+}
+
+declare i64 @strlen(ptr)
+
+; Write a single byte to stdout
+define void @__tui_write_byte(i64 %b) {
+  %buf = alloca i8
+  %c = trunc i64 %b to i8
+  store i8 %c, ptr %buf
+  call i64 @write(i32 1, ptr %buf, i64 1)
+  ret void
+}
+
+; Get terminal size via ioctl TIOCGWINSZ
+; struct winsize { unsigned short ws_row, ws_col, ws_xpixel, ws_ypixel; }
+; TIOCGWINSZ on macOS/ARM64 = 0x40087468, on Linux = 0x5413
+define void @__tui_get_terminal_size(ptr %rows, ptr %cols) {
+  %ws = alloca [8 x i8]
+  ; Try macOS ioctl first (0x40087468)
+  %r1 = call i32 (i32, i64, ...) @ioctl(i32 1, i64 1074295912, ptr %ws)
+  %ok1 = icmp eq i32 %r1, 0
+  br i1 %ok1, label %read_ws, label %try_linux
+try_linux:
+  ; Try Linux ioctl (0x5413)
+  %r2 = call i32 (i32, i64, ...) @ioctl(i32 1, i64 21523, ptr %ws)
+  %ok2 = icmp eq i32 %r2, 0
+  br i1 %ok2, label %read_ws, label %fallback
+read_ws:
+  ; ws_row at offset 0 (u16), ws_col at offset 2 (u16)
+  %row_ptr = getelementptr i8, ptr %ws, i64 0
+  %row16 = load i16, ptr %row_ptr
+  %row = zext i16 %row16 to i64
+  store i64 %row, ptr %rows
+  %col_ptr = getelementptr i8, ptr %ws, i64 2
+  %col16 = load i16, ptr %col_ptr
+  %col = zext i16 %col16 to i64
+  store i64 %col, ptr %cols
+  ret void
+fallback:
+  ; Default 24x80
+  store i64 24, ptr %rows
+  store i64 80, ptr %cols
+  ret void
+}
 
 ; Open a file for writing (creates/truncates). Returns FILE* as i64, 0 on error.
 define i64 @conf_fopen_write(ptr %path) {

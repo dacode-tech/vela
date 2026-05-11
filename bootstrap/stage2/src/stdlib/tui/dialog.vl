@@ -60,6 +60,7 @@ pub fn tui_dialog_new(title: string, message: string) TuiDialog {
 }
 
 pub fn tui_dialog_add_button(d: &mut TuiDialog, label: string) void {
+    if d.btn_count >= 8 { return }
     __tui_buf_store(d.btn_labels, d.btn_count * 8, label)
     d.btn_count = d.btn_count + 1
 }

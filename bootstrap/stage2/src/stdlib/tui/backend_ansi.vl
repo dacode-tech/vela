@@ -3,9 +3,9 @@
 // Implements the tui_backend_* interface using raw ANSI escape sequences
 // plus runtime TUI helpers. This backend has no external library dependency.
 
-fn __tui_enter_raw_mode() void
-fn __tui_exit_raw_mode() void
-fn __tui_read_key() i64
+fn tui_enter_raw_mode() void
+fn tui_exit_raw_mode() void
+fn tui_read_key() i64
 fn __tui_get_terminal_size(rows: &mut i64, cols: &mut i64) void
 fn __tui_write_str(s: string) void
 fn __tui_write_byte(b: i64) void
@@ -54,7 +54,7 @@ fn ansi_color_str(pair: i64) string {
 }
 
 pub fn tui_backend_init() void {
-    __tui_enter_raw_mode()
+    tui_enter_raw_mode()
     __tui_write_str("\x1b[?25l")
     __tui_write_str("\x1b[2J")
 }
@@ -62,7 +62,7 @@ pub fn tui_backend_init() void {
 pub fn tui_backend_shutdown() void {
     __tui_write_str("\x1b[?25h")
     __tui_write_str("\x1b[0m")
-    __tui_exit_raw_mode()
+    tui_exit_raw_mode()
 }
 
 pub fn tui_backend_clear() void {
@@ -104,7 +104,7 @@ pub fn tui_backend_set_color(pair: i64) void {
 }
 
 pub fn tui_backend_read_key() i64 {
-    return __tui_read_key()
+    return tui_read_key()
 }
 
 pub fn tui_backend_read_event() i64 {

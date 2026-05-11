@@ -234,6 +234,9 @@ pub fn tui_buffer_flush_all(buf: &TuiBuffer) void {
             if attr != last_attr {
                 tui_backend_set_attr(attr)
                 last_attr = attr
+                // ANSI set_attr resets color; force reapply
+                tui_backend_set_color(color)
+                last_color = color
             }
             if color != last_color {
                 tui_backend_set_color(color)
