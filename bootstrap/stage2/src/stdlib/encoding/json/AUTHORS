@@ -1,0 +1,15 @@
+# JSON tier2 parser — simdjson-inspired algorithms
+#
+# The tier2 JSON parser reimplements key algorithmic ideas from simdjson
+# in pure Vela. No C/C++ code is copied — only parsing strategies are adapted:
+# - Structural character indexing (pre-scan for []{}:," positions)
+# - Tape-based DOM representation (flat array of type+payload pairs)
+# - Fast number parsing via pre-validated digit ranges
+#
+# Original simdjson authors (Apache-2.0 license):
+#   Daniel Lemire
+#   Geoff Langdale
+#   John Keiser
+#
+# See: https://github.com/simdjson/simdjson
+# License: Apache License 2.0

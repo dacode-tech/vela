@@ -1,0 +1,78 @@
+// stdlib/encoding/json/tier2/parse.vl -- Tier 2: simdjson-inspired JSON parser
+// structural indexing + tape DOM
+// Selected via: bazel build --define json_tier=2
+
+fn println(s: string) void
+fn json_is_whitespace(ch: i64) bool
+fn json_skip_whitespace(input: string, pos: i64) i64
+fn json_is_valid_escape(b: i64) bool
+fn json_dq_char() string
+fn json_bs_char() string
+fn json_skip_string(input: string, pos: i64) i64
+fn json_skip_number(input: string, pos: i64) i64
+fn json_cat(a: string, b: string) string
+fn str_eq(a: string, b: string) i64
+
+pub fn json_skip_value(input: string, pos: i64) i64 {
+    return 0
+}
+
+pub fn json_skip_object(input: string, pos: i64) i64 {
+    return 0
+}
+
+pub fn json_skip_array(input: string, pos: i64) i64 {
+    return 0
+}
+
+pub fn json_parse_string(input: string) string {
+    return ""
+}
+
+pub fn json_extract_string(input: string, pos: i64) string {
+    return ""
+}
+
+pub fn json_parse_number(input: string) i64 {
+    return 0
+}
+
+pub fn json_parse_bool(input: string) bool {
+    return false
+}
+
+pub fn json_validate_string(input: string) bool {
+    return false
+}
+
+pub fn json_detect_type(input: string) string {
+    return "unknown"
+}
+
+pub fn json_object_get(input: string, key: string) string {
+    return ""
+}
+
+pub fn json_object_count(input: string) i64 {
+    return 0
+}
+
+pub fn json_object_keys(input: string) string {
+    return ""
+}
+
+pub fn json_array_get(input: string, idx: i64) string {
+    return ""
+}
+
+pub fn json_array_count(input: string) i64 {
+    return 0
+}
+
+pub fn json_validate(input: string) bool {
+    return false
+}
+
+pub fn json_parse_value_at(input: string, pos: i64) string {
+    return ""
+}

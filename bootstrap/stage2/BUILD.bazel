@@ -60,6 +60,11 @@ config_setting(
     values = {"define": "json_tier=1"},
 )
 
+config_setting(
+    name = "json_tier_2",
+    values = {"define": "json_tier=2"},
+)
+
 # DEC-038 sw-2: linux+aarch64 detection for security shims selection.
 config_setting(
     name = "linux_aarch64",
@@ -89,6 +94,7 @@ _JSON_TIER_EXCLUDE = [
 _JSON_TIER_SRCS = select({
     ":json_tier_0": glob(["src/stdlib/encoding/json/tier0/**/*.vl"]),
     ":json_tier_1": glob(["src/stdlib/encoding/json/tier1/**/*.vl"]),
+    ":json_tier_2": glob(["src/stdlib/encoding/json/tier2/**/*.vl"]),
     "//conditions:default": glob(["src/stdlib/encoding/json/tier1/**/*.vl"]),
 })
 
@@ -312,6 +318,17 @@ vela_library(
     compiler = ":velac2_frozen",
 )
 
+vela_library(
+    name = "compiler_ll_json_tier2",
+    srcs = glob(
+        ["src/**/*.vl"],
+        exclude = ["src/main.vl", "src/stdlib/tui/backend_ncurses.vl", "src/stdlib/tui/backend_ansi.vl", "src/stdlib/tui/buffer.vl", "src/stdlib/tui/menu.vl", "src/stdlib/tui/dialog.vl", "src/stdlib/tui/app.vl", "src/stdlib/tui/menuconfig.vl"] + _JSON_TIER_EXCLUDE,
+    ) + ["src/main.vl"] + glob(["src/stdlib/encoding/json/tier2/**/*.vl"]),
+    emit_meta = True,
+    runtime_meta = [":runtime_header_metas"],
+    compiler = ":velac2_frozen",
+)
+
 # ============================================================
 # Runtime .ll files from stage1 stdlib0
 # Stage2 uses a different subset than stage1 (no token_ctor_shims,
@@ -479,6 +496,12 @@ filegroup(
 vela_inject_declarations(
     name = "injected_ll",
     srcs = [":compiler_ll"],
+    runtime = [":runtime_ll"],
+)
+
+vela_inject_declarations(
+    name = "injected_ll_json_tier2",
+    srcs = [":compiler_ll_json_tier2"],
     runtime = [":runtime_ll"],
 )
 
@@ -763,6 +786,17 @@ vela_archive(
 vela_archive(
     name = "stage2_lib",
     srcs = [":injected_ll"],
+    exclude = [
+        "src_main",
+        "stdlib0_",
+        "stage2_runtime",
+    ],
+    visibility = ["//bootstrap:__subpackages__"],
+)
+
+vela_archive(
+    name = "stage2_lib_json_tier2",
+    srcs = [":injected_ll_json_tier2"],
     exclude = [
         "src_main",
         "stdlib0_",
@@ -1062,4 +1096,36 @@ pub_fn_dup_test(
         "phase_name",
         "profile_for_target",
     ],
+)
+
+# ============================================================
+# TUI ncurses demo — interactive example using std.tui with ncurses
+#
+# Run with: bazel run //bootstrap/stage2:tui_demo
+# ============================================================
+
+genrule(
+    name = "tui_demo_ll",
+    srcs = ["examples/tui_ncurses_demo.vl"],
+    outs = ["tui_demo_out/tui_ncurses_demo.ll"],
+    cmd = "$(location :velac2_frozen) $(SRCS) > $@",
+    tools = [":velac2_frozen"],
+)
+
+filegroup(
+    name = "tui_demo_runtime_ll",
+    srcs = [
+        "runtime/tui_buffer_helpers.ll",
+        "runtime/ncurses_ffi.ll",
+    ],
+)
+
+vela_ll_binary(
+    name = "tui_demo",
+    srcs = [
+        ":tui_demo_ll",
+        ":stage1_runtime_ll",
+        ":tui_demo_runtime_ll",
+    ],
+    linker_flags = ["-lc", "-lncurses"],
 )
