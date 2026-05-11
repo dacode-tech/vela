@@ -1,0 +1,170 @@
+// stdlib/tui/backend_ncurses.vl — ncurses backend implementation
+//
+// Implements the tui_backend_* interface using ncurses library.
+// Linked with -lncurses at compile time when @config("tui_backend", "ncurses").
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+
+// ncurses FFI functions (from ncurses_ffi.ll)
+fn ncurses_initscr() i64
+fn ncurses_endwin() void
+fn ncurses_refresh() void
+fn ncurses_clear() void
+fn ncurses_move(row: i64, col: i64) void
+fn ncurses_addstr(s: string) void
+fn ncurses_mvaddstr(row: i64, col: i64, s: string) void
+fn ncurses_getch() i64
+fn ncurses_getmaxy() i64
+fn ncurses_getmaxx() i64
+fn ncurses_attron(attr: i64) void
+fn ncurses_attroff(attr: i64) void
+fn ncurses_noecho() void
+fn ncurses_cbreak() void
+fn ncurses_raw() void
+fn ncurses_keypad(flag: i64) void
+fn ncurses_curs_set(vis: i64) void
+fn ncurses_start_color() void
+fn ncurses_init_pair(pair: i64, fg: i64, bg: i64) void
+fn ncurses_has_colors() i64
+fn ncurses_color_pair(pair: i64) i64
+fn ncurses_nodelay(flag: i64) void
+
+// ncurses attribute constants (bit positions for standard ncurses ABI)
+const NCURSES_A_NORMAL: i64 = 0
+const NCURSES_A_UNDERLINE: i64 = 131072
+const NCURSES_A_REVERSE: i64 = 262144
+const NCURSES_A_DIM: i64 = 1048576
+const NCURSES_A_BOLD: i64 = 2097152
+// A_COLOR mask: bits 8–15 hold the color pair (0xFF00)
+const NCURSES_A_COLOR: i64 = 65280
+
+// ncurses color constants
+const NCURSES_COLOR_BLACK: i64 = 0
+const NCURSES_COLOR_RED: i64 = 1
+const NCURSES_COLOR_GREEN: i64 = 2
+const NCURSES_COLOR_YELLOW: i64 = 3
+const NCURSES_COLOR_BLUE: i64 = 4
+const NCURSES_COLOR_MAGENTA: i64 = 5
+const NCURSES_COLOR_CYAN: i64 = 6
+const NCURSES_COLOR_WHITE: i64 = 7
+
+// Map TUI_ATTR_* bitfield flags to ncurses attribute values.
+// TUI_ATTR_BOLD=1, TUI_ATTR_DIM=2, TUI_ATTR_REVERSE=4, TUI_ATTR_UNDERLINE=8
+pub fn ncurses_map_attr(attr: i64) i64 {
+    var result: i64 = NCURSES_A_NORMAL
+    // bit 0 = bold
+    if (attr / 1) - ((attr / 2) * 2) != 0 {
+        result = result + NCURSES_A_BOLD
+    }
+    // bit 1 = dim
+    if (attr / 2) - ((attr / 4) * 2) != 0 {
+        result = result + NCURSES_A_DIM
+    }
+    // bit 2 = reverse
+    if (attr / 4) - ((attr / 8) * 2) != 0 {
+        result = result + NCURSES_A_REVERSE
+    }
+    // bit 3 = underline
+    if (attr / 8) - ((attr / 16) * 2) != 0 {
+        result = result + NCURSES_A_UNDERLINE
+    }
+    return result
+}
+
+// Map ncurses KEY_* codes to TUI_KEY_* constants.
+// ncurses: KEY_UP=259, KEY_DOWN=258, KEY_LEFT=260, KEY_RIGHT=261
+pub fn ncurses_map_key(ch: i64) i64 {
+    if ch == 259 { return 256 }
+    if ch == 258 { return 257 }
+    if ch == 261 { return 258 }
+    if ch == 260 { return 259 }
+    if ch == 263 { return 127 }
+    if ch == 330 { return 330 }
+    if ch == 262 { return 262 }
+    if ch == 360 { return 360 }
+    if ch == 339 { return 339 }
+    if ch == 338 { return 338 }
+    if ch == 265 { return 265 }
+    if ch == -1 { return -1 }
+    return ch
+}
+
+pub fn tui_backend_init() void {
+    ncurses_initscr()
+    ncurses_cbreak()
+    ncurses_noecho()
+    ncurses_keypad(1)
+    ncurses_curs_set(0)
+    if ncurses_has_colors() != 0 {
+        ncurses_start_color()
+        // Initialize standard color pairs (fg on black bg)
+        ncurses_init_pair(1, NCURSES_COLOR_RED, NCURSES_COLOR_BLACK)
+        ncurses_init_pair(2, NCURSES_COLOR_GREEN, NCURSES_COLOR_BLACK)
+        ncurses_init_pair(3, NCURSES_COLOR_YELLOW, NCURSES_COLOR_BLACK)
+        ncurses_init_pair(4, NCURSES_COLOR_BLUE, NCURSES_COLOR_BLACK)
+        ncurses_init_pair(5, NCURSES_COLOR_MAGENTA, NCURSES_COLOR_BLACK)
+        ncurses_init_pair(6, NCURSES_COLOR_CYAN, NCURSES_COLOR_BLACK)
+        ncurses_init_pair(7, NCURSES_COLOR_WHITE, NCURSES_COLOR_BLACK)
+    }
+}
+
+pub fn tui_backend_shutdown() void {
+    ncurses_curs_set(1)
+    ncurses_endwin()
+}
+
+pub fn tui_backend_clear() void {
+    ncurses_clear()
+}
+
+pub fn tui_backend_size() TuiSize {
+    var sz: TuiSize = TuiSize { rows: 0, cols: 0 }
+    sz.rows = ncurses_getmaxy()
+    sz.cols = ncurses_getmaxx()
+    return sz
+}
+
+pub fn tui_backend_move_cursor(row: i64, col: i64) void {
+    ncurses_move(row, col)
+}
+
+pub fn tui_backend_print(s: string) void {
+    ncurses_addstr(s)
+}
+
+pub fn tui_backend_print_at(row: i64, col: i64, s: string) void {
+    ncurses_mvaddstr(row, col, s)
+}
+
+pub fn tui_backend_set_attr(attr: i64) void {
+    // Turn off all attributes then apply mapped ones
+    const all_attrs: i64 = NCURSES_A_BOLD + NCURSES_A_DIM + NCURSES_A_REVERSE + NCURSES_A_UNDERLINE
+    ncurses_attroff(all_attrs)
+    const mapped = ncurses_map_attr(attr)
+    if mapped != 0 {
+        ncurses_attron(mapped)
+    }
+}
+
+pub fn tui_backend_set_color(pair: i64) void {
+    // Clear all color bits before setting new pair
+    ncurses_attroff(NCURSES_A_COLOR)
+    if pair != 0 {
+        const cp = ncurses_color_pair(pair)
+        ncurses_attron(cp)
+    }
+}
+
+pub fn tui_backend_read_key() i64 {
+    const ch = ncurses_getch()
+    return ncurses_map_key(ch)
+}
+
+pub fn tui_backend_flush() void {
+    ncurses_refresh()
+}
+
+pub fn tui_backend_has_colors() bool {
+    return ncurses_has_colors() != 0
+}

@@ -1,0 +1,31 @@
+// runtime/ncurses_ffi.vl — Header for ncurses_ffi.ll
+//
+// Forward-declares the ncurses FFI shims defined in the companion .ll
+// so that velac2 emits a matching .vlmeta sidecar. Consumers compile
+// with --dep-meta ncurses_ffi.vlmeta to see these typed signatures.
+//
+// HEADER FILE — no bodies. Implementations live in the .ll and link
+// via the runtime layer with -lncurses.
+
+fn ncurses_initscr() i64
+fn ncurses_endwin() void
+fn ncurses_refresh() void
+fn ncurses_clear() void
+fn ncurses_move(row: i64, col: i64) void
+fn ncurses_addstr(s: string) void
+fn ncurses_mvaddstr(row: i64, col: i64, s: string) void
+fn ncurses_getch() i64
+fn ncurses_getmaxy() i64
+fn ncurses_getmaxx() i64
+fn ncurses_attron(attr: i64) void
+fn ncurses_attroff(attr: i64) void
+fn ncurses_noecho() void
+fn ncurses_cbreak() void
+fn ncurses_raw() void
+fn ncurses_keypad(flag: i64) void
+fn ncurses_curs_set(vis: i64) void
+fn ncurses_start_color() void
+fn ncurses_init_pair(pair: i64, fg: i64, bg: i64) void
+fn ncurses_has_colors() i64
+fn ncurses_color_pair(pair: i64) i64
+fn ncurses_nodelay(flag: i64) void

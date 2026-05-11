@@ -1,0 +1,196 @@
+// t790_tui_backend.vl — Tests for TUI backend interface and ncurses wrappers
+//
+// Verifies:
+// - Attribute flag constants are correct bitfield values
+// - Key constant values match expected codes
+// - TuiSize struct construction works
+// - ncurses attribute mapping logic (pure, no terminal needed)
+// - ncurses key mapping logic (pure, no terminal needed)
+// - Color pair index constants
+//
+// EXPECT: PASS attr_normal
+// EXPECT: PASS attr_bold
+// EXPECT: PASS attr_dim
+// EXPECT: PASS attr_reverse
+// EXPECT: PASS attr_combined
+// EXPECT: PASS key_constants
+// EXPECT: PASS key_arrows
+// EXPECT: PASS size_struct
+// EXPECT: PASS color_constants
+// EXPECT: PASS ncurses_map_single
+// EXPECT: PASS ncurses_map_combined
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+
+fn tcat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+// --- Constants under test (duplicated from backend.vl for standalone compilation) ---
+
+const TUI_ATTR_NORMAL: i64 = 0
+const TUI_ATTR_BOLD: i64 = 1
+const TUI_ATTR_DIM: i64 = 2
+const TUI_ATTR_REVERSE: i64 = 4
+const TUI_ATTR_UNDERLINE: i64 = 8
+
+const TUI_COLOR_DEFAULT: i64 = 0
+const TUI_COLOR_RED: i64 = 1
+const TUI_COLOR_GREEN: i64 = 2
+const TUI_COLOR_YELLOW: i64 = 3
+const TUI_COLOR_BLUE: i64 = 4
+const TUI_COLOR_MAGENTA: i64 = 5
+const TUI_COLOR_CYAN: i64 = 6
+const TUI_COLOR_WHITE: i64 = 7
+
+const TUI_KEY_UP: i64 = 256
+const TUI_KEY_DOWN: i64 = 257
+const TUI_KEY_RIGHT: i64 = 258
+const TUI_KEY_LEFT: i64 = 259
+const TUI_KEY_ENTER: i64 = 10
+const TUI_KEY_SPACE: i64 = 32
+const TUI_KEY_ESC: i64 = 27
+const TUI_KEY_TAB: i64 = 9
+const TUI_KEY_BACKSPACE: i64 = 127
+const TUI_KEY_DELETE: i64 = 330
+const TUI_KEY_HOME: i64 = 262
+const TUI_KEY_END: i64 = 360
+const TUI_KEY_PGUP: i64 = 339
+const TUI_KEY_PGDN: i64 = 338
+const TUI_KEY_F1: i64 = 265
+const TUI_KEY_EOF: i64 = -1
+
+// ncurses attribute constants
+const NCURSES_A_NORMAL: i64 = 0
+const NCURSES_A_UNDERLINE: i64 = 131072
+const NCURSES_A_REVERSE: i64 = 262144
+const NCURSES_A_DIM: i64 = 1048576
+const NCURSES_A_BOLD: i64 = 2097152
+
+// TuiSize struct
+struct TuiSize {
+    rows: i64
+    cols: i64
+}
+
+// --- Pure logic under test (mirrors backend_ncurses.vl) ---
+
+fn ncurses_map_attr(attr: i64) i64 {
+    var result: i64 = NCURSES_A_NORMAL
+    if (attr / 1) - ((attr / 2) * 2) != 0 {
+        result = result + NCURSES_A_BOLD
+    }
+    if (attr / 2) - ((attr / 4) * 2) != 0 {
+        result = result + NCURSES_A_DIM
+    }
+    if (attr / 4) - ((attr / 8) * 2) != 0 {
+        result = result + NCURSES_A_REVERSE
+    }
+    if (attr / 8) - ((attr / 16) * 2) != 0 {
+        result = result + NCURSES_A_UNDERLINE
+    }
+    return result
+}
+
+fn ncurses_map_key(ch: i64) i64 {
+    if ch == 259 { return 256 }
+    if ch == 258 { return 257 }
+    if ch == 261 { return 258 }
+    if ch == 260 { return 259 }
+    if ch == 263 { return 127 }
+    if ch == 330 { return 330 }
+    if ch == 262 { return 262 }
+    if ch == 360 { return 360 }
+    if ch == 339 { return 339 }
+    if ch == 338 { return 338 }
+    if ch == 265 { return 265 }
+    if ch == -1 { return -1 }
+    return ch
+}
+
+// --- Test runner ---
+
+fn pass(name: string) void {
+    println(tcat("PASS ", name))
+}
+
+fn fail(name: string) void {
+    println(tcat("FAIL ", name))
+}
+
+fn check(name: string, cond: bool) void {
+    if cond {
+        pass(name)
+    } else {
+        fail(name)
+    }
+}
+
+fn main() void {
+    // Attribute constants
+    check("attr_normal", TUI_ATTR_NORMAL == 0)
+    check("attr_bold", TUI_ATTR_BOLD == 1)
+    check("attr_dim", TUI_ATTR_DIM == 2)
+    check("attr_reverse", TUI_ATTR_REVERSE == 4)
+
+    // Combined attributes: bold + reverse = 1 + 4 = 5
+    const combined: i64 = TUI_ATTR_BOLD + TUI_ATTR_REVERSE
+    check("attr_combined", combined == 5)
+
+    // Key constants
+    var keys_ok: bool = true
+    if TUI_KEY_ENTER != 10 { keys_ok = false }
+    if TUI_KEY_ESC != 27 { keys_ok = false }
+    if TUI_KEY_SPACE != 32 { keys_ok = false }
+    if TUI_KEY_TAB != 9 { keys_ok = false }
+    if TUI_KEY_BACKSPACE != 127 { keys_ok = false }
+    if TUI_KEY_EOF != -1 { keys_ok = false }
+    check("key_constants", keys_ok)
+
+    // Arrow key mapping
+    var arrows_ok: bool = true
+    if ncurses_map_key(259) != TUI_KEY_UP { arrows_ok = false }
+    if ncurses_map_key(258) != TUI_KEY_DOWN { arrows_ok = false }
+    if ncurses_map_key(261) != TUI_KEY_RIGHT { arrows_ok = false }
+    if ncurses_map_key(260) != TUI_KEY_LEFT { arrows_ok = false }
+    if ncurses_map_key(65) != 65 { arrows_ok = false }
+    check("key_arrows", arrows_ok)
+
+    // TuiSize struct
+    var sz: TuiSize = TuiSize { rows: 24, cols: 80 }
+    var sz_ok: bool = true
+    if sz.rows != 24 { sz_ok = false }
+    if sz.cols != 80 { sz_ok = false }
+    check("size_struct", sz_ok)
+
+    // Color constants
+    var colors_ok: bool = true
+    if TUI_COLOR_DEFAULT != 0 { colors_ok = false }
+    if TUI_COLOR_RED != 1 { colors_ok = false }
+    if TUI_COLOR_GREEN != 2 { colors_ok = false }
+    if TUI_COLOR_YELLOW != 3 { colors_ok = false }
+    if TUI_COLOR_BLUE != 4 { colors_ok = false }
+    if TUI_COLOR_MAGENTA != 5 { colors_ok = false }
+    if TUI_COLOR_CYAN != 6 { colors_ok = false }
+    if TUI_COLOR_WHITE != 7 { colors_ok = false }
+    check("color_constants", colors_ok)
+
+    // ncurses_map_attr single flags
+    var map_ok: bool = true
+    if ncurses_map_attr(0) != NCURSES_A_NORMAL { map_ok = false }
+    if ncurses_map_attr(1) != NCURSES_A_BOLD { map_ok = false }
+    if ncurses_map_attr(2) != NCURSES_A_DIM { map_ok = false }
+    if ncurses_map_attr(4) != NCURSES_A_REVERSE { map_ok = false }
+    if ncurses_map_attr(8) != NCURSES_A_UNDERLINE { map_ok = false }
+    check("ncurses_map_single", map_ok)
+
+    // ncurses_map_attr combined: bold+reverse = 1+4 = 5
+    const expected_combined: i64 = NCURSES_A_BOLD + NCURSES_A_REVERSE
+    var comb_ok: bool = true
+    if ncurses_map_attr(5) != expected_combined { comb_ok = false }
+    // bold+dim+underline = 1+2+8 = 11
+    const expected_bdu: i64 = NCURSES_A_BOLD + NCURSES_A_DIM + NCURSES_A_UNDERLINE
+    if ncurses_map_attr(11) != expected_bdu { comb_ok = false }
+    check("ncurses_map_combined", comb_ok)
+}
