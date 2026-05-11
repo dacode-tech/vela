@@ -1,0 +1,377 @@
+// t792_tui_buffer.vl — Tests for the TUI render buffer
+//
+// EXPECT: PASS buffer_new
+// EXPECT: PASS buffer_set_get
+// EXPECT: PASS buffer_bounds
+// EXPECT: PASS buffer_write_str
+// EXPECT: PASS buffer_hline
+// EXPECT: PASS buffer_vline
+// EXPECT: PASS buffer_draw_box
+// EXPECT: PASS buffer_fill
+// EXPECT: PASS buffer_clear
+// EXPECT: PASS rect_new
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_page_alloc(size: i64) i64
+fn strlen(s: string) u64
+
+// Buffer helpers (linked from tui_buffer_helpers.ll)
+fn __tui_buf_store(base: i64, offset: i64, val: i64) void
+fn __tui_buf_load(base: i64, offset: i64) i64
+fn __tui_str_byte(s: string, idx: i64) i64
+fn __tui_char_to_str(ch: i64) string
+
+fn tcat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+// --- TuiRect ---
+
+struct TuiRect {
+    row: i64
+    col: i64
+    height: i64
+    width: i64
+}
+
+fn tui_rect_new(row: i64, col: i64, height: i64, width: i64) TuiRect {
+    var r: TuiRect = TuiRect { row: row, col: col, height: height, width: width }
+    return r
+}
+
+// --- TuiBuffer ---
+
+struct TuiBuffer {
+    cells: i64
+    width: i64
+    height: i64
+}
+
+fn tui_buffer_new(width: i64, height: i64) TuiBuffer {
+    const cell_size: i64 = 24
+    const total: i64 = width * height * cell_size
+    const ptr: i64 = __vela_page_alloc(total)
+    var i: i64 = 0
+    const count: i64 = width * height
+    for i < count {
+        const offset: i64 = i * cell_size
+        __tui_buf_store(ptr, offset, 32)
+        __tui_buf_store(ptr, offset + 8, 0)
+        __tui_buf_store(ptr, offset + 16, 0)
+        i = i + 1
+    }
+    var buf: TuiBuffer = TuiBuffer { cells: ptr, width: width, height: height }
+    return buf
+}
+
+fn tui_buffer_clear(buf: &mut TuiBuffer) void {
+    const cell_size: i64 = 24
+    const count: i64 = buf.width * buf.height
+    var i: i64 = 0
+    for i < count {
+        const offset: i64 = i * cell_size
+        __tui_buf_store(buf.cells, offset, 32)
+        __tui_buf_store(buf.cells, offset + 8, 0)
+        __tui_buf_store(buf.cells, offset + 16, 0)
+        i = i + 1
+    }
+}
+
+fn tui_buffer_set(buf: &mut TuiBuffer, row: i64, col: i64, ch: i64, attr: i64, color: i64) void {
+    if row < 0 { return }
+    if col < 0 { return }
+    if row >= buf.height { return }
+    if col >= buf.width { return }
+    const idx: i64 = row * buf.width + col
+    const offset: i64 = idx * 24
+    __tui_buf_store(buf.cells, offset, ch)
+    __tui_buf_store(buf.cells, offset + 8, attr)
+    __tui_buf_store(buf.cells, offset + 16, color)
+}
+
+fn tui_buffer_get_ch(buf: &TuiBuffer, row: i64, col: i64) i64 {
+    if row < 0 { return 32 }
+    if col < 0 { return 32 }
+    if row >= buf.height { return 32 }
+    if col >= buf.width { return 32 }
+    const idx: i64 = row * buf.width + col
+    const offset: i64 = idx * 24
+    return __tui_buf_load(buf.cells, offset)
+}
+
+fn tui_buffer_get_attr(buf: &TuiBuffer, row: i64, col: i64) i64 {
+    if row < 0 { return 0 }
+    if col < 0 { return 0 }
+    if row >= buf.height { return 0 }
+    if col >= buf.width { return 0 }
+    const idx: i64 = row * buf.width + col
+    const offset: i64 = idx * 24
+    return __tui_buf_load(buf.cells, offset + 8)
+}
+
+fn tui_buffer_get_color(buf: &TuiBuffer, row: i64, col: i64) i64 {
+    if row < 0 { return 0 }
+    if col < 0 { return 0 }
+    if row >= buf.height { return 0 }
+    if col >= buf.width { return 0 }
+    const idx: i64 = row * buf.width + col
+    const offset: i64 = idx * 24
+    return __tui_buf_load(buf.cells, offset + 16)
+}
+
+fn tui_buffer_write_str(buf: &mut TuiBuffer, row: i64, col: i64, s: string, attr: i64, color: i64) void {
+    if row < 0 { return }
+    if row >= buf.height { return }
+    const slen: i64 = strlen(s)
+    var i: i64 = 0
+    for i < slen {
+        const cx: i64 = col + i
+        if cx >= buf.width { return }
+        if cx >= 0 {
+            const ch: i64 = __tui_str_byte(s, i)
+            tui_buffer_set(buf, row, cx, ch, attr, color)
+        }
+        i = i + 1
+    }
+}
+
+fn tui_buffer_hline(buf: &mut TuiBuffer, row: i64, col: i64, width: i64, ch: i64, attr: i64, color: i64) void {
+    var i: i64 = 0
+    for i < width {
+        tui_buffer_set(buf, row, col + i, ch, attr, color)
+        i = i + 1
+    }
+}
+
+fn tui_buffer_vline(buf: &mut TuiBuffer, row: i64, col: i64, height: i64, ch: i64, attr: i64, color: i64) void {
+    var i: i64 = 0
+    for i < height {
+        tui_buffer_set(buf, row + i, col, ch, attr, color)
+        i = i + 1
+    }
+}
+
+fn tui_buffer_draw_box(buf: &mut TuiBuffer, row: i64, col: i64, height: i64, width: i64, attr: i64, color: i64) void {
+    if height < 2 { return }
+    if width < 2 { return }
+    tui_buffer_set(buf, row, col, 43, attr, color)
+    tui_buffer_set(buf, row, col + width - 1, 43, attr, color)
+    tui_buffer_set(buf, row + height - 1, col, 43, attr, color)
+    tui_buffer_set(buf, row + height - 1, col + width - 1, 43, attr, color)
+    tui_buffer_hline(buf, row, col + 1, width - 2, 45, attr, color)
+    tui_buffer_hline(buf, row + height - 1, col + 1, width - 2, 45, attr, color)
+    tui_buffer_vline(buf, row + 1, col, height - 2, 124, attr, color)
+    tui_buffer_vline(buf, row + 1, col + width - 1, height - 2, 124, attr, color)
+}
+
+fn tui_buffer_fill(buf: &mut TuiBuffer, area: &TuiRect, ch: i64, attr: i64, color: i64) void {
+    var r: i64 = 0
+    for r < area.height {
+        var c: i64 = 0
+        for c < area.width {
+            tui_buffer_set(buf, area.row + r, area.col + c, ch, attr, color)
+            c = c + 1
+        }
+        r = r + 1
+    }
+}
+
+// --- Tests ---
+
+fn test_buffer_new() i64 {
+    var buf: TuiBuffer = tui_buffer_new(10, 5)
+    // All cells should be space(32) with attr=0, color=0
+    var pass: i64 = 1
+    var r: i64 = 0
+    for r < 5 {
+        var c: i64 = 0
+        for c < 10 {
+            if tui_buffer_get_ch(&buf, r, c) != 32 { pass = 0 }
+            if tui_buffer_get_attr(&buf, r, c) != 0 { pass = 0 }
+            if tui_buffer_get_color(&buf, r, c) != 0 { pass = 0 }
+            c = c + 1
+        }
+        r = r + 1
+    }
+    return pass
+}
+
+fn test_buffer_set_get() i64 {
+    var buf: TuiBuffer = tui_buffer_new(10, 5)
+    tui_buffer_set(&mut buf, 2, 3, 65, 1, 2)
+    if tui_buffer_get_ch(&buf, 2, 3) != 65 { return 0 }
+    if tui_buffer_get_attr(&buf, 2, 3) != 1 { return 0 }
+    if tui_buffer_get_color(&buf, 2, 3) != 2 { return 0 }
+    // Other cells unchanged
+    if tui_buffer_get_ch(&buf, 0, 0) != 32 { return 0 }
+    return 1
+}
+
+fn test_buffer_bounds() i64 {
+    var buf: TuiBuffer = tui_buffer_new(10, 5)
+    // Out-of-bounds set should not crash
+    tui_buffer_set(&mut buf, -1, 0, 65, 0, 0)
+    tui_buffer_set(&mut buf, 0, -1, 65, 0, 0)
+    tui_buffer_set(&mut buf, 5, 0, 65, 0, 0)
+    tui_buffer_set(&mut buf, 0, 10, 65, 0, 0)
+    // Out-of-bounds get returns defaults
+    if tui_buffer_get_ch(&buf, -1, 0) != 32 { return 0 }
+    if tui_buffer_get_ch(&buf, 0, -1) != 32 { return 0 }
+    if tui_buffer_get_ch(&buf, 5, 0) != 32 { return 0 }
+    if tui_buffer_get_ch(&buf, 0, 10) != 32 { return 0 }
+    if tui_buffer_get_attr(&buf, -1, 0) != 0 { return 0 }
+    if tui_buffer_get_color(&buf, -1, 0) != 0 { return 0 }
+    return 1
+}
+
+fn test_buffer_write_str() i64 {
+    var buf: TuiBuffer = tui_buffer_new(10, 5)
+    tui_buffer_write_str(&mut buf, 1, 2, "Hi", 3, 4)
+    // 'H' = 72, 'i' = 105
+    if tui_buffer_get_ch(&buf, 1, 2) != 72 { return 0 }
+    if tui_buffer_get_ch(&buf, 1, 3) != 105 { return 0 }
+    if tui_buffer_get_attr(&buf, 1, 2) != 3 { return 0 }
+    if tui_buffer_get_color(&buf, 1, 3) != 4 { return 0 }
+    // Cell before and after unchanged
+    if tui_buffer_get_ch(&buf, 1, 1) != 32 { return 0 }
+    if tui_buffer_get_ch(&buf, 1, 4) != 32 { return 0 }
+    return 1
+}
+
+fn test_buffer_hline() i64 {
+    var buf: TuiBuffer = tui_buffer_new(10, 5)
+    // Draw hline of '*' (42) at row 2, col 1, width 4
+    tui_buffer_hline(&mut buf, 2, 1, 4, 42, 0, 0)
+    if tui_buffer_get_ch(&buf, 2, 0) != 32 { return 0 }
+    if tui_buffer_get_ch(&buf, 2, 1) != 42 { return 0 }
+    if tui_buffer_get_ch(&buf, 2, 2) != 42 { return 0 }
+    if tui_buffer_get_ch(&buf, 2, 3) != 42 { return 0 }
+    if tui_buffer_get_ch(&buf, 2, 4) != 42 { return 0 }
+    if tui_buffer_get_ch(&buf, 2, 5) != 32 { return 0 }
+    return 1
+}
+
+fn test_buffer_vline() i64 {
+    var buf: TuiBuffer = tui_buffer_new(10, 5)
+    // Draw vline of '#' (35) at row 0, col 5, height 3
+    tui_buffer_vline(&mut buf, 0, 5, 3, 35, 0, 0)
+    if tui_buffer_get_ch(&buf, 0, 5) != 35 { return 0 }
+    if tui_buffer_get_ch(&buf, 1, 5) != 35 { return 0 }
+    if tui_buffer_get_ch(&buf, 2, 5) != 35 { return 0 }
+    if tui_buffer_get_ch(&buf, 3, 5) != 32 { return 0 }
+    return 1
+}
+
+fn test_buffer_draw_box() i64 {
+    var buf: TuiBuffer = tui_buffer_new(10, 5)
+    // Draw a 4x6 box at (0, 0)
+    tui_buffer_draw_box(&mut buf, 0, 0, 4, 6, 0, 0)
+    // Corners: '+' = 43
+    if tui_buffer_get_ch(&buf, 0, 0) != 43 { return 0 }
+    if tui_buffer_get_ch(&buf, 0, 5) != 43 { return 0 }
+    if tui_buffer_get_ch(&buf, 3, 0) != 43 { return 0 }
+    if tui_buffer_get_ch(&buf, 3, 5) != 43 { return 0 }
+    // Top edge: '-' = 45
+    if tui_buffer_get_ch(&buf, 0, 1) != 45 { return 0 }
+    if tui_buffer_get_ch(&buf, 0, 4) != 45 { return 0 }
+    // Left edge: '|' = 124
+    if tui_buffer_get_ch(&buf, 1, 0) != 124 { return 0 }
+    if tui_buffer_get_ch(&buf, 2, 0) != 124 { return 0 }
+    // Interior unchanged (space)
+    if tui_buffer_get_ch(&buf, 1, 1) != 32 { return 0 }
+    return 1
+}
+
+fn test_buffer_fill() i64 {
+    var buf: TuiBuffer = tui_buffer_new(10, 5)
+    var area: TuiRect = tui_rect_new(1, 1, 2, 3)
+    // Fill with '.' = 46
+    tui_buffer_fill(&mut buf, &area, 46, 5, 6)
+    if tui_buffer_get_ch(&buf, 1, 1) != 46 { return 0 }
+    if tui_buffer_get_ch(&buf, 1, 3) != 46 { return 0 }
+    if tui_buffer_get_ch(&buf, 2, 2) != 46 { return 0 }
+    if tui_buffer_get_attr(&buf, 2, 1) != 5 { return 0 }
+    if tui_buffer_get_color(&buf, 1, 2) != 6 { return 0 }
+    // Outside area unchanged
+    if tui_buffer_get_ch(&buf, 0, 0) != 32 { return 0 }
+    if tui_buffer_get_ch(&buf, 1, 4) != 32 { return 0 }
+    return 1
+}
+
+fn test_buffer_clear() i64 {
+    var buf: TuiBuffer = tui_buffer_new(10, 5)
+    tui_buffer_set(&mut buf, 0, 0, 65, 1, 2)
+    tui_buffer_set(&mut buf, 4, 9, 90, 3, 4)
+    tui_buffer_clear(&mut buf)
+    if tui_buffer_get_ch(&buf, 0, 0) != 32 { return 0 }
+    if tui_buffer_get_attr(&buf, 0, 0) != 0 { return 0 }
+    if tui_buffer_get_color(&buf, 0, 0) != 0 { return 0 }
+    if tui_buffer_get_ch(&buf, 4, 9) != 32 { return 0 }
+    if tui_buffer_get_attr(&buf, 4, 9) != 0 { return 0 }
+    if tui_buffer_get_color(&buf, 4, 9) != 0 { return 0 }
+    return 1
+}
+
+fn test_rect_new() i64 {
+    var r: TuiRect = tui_rect_new(5, 10, 20, 80)
+    if r.row != 5 { return 0 }
+    if r.col != 10 { return 0 }
+    if r.height != 20 { return 0 }
+    if r.width != 80 { return 0 }
+    return 1
+}
+
+fn main() i64 {
+    if test_buffer_new() == 1 {
+        println("PASS buffer_new")
+    } else {
+        println("FAIL buffer_new")
+    }
+    if test_buffer_set_get() == 1 {
+        println("PASS buffer_set_get")
+    } else {
+        println("FAIL buffer_set_get")
+    }
+    if test_buffer_bounds() == 1 {
+        println("PASS buffer_bounds")
+    } else {
+        println("FAIL buffer_bounds")
+    }
+    if test_buffer_write_str() == 1 {
+        println("PASS buffer_write_str")
+    } else {
+        println("FAIL buffer_write_str")
+    }
+    if test_buffer_hline() == 1 {
+        println("PASS buffer_hline")
+    } else {
+        println("FAIL buffer_hline")
+    }
+    if test_buffer_vline() == 1 {
+        println("PASS buffer_vline")
+    } else {
+        println("FAIL buffer_vline")
+    }
+    if test_buffer_draw_box() == 1 {
+        println("PASS buffer_draw_box")
+    } else {
+        println("FAIL buffer_draw_box")
+    }
+    if test_buffer_fill() == 1 {
+        println("PASS buffer_fill")
+    } else {
+        println("FAIL buffer_fill")
+    }
+    if test_buffer_clear() == 1 {
+        println("PASS buffer_clear")
+    } else {
+        println("FAIL buffer_clear")
+    }
+    if test_rect_new() == 1 {
+        println("PASS rect_new")
+    } else {
+        println("FAIL rect_new")
+    }
+    return 0
+}

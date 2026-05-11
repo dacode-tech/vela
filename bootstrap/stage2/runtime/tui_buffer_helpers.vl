@@ -1,0 +1,9 @@
+// runtime/tui_buffer_helpers.vl — Header for tui_buffer_helpers.ll
+//
+// Forward-declares the public symbols defined in the companion .ll so
+// that velac2 emits a matching .vlmeta sidecar.
+
+fn __tui_buf_store(base: i64, offset: i64, val: i64) void
+fn __tui_buf_load(base: i64, offset: i64) i64
+fn __tui_str_byte(s: string, idx: i64) i64
+fn __tui_char_to_str(ch: i64) string

@@ -1,0 +1,252 @@
+// stdlib/tui/buffer.vl — TUI render buffer
+//
+// Cell-based terminal buffer. Widgets render into the buffer, then
+// tui_buffer_flush_all() writes only changed cells to the backend.
+// Inspired by ratatui's Buffer model.
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn strlen(s: string) u64
+fn __vela_page_alloc(size: i64) i64
+fn __vela_i64_to_string(v: i64) string
+
+// Backend interface (resolved at link time to ncurses or ANSI)
+fn tui_backend_move_cursor(row: i64, col: i64) void
+fn tui_backend_print(s: string) void
+fn tui_backend_set_attr(attr: i64) void
+fn tui_backend_set_color(pair: i64) void
+fn tui_backend_flush() void
+fn tui_backend_clear() void
+
+// Buffer memory helpers (from tui_buffer_helpers.ll)
+fn __tui_buf_store(base: i64, offset: i64, val: i64) void
+fn __tui_buf_load(base: i64, offset: i64) i64
+fn __tui_str_byte(s: string, idx: i64) i64
+fn __tui_char_to_str(ch: i64) string
+
+// Attribute/color constants
+const TUI_ATTR_NORMAL: i64 = 0
+const TUI_COLOR_DEFAULT: i64 = 0
+
+// A rectangular area on screen
+pub struct TuiRect {
+    row: i64
+    col: i64
+    height: i64
+    width: i64
+}
+
+pub fn tui_rect_new(row: i64, col: i64, height: i64, width: i64) TuiRect {
+    var r: TuiRect = TuiRect { row: row, col: col, height: height, width: width }
+    return r
+}
+
+// A single terminal cell
+pub struct TuiCell {
+    ch: i64      // character (ASCII code, 32=space for empty)
+    attr: i64    // TUI_ATTR_* flags
+    color: i64   // TUI_COLOR_* pair index
+}
+
+// The render buffer: a flat array of cells (row-major)
+pub struct TuiBuffer {
+    cells: i64     // pointer to cell data (allocated via page_alloc)
+    width: i64
+    height: i64
+    // Each cell is 3 i64s (ch, attr, color) = 24 bytes
+}
+
+// Create a new buffer with given dimensions, filled with spaces
+pub fn tui_buffer_new(width: i64, height: i64) TuiBuffer {
+    if width <= 0 {
+        var empty: TuiBuffer = TuiBuffer { cells: 0, width: 0, height: 0 }
+        return empty
+    }
+    if height <= 0 {
+        var empty: TuiBuffer = TuiBuffer { cells: 0, width: 0, height: 0 }
+        return empty
+    }
+    const cell_size: i64 = 24
+    const total: i64 = width * height * cell_size
+    const ptr: i64 = __vela_page_alloc(total)
+    if ptr == 0 {
+        var empty: TuiBuffer = TuiBuffer { cells: 0, width: 0, height: 0 }
+        return empty
+    }
+    // Initialize all cells to space with default attr/color
+    var i: i64 = 0
+    const count: i64 = width * height
+    for i < count {
+        const offset: i64 = i * cell_size
+        // ch = 32 (space)
+        __tui_buf_store(ptr, offset, 32)
+        // attr = 0 (normal)
+        __tui_buf_store(ptr, offset + 8, 0)
+        // color = 0 (default)
+        __tui_buf_store(ptr, offset + 16, 0)
+        i = i + 1
+    }
+    var buf: TuiBuffer = TuiBuffer { cells: ptr, width: width, height: height }
+    return buf
+}
+
+// Clear buffer (reset all cells to space with default attrs)
+pub fn tui_buffer_clear(buf: &mut TuiBuffer) void {
+    const cell_size: i64 = 24
+    const count: i64 = buf.width * buf.height
+    var i: i64 = 0
+    for i < count {
+        const offset: i64 = i * cell_size
+        __tui_buf_store(buf.cells, offset, 32)
+        __tui_buf_store(buf.cells, offset + 8, 0)
+        __tui_buf_store(buf.cells, offset + 16, 0)
+        i = i + 1
+    }
+}
+
+// Set a single cell (bounds-checked)
+pub fn tui_buffer_set(buf: &mut TuiBuffer, row: i64, col: i64, ch: i64, attr: i64, color: i64) void {
+    if row < 0 { return }
+    if col < 0 { return }
+    if row >= buf.height { return }
+    if col >= buf.width { return }
+    const idx: i64 = row * buf.width + col
+    const offset: i64 = idx * 24
+    __tui_buf_store(buf.cells, offset, ch)
+    __tui_buf_store(buf.cells, offset + 8, attr)
+    __tui_buf_store(buf.cells, offset + 16, color)
+}
+
+// Get a cell's character
+pub fn tui_buffer_get_ch(buf: &TuiBuffer, row: i64, col: i64) i64 {
+    if row < 0 { return 32 }
+    if col < 0 { return 32 }
+    if row >= buf.height { return 32 }
+    if col >= buf.width { return 32 }
+    const idx: i64 = row * buf.width + col
+    const offset: i64 = idx * 24
+    return __tui_buf_load(buf.cells, offset)
+}
+
+// Get a cell's attr
+pub fn tui_buffer_get_attr(buf: &TuiBuffer, row: i64, col: i64) i64 {
+    if row < 0 { return 0 }
+    if col < 0 { return 0 }
+    if row >= buf.height { return 0 }
+    if col >= buf.width { return 0 }
+    const idx: i64 = row * buf.width + col
+    const offset: i64 = idx * 24
+    return __tui_buf_load(buf.cells, offset + 8)
+}
+
+// Get a cell's color
+pub fn tui_buffer_get_color(buf: &TuiBuffer, row: i64, col: i64) i64 {
+    if row < 0 { return 0 }
+    if col < 0 { return 0 }
+    if row >= buf.height { return 0 }
+    if col >= buf.width { return 0 }
+    const idx: i64 = row * buf.width + col
+    const offset: i64 = idx * 24
+    return __tui_buf_load(buf.cells, offset + 16)
+}
+
+// Write a string at (row, col) with given attr and color.
+// Truncates at buffer width boundary.
+pub fn tui_buffer_write_str(buf: &mut TuiBuffer, row: i64, col: i64, s: string, attr: i64, color: i64) void {
+    if row < 0 { return }
+    if row >= buf.height { return }
+    const slen: i64 = strlen(s)
+    var i: i64 = 0
+    for i < slen {
+        const c: i64 = col + i
+        if c >= buf.width { return }
+        if c >= 0 {
+            const ch: i64 = __tui_str_byte(s, i)
+            tui_buffer_set(buf, row, c, ch, attr, color)
+        }
+        i = i + 1
+    }
+}
+
+// Draw a horizontal line
+pub fn tui_buffer_hline(buf: &mut TuiBuffer, row: i64, col: i64, width: i64, ch: i64, attr: i64, color: i64) void {
+    var i: i64 = 0
+    for i < width {
+        tui_buffer_set(buf, row, col + i, ch, attr, color)
+        i = i + 1
+    }
+}
+
+// Draw a vertical line
+pub fn tui_buffer_vline(buf: &mut TuiBuffer, row: i64, col: i64, height: i64, ch: i64, attr: i64, color: i64) void {
+    var i: i64 = 0
+    for i < height {
+        tui_buffer_set(buf, row + i, col, ch, attr, color)
+        i = i + 1
+    }
+}
+
+// Draw a box outline using ASCII box chars
+// Style 0: +--+|  |+--+ (ASCII)
+pub fn tui_buffer_draw_box(buf: &mut TuiBuffer, row: i64, col: i64, height: i64, width: i64, attr: i64, color: i64) void {
+    if height < 2 { return }
+    if width < 2 { return }
+    // Corners: '+' = 43
+    tui_buffer_set(buf, row, col, 43, attr, color)
+    tui_buffer_set(buf, row, col + width - 1, 43, attr, color)
+    tui_buffer_set(buf, row + height - 1, col, 43, attr, color)
+    tui_buffer_set(buf, row + height - 1, col + width - 1, 43, attr, color)
+    // Top and bottom edges: '-' = 45
+    tui_buffer_hline(buf, row, col + 1, width - 2, 45, attr, color)
+    tui_buffer_hline(buf, row + height - 1, col + 1, width - 2, 45, attr, color)
+    // Left and right edges: '|' = 124
+    tui_buffer_vline(buf, row + 1, col, height - 2, 124, attr, color)
+    tui_buffer_vline(buf, row + 1, col + width - 1, height - 2, 124, attr, color)
+}
+
+// Fill a rectangular area with a character
+pub fn tui_buffer_fill(buf: &mut TuiBuffer, area: &TuiRect, ch: i64, attr: i64, color: i64) void {
+    var r: i64 = 0
+    for r < area.height {
+        var c: i64 = 0
+        for c < area.width {
+            tui_buffer_set(buf, area.row + r, area.col + c, ch, attr, color)
+            c = c + 1
+        }
+        r = r + 1
+    }
+}
+
+// Flush buffer to backend. Writes ALL cells (no diff optimization yet).
+// NOTE: __tui_char_to_str uses a static buffer — not thread-safe,
+// but fine for single-threaded TUI rendering.
+pub fn tui_buffer_flush_all(buf: &TuiBuffer) void {
+    tui_backend_clear()
+    var r: i64 = 0
+    for r < buf.height {
+        var c: i64 = 0
+        var last_attr: i64 = -1
+        var last_color: i64 = -1
+        for c < buf.width {
+            const ch: i64 = tui_buffer_get_ch(buf, r, c)
+            const attr: i64 = tui_buffer_get_attr(buf, r, c)
+            const color: i64 = tui_buffer_get_color(buf, r, c)
+            if attr != last_attr {
+                tui_backend_set_attr(attr)
+                last_attr = attr
+            }
+            if color != last_color {
+                tui_backend_set_color(color)
+                last_color = color
+            }
+            tui_backend_move_cursor(r, c)
+            const char_str: string = __tui_char_to_str(ch)
+            tui_backend_print(char_str)
+            c = c + 1
+        }
+        r = r + 1
+    }
+    tui_backend_set_attr(TUI_ATTR_NORMAL)
+    tui_backend_set_color(TUI_COLOR_DEFAULT)
+    tui_backend_flush()
+}

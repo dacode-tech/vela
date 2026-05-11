@@ -283,7 +283,7 @@ vela_library(
         # stage2_test_runtime_objs for tests that don't link stage2_lib
         # (t630/t632 declare @isolated foreign blocks but don't call them
         # at runtime; the no-op shim suffices).
-        exclude = ["src/main.vl", "src/stdlib/tui/backend_ncurses.vl"] + _JSON_TIER_EXCLUDE,
+        exclude = ["src/main.vl", "src/stdlib/tui/backend_ncurses.vl", "src/stdlib/tui/buffer.vl"] + _JSON_TIER_EXCLUDE,
     ) + ["src/main.vl"] + _JSON_TIER_SRCS,
     # P-LIVE-050 Phase 5d.4: emit_meta=True turns on the two-pass
     # cross-module .vlmeta pipeline. Pass 1 emits each src's .vlmeta;
@@ -359,6 +359,7 @@ filegroup(
         "runtime/fs_helpers.ll",
         "runtime/abi_flags.ll",
         "runtime/tui_helpers.ll",
+        "runtime/tui_buffer_helpers.ll",
         "runtime/asm_shims.ll",
         "runtime/link_shims.ll",
         "runtime/ffi_shims.ll",
@@ -418,6 +419,7 @@ _RUNTIME_HEADERS = [
     "target_helper",
     "token_list_shims",
     "tui_helpers",
+    "tui_buffer_helpers",
 ]
 
 [
@@ -542,6 +544,7 @@ llc_object(
     "isolated_worker_main_shim.ll",
     "fs_helpers.ll",
     "net_helpers.ll",
+    "tui_buffer_helpers.ll",
 ]]
 
 # Platform-specific fs_helpers (struct stat / dirent layout, errno location)
@@ -650,6 +653,7 @@ filegroup(
         ":s2rt_fs_helpers",
         ":s2rt_fs_helpers_platform",
         ":s2rt_net_helpers",
+        ":s2rt_tui_buffer_helpers",
         # DEC-039 pf-4d-A: isolated_dispatch_shims removed here.
         # stage2_lib now provides the real velac2-compiled
         # __vela_isolated_dispatch_call / register_module symbols;
@@ -685,6 +689,7 @@ filegroup(
         ":s2rt_fs_helpers",
         ":s2rt_fs_helpers_platform",
         ":s2rt_net_helpers",
+        ":s2rt_tui_buffer_helpers",
         # DEC-039 pf-4d-A: shim KEPT here because tests using this
         # filegroup don't link stage2_lib (e.g. t630/t632 — codegen
         # smoke tests that declare @isolated foreign blocks but never
@@ -1016,6 +1021,8 @@ exports_files(
         "runtime/token_list_shims.ll",
         "runtime/tui_helpers.vl",
         "runtime/tui_helpers.ll",
+        "runtime/tui_buffer_helpers.vl",
+        "runtime/tui_buffer_helpers.ll",
     ],
     visibility = ["//bootstrap/tests:__pkg__"],
 )
