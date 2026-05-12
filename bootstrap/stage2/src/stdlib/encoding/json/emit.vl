@@ -1,0 +1,347 @@
+// stdlib/encoding/json/emit.vl -- JSON emitter: pretty-print, compact, builder API
+// Always compiled regardless of parser tier selection.
+// All pub fns use json_emit_ or json_build_ prefix (H-S2-001).
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn json_dq_char() string
+fn json_bs_char() string
+fn json_escape_string(input: string) string
+fn json_format_string(val: string) string
+fn json_format_number(val: i64) string
+fn json_format_bool(val: bool) string
+fn json_format_null() string
+fn json_is_whitespace(ch: i64) bool
+fn json_skip_whitespace(input: string, pos: i64) i64
+
+// --- Pretty-printer ---
+
+fn json_emit_indent(depth: i64, size: i64) string {
+    const total: i64 = depth * size
+    var result = ""
+    var i: i64 = 0
+    for i < total {
+        result = __vela_string_concat(result, " ")
+        i = i + 1
+    }
+    return result
+}
+
+pub fn json_emit_pretty(input: string, indent_size: i64) string {
+    const len: i64 = input.len()
+    var result = ""
+    var depth: i64 = 0
+    var i: i64 = 0
+    var in_string = false
+    var escaped = false
+
+    for i < len {
+        const b: i64 = input[i]
+
+        if in_string {
+            if escaped {
+                escaped = false
+                const ch = input.slice(i, i + 1)
+                result = __vela_string_concat(result, ch)
+                i = i + 1
+            } else if b == 92 {
+                escaped = true
+                result = __vela_string_concat(result, input.slice(i, i + 1))
+                i = i + 1
+            } else if b == 34 {
+                in_string = false
+                result = __vela_string_concat(result, input.slice(i, i + 1))
+                i = i + 1
+            } else {
+                result = __vela_string_concat(result, input.slice(i, i + 1))
+                i = i + 1
+            }
+        } else if b == 34 {
+            in_string = true
+            result = __vela_string_concat(result, input.slice(i, i + 1))
+            i = i + 1
+        } else if b == 123 or b == 91 {
+            // { or [ — check for empty container
+            const close_char: i64 = b + 2
+            const peek = json_skip_whitespace(input, i + 1)
+            if peek < len {
+                if input[peek] == close_char {
+                    result = __vela_string_concat(result, input.slice(i, i + 1))
+                    result = __vela_string_concat(result, input.slice(peek, peek + 1))
+                    i = peek + 1
+                } else {
+                    depth = depth + 1
+                    result = __vela_string_concat(result, input.slice(i, i + 1))
+                    result = __vela_string_concat(result, "\n")
+                    result = __vela_string_concat(result, json_emit_indent(depth, indent_size))
+                    i = i + 1
+                }
+            } else {
+                depth = depth + 1
+                result = __vela_string_concat(result, input.slice(i, i + 1))
+                result = __vela_string_concat(result, "\n")
+                result = __vela_string_concat(result, json_emit_indent(depth, indent_size))
+                i = i + 1
+            }
+        } else if b == 125 or b == 93 {
+            // } or ]
+            depth = depth - 1
+            result = __vela_string_concat(result, "\n")
+            result = __vela_string_concat(result, json_emit_indent(depth, indent_size))
+            result = __vela_string_concat(result, input.slice(i, i + 1))
+            i = i + 1
+        } else if b == 44 {
+            // ,
+            result = __vela_string_concat(result, ",\n")
+            result = __vela_string_concat(result, json_emit_indent(depth, indent_size))
+            i = i + 1
+        } else if b == 58 {
+            // :
+            result = __vela_string_concat(result, ": ")
+            i = i + 1
+        } else if json_is_whitespace(b) {
+            // skip whitespace outside strings
+            i = i + 1
+        } else {
+            result = __vela_string_concat(result, input.slice(i, i + 1))
+            i = i + 1
+        }
+    }
+    return result
+}
+
+// --- Compact / Minify ---
+
+pub fn json_emit_compact(input: string) string {
+    const len: i64 = input.len()
+    var result = ""
+    var i: i64 = 0
+    var in_string = false
+    var escaped = false
+
+    for i < len {
+        const b: i64 = input[i]
+
+        if in_string {
+            if escaped {
+                escaped = false
+                result = __vela_string_concat(result, input.slice(i, i + 1))
+                i = i + 1
+            } else if b == 92 {
+                escaped = true
+                result = __vela_string_concat(result, input.slice(i, i + 1))
+                i = i + 1
+            } else if b == 34 {
+                in_string = false
+                result = __vela_string_concat(result, input.slice(i, i + 1))
+                i = i + 1
+            } else {
+                result = __vela_string_concat(result, input.slice(i, i + 1))
+                i = i + 1
+            }
+        } else if b == 34 {
+            in_string = true
+            result = __vela_string_concat(result, input.slice(i, i + 1))
+            i = i + 1
+        } else if json_is_whitespace(b) {
+            i = i + 1
+        } else {
+            result = __vela_string_concat(result, input.slice(i, i + 1))
+            i = i + 1
+        }
+    }
+    return result
+}
+
+// --- Builder API ---
+//
+// State encoding: prefix is a stack of '0'/'1' chars. The last char is the
+// current comma flag (0 = no comma before next item, 1 = comma needed).
+// The rest of the string after the prefix is accumulated JSON output.
+// We track prefix length by storing it as: first char of state encodes
+// the prefix length as a simple counter would be complex, so instead we
+// use a separator. State = prefix + "|" + json_output.
+
+fn json_build_prefix(state: string) string {
+    // Everything before the first "|"
+    const len: i64 = state.len()
+    var i: i64 = 0
+    for i < len {
+        if state[i] == 124 {
+            return state.slice(0, i)
+        }
+        i = i + 1
+    }
+    return state
+}
+
+fn json_build_output(state: string) string {
+    // Everything after the first "|"
+    const len: i64 = state.len()
+    var i: i64 = 0
+    for i < len {
+        if state[i] == 124 {
+            return state.slice(i + 1, len)
+        }
+        i = i + 1
+    }
+    return ""
+}
+
+fn json_build_make(prefix: string, output: string) string {
+    return __vela_string_concat(__vela_string_concat(prefix, "|"), output)
+}
+
+fn json_build_comma_flag(prefix: string) i64 {
+    const plen: i64 = prefix.len()
+    if plen == 0 { return 0 }
+    return prefix[plen - 1] - 48
+}
+
+fn json_build_set_flag(prefix: string, flag: i64) string {
+    const plen: i64 = prefix.len()
+    if plen == 0 { return "0" }
+    const base = prefix.slice(0, plen - 1)
+    if flag == 1 {
+        return __vela_string_concat(base, "1")
+    }
+    return __vela_string_concat(base, "0")
+}
+
+pub fn json_build_new() string {
+    return "0|"
+}
+
+pub fn json_build_object_open(state: string) string {
+    const prefix = json_build_prefix(state)
+    const output = json_build_output(state)
+    const flag = json_build_comma_flag(prefix)
+    var out = output
+    if flag == 1 {
+        out = __vela_string_concat(out, ",")
+    }
+    out = __vela_string_concat(out, r"{")
+    // Push new level: current prefix keeps its flag set to 1, append "0" for new container
+    const new_prefix = __vela_string_concat(json_build_set_flag(prefix, 1), "0")
+    return json_build_make(new_prefix, out)
+}
+
+pub fn json_build_object_close(state: string) string {
+    const prefix = json_build_prefix(state)
+    const output = json_build_output(state)
+    const out = __vela_string_concat(output, r"}")
+    // Pop level: remove last char from prefix
+    const plen: i64 = prefix.len()
+    const new_prefix = prefix.slice(0, plen - 1)
+    return json_build_make(new_prefix, out)
+}
+
+pub fn json_build_array_open(state: string) string {
+    const prefix = json_build_prefix(state)
+    const output = json_build_output(state)
+    const flag = json_build_comma_flag(prefix)
+    var out = output
+    if flag == 1 {
+        out = __vela_string_concat(out, ",")
+    }
+    out = __vela_string_concat(out, "[")
+    const new_prefix = __vela_string_concat(json_build_set_flag(prefix, 1), "0")
+    return json_build_make(new_prefix, out)
+}
+
+pub fn json_build_array_close(state: string) string {
+    const prefix = json_build_prefix(state)
+    const output = json_build_output(state)
+    const out = __vela_string_concat(output, "]")
+    const plen: i64 = prefix.len()
+    const new_prefix = prefix.slice(0, plen - 1)
+    return json_build_make(new_prefix, out)
+}
+
+pub fn json_build_key(state: string, key: string) string {
+    const prefix = json_build_prefix(state)
+    const output = json_build_output(state)
+    const flag = json_build_comma_flag(prefix)
+    var out = output
+    if flag == 1 {
+        out = __vela_string_concat(out, ",")
+    }
+    const formatted_key = json_format_string(key)
+    out = __vela_string_concat(out, formatted_key)
+    out = __vela_string_concat(out, ":")
+    // After key, next value should NOT add comma
+    const new_prefix = json_build_set_flag(prefix, 0)
+    return json_build_make(new_prefix, out)
+}
+
+pub fn json_build_string(state: string, val: string) string {
+    const prefix = json_build_prefix(state)
+    const output = json_build_output(state)
+    const flag = json_build_comma_flag(prefix)
+    var out = output
+    if flag == 1 {
+        out = __vela_string_concat(out, ",")
+    }
+    const formatted = json_format_string(val)
+    out = __vela_string_concat(out, formatted)
+    const new_prefix = json_build_set_flag(prefix, 1)
+    return json_build_make(new_prefix, out)
+}
+
+pub fn json_build_number(state: string, val: i64) string {
+    const prefix = json_build_prefix(state)
+    const output = json_build_output(state)
+    const flag = json_build_comma_flag(prefix)
+    var out = output
+    if flag == 1 {
+        out = __vela_string_concat(out, ",")
+    }
+    const formatted = json_format_number(val)
+    out = __vela_string_concat(out, formatted)
+    const new_prefix = json_build_set_flag(prefix, 1)
+    return json_build_make(new_prefix, out)
+}
+
+pub fn json_build_bool(state: string, val: bool) string {
+    const prefix = json_build_prefix(state)
+    const output = json_build_output(state)
+    const flag = json_build_comma_flag(prefix)
+    var out = output
+    if flag == 1 {
+        out = __vela_string_concat(out, ",")
+    }
+    const formatted = json_format_bool(val)
+    out = __vela_string_concat(out, formatted)
+    const new_prefix = json_build_set_flag(prefix, 1)
+    return json_build_make(new_prefix, out)
+}
+
+pub fn json_build_null(state: string) string {
+    const prefix = json_build_prefix(state)
+    const output = json_build_output(state)
+    const flag = json_build_comma_flag(prefix)
+    var out = output
+    if flag == 1 {
+        out = __vela_string_concat(out, ",")
+    }
+    out = __vela_string_concat(out, "null")
+    const new_prefix = json_build_set_flag(prefix, 1)
+    return json_build_make(new_prefix, out)
+}
+
+pub fn json_build_raw(state: string, json: string) string {
+    const prefix = json_build_prefix(state)
+    const output = json_build_output(state)
+    const flag = json_build_comma_flag(prefix)
+    var out = output
+    if flag == 1 {
+        out = __vela_string_concat(out, ",")
+    }
+    out = __vela_string_concat(out, json)
+    const new_prefix = json_build_set_flag(prefix, 1)
+    return json_build_make(new_prefix, out)
+}
+
+pub fn json_build_finish(state: string) string {
+    return json_build_output(state)
+}

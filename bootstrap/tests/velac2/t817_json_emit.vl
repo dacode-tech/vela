@@ -1,0 +1,316 @@
+// t817_json_emit.vl — Tests for JSON emitter: pretty-print, compact, builder API
+//
+// EXPECT: PASS pretty_simple_object
+// EXPECT: PASS pretty_nested
+// EXPECT: PASS pretty_array
+// EXPECT: PASS compact_with_spaces
+// EXPECT: PASS compact_nested
+// EXPECT: PASS builder_empty_object
+// EXPECT: PASS builder_simple_object
+// EXPECT: PASS builder_nested
+// EXPECT: PASS builder_array
+// EXPECT: PASS builder_mixed
+// EXPECT: PASS roundtrip_compact_pretty
+// EXPECT: PASS pretty_empty_object
+// EXPECT: PASS pretty_empty_array
+// EXPECT: PASS compact_escaped_string
+// EXPECT: PASS builder_null
+// EXPECT: PASS builder_raw
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+
+fn json_emit_pretty(input: string, indent_size: i64) string
+fn json_emit_compact(input: string) string
+fn json_build_new() string
+fn json_build_object_open(state: string) string
+fn json_build_object_close(state: string) string
+fn json_build_array_open(state: string) string
+fn json_build_array_close(state: string) string
+fn json_build_key(state: string, key: string) string
+fn json_build_string(state: string, val: string) string
+fn json_build_number(state: string, val: i64) string
+fn json_build_bool(state: string, val: bool) string
+fn json_build_null(state: string) string
+fn json_build_raw(state: string, json: string) string
+fn json_build_finish(state: string) string
+fn json_dq_char() string
+fn json_bs_char() string
+
+fn concat3(a: string, b: string, c: string) string {
+    return __vela_string_concat(__vela_string_concat(a, b), c)
+}
+
+fn concat4(a: string, b: string, c: string, d: string) string {
+    return __vela_string_concat(__vela_string_concat(a, b), __vela_string_concat(c, d))
+}
+
+fn test_pretty_simple_object() void {
+    const dq = json_dq_char()
+    // Input: {"a":1,"b":2}
+    const input = concat4(r"{", __vela_string_concat(dq, "a"), __vela_string_concat(dq, ":1,"), __vela_string_concat(dq, "b"))
+    const full_input = concat3(input, __vela_string_concat(dq, ":2"), r"}")
+    const result = json_emit_pretty(full_input, 2)
+    // Expected: {\n  "a": 1,\n  "b": 2\n}
+    const exp = concat4(r"{", "\n  ", __vela_string_concat(dq, "a"), __vela_string_concat(dq, ": 1,\n  "))
+    const expected = concat3(exp, __vela_string_concat(dq, "b"), concat3(dq, ": 2\n", r"}"))
+    if result == expected {
+        println("PASS pretty_simple_object")
+    } else {
+        println(__vela_string_concat("FAIL pretty_simple_object: got ", result))
+    }
+}
+
+fn test_pretty_nested() void {
+    const dq = json_dq_char()
+    // Input: {"a":{"b":1}}
+    const input = concat4(r"{", __vela_string_concat(dq, "a"), __vela_string_concat(dq, ":"), r"{")
+    const full_input = concat4(input, __vela_string_concat(dq, "b"), __vela_string_concat(dq, ":1"), concat3(r"}", "", r"}"))
+    const result = json_emit_pretty(full_input, 2)
+    // Expected: {\n  "a": {\n    "b": 1\n  }\n}
+    const e1 = concat4(r"{", "\n  ", __vela_string_concat(dq, "a"), __vela_string_concat(dq, ": "))
+    const e2 = concat4(r"{", "\n    ", __vela_string_concat(dq, "b"), __vela_string_concat(dq, ": 1\n  "))
+    const expected = concat3(e1, e2, concat3(r"}", "\n", r"}"))
+    if result == expected {
+        println("PASS pretty_nested")
+    } else {
+        println(__vela_string_concat("FAIL pretty_nested: got ", result))
+    }
+}
+
+fn test_pretty_array() void {
+    // Input: [1,2,3]
+    const input = "[1,2,3]"
+    const result = json_emit_pretty(input, 2)
+    // Expected: [\n  1,\n  2,\n  3\n]
+    const expected = "[\n  1,\n  2,\n  3\n]"
+    if result == expected {
+        println("PASS pretty_array")
+    } else {
+        println(__vela_string_concat("FAIL pretty_array: got ", result))
+    }
+}
+
+fn test_compact_with_spaces() void {
+    const dq = json_dq_char()
+    // Input: { "a" : 1 , "b" : 2 }
+    const input = concat4(r"{", __vela_string_concat(" ", dq), "a", __vela_string_concat(dq, " : 1 , "))
+    const full_input = concat4(input, dq, "b", concat3(dq, " : 2 ", r"}"))
+    const result = json_emit_compact(full_input)
+    // Expected: {"a":1,"b":2}
+    const exp = concat4(r"{", __vela_string_concat(dq, "a"), __vela_string_concat(dq, ":1,"), __vela_string_concat(dq, "b"))
+    const expected = concat3(exp, __vela_string_concat(dq, ":2"), r"}")
+    if result == expected {
+        println("PASS compact_with_spaces")
+    } else {
+        println(__vela_string_concat("FAIL compact_with_spaces: got ", result))
+    }
+}
+
+fn test_compact_nested() void {
+    // Input: [ 1 , 2 , 3 ]
+    const input = "[ 1 , 2 , 3 ]"
+    const result = json_emit_compact(input)
+    const expected = "[1,2,3]"
+    if result == expected {
+        println("PASS compact_nested")
+    } else {
+        println(__vela_string_concat("FAIL compact_nested: got ", result))
+    }
+}
+
+fn test_builder_empty_object() void {
+    var s = json_build_new()
+    s = json_build_object_open(s)
+    s = json_build_object_close(s)
+    const result = json_build_finish(s)
+    const expected = r"{}"
+    if result == expected {
+        println("PASS builder_empty_object")
+    } else {
+        println(__vela_string_concat("FAIL builder_empty_object: got ", result))
+    }
+}
+
+fn test_builder_simple_object() void {
+    const dq = json_dq_char()
+    var s = json_build_new()
+    s = json_build_object_open(s)
+    s = json_build_key(s, "a")
+    s = json_build_number(s, 1)
+    s = json_build_object_close(s)
+    const result = json_build_finish(s)
+    // Expected: {"a":1}
+    const expected = concat4(r"{", __vela_string_concat(dq, "a"), __vela_string_concat(dq, ":1"), r"}")
+    if result == expected {
+        println("PASS builder_simple_object")
+    } else {
+        println(__vela_string_concat("FAIL builder_simple_object: got ", result))
+    }
+}
+
+fn test_builder_nested() void {
+    const dq = json_dq_char()
+    var s = json_build_new()
+    s = json_build_object_open(s)
+    s = json_build_key(s, "a")
+    s = json_build_object_open(s)
+    s = json_build_key(s, "b")
+    s = json_build_number(s, 1)
+    s = json_build_object_close(s)
+    s = json_build_object_close(s)
+    const result = json_build_finish(s)
+    // Expected: {"a":{"b":1}}
+    const e1 = concat3(r"{", __vela_string_concat(dq, "a"), dq)
+    const e2 = concat3(":", r"{", __vela_string_concat(dq, "b"))
+    const e3 = concat3(dq, ":1", r"}")
+    const expected = concat3(e1, e2, concat3(e3, r"}", ""))
+    if result == expected {
+        println("PASS builder_nested")
+    } else {
+        println(__vela_string_concat("FAIL builder_nested: got ", result))
+    }
+}
+
+fn test_builder_array() void {
+    var s = json_build_new()
+    s = json_build_array_open(s)
+    s = json_build_number(s, 1)
+    s = json_build_number(s, 2)
+    s = json_build_array_close(s)
+    const result = json_build_finish(s)
+    const expected = "[1,2]"
+    if result == expected {
+        println("PASS builder_array")
+    } else {
+        println(__vela_string_concat("FAIL builder_array: got ", result))
+    }
+}
+
+fn test_builder_mixed() void {
+    const dq = json_dq_char()
+    var s = json_build_new()
+    s = json_build_object_open(s)
+    s = json_build_key(s, "name")
+    s = json_build_string(s, "Alice")
+    s = json_build_key(s, "scores")
+    s = json_build_array_open(s)
+    s = json_build_number(s, 10)
+    s = json_build_number(s, 20)
+    s = json_build_array_close(s)
+    s = json_build_key(s, "active")
+    s = json_build_bool(s, true)
+    s = json_build_object_close(s)
+    const result = json_build_finish(s)
+    // Expected: {"name":"Alice","scores":[10,20],"active":true}
+    const e1 = concat4(r"{", __vela_string_concat(dq, "name"), __vela_string_concat(dq, ":"), __vela_string_concat(dq, "Alice"))
+    const e2 = concat4(dq, __vela_string_concat(",", dq), "scores", __vela_string_concat(dq, ":[10,20],"))
+    const e3 = concat4(dq, "active", __vela_string_concat(dq, ":true"), r"}")
+    const expected = concat3(e1, e2, e3)
+    if result == expected {
+        println("PASS builder_mixed")
+    } else {
+        println(__vela_string_concat("FAIL builder_mixed: got ", result))
+    }
+}
+
+fn test_roundtrip_compact_pretty() void {
+    // compact(pretty(input)) == compact(input) for valid JSON
+    const input = "[1,2,3]"
+    const pretty = json_emit_pretty(input, 4)
+    const back = json_emit_compact(pretty)
+    const compact_orig = json_emit_compact(input)
+    if back == compact_orig {
+        println("PASS roundtrip_compact_pretty")
+    } else {
+        println(__vela_string_concat("FAIL roundtrip_compact_pretty: got ", back))
+    }
+}
+
+fn test_pretty_empty_object() void {
+    const input = r"{}"
+    const result = json_emit_pretty(input, 2)
+    if result == r"{}" {
+        println("PASS pretty_empty_object")
+    } else {
+        println(__vela_string_concat("FAIL pretty_empty_object: got ", result))
+    }
+}
+
+fn test_pretty_empty_array() void {
+    const input = "[]"
+    const result = json_emit_pretty(input, 2)
+    if result == "[]" {
+        println("PASS pretty_empty_array")
+    } else {
+        println(__vela_string_concat("FAIL pretty_empty_array: got ", result))
+    }
+}
+
+fn test_compact_escaped_string() void {
+    const dq = json_dq_char()
+    // Input: {"msg":"say \"hi\""}  — contains backslash-quote inside string value
+    const bs = json_bs_char()
+    const inner = concat4(dq, "msg", __vela_string_concat(dq, ":"), dq)
+    const esc_val = concat4("say ", bs, __vela_string_concat(dq, "hi"), __vela_string_concat(bs, dq))
+    const input = concat3(r"{", inner, concat3(esc_val, dq, r"}"))
+    // compact of already-compact should be identity
+    const result = json_emit_compact(input)
+    if result == input {
+        println("PASS compact_escaped_string")
+    } else {
+        println(__vela_string_concat("FAIL compact_escaped_string: got ", result))
+    }
+}
+
+fn test_builder_null() void {
+    var s = json_build_new()
+    s = json_build_array_open(s)
+    s = json_build_null(s)
+    s = json_build_null(s)
+    s = json_build_array_close(s)
+    const result = json_build_finish(s)
+    const expected = "[null,null]"
+    if result == expected {
+        println("PASS builder_null")
+    } else {
+        println(__vela_string_concat("FAIL builder_null: got ", result))
+    }
+}
+
+fn test_builder_raw() void {
+    const dq = json_dq_char()
+    var s = json_build_new()
+    s = json_build_object_open(s)
+    s = json_build_key(s, "data")
+    s = json_build_raw(s, "[1,2,3]")
+    s = json_build_object_close(s)
+    const result = json_build_finish(s)
+    // Expected: {"data":[1,2,3]}
+    const expected = concat4(r"{", __vela_string_concat(dq, "data"), __vela_string_concat(dq, ":[1,2,3]"), r"}")
+    if result == expected {
+        println("PASS builder_raw")
+    } else {
+        println(__vela_string_concat("FAIL builder_raw: got ", result))
+    }
+}
+
+pub fn main() i64 {
+    test_pretty_simple_object()
+    test_pretty_nested()
+    test_pretty_array()
+    test_compact_with_spaces()
+    test_compact_nested()
+    test_builder_empty_object()
+    test_builder_simple_object()
+    test_builder_nested()
+    test_builder_array()
+    test_builder_mixed()
+    test_roundtrip_compact_pretty()
+    test_pretty_empty_object()
+    test_pretty_empty_array()
+    test_compact_escaped_string()
+    test_builder_null()
+    test_builder_raw()
+    return 0
+}
