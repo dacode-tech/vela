@@ -1291,7 +1291,7 @@ _VELAC2_REALWORLD_TESTS = [
     size = "small",
     src = "velac2/" + t + ".vl",
     compiler = "//bootstrap/stage2:velac2",
-    runtime = ["//bootstrap/stage2:s2rt_test_entry", "//bootstrap/stage2:s2rt_collections_list"],
+    runtime = ["//bootstrap/stage2:s2rt_test_entry", "//bootstrap/stage2:s2rt_collections_list", "//bootstrap/stage2:s2rt_isolated_dispatch_shims"],
 ) for t in _VELAC2_TESTS]
 
 # Real-world tests with full runtime (includes println, io, etc.)
@@ -2358,7 +2358,7 @@ vela_test(
     size = "small",
     src = "velac2/t381_typed_infra.vl",
     compiler = "//bootstrap/stage2:velac2",
-    runtime = ["//bootstrap/stage2:s2rt_test_entry", "//bootstrap/stage2:s2rt_collections_list"],
+    runtime = ["//bootstrap/stage2:s2rt_test_entry", "//bootstrap/stage2:s2rt_collections_list", "//bootstrap/stage2:s2rt_isolated_dispatch_shims"],
 )
 
 vela_test(
@@ -2366,7 +2366,7 @@ vela_test(
     size = "small",
     src = "velac2/t382_fn_type_registry.vl",
     compiler = "//bootstrap/stage2:velac2",
-    runtime = ["//bootstrap/stage2:s2rt_test_entry", "//bootstrap/stage2:s2rt_collections_list"],
+    runtime = ["//bootstrap/stage2:s2rt_test_entry", "//bootstrap/stage2:s2rt_collections_list", "//bootstrap/stage2:s2rt_isolated_dispatch_shims"],
 )
 
 vela_fmt_test(

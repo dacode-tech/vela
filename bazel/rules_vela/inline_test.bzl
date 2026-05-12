@@ -69,7 +69,7 @@ def _vela_inline_test_impl(ctx):
         '_VELA_LINK_FLAGS="-Wl,-undefined,dynamic_lookup"; ' + \
         'else ' + \
         '_VELA_GROUP_START="-Wl,--start-group" _VELA_GROUP_END="-Wl,--end-group" ' + \
-        '_VELA_LINK_FLAGS=""; ' + \
+        '_VELA_LINK_FLAGS="-Wl,--unresolved-symbols=ignore-in-object-files"; ' + \
         'fi; '
 
     ctx.actions.run_shell(
