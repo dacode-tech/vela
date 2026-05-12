@@ -1,0 +1,366 @@
+// t818_json_roundtrip.vl — JSON roundtrip verification tests
+//
+// Verifies: build→emit roundtrip, parse→emit roundtrip, pretty↔compact identity,
+// complex documents, empty containers, escaped strings.
+//
+// EXPECT: PASS build_compact_roundtrip
+// EXPECT: PASS build_pretty_compact_roundtrip
+// EXPECT: PASS nested_pretty_compact
+// EXPECT: PASS empty_object_roundtrip
+// EXPECT: PASS empty_array_roundtrip
+// EXPECT: PASS nested_empty_roundtrip
+// EXPECT: PASS parse_rebuild_object
+// EXPECT: PASS parse_rebuild_array
+// EXPECT: PASS parse_rebuild_nested
+// EXPECT: PASS mixed_types_roundtrip
+// EXPECT: PASS escaped_string_roundtrip
+// EXPECT: PASS large_array_roundtrip
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+
+// Emit API
+fn json_emit_pretty(input: string, indent_size: i64) string
+fn json_emit_compact(input: string) string
+
+// Builder API
+fn json_build_new() string
+fn json_build_object_open(state: string) string
+fn json_build_object_close(state: string) string
+fn json_build_array_open(state: string) string
+fn json_build_array_close(state: string) string
+fn json_build_key(state: string, key: string) string
+fn json_build_string(state: string, val: string) string
+fn json_build_number(state: string, val: i64) string
+fn json_build_bool(state: string, val: bool) string
+fn json_build_null(state: string) string
+fn json_build_raw(state: string, json: string) string
+fn json_build_finish(state: string) string
+
+// Parse API
+fn json_object_get(input: string, key: string) string
+fn json_object_count(input: string) i64
+fn json_object_keys(input: string) string
+fn json_array_get(input: string, idx: i64) string
+fn json_array_count(input: string) i64
+fn json_parse_string(input: string) string
+fn json_parse_number(input: string) i64
+fn json_parse_bool(input: string) bool
+fn json_detect_type(input: string) string
+
+// Helpers
+fn json_dq_char() string
+fn json_bs_char() string
+
+fn concat3(a: string, b: string, c: string) string {
+    return __vela_string_concat(__vela_string_concat(a, b), c)
+}
+
+fn concat4(a: string, b: string, c: string, d: string) string {
+    return __vela_string_concat(__vela_string_concat(a, b), __vela_string_concat(c, d))
+}
+
+fn concat5(a: string, b: string, c: string, d: string, e: string) string {
+    return __vela_string_concat(concat3(a, b, c), __vela_string_concat(d, e))
+}
+
+// ---- Test 1: build_compact_roundtrip ----
+// Build a simple object with builder → compact → verify it equals the built output
+fn test_build_compact_roundtrip() void {
+    var s = json_build_new()
+    s = json_build_object_open(s)
+    s = json_build_key(s, "x")
+    s = json_build_number(s, 42)
+    s = json_build_key(s, "y")
+    s = json_build_string(s, "hello")
+    s = json_build_object_close(s)
+    const built = json_build_finish(s)
+    // compact(built) should == built (builder output is already compact)
+    const compacted = json_emit_compact(built)
+    if compacted == built {
+        println("PASS build_compact_roundtrip")
+    } else {
+        println(__vela_string_concat("FAIL build_compact_roundtrip: got ", compacted))
+    }
+}
+
+// ---- Test 2: build_pretty_compact_roundtrip ----
+// Build object → pretty → compact → verify matches original build output
+fn test_build_pretty_compact_roundtrip() void {
+    var s = json_build_new()
+    s = json_build_object_open(s)
+    s = json_build_key(s, "a")
+    s = json_build_number(s, 1)
+    s = json_build_key(s, "b")
+    s = json_build_number(s, 2)
+    s = json_build_object_close(s)
+    const built = json_build_finish(s)
+    const pretty = json_emit_pretty(built, 2)
+    const back = json_emit_compact(pretty)
+    if back == built {
+        println("PASS build_pretty_compact_roundtrip")
+    } else {
+        println(__vela_string_concat("FAIL build_pretty_compact_roundtrip: got ", back))
+    }
+}
+
+// ---- Test 3: nested_pretty_compact ----
+// Nested object/array → pretty → compact → verify
+fn test_nested_pretty_compact() void {
+    // Build: {"obj":{"k":1},"arr":[2,3]}
+    var s = json_build_new()
+    s = json_build_object_open(s)
+    s = json_build_key(s, "obj")
+    s = json_build_object_open(s)
+    s = json_build_key(s, "k")
+    s = json_build_number(s, 1)
+    s = json_build_object_close(s)
+    s = json_build_key(s, "arr")
+    s = json_build_array_open(s)
+    s = json_build_number(s, 2)
+    s = json_build_number(s, 3)
+    s = json_build_array_close(s)
+    s = json_build_object_close(s)
+    const built = json_build_finish(s)
+    const pretty = json_emit_pretty(built, 4)
+    const back = json_emit_compact(pretty)
+    if back == built {
+        println("PASS nested_pretty_compact")
+    } else {
+        println(__vela_string_concat("FAIL nested_pretty_compact: got ", back))
+    }
+}
+
+// ---- Test 4: empty_object_roundtrip ----
+fn test_empty_object_roundtrip() void {
+    const input = r"{}"
+    const pretty = json_emit_pretty(input, 2)
+    const back = json_emit_compact(pretty)
+    if back == r"{}" {
+        println("PASS empty_object_roundtrip")
+    } else {
+        println(__vela_string_concat("FAIL empty_object_roundtrip: got ", back))
+    }
+}
+
+// ---- Test 5: empty_array_roundtrip ----
+fn test_empty_array_roundtrip() void {
+    const input = "[]"
+    const pretty = json_emit_pretty(input, 2)
+    const back = json_emit_compact(pretty)
+    if back == "[]" {
+        println("PASS empty_array_roundtrip")
+    } else {
+        println(__vela_string_concat("FAIL empty_array_roundtrip: got ", back))
+    }
+}
+
+// ---- Test 6: nested_empty_roundtrip ----
+// Object with empty array and empty object values → roundtrip
+fn test_nested_empty_roundtrip() void {
+    // Build: {"e":{},"f":[]}
+    var s = json_build_new()
+    s = json_build_object_open(s)
+    s = json_build_key(s, "e")
+    s = json_build_object_open(s)
+    s = json_build_object_close(s)
+    s = json_build_key(s, "f")
+    s = json_build_array_open(s)
+    s = json_build_array_close(s)
+    s = json_build_object_close(s)
+    const built = json_build_finish(s)
+    const pretty = json_emit_pretty(built, 2)
+    const back = json_emit_compact(pretty)
+    if back == built {
+        println("PASS nested_empty_roundtrip")
+    } else {
+        println(__vela_string_concat("FAIL nested_empty_roundtrip: got ", back))
+    }
+}
+
+// ---- Test 7: parse_rebuild_object ----
+// Parse fields from {"a":1,"b":"hi"} → rebuild with builder → verify
+fn test_parse_rebuild_object() void {
+    const dq = json_dq_char()
+    // Construct: {"a":1,"b":"hi"}
+    const input = concat5(r"{", __vela_string_concat(dq, "a"), __vela_string_concat(dq, ":1,"), __vela_string_concat(dq, "b"), __vela_string_concat(dq, ":"))
+    const full_input = concat3(input, __vela_string_concat(dq, "hi"), __vela_string_concat(dq, r"}"))
+    // Parse out values
+    const val_a_raw = json_object_get(full_input, "a")
+    const val_a = json_parse_number(val_a_raw)
+    const val_b_raw = json_object_get(full_input, "b")
+    const val_b = json_parse_string(val_b_raw)
+    // Rebuild
+    var s = json_build_new()
+    s = json_build_object_open(s)
+    s = json_build_key(s, "a")
+    s = json_build_number(s, val_a)
+    s = json_build_key(s, "b")
+    s = json_build_string(s, val_b)
+    s = json_build_object_close(s)
+    const rebuilt = json_build_finish(s)
+    const orig_compact = json_emit_compact(full_input)
+    if rebuilt == orig_compact {
+        println("PASS parse_rebuild_object")
+    } else {
+        println(concat3("FAIL parse_rebuild_object: rebuilt=", rebuilt, __vela_string_concat(" orig=", orig_compact)))
+    }
+}
+
+// ---- Test 8: parse_rebuild_array ----
+// Parse elements from [10,20,30] → rebuild with builder → verify
+fn test_parse_rebuild_array() void {
+    const input = "[10,20,30]"
+    const e0_raw = json_array_get(input, 0)
+    const e0 = json_parse_number(e0_raw)
+    const e1_raw = json_array_get(input, 1)
+    const e1 = json_parse_number(e1_raw)
+    const e2_raw = json_array_get(input, 2)
+    const e2 = json_parse_number(e2_raw)
+    var s = json_build_new()
+    s = json_build_array_open(s)
+    s = json_build_number(s, e0)
+    s = json_build_number(s, e1)
+    s = json_build_number(s, e2)
+    s = json_build_array_close(s)
+    const rebuilt = json_build_finish(s)
+    if rebuilt == input {
+        println("PASS parse_rebuild_array")
+    } else {
+        println(__vela_string_concat("FAIL parse_rebuild_array: got ", rebuilt))
+    }
+}
+
+// ---- Test 9: parse_rebuild_nested ----
+// Parse nested structure {"n":{"v":99}} → rebuild → verify
+fn test_parse_rebuild_nested() void {
+    // Build original: {"n":{"v":99}}
+    var s0 = json_build_new()
+    s0 = json_build_object_open(s0)
+    s0 = json_build_key(s0, "n")
+    s0 = json_build_object_open(s0)
+    s0 = json_build_key(s0, "v")
+    s0 = json_build_number(s0, 99)
+    s0 = json_build_object_close(s0)
+    s0 = json_build_object_close(s0)
+    const original = json_build_finish(s0)
+    // Parse the nested value
+    const inner_raw = json_object_get(original, "n")
+    const v_raw = json_object_get(inner_raw, "v")
+    const v_val = json_parse_number(v_raw)
+    // Rebuild
+    var s1 = json_build_new()
+    s1 = json_build_object_open(s1)
+    s1 = json_build_key(s1, "n")
+    s1 = json_build_object_open(s1)
+    s1 = json_build_key(s1, "v")
+    s1 = json_build_number(s1, v_val)
+    s1 = json_build_object_close(s1)
+    s1 = json_build_object_close(s1)
+    const rebuilt = json_build_finish(s1)
+    if rebuilt == original {
+        println("PASS parse_rebuild_nested")
+    } else {
+        println(concat3("FAIL parse_rebuild_nested: rebuilt=", rebuilt, __vela_string_concat(" orig=", original)))
+    }
+}
+
+// ---- Test 10: mixed_types_roundtrip ----
+// Object with string, number, bool, null, array, nested object → roundtrip
+fn test_mixed_types_roundtrip() void {
+    var s = json_build_new()
+    s = json_build_object_open(s)
+    s = json_build_key(s, "str")
+    s = json_build_string(s, "val")
+    s = json_build_key(s, "num")
+    s = json_build_number(s, 7)
+    s = json_build_key(s, "flag")
+    s = json_build_bool(s, false)
+    s = json_build_key(s, "nil")
+    s = json_build_null(s)
+    s = json_build_key(s, "arr")
+    s = json_build_array_open(s)
+    s = json_build_number(s, 1)
+    s = json_build_number(s, 2)
+    s = json_build_array_close(s)
+    s = json_build_key(s, "sub")
+    s = json_build_object_open(s)
+    s = json_build_key(s, "x")
+    s = json_build_number(s, 9)
+    s = json_build_object_close(s)
+    s = json_build_object_close(s)
+    const built = json_build_finish(s)
+    const pretty = json_emit_pretty(built, 2)
+    const back = json_emit_compact(pretty)
+    if back == built {
+        println("PASS mixed_types_roundtrip")
+    } else {
+        println(__vela_string_concat("FAIL mixed_types_roundtrip: got ", back))
+    }
+}
+
+// ---- Test 11: escaped_string_roundtrip ----
+// Strings with quotes and backslashes survive roundtrip
+fn test_escaped_string_roundtrip() void {
+    const dq = json_dq_char()
+    // Build: {"msg":"say \"hi\""}
+    var s = json_build_new()
+    s = json_build_object_open(s)
+    s = json_build_key(s, "msg")
+    // The value contains literal quotes: say "hi"
+    const val = concat3("say ", __vela_string_concat(dq, "hi"), dq)
+    s = json_build_string(s, val)
+    s = json_build_object_close(s)
+    const built = json_build_finish(s)
+    const pretty = json_emit_pretty(built, 2)
+    const back = json_emit_compact(pretty)
+    if back == built {
+        println("PASS escaped_string_roundtrip")
+    } else {
+        println(concat3("FAIL escaped_string_roundtrip: built=", built, __vela_string_concat(" back=", back)))
+    }
+}
+
+// ---- Test 12: large_array_roundtrip ----
+// Array with 12 elements → pretty → compact → verify
+fn test_large_array_roundtrip() void {
+    var s = json_build_new()
+    s = json_build_array_open(s)
+    s = json_build_number(s, 0)
+    s = json_build_number(s, 1)
+    s = json_build_number(s, 2)
+    s = json_build_number(s, 3)
+    s = json_build_number(s, 4)
+    s = json_build_number(s, 5)
+    s = json_build_number(s, 6)
+    s = json_build_number(s, 7)
+    s = json_build_number(s, 8)
+    s = json_build_number(s, 9)
+    s = json_build_number(s, 10)
+    s = json_build_number(s, 11)
+    s = json_build_array_close(s)
+    const built = json_build_finish(s)
+    const pretty = json_emit_pretty(built, 2)
+    const back = json_emit_compact(pretty)
+    if back == built {
+        println("PASS large_array_roundtrip")
+    } else {
+        println(__vela_string_concat("FAIL large_array_roundtrip: got ", back))
+    }
+}
+
+pub fn main() i64 {
+    test_build_compact_roundtrip()
+    test_build_pretty_compact_roundtrip()
+    test_nested_pretty_compact()
+    test_empty_object_roundtrip()
+    test_empty_array_roundtrip()
+    test_nested_empty_roundtrip()
+    test_parse_rebuild_object()
+    test_parse_rebuild_array()
+    test_parse_rebuild_nested()
+    test_mixed_types_roundtrip()
+    test_escaped_string_roundtrip()
+    test_large_array_roundtrip()
+    return 0
+}
