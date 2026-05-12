@@ -10,6 +10,12 @@
 @__fs_open_write_flags = global i32 1537
 @__fs_open_append_flags = global i32 521
 
+; Override mod_create_file flags for macOS (from fmt_helpers.ll weak defaults):
+;   O_WRONLY|O_CREAT|O_TRUNC = 1|512|1024 = 1537
+;   O_WRONLY|O_CREAT|O_EXCL  = 1|512|2048 = 2561
+@__mod_create_file_flags = global i32 1537
+@__mod_create_file_excl_flags = global i32 2561
+
 declare i32 @stat(ptr, ptr)
 declare i32 @lstat(ptr, ptr)
 declare ptr @readdir(ptr)

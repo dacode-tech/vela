@@ -71,20 +71,29 @@ define ptr @fmt_formfeed_str() {
 }
 
 ; Create a file with O_WRONLY|O_CREAT|O_TRUNC and mode 0644.
-; Proper i32 argument passing to open() avoids i64 ABI mode corruption.
+; Platform-specific flags via weak globals (same pattern as fs_helpers.ll).
+; Linux: O_WRONLY|O_CREAT|O_TRUNC = 1|64|512 = 577
+; macOS: O_WRONLY|O_CREAT|O_TRUNC = 1|512|1024 = 1537
+; The weak default is Linux; macOS override in fs_helpers_darwin.ll.
 declare i32 @open(ptr, i32, ...)
 
+@__mod_create_file_flags = weak global i32 577
+@__mod_create_file_excl_flags = weak global i32 193
+
 define i64 @mod_create_file(ptr %path) {
-  %fd = call i32 (ptr, i32, ...) @open(ptr %path, i32 1537, i32 420)
+  %flags = load i32, ptr @__mod_create_file_flags
+  %fd = call i32 (ptr, i32, ...) @open(ptr %path, i32 %flags, i32 420)
   %r = sext i32 %fd to i64
   ret i64 %r
 }
 
 ; Create a new file atomically with O_WRONLY|O_CREAT|O_EXCL and mode 0644.
 ; Fails if the file already exists (returns -1), preventing TOCTOU races.
-; O_WRONLY=1, O_CREAT=512, O_EXCL=2048 → 1|512|2048 = 2561
+; Linux: O_WRONLY|O_CREAT|O_EXCL = 1|64|128 = 193
+; macOS: O_WRONLY|O_CREAT|O_EXCL = 1|512|2048 = 2561
 define i64 @mod_create_file_excl(ptr %path) {
-  %fd = call i32 (ptr, i32, ...) @open(ptr %path, i32 2561, i32 420)
+  %flags = load i32, ptr @__mod_create_file_excl_flags
+  %fd = call i32 (ptr, i32, ...) @open(ptr %path, i32 %flags, i32 420)
   %r = sext i32 %fd to i64
   ret i64 %r
 }
