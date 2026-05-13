@@ -591,6 +591,19 @@ llc_object(
     visibility = ["//bootstrap:__subpackages__"],
 )
 
+# Platform-specific bench clock (monotonic nanosecond timer)
+llc_object(
+    name = "s2rt_bench_clock",
+    src = select({
+        ":linux_aarch64": "runtime/bench_clock_linux.ll",
+        ":linux_x86_64":  "runtime/bench_clock_linux.ll",
+        "@platforms//os:macos": "runtime/bench_clock_darwin.ll",
+        "//conditions:default":  "runtime/bench_clock_linux.ll",
+    }),
+    extra_flags = ["-relocation-model=pic"],
+    visibility = ["//bootstrap:__subpackages__"],
+)
+
 # Minimal entry trampoline for velac2 tests: main() → __vela_user_main()
 llc_object(
     name = "s2rt_test_entry",
@@ -688,6 +701,7 @@ filegroup(
         ":s2rt_simd_intrinsics",
         ":s2rt_simd_json_scan",
         ":s2rt_simd_feature_gate",
+        ":s2rt_bench_clock",
         # DEC-039 pf-4d-A: isolated_dispatch_shims removed here.
         # stage2_lib now provides the real velac2-compiled
         # __vela_isolated_dispatch_call / register_module symbols;
@@ -727,6 +741,7 @@ filegroup(
         ":s2rt_simd_intrinsics",
         ":s2rt_simd_json_scan",
         ":s2rt_simd_feature_gate",
+        ":s2rt_bench_clock",
         # DEC-039 pf-4d-A: shim KEPT here because tests using this
         # filegroup don't link stage2_lib (e.g. t630/t632 — codegen
         # smoke tests that declare @isolated foreign blocks but never
@@ -768,6 +783,7 @@ filegroup(
         ":s2rt_simd_intrinsics",
         ":s2rt_simd_json_scan",
         ":s2rt_simd_feature_gate",
+        ":s2rt_bench_clock",
         ":s2rt_isolated_dispatch_shims",
         ":s2rt_isolated_worker_main_shim",
     ],

@@ -1,0 +1,54 @@
+// t840_bench_clock.vl — Tests for the monotonic nanosecond clock shim (B1)
+//
+// EXPECT: PASS clock_monotonic
+// EXPECT: PASS clock_resolution
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_clock_ns() i64
+
+fn t840_cat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+fn t840_report(name: string, ok: bool) void {
+    if ok {
+        println(t840_cat("PASS ", name))
+        return
+    }
+    println(t840_cat("FAIL ", name))
+}
+
+fn test_clock_monotonic() void {
+    const t1: i64 = __vela_clock_ns()
+    // Small busy work to ensure time passes
+    var sum: i64 = 0
+    var i: i64 = 0
+    for i < 10000 {
+        sum = sum + i
+        i = i + 1
+    }
+    const t2: i64 = __vela_clock_ns()
+    // t2 must be >= t1 (monotonic clock guarantee)
+    t840_report("clock_monotonic", t2 >= t1)
+}
+
+fn test_clock_resolution() void {
+    const t1: i64 = __vela_clock_ns()
+    // Larger busy work to get measurable delta
+    var sum: i64 = 0
+    var i: i64 = 0
+    for i < 1000000 {
+        sum = sum + i
+        i = i + 1
+    }
+    const t2: i64 = __vela_clock_ns()
+    const delta: i64 = t2 - t1
+    // delta must be > 0 — the loop took measurable time
+    t840_report("clock_resolution", delta > 0)
+}
+
+pub fn __vela_user_main() void {
+    test_clock_monotonic()
+    test_clock_resolution()
+}
