@@ -1,0 +1,237 @@
+// t821_mono_infer.vl — Tests for call-site type argument inference.
+//
+// EXPECT: PASS explicit_single
+// EXPECT: PASS explicit_multi
+// EXPECT: PASS infer_simple_i64
+// EXPECT: PASS infer_multi_params
+// EXPECT: PASS infer_ref_nested
+// EXPECT: PASS infer_generic_inst_nested
+// EXPECT: PASS infer_unresolvable
+// EXPECT: PASS is_resolved_true
+// EXPECT: PASS is_resolved_false
+// EXPECT: PASS no_type_params
+// EXPECT: PASS infer_slice_nested
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn str_eq(a: string, b: string) bool
+
+// Forward-declare mono module functions (from mono.vl)
+fn mono_type_name(t: &Type) string
+fn mono_mk_type_param(name: string) Type
+fn mono_mk_ref(elem: Type) Type
+fn mono_mk_slice(elem: Type) Type
+fn mono_mk_generic_inst(name: string, args: List<Type>) Type
+
+// Forward-declare infer module functions (from infer.vl)
+fn mono_infer_type_args(param_names: &List<string>, param_types: &List<Type>, arg_types: &List<Type>, type_param_names: &List<string>) List<string>
+fn mono_infer_from_explicit(explicit_type_args: &List<Type>, type_param_names: &List<string>) List<string>
+fn mono_infer_is_resolved(bindings: &List<string>) bool
+
+// Forward-declare type constructors from checker/type_helpers
+fn mk_i64() Type
+fn mk_string() Type
+fn mk_void() Type
+fn mk_bool() Type
+
+fn report(name: string, ok: bool) void {
+    if ok {
+        println(__vela_string_concat("PASS ", name))
+    } else {
+        println(__vela_string_concat("FAIL ", name))
+    }
+}
+
+// Test: explicit type args with single arg
+fn test_explicit_single() void {
+    var tp_names = List<string>.new()
+    tp_names.push("T")
+    var explicit = List<Type>.new()
+    explicit.push(mk_i64())
+    const result = mono_infer_from_explicit(&explicit, &tp_names)
+    const r0 = result[0]
+    report("explicit_single", str_eq(r0, "i64"))
+}
+
+// Test: explicit type args with multiple args
+fn test_explicit_multi() void {
+    var tp_names = List<string>.new()
+    tp_names.push("T")
+    tp_names.push("U")
+    var explicit = List<Type>.new()
+    explicit.push(mk_i64())
+    explicit.push(mk_string())
+    const result = mono_infer_from_explicit(&explicit, &tp_names)
+    const r0 = result[0]
+    const r1 = result[1]
+    var ok = str_eq(r0, "i64")
+    if ok {
+        ok = str_eq(r1, "string")
+    }
+    report("explicit_multi", ok)
+}
+
+// Test: fn max<T>(a: T, b: T) with i64 args → T=i64
+fn test_infer_simple_i64() void {
+    var tp_names = List<string>.new()
+    tp_names.push("T")
+    var param_names = List<string>.new()
+    param_names.push("a")
+    param_names.push("b")
+    var param_types = List<Type>.new()
+    param_types.push(mono_mk_type_param("T"))
+    param_types.push(mono_mk_type_param("T"))
+    var arg_types = List<Type>.new()
+    arg_types.push(mk_i64())
+    arg_types.push(mk_i64())
+    const result = mono_infer_type_args(&param_names, &param_types, &arg_types, &tp_names)
+    const r0 = result[0]
+    report("infer_simple_i64", str_eq(r0, "i64"))
+}
+
+// Test: fn pair<T, U>(a: T, b: U) with i64, string → T=i64, U=string
+fn test_infer_multi_params() void {
+    var tp_names = List<string>.new()
+    tp_names.push("T")
+    tp_names.push("U")
+    var param_names = List<string>.new()
+    param_names.push("a")
+    param_names.push("b")
+    var param_types = List<Type>.new()
+    param_types.push(mono_mk_type_param("T"))
+    param_types.push(mono_mk_type_param("U"))
+    var arg_types = List<Type>.new()
+    arg_types.push(mk_i64())
+    arg_types.push(mk_string())
+    const result = mono_infer_type_args(&param_names, &param_types, &arg_types, &tp_names)
+    const r0 = result[0]
+    const r1 = result[1]
+    var ok = str_eq(r0, "i64")
+    if ok {
+        ok = str_eq(r1, "string")
+    }
+    report("infer_multi_params", ok)
+}
+
+// Test: fn read<T>(x: &T) with &i64 → T=i64
+fn test_infer_ref_nested() void {
+    var tp_names = List<string>.new()
+    tp_names.push("T")
+    var param_names = List<string>.new()
+    param_names.push("x")
+    var param_types = List<Type>.new()
+    param_types.push(mono_mk_ref(mono_mk_type_param("T")))
+    var arg_types = List<Type>.new()
+    arg_types.push(mono_mk_ref(mk_i64()))
+    const result = mono_infer_type_args(&param_names, &param_types, &arg_types, &tp_names)
+    const r0 = result[0]
+    report("infer_ref_nested", str_eq(r0, "i64"))
+}
+
+// Test: fn first<T>(list: List<T>) with List<string> → T=string
+fn test_infer_generic_inst_nested() void {
+    var tp_names = List<string>.new()
+    tp_names.push("T")
+    var param_names = List<string>.new()
+    param_names.push("list")
+    // Param type: GenericInst("List", [TypeParam("T")])
+    var gi_param_args = List<Type>.new()
+    gi_param_args.push(mono_mk_type_param("T"))
+    var param_types = List<Type>.new()
+    param_types.push(mono_mk_generic_inst("List", gi_param_args))
+    // Arg type: GenericInst("List", [string])
+    var gi_arg_args = List<Type>.new()
+    gi_arg_args.push(mk_string())
+    var arg_types = List<Type>.new()
+    arg_types.push(mono_mk_generic_inst("List", gi_arg_args))
+    const result = mono_infer_type_args(&param_names, &param_types, &arg_types, &tp_names)
+    const r0 = result[0]
+    report("infer_generic_inst_nested", str_eq(r0, "string"))
+}
+
+// Test: type param not used in args → "?"
+fn test_infer_unresolvable() void {
+    var tp_names = List<string>.new()
+    tp_names.push("T")
+    tp_names.push("U")
+    var param_names = List<string>.new()
+    param_names.push("a")
+    var param_types = List<Type>.new()
+    param_types.push(mono_mk_type_param("T"))
+    var arg_types = List<Type>.new()
+    arg_types.push(mk_i64())
+    const result = mono_infer_type_args(&param_names, &param_types, &arg_types, &tp_names)
+    const r0 = result[0]
+    const r1 = result[1]
+    var ok = str_eq(r0, "i64")
+    if ok {
+        ok = str_eq(r1, "?")
+    }
+    report("infer_unresolvable", ok)
+}
+
+// Test: is_resolved true when all bound
+fn test_is_resolved_true() void {
+    var bindings = List<string>.new()
+    bindings.push("i64")
+    bindings.push("string")
+    const ok = mono_infer_is_resolved(&bindings)
+    report("is_resolved_true", ok)
+}
+
+// Test: is_resolved false when "?" present
+fn test_is_resolved_false() void {
+    var bindings = List<string>.new()
+    bindings.push("i64")
+    bindings.push("?")
+    const resolved = mono_infer_is_resolved(&bindings)
+    if resolved {
+        report("is_resolved_false", false)
+    } else {
+        report("is_resolved_false", true)
+    }
+}
+
+// Test: no type params → empty bindings
+fn test_no_type_params() void {
+    var tp_names = List<string>.new()
+    var param_names = List<string>.new()
+    param_names.push("x")
+    var param_types = List<Type>.new()
+    param_types.push(mk_i64())
+    var arg_types = List<Type>.new()
+    arg_types.push(mk_i64())
+    const result = mono_infer_type_args(&param_names, &param_types, &arg_types, &tp_names)
+    const n: i64 = result.len()
+    report("no_type_params", n == 0)
+}
+
+// Test: fn sum<T>(items: []T) with []i64 → T=i64
+fn test_infer_slice_nested() void {
+    var tp_names = List<string>.new()
+    tp_names.push("T")
+    var param_names = List<string>.new()
+    param_names.push("items")
+    var param_types = List<Type>.new()
+    param_types.push(mono_mk_slice(mono_mk_type_param("T")))
+    var arg_types = List<Type>.new()
+    arg_types.push(mono_mk_slice(mk_i64()))
+    const result = mono_infer_type_args(&param_names, &param_types, &arg_types, &tp_names)
+    const r0 = result[0]
+    report("infer_slice_nested", str_eq(r0, "i64"))
+}
+
+pub fn main() i64 {
+    test_explicit_single()
+    test_explicit_multi()
+    test_infer_simple_i64()
+    test_infer_multi_params()
+    test_infer_ref_nested()
+    test_infer_generic_inst_nested()
+    test_infer_unresolvable()
+    test_is_resolved_true()
+    test_is_resolved_false()
+    test_no_type_params()
+    test_infer_slice_nested()
+    return 0
+}

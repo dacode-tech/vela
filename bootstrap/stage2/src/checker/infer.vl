@@ -1,0 +1,230 @@
+// checker/infer.vl — Call-site type argument inference for generic functions.
+// Given a generic function's type params, declared param types, and concrete
+// arg types, infers what each type param maps to. Standalone module — the
+// Checker integration happens in G3.
+
+use types { Type, PrimType, RefTypeInfo, SliceTypeInfo, ArrayTypeInfo }
+use types { StructTypeInfo, EnumTypeInfo, FuncTypeInfo, GenericInstInfo }
+use types { TypeParamInfo, TraitTypeInfo }
+
+fn str_eq(a: string, b: string) bool
+fn mono_type_name(t: &Type) string
+
+// Build a new list with one element replaced at the given index.
+// velac2 does not support list index assignment (list[i] = val), so
+// we rebuild the list to achieve the same effect.
+fn mono_infer_list_set(orig: &List<string>, idx: i64, value: string) List<string> {
+    var result = List<string>.new()
+    const n: i64 = orig.len()
+    var i: i64 = 0
+    for i < n {
+        if i == idx {
+            result.push(value)
+        } else {
+            result.push(orig[i])
+        }
+        i = i + 1
+    }
+    return result
+}
+
+// Infer type arguments at a call site.
+//
+// param_names:      declared parameter names (not used for matching, just length)
+// param_types:      declared parameter types (may contain TypeParam references)
+// arg_types:        concrete argument types from the call site
+// type_param_names: names of type parameters (e.g. ["T", "U"])
+//
+// Returns a list of concrete type name strings, one per type_param_names entry.
+// Unresolved params get "?".
+pub fn mono_infer_type_args(param_names: &List<string>, param_types: &List<Type>, arg_types: &List<Type>, type_param_names: &List<string>) List<string> {
+    // Initialize bindings with "?" for each type param
+    const tp_count: i64 = type_param_names.len()
+    var bindings = List<string>.new()
+    var k: i64 = 0
+    for k < tp_count {
+        bindings.push("?")
+        k = k + 1
+    }
+
+    // Walk each (param_type, arg_type) pair and match
+    const pt_count: i64 = param_types.len()
+    const at_count: i64 = arg_types.len()
+    // Use the smaller count to avoid out-of-bounds
+    var count: i64 = pt_count
+    if at_count < count {
+        count = at_count
+    }
+    var i: i64 = 0
+    for i < count {
+        bindings = mono_infer_match_type(&param_types[i], &arg_types[i], type_param_names, &bindings)
+        i = i + 1
+    }
+
+    return bindings
+}
+
+// Convert explicit type args (e.g. max<i64>(...)) to name strings.
+pub fn mono_infer_from_explicit(explicit_type_args: &List<Type>, type_param_names: &List<string>) List<string> {
+    var result = List<string>.new()
+    const n: i64 = explicit_type_args.len()
+    var i: i64 = 0
+    for i < n {
+        const name = mono_type_name(&explicit_type_args[i])
+        result.push(name)
+        i = i + 1
+    }
+    // If fewer explicit args than type params, fill with "?"
+    const tp_count: i64 = type_param_names.len()
+    for i < tp_count {
+        result.push("?")
+        i = i + 1
+    }
+    return result
+}
+
+// Recursive type matching: walk param_type and arg_type in parallel.
+// When param_type is TypeParam("T"), record arg_type's name in bindings.
+// Returns a new bindings list with any updates applied (functional style
+// because velac2 does not support list index assignment).
+pub fn mono_infer_match_type(param_type: &Type, arg_type: &Type, type_param_names: &List<string>, bindings: &List<string>) List<string> {
+    match param_type {
+        Type.TypeParam(tp) => {
+            const tp_count: i64 = type_param_names.len()
+            var idx: i64 = 0
+            for idx < tp_count {
+                if str_eq(tp.name, type_param_names[idx]) {
+                    const current = bindings[idx]
+                    if str_eq(current, "?") {
+                        const resolved = mono_type_name(arg_type)
+                        return mono_infer_list_set(bindings, idx, resolved)
+                    }
+                    return mono_infer_copy_list(bindings)
+                }
+                idx = idx + 1
+            }
+            return mono_infer_copy_list(bindings)
+        }
+        Type.Ref(r) => {
+            match arg_type {
+                Type.Ref(ar) => {
+                    return mono_infer_match_type(&r.elem, &ar.elem, type_param_names, bindings)
+                }
+                _ => {
+                    return mono_infer_copy_list(bindings)
+                }
+            }
+        }
+        Type.Slice(s) => {
+            match arg_type {
+                Type.Slice(as_) => {
+                    return mono_infer_match_type(&s.elem, &as_.elem, type_param_names, bindings)
+                }
+                _ => {
+                    return mono_infer_copy_list(bindings)
+                }
+            }
+        }
+        Type.Array(a) => {
+            match arg_type {
+                Type.Array(aa) => {
+                    return mono_infer_match_type(&a.elem, &aa.elem, type_param_names, bindings)
+                }
+                _ => {
+                    return mono_infer_copy_list(bindings)
+                }
+            }
+        }
+        Type.GenericInst(g) => {
+            match arg_type {
+                Type.GenericInst(ag) => {
+                    if str_eq(g.name, ag.name) {
+                        const g_count: i64 = g.args.len()
+                        const ag_count: i64 = ag.args.len()
+                        var n: i64 = g_count
+                        if ag_count < n {
+                            n = ag_count
+                        }
+                        var updated = mono_infer_copy_list(bindings)
+                        var j: i64 = 0
+                        for j < n {
+                            updated = mono_infer_match_type(&g.args[j], &ag.args[j], type_param_names, &updated)
+                            j = j + 1
+                        }
+                        return updated
+                    }
+                    return mono_infer_copy_list(bindings)
+                }
+                _ => {
+                    return mono_infer_copy_list(bindings)
+                }
+            }
+        }
+        Type.Func(f) => {
+            match arg_type {
+                Type.Func(af) => {
+                    const fp_count: i64 = f.params.len()
+                    const afp_count: i64 = af.params.len()
+                    var n: i64 = fp_count
+                    if afp_count < n {
+                        n = afp_count
+                    }
+                    var updated = mono_infer_copy_list(bindings)
+                    var j: i64 = 0
+                    for j < n {
+                        updated = mono_infer_match_type(&f.params[j], &af.params[j], type_param_names, &updated)
+                        j = j + 1
+                    }
+                    updated = mono_infer_match_type(&f.ret, &af.ret, type_param_names, &updated)
+                    return updated
+                }
+                _ => {
+                    return mono_infer_copy_list(bindings)
+                }
+            }
+        }
+        Type.Prim(p) => {
+            return mono_infer_copy_list(bindings)
+        }
+        Type.Void => {
+            return mono_infer_copy_list(bindings)
+        }
+        Type.Struct(s) => {
+            return mono_infer_copy_list(bindings)
+        }
+        Type.Enum(e) => {
+            return mono_infer_copy_list(bindings)
+        }
+        Type.Trait(tr) => {
+            return mono_infer_copy_list(bindings)
+        }
+        Type.Error => {
+            return mono_infer_copy_list(bindings)
+        }
+    }
+}
+
+// Copy a string list (shallow copy of elements).
+fn mono_infer_copy_list(src: &List<string>) List<string> {
+    var result = List<string>.new()
+    const n: i64 = src.len()
+    var i: i64 = 0
+    for i < n {
+        result.push(src[i])
+        i = i + 1
+    }
+    return result
+}
+
+// Check if all type params have been resolved (none are "?").
+pub fn mono_infer_is_resolved(bindings: &List<string>) bool {
+    const n: i64 = bindings.len()
+    var i: i64 = 0
+    for i < n {
+        if str_eq(bindings[i], "?") {
+            return false
+        }
+        i = i + 1
+    }
+    return true
+}
