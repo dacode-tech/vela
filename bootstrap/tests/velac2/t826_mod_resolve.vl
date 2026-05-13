@@ -1,0 +1,237 @@
+// t826_mod_resolve.vl -- Tests for mod_resolve: registry_index_parse_all_versions,
+// mod_resolve_from_manifest (offline path with empty base_url), and edge cases.
+//
+// EXPECT: exit:0
+
+use tools.mod.mod_resolve
+use tools.mod.registry_client
+
+fn __vela_string_concat(a: string, b: string) string
+fn println(s: string) void
+fn eprintln(s: string) void
+fn __vela_i64_to_string(n: i64) string
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+fn t826_cat(a: string, b: string) string { return __vela_string_concat(a, b) }
+fn t826_cat3(a: string, b: string, c: string) string {
+    return __vela_string_concat(__vela_string_concat(a, b), c)
+}
+
+fn t826_pass(name: string) void {
+    println(t826_cat("PASS: ", name))
+}
+
+fn t826_fail(name: string, msg: string) void {
+    eprintln(t826_cat3("FAIL: ", name, t826_cat(": ", msg)))
+}
+
+fn t826_assert_eq_i64(name: string, got: i64, want: i64) bool {
+    if got != want {
+        const g = __vela_i64_to_string(got)
+        const w = __vela_i64_to_string(want)
+        t826_fail(name, t826_cat3("got ", g, t826_cat(" want ", w)))
+        return false
+    }
+    return true
+}
+
+fn t826_assert_eq_str(name: string, got: string, want: string) bool {
+    if got != want {
+        t826_fail(name, t826_cat3("got '", got, t826_cat("' want '", t826_cat(want, "'"))))
+        return false
+    }
+    return true
+}
+
+fn t826_assert_true(name: string, val: bool, msg: string) bool {
+    if not val {
+        t826_fail(name, msg)
+        return false
+    }
+    return true
+}
+
+fn t826_assert_false(name: string, val: bool, msg: string) bool {
+    if val {
+        t826_fail(name, msg)
+        return false
+    }
+    return true
+}
+
+// ---------------------------------------------------------------------------
+// Test: registry_index_parse_all_versions with valid array
+// ---------------------------------------------------------------------------
+
+fn test_all_versions_valid() i32 {
+    const name = "all_versions_valid"
+    const body = "\{\"versions\":[\"1.0.0\",\"2.0.0\",\"3.1.0\"]}"
+    const versions: List<string> = registry_index_parse_all_versions(body)
+
+    if not t826_assert_eq_i64(name, versions.len(), 3) { return 1 }
+    if not t826_assert_eq_str(name, versions[0], "1.0.0") { return 1 }
+    if not t826_assert_eq_str(name, versions[1], "2.0.0") { return 1 }
+    if not t826_assert_eq_str(name, versions[2], "3.1.0") { return 1 }
+    t826_pass(name)
+    return 0
+}
+
+// ---------------------------------------------------------------------------
+// Test: empty body
+// ---------------------------------------------------------------------------
+
+fn test_all_versions_empty_body() i32 {
+    const name = "all_versions_empty_body"
+    const versions: List<string> = registry_index_parse_all_versions("")
+    if not t826_assert_eq_i64(name, versions.len(), 0) { return 1 }
+    t826_pass(name)
+    return 0
+}
+
+// ---------------------------------------------------------------------------
+// Test: malformed JSON (missing closing bracket)
+// ---------------------------------------------------------------------------
+
+fn test_all_versions_malformed() i32 {
+    const name = "all_versions_malformed"
+    const body = "\{\"versions\":[\"1.0.0\",\"2.0.0\""
+    const versions: List<string> = registry_index_parse_all_versions(body)
+    // No closing bracket found; parser returns what it collected up to that point
+    // Actually it returns empty list because loop exits without hitting ']'
+    // The function returns `result` at the end of the loop (no ']' found)
+    if not t826_assert_eq_i64(name, versions.len(), 2) { return 1 }
+    t826_pass(name)
+    return 0
+}
+
+// ---------------------------------------------------------------------------
+// Test: single version
+// ---------------------------------------------------------------------------
+
+fn test_all_versions_single() i32 {
+    const name = "all_versions_single"
+    const body = "\{\"versions\":[\"0.1.0\"]}"
+    const versions: List<string> = registry_index_parse_all_versions(body)
+    if not t826_assert_eq_i64(name, versions.len(), 1) { return 1 }
+    if not t826_assert_eq_str(name, versions[0], "0.1.0") { return 1 }
+    t826_pass(name)
+    return 0
+}
+
+// ---------------------------------------------------------------------------
+// Test: no "versions" key
+// ---------------------------------------------------------------------------
+
+fn test_all_versions_no_key() i32 {
+    const name = "all_versions_no_key"
+    const body = "\{\"packages\":[\"1.0.0\"]}"
+    const versions: List<string> = registry_index_parse_all_versions(body)
+    if not t826_assert_eq_i64(name, versions.len(), 0) { return 1 }
+    t826_pass(name)
+    return 0
+}
+
+// ---------------------------------------------------------------------------
+// Test: empty versions array
+// ---------------------------------------------------------------------------
+
+fn test_all_versions_empty_array() i32 {
+    const name = "all_versions_empty_array"
+    const body = "\{\"versions\":[]}"
+    const versions: List<string> = registry_index_parse_all_versions(body)
+    if not t826_assert_eq_i64(name, versions.len(), 0) { return 1 }
+    t826_pass(name)
+    return 0
+}
+
+// ---------------------------------------------------------------------------
+// Test: mod_resolve_from_manifest with no deps (trivially resolves)
+// ---------------------------------------------------------------------------
+
+fn test_resolve_empty_manifest_deps() i32 {
+    const name = "resolve_empty_manifest_deps"
+    const manifest = "[module]\npath = \"test/pkg\"\nversion = \"1.0.0\"\n"
+    const result: ModResolveResult = mod_resolve_from_manifest(manifest, "")
+    if not t826_assert_true(name, mod_resolve_ok(&result), "expected ok=true") { return 1 }
+    if not t826_assert_eq_i64(name, mod_resolve_count(&result), 0) { return 1 }
+    if not t826_assert_eq_i64(name, mod_resolve_error_count(&result), 0) { return 1 }
+    t826_pass(name)
+    return 0
+}
+
+// ---------------------------------------------------------------------------
+// Test: mod_resolve_from_manifest with deps but empty registry URL
+// (fetch returns empty → "no versions available" error from resolver)
+// ---------------------------------------------------------------------------
+
+fn test_resolve_offline_failure() i32 {
+    const name = "resolve_offline_failure"
+    const manifest = "[module]\npath = \"test/pkg\"\nversion = \"1.0.0\"\n\n[dependencies]\nacme.utils = \">=1.0.0\"\n"
+    const result: ModResolveResult = mod_resolve_from_manifest(manifest, "")
+    if not t826_assert_false(name, mod_resolve_ok(&result), "expected ok=false") { return 1 }
+    if not t826_assert_eq_i64(name, mod_resolve_count(&result), 0) { return 1 }
+    // Should have an error about no versions available
+    const ec: i64 = mod_resolve_error_count(&result)
+    if not t826_assert_true(name, ec > 0, "expected at least one error") { return 1 }
+    t826_pass(name)
+    return 0
+}
+
+// ---------------------------------------------------------------------------
+// Test: mod_resolve_fetch_versions with invalid package names
+// ---------------------------------------------------------------------------
+
+fn test_resolve_invalid_pkg_names() i32 {
+    const name = "resolve_invalid_pkg_names"
+    // Empty base_url → returns empty immediately
+    const v1: List<string> = mod_resolve_fetch_versions("", "pkg")
+    if not t826_assert_eq_i64(name, v1.len(), 0) { return 1 }
+
+    // Invalid pkg name (starts with digit)
+    const v2: List<string> = mod_resolve_fetch_versions("http://example.com", "123pkg")
+    if not t826_assert_eq_i64(name, v2.len(), 0) { return 1 }
+
+    // Empty pkg name
+    const v3: List<string> = mod_resolve_fetch_versions("http://example.com", "")
+    if not t826_assert_eq_i64(name, v3.len(), 0) { return 1 }
+
+    t826_pass(name)
+    return 0
+}
+
+// ---------------------------------------------------------------------------
+// Test: mod_resolve_from_manifest with invalid manifest text
+// ---------------------------------------------------------------------------
+
+fn test_resolve_manifest_parse_error() i32 {
+    const name = "resolve_manifest_parse_error"
+    const manifest = "this is not valid toml [[["
+    const result: ModResolveResult = mod_resolve_from_manifest(manifest, "http://example.com")
+    if not t826_assert_false(name, mod_resolve_ok(&result), "expected ok=false") { return 1 }
+    const ec: i64 = mod_resolve_error_count(&result)
+    if not t826_assert_true(name, ec > 0, "expected parse error") { return 1 }
+    t826_pass(name)
+    return 0
+}
+
+// ---------------------------------------------------------------------------
+// Main
+// ---------------------------------------------------------------------------
+
+pub fn main() i32 {
+    var fails: i32 = 0
+    fails = fails + test_all_versions_valid()
+    fails = fails + test_all_versions_empty_body()
+    fails = fails + test_all_versions_malformed()
+    fails = fails + test_all_versions_single()
+    fails = fails + test_all_versions_no_key()
+    fails = fails + test_all_versions_empty_array()
+    fails = fails + test_resolve_empty_manifest_deps()
+    fails = fails + test_resolve_offline_failure()
+    fails = fails + test_resolve_invalid_pkg_names()
+    fails = fails + test_resolve_manifest_parse_error()
+    return fails
+}

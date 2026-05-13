@@ -7,6 +7,7 @@ use tools.mod.mod_vendor
 use tools.mod.mod_tidy
 use tools.mod.mod_build
 use tools.mod.manifest_parse
+use tools.mod.mod_resolve
 
 fn println(s: string) void
 fn eprintln(s: string) void
@@ -63,6 +64,15 @@ fn mod_init(name: string) string
 fn mod_add(existing: string, dep_name: string, dep_version: string) string
 fn mod_has_dep(content: string, dep_name: string) bool
 fn registry_resolve_latest_version(base_url: string, pkg: string) string
+fn mod_resolve_from_manifest(manifest_text: string, registry_url: string) ModResolveResult
+fn mod_resolve_ok(r: &ModResolveResult) bool
+fn mod_resolve_count(r: &ModResolveResult) i64
+fn mod_resolve_name_at(r: &ModResolveResult, i: i64) string
+fn mod_resolve_version_at(r: &ModResolveResult, i: i64) string
+fn mod_resolve_error_count(r: &ModResolveResult) i64
+fn mod_resolve_error_at(r: &ModResolveResult, i: i64) string
+fn mod_resolve_warning_count(r: &ModResolveResult) i64
+fn mod_resolve_warning_at(r: &ModResolveResult, i: i64) string
 
 fn scat(a: string, b: string) string {
     return __vela_string_concat(a, b)
@@ -192,6 +202,7 @@ fn print_mod_help() void {
     println("  add <dep>       Add a dependency (e.g., @ns/pkg@1.0.0)")
     println("  tidy            Diff vela.mod vs source uses; (re)write vela.lock")
     println("  vendor          Vendor deps (--registry URL, --registry-fetch; env: VELA_REGISTRY_URL)")
+    println("  resolve         Resolve all deps against registry (--registry URL; env: VELA_REGISTRY_URL)")
     println("  build [opts]    Compile every package in the project")
     println("                  --dry-run         Print compile plan and exit (no subprocesses)")
     println("                  --out-dir DIR     Override build output directory (default: <root>/build)")
@@ -333,6 +344,10 @@ pub fn run_mod(argc: i32) void {
     }
     if subcmd == "vendor" {
         run_mod_vendor_cmd_args(&parsed, cli_url_global)
+        return
+    }
+    if subcmd == "resolve" {
+        run_mod_resolve_cmd(&parsed, cli_url_global)
         return
     }
     if subcmd == "build" {
@@ -615,6 +630,88 @@ fn run_mod_build_cmd(argc: i32) void {
         eprint(" skipped, ")
         eprint(__vela_i64_to_string(mod_build_units_failed(&r)))
         eprintln(" failed")
+    }
+}
+
+// p33-R4: vela mod resolve CLI handler. Resolves all deps in vela.mod against
+// the registry. Uses same URL cascade: --registry > env > manifest.
+fn run_mod_resolve_cmd(parsed: &ModGlobalArgs, cli_url_global: string) void {
+    var cli_url_sub = ""
+    const n: i64 = mod_global_args_filtered_len(parsed)
+    var i: i64 = 3
+    for i < n {
+        const a: string = mod_global_args_filtered_at(parsed, i)
+        if a == "--registry" {
+            if i + 1 >= n {
+                eprintln("vela mod resolve: --registry requires a value")
+                __libc_exit(1)
+            }
+            cli_url_sub = mod_global_args_filtered_at(parsed, i + 1)
+            i = i + 2
+        } else {
+            if a == "--help" or a == "-h" {
+                print_mod_help()
+                return
+            }
+            eprint("vela mod resolve: unknown flag: ")
+            eprintln(a)
+            __libc_exit(1)
+        }
+    }
+
+    var cli_url: string = cli_url_sub
+    if cli_url == "" { cli_url = cli_url_global }
+
+    const cwd = mod_cli_cwd()
+    const env_url = mod_cli_getenv_str("VELA_REGISTRY_URL")
+    const manifest_url = mod_cli_manifest_registry_url(cwd)
+    const url = resolve_registry_url(cli_url, env_url, manifest_url)
+
+    // Read manifest
+    const manifest_path = scat(cwd, "/vela.mod")
+    const manifest_cstr = mod_cstr_path(manifest_path)
+    const manifest_text = mod_read_file(manifest_cstr)
+    if manifest_text == "" {
+        eprintln("vela mod resolve: no vela.mod found (run 'vela mod init' first)")
+        __libc_exit(1)
+    }
+
+    const result: ModResolveResult = mod_resolve_from_manifest(manifest_text, url)
+
+    // Print warnings
+    const wc: i64 = mod_resolve_warning_count(&result)
+    var wi: i64 = 0
+    for wi < wc {
+        eprint("warning: ")
+        eprintln(mod_resolve_warning_at(&result, wi))
+        wi = wi + 1
+    }
+
+    if mod_resolve_ok(&result) {
+        const rc: i64 = mod_resolve_count(&result)
+        if rc == 0 {
+            println("vela mod resolve: no dependencies to resolve")
+        } else {
+            println("Resolved dependencies:")
+            var ri: i64 = 0
+            for ri < rc {
+                eprint("  ")
+                eprint(mod_resolve_name_at(&result, ri))
+                eprint(" = ")
+                eprintln(mod_resolve_version_at(&result, ri))
+                ri = ri + 1
+            }
+        }
+    } else {
+        const ec: i64 = mod_resolve_error_count(&result)
+        var ei: i64 = 0
+        for ei < ec {
+            eprint("error: ")
+            eprintln(mod_resolve_error_at(&result, ei))
+            ei = ei + 1
+        }
+        eprintln("vela mod resolve: resolution failed")
+        __libc_exit(1)
     }
 }
 
