@@ -1,0 +1,375 @@
+// t820_mono_registry.vl — Tests for monomorphization registry and type substitution.
+//
+// EXPECT: PASS mangle_single_arg
+// EXPECT: PASS mangle_multi_args
+// EXPECT: PASS type_name_prim_i64
+// EXPECT: PASS type_name_prim_string
+// EXPECT: PASS type_name_void
+// EXPECT: PASS type_name_struct
+// EXPECT: PASS type_name_enum
+// EXPECT: PASS type_name_ref
+// EXPECT: PASS type_name_type_param
+// EXPECT: PASS type_name_generic_inst
+// EXPECT: PASS registry_add_count
+// EXPECT: PASS registry_dedup
+// EXPECT: PASS registry_contains_found
+// EXPECT: PASS registry_contains_not_found
+// EXPECT: PASS registry_get_mangled
+// EXPECT: PASS registry_get_base
+// EXPECT: PASS substitute_type_param
+// EXPECT: PASS substitute_ref_wrapping
+// EXPECT: PASS substitute_non_matching
+// EXPECT: PASS substitute_void_passthrough
+// EXPECT: PASS substitute_prim_passthrough
+// EXPECT: PASS substitute_generic_inst
+// EXPECT: PASS type_name_slice
+// EXPECT: PASS type_name_array
+// EXPECT: PASS type_name_func
+// EXPECT: PASS type_name_trait
+// EXPECT: PASS type_name_error
+// EXPECT: PASS type_name_mut_ref
+// EXPECT: PASS substitute_slice
+// EXPECT: PASS substitute_func
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: i64) string
+fn str_eq(a: string, b: string) bool
+
+// Forward-declare mono module functions
+fn mono_mangle_name(base_name: string, type_args: &List<string>) string
+fn mono_type_name(t: &Type) string
+fn mono_substitute_type(t: &Type, param_names: &List<string>, concrete_types: &List<Type>) Type
+fn mono_registry_new() MonoRegistry
+fn mono_registry_add(reg: &mut MonoRegistry, base_name: string, type_args: &List<string>) string
+fn mono_registry_contains(reg: &MonoRegistry, base_name: string, type_args: &List<string>) bool
+fn mono_registry_count(reg: &MonoRegistry) i64
+fn mono_registry_get_mangled(reg: &MonoRegistry, idx: i64) string
+fn mono_registry_get_base(reg: &MonoRegistry, idx: i64) string
+
+// Forward-declare type constructors from checker/type_helpers
+fn mk_i64() Type
+fn mk_string() Type
+fn mk_void() Type
+
+// Forward-declare mono test helpers
+fn mono_mk_type_param(name: string) Type
+fn mono_mk_ref(elem: Type) Type
+fn mono_mk_generic_inst(name: string, args: List<Type>) Type
+fn mono_mk_struct(name: string) Type
+fn mono_mk_enum(name: string) Type
+fn mono_mk_slice(elem: Type) Type
+fn mono_mk_array(size: i64, elem: Type) Type
+fn mono_mk_mut_ref(elem: Type) Type
+fn mono_mk_func(name: string, params: List<Type>, ret: Type) Type
+fn mono_mk_trait(name: string) Type
+fn mono_mk_error() Type
+
+fn report(name: string, ok: bool) void {
+    if ok {
+        println(__vela_string_concat("PASS ", name))
+    } else {
+        println(__vela_string_concat("FAIL ", name))
+    }
+}
+
+fn test_mangle_single_arg() void {
+    var args = List<string>.new()
+    args.push("i64")
+    const result = mono_mangle_name("max", &args)
+    report("mangle_single_arg", str_eq(result, "max__i64"))
+}
+
+fn test_mangle_multi_args() void {
+    var args = List<string>.new()
+    args.push("i64")
+    args.push("string")
+    const result = mono_mangle_name("pair_new", &args)
+    report("mangle_multi_args", str_eq(result, "pair_new__i64_string"))
+}
+
+fn test_type_name_prim_i64() void {
+    const t = mk_i64()
+    const name = mono_type_name(&t)
+    report("type_name_prim_i64", str_eq(name, "i64"))
+}
+
+fn test_type_name_prim_string() void {
+    const t = mk_string()
+    const name = mono_type_name(&t)
+    report("type_name_prim_string", str_eq(name, "string"))
+}
+
+fn test_type_name_void() void {
+    const t = mk_void()
+    const name = mono_type_name(&t)
+    report("type_name_void", str_eq(name, "void"))
+}
+
+fn test_type_name_struct() void {
+    const t = mono_mk_struct("User")
+    const name = mono_type_name(&t)
+    report("type_name_struct", str_eq(name, "User"))
+}
+
+fn test_type_name_enum() void {
+    const t = mono_mk_enum("Color")
+    const name = mono_type_name(&t)
+    report("type_name_enum", str_eq(name, "Color"))
+}
+
+fn test_type_name_ref() void {
+    const inner = mk_i64()
+    const t = mono_mk_ref(inner)
+    const name = mono_type_name(&t)
+    report("type_name_ref", str_eq(name, "ref_i64"))
+}
+
+fn test_type_name_type_param() void {
+    const t = mono_mk_type_param("T")
+    const name = mono_type_name(&t)
+    report("type_name_type_param", str_eq(name, "T"))
+}
+
+fn test_type_name_generic_inst() void {
+    var args = List<Type>.new()
+    args.push(mk_i64())
+    const t = mono_mk_generic_inst("List", args)
+    const name = mono_type_name(&t)
+    report("type_name_generic_inst", str_eq(name, "List_i64"))
+}
+
+fn test_registry_add_count() void {
+    var reg = mono_registry_new()
+    var args1 = List<string>.new()
+    args1.push("i64")
+    mono_registry_add(&mut reg, "max", &args1)
+    var args2 = List<string>.new()
+    args2.push("string")
+    mono_registry_add(&mut reg, "max", &args2)
+    const c = mono_registry_count(&reg)
+    report("registry_add_count", c == 2)
+}
+
+fn test_registry_dedup() void {
+    var reg = mono_registry_new()
+    var args1 = List<string>.new()
+    args1.push("i64")
+    mono_registry_add(&mut reg, "max", &args1)
+    var args2 = List<string>.new()
+    args2.push("i64")
+    mono_registry_add(&mut reg, "max", &args2)
+    const c = mono_registry_count(&reg)
+    report("registry_dedup", c == 1)
+}
+
+fn test_registry_contains_found() void {
+    var reg = mono_registry_new()
+    var args = List<string>.new()
+    args.push("i64")
+    mono_registry_add(&mut reg, "max", &args)
+    var lookup_args = List<string>.new()
+    lookup_args.push("i64")
+    const found = mono_registry_contains(&reg, "max", &lookup_args)
+    report("registry_contains_found", found)
+}
+
+fn test_registry_contains_not_found() void {
+    var reg = mono_registry_new()
+    var args = List<string>.new()
+    args.push("i64")
+    mono_registry_add(&mut reg, "max", &args)
+    var lookup_args = List<string>.new()
+    lookup_args.push("f64")
+    const found = mono_registry_contains(&reg, "max", &lookup_args)
+    if found {
+        report("registry_contains_not_found", false)
+    } else {
+        report("registry_contains_not_found", true)
+    }
+}
+
+fn test_registry_get_mangled() void {
+    var reg = mono_registry_new()
+    var args = List<string>.new()
+    args.push("i64")
+    mono_registry_add(&mut reg, "serialize", &args)
+    const mangled = mono_registry_get_mangled(&reg, 0)
+    report("registry_get_mangled", str_eq(mangled, "serialize__i64"))
+}
+
+fn test_registry_get_base() void {
+    var reg = mono_registry_new()
+    var args = List<string>.new()
+    args.push("i64")
+    mono_registry_add(&mut reg, "serialize", &args)
+    const base = mono_registry_get_base(&reg, 0)
+    report("registry_get_base", str_eq(base, "serialize"))
+}
+
+fn test_substitute_type_param() void {
+    var param_names = List<string>.new()
+    param_names.push("T")
+    var concrete = List<Type>.new()
+    concrete.push(mk_i64())
+    const t = mono_mk_type_param("T")
+    const result = mono_substitute_type(&t, &param_names, &concrete)
+    const name = mono_type_name(&result)
+    report("substitute_type_param", str_eq(name, "i64"))
+}
+
+fn test_substitute_ref_wrapping() void {
+    var param_names = List<string>.new()
+    param_names.push("T")
+    var concrete = List<Type>.new()
+    concrete.push(mk_i64())
+    const inner = mono_mk_type_param("T")
+    const t = mono_mk_ref(inner)
+    const result = mono_substitute_type(&t, &param_names, &concrete)
+    const name = mono_type_name(&result)
+    report("substitute_ref_wrapping", str_eq(name, "ref_i64"))
+}
+
+fn test_substitute_non_matching() void {
+    var param_names = List<string>.new()
+    param_names.push("T")
+    var concrete = List<Type>.new()
+    concrete.push(mk_i64())
+    const t = mono_mk_type_param("X")
+    const result = mono_substitute_type(&t, &param_names, &concrete)
+    const name = mono_type_name(&result)
+    report("substitute_non_matching", str_eq(name, "X"))
+}
+
+fn test_substitute_void_passthrough() void {
+    var param_names = List<string>.new()
+    param_names.push("T")
+    var concrete = List<Type>.new()
+    concrete.push(mk_i64())
+    const t = mk_void()
+    const result = mono_substitute_type(&t, &param_names, &concrete)
+    const name = mono_type_name(&result)
+    report("substitute_void_passthrough", str_eq(name, "void"))
+}
+
+fn test_substitute_prim_passthrough() void {
+    var param_names = List<string>.new()
+    param_names.push("T")
+    var concrete = List<Type>.new()
+    concrete.push(mk_string())
+    const t = mk_i64()
+    const result = mono_substitute_type(&t, &param_names, &concrete)
+    const name = mono_type_name(&result)
+    report("substitute_prim_passthrough", str_eq(name, "i64"))
+}
+
+fn test_substitute_generic_inst() void {
+    var param_names = List<string>.new()
+    param_names.push("T")
+    var concrete = List<Type>.new()
+    concrete.push(mk_i64())
+    var inner_args = List<Type>.new()
+    inner_args.push(mono_mk_type_param("T"))
+    const t = mono_mk_generic_inst("List", inner_args)
+    const result = mono_substitute_type(&t, &param_names, &concrete)
+    const name = mono_type_name(&result)
+    report("substitute_generic_inst", str_eq(name, "List_i64"))
+}
+
+fn test_type_name_slice() void {
+    const t = mono_mk_slice(mk_i64())
+    const name = mono_type_name(&t)
+    report("type_name_slice", str_eq(name, "slice_i64"))
+}
+
+fn test_type_name_array() void {
+    const t = mono_mk_array(3, mk_i64())
+    const name = mono_type_name(&t)
+    report("type_name_array", str_eq(name, "array3_i64"))
+}
+
+fn test_type_name_func() void {
+    var params = List<Type>.new()
+    params.push(mk_i64())
+    const t = mono_mk_func("add", params, mk_i64())
+    const name = mono_type_name(&t)
+    report("type_name_func", str_eq(name, "fn_add"))
+}
+
+fn test_type_name_trait() void {
+    const t = mono_mk_trait("Serializable")
+    const name = mono_type_name(&t)
+    report("type_name_trait", str_eq(name, "trait_Serializable"))
+}
+
+fn test_type_name_error() void {
+    const t = mono_mk_error()
+    const name = mono_type_name(&t)
+    report("type_name_error", str_eq(name, "error"))
+}
+
+fn test_type_name_mut_ref() void {
+    const t = mono_mk_mut_ref(mk_string())
+    const name = mono_type_name(&t)
+    report("type_name_mut_ref", str_eq(name, "mutref_string"))
+}
+
+fn test_substitute_slice() void {
+    var param_names = List<string>.new()
+    param_names.push("T")
+    var concrete = List<Type>.new()
+    concrete.push(mk_string())
+    const inner = mono_mk_type_param("T")
+    const t = mono_mk_slice(inner)
+    const result = mono_substitute_type(&t, &param_names, &concrete)
+    const name = mono_type_name(&result)
+    report("substitute_slice", str_eq(name, "slice_string"))
+}
+
+fn test_substitute_func() void {
+    var param_names = List<string>.new()
+    param_names.push("T")
+    var concrete = List<Type>.new()
+    concrete.push(mk_i64())
+    var params = List<Type>.new()
+    params.push(mono_mk_type_param("T"))
+    const tp = mono_mk_type_param("T")
+    const t = mono_mk_func("identity", params, tp)
+    const result = mono_substitute_type(&t, &param_names, &concrete)
+    const name = mono_type_name(&result)
+    report("substitute_func", str_eq(name, "fn_identity"))
+}
+
+pub fn main() i64 {
+    test_mangle_single_arg()
+    test_mangle_multi_args()
+    test_type_name_prim_i64()
+    test_type_name_prim_string()
+    test_type_name_void()
+    test_type_name_struct()
+    test_type_name_enum()
+    test_type_name_ref()
+    test_type_name_type_param()
+    test_type_name_generic_inst()
+    test_registry_add_count()
+    test_registry_dedup()
+    test_registry_contains_found()
+    test_registry_contains_not_found()
+    test_registry_get_mangled()
+    test_registry_get_base()
+    test_substitute_type_param()
+    test_substitute_ref_wrapping()
+    test_substitute_non_matching()
+    test_substitute_void_passthrough()
+    test_substitute_prim_passthrough()
+    test_substitute_generic_inst()
+    test_type_name_slice()
+    test_type_name_array()
+    test_type_name_func()
+    test_type_name_trait()
+    test_type_name_error()
+    test_type_name_mut_ref()
+    test_substitute_slice()
+    test_substitute_func()
+    return 0
+}

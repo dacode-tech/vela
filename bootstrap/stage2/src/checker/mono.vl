@@ -1,0 +1,331 @@
+// checker/mono.vl — Monomorphization registry and type substitution engine.
+// Standalone module: tracks unique generic instantiations, produces mangled
+// names, and substitutes type parameters with concrete types.
+
+use types { Type, PrimType, RefTypeInfo, SliceTypeInfo, ArrayTypeInfo }
+use types { StructTypeInfo, EnumTypeInfo, FuncTypeInfo, GenericInstInfo }
+use types { TypeParamInfo, TraitTypeInfo, FieldInfo, VariantInfo }
+
+fn str_eq(a: string, b: string) bool
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: i64) string
+
+// MonoRegistry — parallel-list registry of unique generic instantiations (W-002).
+pub struct MonoRegistry {
+    entry_base_names: List<string>
+    entry_type_args: List<string>
+    entry_mangled: List<string>
+    count: i64
+}
+
+// Create an empty registry.
+pub fn mono_registry_new() MonoRegistry {
+    return MonoRegistry{
+        entry_base_names: List<string>.new(),
+        entry_type_args: List<string>.new(),
+        entry_mangled: List<string>.new(),
+        count: 0,
+    }
+}
+
+// Add a generic instantiation. Returns the mangled name.
+// Deduplicates: if (base_name, type_args_joined) already exists, returns existing.
+pub fn mono_registry_add(reg: &mut MonoRegistry, base_name: string, type_args: &List<string>) string {
+    const joined = mono_join_args(type_args)
+    // Check for existing entry
+    var i: i64 = 0
+    const n: i64 = reg.count
+    for i < n {
+        const existing_base = reg.entry_base_names[i]
+        const existing_args = reg.entry_type_args[i]
+        if str_eq(existing_base, base_name) {
+            if str_eq(existing_args, joined) {
+                return reg.entry_mangled[i]
+            }
+        }
+        i = i + 1
+    }
+    // Not found — add new entry
+    const mangled = mono_mangle_name(base_name, type_args)
+    reg.entry_base_names.push(base_name)
+    reg.entry_type_args.push(joined)
+    reg.entry_mangled.push(mangled)
+    reg.count = reg.count + 1
+    return mangled
+}
+
+// Check if a (base_name, type_args) instantiation is registered.
+pub fn mono_registry_contains(reg: &MonoRegistry, base_name: string, type_args: &List<string>) bool {
+    const joined = mono_join_args(type_args)
+    var i: i64 = 0
+    const n: i64 = reg.count
+    for i < n {
+        const existing_base = reg.entry_base_names[i]
+        const existing_args = reg.entry_type_args[i]
+        if str_eq(existing_base, base_name) {
+            if str_eq(existing_args, joined) {
+                return true
+            }
+        }
+        i = i + 1
+    }
+    return false
+}
+
+// Return the number of unique entries.
+pub fn mono_registry_count(reg: &MonoRegistry) i64 {
+    return reg.count
+}
+
+// Get mangled name at index.
+pub fn mono_registry_get_mangled(reg: &MonoRegistry, idx: i64) string {
+    return reg.entry_mangled[idx]
+}
+
+// Get base name at index.
+pub fn mono_registry_get_base(reg: &MonoRegistry, idx: i64) string {
+    return reg.entry_base_names[idx]
+}
+
+// Get type args string at index.
+pub fn mono_registry_get_args(reg: &MonoRegistry, idx: i64) string {
+    return reg.entry_type_args[idx]
+}
+
+// Produce a mangled name: base__arg1_arg2
+// e.g. "max" + ["i64"] → "max__i64"
+// e.g. "pair_new" + ["i64", "string"] → "pair_new__i64_string"
+pub fn mono_mangle_name(base_name: string, type_args: &List<string>) string {
+    var result = __vela_string_concat(base_name, "__")
+    const n: i64 = type_args.len()
+    var i: i64 = 0
+    for i < n {
+        if i > 0 {
+            result = __vela_string_concat(result, "_")
+        }
+        result = __vela_string_concat(result, type_args[i])
+        i = i + 1
+    }
+    return result
+}
+
+// Extract a name from a Type for use in mangling.
+pub fn mono_type_name(t: &Type) string {
+    match t {
+        Type.Prim(p) => {
+            return p.name
+        }
+        Type.Void => {
+            return "void"
+        }
+        Type.Struct(s) => {
+            return s.name
+        }
+        Type.Enum(e) => {
+            return e.name
+        }
+        Type.Ref(r) => {
+            const inner = mono_type_name(&r.elem)
+            if r.mutable {
+                return __vela_string_concat("mutref_", inner)
+            }
+            return __vela_string_concat("ref_", inner)
+        }
+        Type.Slice(s) => {
+            const inner = mono_type_name(&s.elem)
+            return __vela_string_concat("slice_", inner)
+        }
+        Type.Array(a) => {
+            const inner = mono_type_name(&a.elem)
+            var result = __vela_string_concat("array", __vela_i64_to_string(a.size))
+            result = __vela_string_concat(result, "_")
+            result = __vela_string_concat(result, inner)
+            return result
+        }
+        Type.TypeParam(tp) => {
+            return tp.name
+        }
+        Type.GenericInst(g) => {
+            var result = g.name
+            const n: i64 = g.args.len()
+            var i: i64 = 0
+            for i < n {
+                result = __vela_string_concat(result, "_")
+                const arg_name = mono_type_name(&g.args[i])
+                result = __vela_string_concat(result, arg_name)
+                i = i + 1
+            }
+            return result
+        }
+        Type.Func(f) => {
+            return __vela_string_concat("fn_", f.name)
+        }
+        Type.Trait(tr) => {
+            return __vela_string_concat("trait_", tr.name)
+        }
+        Type.Error => {
+            return "error"
+        }
+    }
+}
+
+// Walk a Type, replacing TypeParam whose name matches param_names[i]
+// with concrete_types[i]. Non-matching types pass through unchanged.
+pub fn mono_substitute_type(t: &Type, param_names: &List<string>, concrete_types: &List<Type>) Type {
+    match t {
+        Type.TypeParam(tp) => {
+            // Look up in param_names
+            const n: i64 = param_names.len()
+            var i: i64 = 0
+            for i < n {
+                if str_eq(tp.name, param_names[i]) {
+                    return concrete_types[i]
+                }
+                i = i + 1
+            }
+            // Not found — leave as-is
+            return Type.TypeParam(TypeParamInfo{ name: tp.name, bounds: tp.bounds })
+        }
+        Type.Ref(r) => {
+            const new_elem = mono_substitute_type(&r.elem, param_names, concrete_types)
+            return Type.Ref(RefTypeInfo{ mutable: r.mutable, elem: new_elem })
+        }
+        Type.Slice(s) => {
+            const new_elem = mono_substitute_type(&s.elem, param_names, concrete_types)
+            return Type.Slice(SliceTypeInfo{ elem: new_elem })
+        }
+        Type.Array(a) => {
+            const new_elem = mono_substitute_type(&a.elem, param_names, concrete_types)
+            return Type.Array(ArrayTypeInfo{ size: a.size, elem: new_elem })
+        }
+        Type.GenericInst(g) => {
+            var new_args = List<Type>.new()
+            const n: i64 = g.args.len()
+            var i: i64 = 0
+            for i < n {
+                const substituted = mono_substitute_type(&g.args[i], param_names, concrete_types)
+                new_args.push(substituted)
+                i = i + 1
+            }
+            return Type.GenericInst(GenericInstInfo{ name: g.name, args: new_args })
+        }
+        Type.Func(f) => {
+            var new_params = List<Type>.new()
+            const np: i64 = f.params.len()
+            var i: i64 = 0
+            for i < np {
+                const substituted = mono_substitute_type(&f.params[i], param_names, concrete_types)
+                new_params.push(substituted)
+                i = i + 1
+            }
+            const new_ret = mono_substitute_type(&f.ret, param_names, concrete_types)
+            return Type.Func(FuncTypeInfo{
+                name: f.name,
+                params: new_params,
+                ret: new_ret,
+                type_params: f.type_params,
+                effects: f.effects,
+            })
+        }
+        Type.Prim(p) => {
+            return Type.Prim(PrimType{ name: p.name })
+        }
+        Type.Void => {
+            return Type.Void
+        }
+        Type.Struct(s) => {
+            return Type.Struct(StructTypeInfo{
+                name: s.name,
+                fields: s.fields,
+                type_params: s.type_params,
+            })
+        }
+        Type.Enum(e) => {
+            return Type.Enum(EnumTypeInfo{
+                name: e.name,
+                variants: e.variants,
+                type_params: e.type_params,
+            })
+        }
+        Type.Trait(tr) => {
+            return Type.Trait(TraitTypeInfo{
+                name: tr.name,
+                methods: tr.methods,
+                type_params: tr.type_params,
+            })
+        }
+        Type.Error => {
+            return Type.Error
+        }
+    }
+}
+
+// Join type arg strings with "," separator.
+fn mono_join_args(type_args: &List<string>) string {
+    var result = ""
+    const n: i64 = type_args.len()
+    var i: i64 = 0
+    for i < n {
+        if i > 0 {
+            result = __vela_string_concat(result, ",")
+        }
+        result = __vela_string_concat(result, type_args[i])
+        i = i + 1
+    }
+    return result
+}
+
+// Test helper: create a TypeParam type.
+pub fn mono_mk_type_param(name: string) Type {
+    return Type.TypeParam(TypeParamInfo{ name: name, bounds: List<Type>.new() })
+}
+
+// Test helper: create an immutable Ref type wrapping elem.
+pub fn mono_mk_ref(elem: Type) Type {
+    return Type.Ref(RefTypeInfo{ mutable: false, elem: elem })
+}
+
+// Test helper: create a GenericInst type.
+pub fn mono_mk_generic_inst(name: string, args: List<Type>) Type {
+    return Type.GenericInst(GenericInstInfo{ name: name, args: args })
+}
+
+// Test helper: create a Struct type with just a name.
+pub fn mono_mk_struct(name: string) Type {
+    return Type.Struct(StructTypeInfo{ name: name, fields: List<FieldInfo>.new(), type_params: List<string>.new() })
+}
+
+// Test helper: create an Enum type with just a name.
+pub fn mono_mk_enum(name: string) Type {
+    return Type.Enum(EnumTypeInfo{ name: name, variants: List<VariantInfo>.new(), type_params: List<string>.new() })
+}
+
+// Test helper: create a Slice type.
+pub fn mono_mk_slice(elem: Type) Type {
+    return Type.Slice(SliceTypeInfo{ elem: elem })
+}
+
+// Test helper: create an Array type.
+pub fn mono_mk_array(size: i64, elem: Type) Type {
+    return Type.Array(ArrayTypeInfo{ size: size, elem: elem })
+}
+
+// Test helper: create a mutable Ref type.
+pub fn mono_mk_mut_ref(elem: Type) Type {
+    return Type.Ref(RefTypeInfo{ mutable: true, elem: elem })
+}
+
+// Test helper: create a Func type.
+pub fn mono_mk_func(name: string, params: List<Type>, ret: Type) Type {
+    return Type.Func(FuncTypeInfo{ name: name, params: params, ret: ret, type_params: List<string>.new(), effects: List<string>.new() })
+}
+
+// Test helper: create a Trait type.
+pub fn mono_mk_trait(name: string) Type {
+    return Type.Trait(TraitTypeInfo{ name: name, methods: List<FuncTypeInfo>.new(), type_params: List<string>.new() })
+}
+
+// Test helper: create an Error type.
+pub fn mono_mk_error() Type {
+    return Type.Error
+}
