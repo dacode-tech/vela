@@ -8,7 +8,7 @@ fn __tui_buf_store(buf: i64, offset: i64, value: i64) void
 fn __tui_buf_load(buf: i64, offset: i64) i64
 fn __tui_str_byte(s: string, idx: i64) i64
 fn strlen(s: string) u64
-fn json_structural_scan(input: string) i64
+fn json_structural_scan_gated(input: string) i64
 fn json_structural_count(handle: i64) i64
 fn json_structural_get(handle: i64, idx: i64) i64
 fn json_structural_char_at(input: string, handle: i64, idx: i64) i64
@@ -298,7 +298,7 @@ pub fn json_tape_from_structural(input: string, struct_handle: i64) i64 {
 
 // json_tape_build -- build tape from input string (scans structural first).
 pub fn json_tape_build(input: string) i64 {
-    const struct_handle: i64 = json_structural_scan(input)
+    const struct_handle: i64 = json_structural_scan_gated(input)
     return json_tape_from_structural(input, struct_handle)
 }
 

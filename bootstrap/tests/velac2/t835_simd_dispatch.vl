@@ -1,0 +1,214 @@
+// t835_simd_dispatch.vl — Tests for SIMD feature gate dispatch (S6)
+//
+// EXPECT: PASS gate_default_off
+// EXPECT: PASS gate_enable_uses_simd
+// EXPECT: PASS gate_disable_restores_scalar
+// EXPECT: PASS gate_results_match
+// EXPECT: PASS gate_non_structural_escape
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn strlen(s: string) u64
+
+// Gate API
+fn json_simd_accel_enable() void
+fn json_simd_accel_disable() void
+fn json_simd_accel_enabled() bool
+
+// Gated dispatch
+fn json_structural_scan_gated(input: string) i64
+fn json_structural_count_gated(handle: i64) i64
+fn json_structural_get_gated(handle: i64, idx: i64) i64
+
+// Direct scalar
+fn json_structural_scan(input: string) i64
+fn json_structural_count(handle: i64) i64
+fn json_structural_get(handle: i64, idx: i64) i64
+
+// Direct SIMD
+fn json_structural_scan_simd(input: string) i64
+fn json_structural_count_simd(handle: i64) i64
+fn json_structural_get_simd(handle: i64, idx: i64) i64
+
+// --- Helpers ---
+
+fn t835_cat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+fn t835_pass(name: string) void {
+    println(t835_cat("PASS ", name))
+}
+
+fn t835_fail(name: string) void {
+    println(t835_cat("FAIL ", name))
+}
+
+fn t835_report(name: string, ok: bool) void {
+    if ok {
+        t835_pass(name)
+        return
+    }
+    t835_fail(name)
+}
+
+// Compare two scan handles: same count and same positions.
+fn t835_handles_match(h1: i64, c1_fn_count: i64, h2: i64, c2_fn_count: i64) bool {
+    if c1_fn_count != c2_fn_count {
+        return false
+    }
+    var i: i64 = 0
+    for i < c1_fn_count {
+        const p1: i64 = json_structural_get_gated(h1, i)
+        const p2: i64 = json_structural_get(h2, i)
+        if p1 != p2 {
+            return false
+        }
+        i = i + 1
+    }
+    return true
+}
+
+// --- Tests ---
+
+fn test_gate_default_off() void {
+    // Feature should be off by default
+    const enabled: bool = json_simd_accel_enabled()
+    var ok: bool = enabled == false
+
+    // Gated scan should produce same results as scalar
+    if ok {
+        const input: string = "\{\"a\":1\}"
+        const h_gated: i64 = json_structural_scan_gated(input)
+        const h_scalar: i64 = json_structural_scan(input)
+        const c_gated: i64 = json_structural_count_gated(h_gated)
+        const c_scalar: i64 = json_structural_count(h_scalar)
+        if c_gated != c_scalar {
+            ok = false
+        }
+    }
+    t835_report("gate_default_off", ok)
+}
+
+fn test_gate_enable_uses_simd() void {
+    json_simd_accel_enable()
+    const enabled: bool = json_simd_accel_enabled()
+    var ok: bool = enabled == true
+
+    // Gated scan should match SIMD results
+    if ok {
+        const input: string = "\{\"name\":\"value\",\"key\":\"data\"\}"
+        const h_gated: i64 = json_structural_scan_gated(input)
+        const h_simd: i64 = json_structural_scan_simd(input)
+        const c_gated: i64 = json_structural_count_gated(h_gated)
+        const c_simd: i64 = json_structural_count_simd(h_simd)
+        if c_gated != c_simd {
+            ok = false
+        }
+        var i: i64 = 0
+        for i < c_gated {
+            if ok {
+                const p_gated: i64 = json_structural_get_gated(h_gated, i)
+                const p_simd: i64 = json_structural_get_simd(h_simd, i)
+                if p_gated != p_simd {
+                    ok = false
+                }
+            }
+            i = i + 1
+        }
+    }
+
+    json_simd_accel_disable()
+    t835_report("gate_enable_uses_simd", ok)
+}
+
+fn test_gate_disable_restores_scalar() void {
+    // Enable then disable — should be back to scalar
+    json_simd_accel_enable()
+    json_simd_accel_disable()
+    const enabled: bool = json_simd_accel_enabled()
+    var ok: bool = enabled == false
+
+    if ok {
+        const input: string = "[1,2,3]"
+        const h_gated: i64 = json_structural_scan_gated(input)
+        const h_scalar: i64 = json_structural_scan(input)
+        const c_gated: i64 = json_structural_count_gated(h_gated)
+        const c_scalar: i64 = json_structural_count(h_scalar)
+        if c_gated != c_scalar {
+            ok = false
+        }
+    }
+    t835_report("gate_disable_restores_scalar", ok)
+}
+
+fn test_gate_results_match() void {
+    // Both paths should produce identical results on the same input
+    const input: string = "\{\"name\":\"value\",\"key\":\"data\"\}"
+
+    // Scalar path (gate off)
+    json_simd_accel_disable()
+    const h_off: i64 = json_structural_scan_gated(input)
+    const c_off: i64 = json_structural_count_gated(h_off)
+
+    // SIMD path (gate on)
+    json_simd_accel_enable()
+    const h_on: i64 = json_structural_scan_gated(input)
+    const c_on: i64 = json_structural_count_gated(h_on)
+
+    var ok: bool = c_off == c_on
+    var i: i64 = 0
+    for i < c_off {
+        if ok {
+            const p_off: i64 = json_structural_get_gated(h_off, i)
+            const p_on: i64 = json_structural_get_gated(h_on, i)
+            if p_off != p_on {
+                ok = false
+            }
+        }
+        i = i + 1
+    }
+
+    json_simd_accel_disable()
+    t835_report("gate_results_match", ok)
+}
+
+fn test_gate_non_structural_escape() void {
+    // Regression: \n inside string (non-structural escaped char)
+    // Both gated paths must handle this correctly.
+    const input: string = "\{\"key\":\"val\\nue\"\}"
+
+    json_simd_accel_disable()
+    const h_scalar: i64 = json_structural_scan_gated(input)
+    const c_scalar: i64 = json_structural_count_gated(h_scalar)
+
+    json_simd_accel_enable()
+    const h_simd: i64 = json_structural_scan_gated(input)
+    const c_simd: i64 = json_structural_count_gated(h_simd)
+
+    var ok: bool = c_scalar == c_simd
+    var i: i64 = 0
+    for i < c_scalar {
+        if ok {
+            const p_s: i64 = json_structural_get_gated(h_scalar, i)
+            const p_m: i64 = json_structural_get_gated(h_simd, i)
+            if p_s != p_m {
+                ok = false
+            }
+        }
+        i = i + 1
+    }
+
+    json_simd_accel_disable()
+    t835_report("gate_non_structural_escape", ok)
+}
+
+// --- Entry ---
+
+pub fn __vela_user_main() void {
+    test_gate_default_off()
+    test_gate_enable_uses_simd()
+    test_gate_disable_restores_scalar()
+    test_gate_results_match()
+    test_gate_non_structural_escape()
+}

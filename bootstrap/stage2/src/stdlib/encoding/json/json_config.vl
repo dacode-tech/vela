@@ -9,15 +9,21 @@
 
 @feature("json_naive", default = true, desc = "Simple recursive-descent JSON parser (RFC 8259)")
 @feature("json_simd", default = false, desc = "simdjson-inspired high-performance JSON parser")
+@feature("json_simd_accel", default = false, desc = "SIMD-accelerated structural indexer for tier2 parser")
 
 // NOTE: json_naive and json_simd are mutually exclusive.
 // The build system maps these features to --define json_tier=1 or json_tier=2.
 // When json_simd is enabled, json_naive should be disabled.
 //
+// json_simd_accel gates the SIMD structural indexer within tier2.
+// When enabled, json_structural_scan_gated() dispatches to the SIMD path
+// instead of scalar. Requires ARM NEON or x86 SSE2 at runtime.
+//
 // .velaconfig example:
 //   [features]
 //   json_naive = false
 //   json_simd = true
+//   json_simd_accel = true
 //
 // Build mapping:
 //   json_naive=true  → bazel build --define json_tier=1  (default)

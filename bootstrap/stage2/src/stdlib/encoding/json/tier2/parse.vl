@@ -17,7 +17,7 @@ fn json_skip_string(input: string, pos: i64) i64
 fn json_skip_number(input: string, pos: i64) i64
 fn json_cat(a: string, b: string) string
 fn str_eq(a: string, b: string) i64
-fn json_structural_scan(input: string) i64
+fn json_structural_scan_gated(input: string) i64
 fn json_structural_count(handle: i64) i64
 fn json_structural_get(handle: i64, idx: i64) i64
 fn json_structural_char_at(input: string, handle: i64, idx: i64) i64
@@ -333,7 +333,7 @@ pub fn json_validate(input: string) bool {
     if len == 0 { return false }
     var p: i64 = json_skip_whitespace(input, 0)
     if p >= len { return false }
-    const handle: i64 = json_structural_scan(input)
+    const handle: i64 = json_structural_scan_gated(input)
     if not json_structural_valid(input, handle) { return false }
     const end: i64 = json_skip_value(input, p)
     const final_pos: i64 = json_skip_whitespace(input, end)

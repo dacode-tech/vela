@@ -575,6 +575,7 @@ llc_object(
     "tui_buffer_helpers.ll",
     "simd_intrinsics.ll",
     "simd_json_scan.ll",
+    "simd_feature_gate.ll",
 ]]
 
 # Platform-specific fs_helpers (struct stat / dirent layout, errno location)
@@ -686,6 +687,7 @@ filegroup(
         ":s2rt_tui_buffer_helpers",
         ":s2rt_simd_intrinsics",
         ":s2rt_simd_json_scan",
+        ":s2rt_simd_feature_gate",
         # DEC-039 pf-4d-A: isolated_dispatch_shims removed here.
         # stage2_lib now provides the real velac2-compiled
         # __vela_isolated_dispatch_call / register_module symbols;
@@ -724,6 +726,7 @@ filegroup(
         ":s2rt_tui_buffer_helpers",
         ":s2rt_simd_intrinsics",
         ":s2rt_simd_json_scan",
+        ":s2rt_simd_feature_gate",
         # DEC-039 pf-4d-A: shim KEPT here because tests using this
         # filegroup don't link stage2_lib (e.g. t630/t632 — codegen
         # smoke tests that declare @isolated foreign blocks but never
@@ -764,6 +767,7 @@ filegroup(
         ":s2rt_tui_buffer_helpers",
         ":s2rt_simd_intrinsics",
         ":s2rt_simd_json_scan",
+        ":s2rt_simd_feature_gate",
         ":s2rt_isolated_dispatch_shims",
         ":s2rt_isolated_worker_main_shim",
     ],
