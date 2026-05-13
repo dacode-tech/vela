@@ -1,0 +1,172 @@
+// codegen/simd.vl -- LLVM vector type bindings and SIMD helpers.
+// Provides: type construction, splat constants, insert/extract element,
+// shuffle vector, and vector-type queries.
+//
+// Task: S1 — SIMD vector type bindings
+// References: DEC-037 (FFI), DEC-126 (compiler layout)
+// All LLVM handles are u64 (velac2 ABI). Standalone pub fns prefixed with simd_.
+
+fn println(s: string) void
+fn eprintln(s: string) void
+
+// -- LLVM C API declarations (link-time resolved) --
+
+// Types
+fn LLVMVectorType(elem_type: u64, count: u64) u64
+fn LLVMGetVectorSize(vector_type: u64) u64
+fn LLVMGetElementType(ty: u64) u64
+
+// Context-dependent scalar types
+fn LLVMInt1TypeInContext(ctx: u64) u64
+fn LLVMInt8TypeInContext(ctx: u64) u64
+fn LLVMInt16TypeInContext(ctx: u64) u64
+fn LLVMInt32TypeInContext(ctx: u64) u64
+fn LLVMInt64TypeInContext(ctx: u64) u64
+
+// Constants
+fn LLVMConstInt(ty: u64, val: u64, sign_ext: u64) u64
+fn LLVMConstNull(ty: u64) u64
+fn LLVMGetUndef(ty: u64) u64
+fn LLVMConstInsertElement(vec: u64, val: u64, idx: u64) u64
+fn LLVMConstExtractElement(vec: u64, idx: u64) u64
+
+// Builder instructions
+fn LLVMBuildInsertElement(builder: u64, vec: u64, val: u64, idx: u64, name: string) u64
+fn LLVMBuildExtractElement(builder: u64, vec: u64, idx: u64, name: string) u64
+fn LLVMBuildShuffleVector(builder: u64, v1: u64, v2: u64, mask: u64, name: string) u64
+
+// ============================================================
+// Vector type construction
+// ============================================================
+
+/// Creates a fixed-vector type: <num_elems x elem_type>.
+pub fn simd_vector_type(elem_type: u64, num_elems: u64) u64 {
+    return LLVMVectorType(elem_type, num_elems)
+}
+
+/// Returns the lane count of a vector type.
+pub fn simd_vector_size(vec_ty: u64) u64 {
+    return LLVMGetVectorSize(vec_ty)
+}
+
+/// Returns the element (scalar) type of a vector type.
+pub fn simd_elem_type(vec_ty: u64) u64 {
+    return LLVMGetElementType(vec_ty)
+}
+
+// ============================================================
+// Common 128-bit vector types
+// ============================================================
+
+/// Returns <16 x i8> type (128-bit vector of bytes).
+pub fn simd_v128_i8_type(ctx: u64) u64 {
+    const i8_ty: u64 = LLVMInt8TypeInContext(ctx)
+    return LLVMVectorType(i8_ty, 16)
+}
+
+/// Returns <8 x i16> type (128-bit vector of i16).
+pub fn simd_v128_i16_type(ctx: u64) u64 {
+    const i16_ty: u64 = LLVMInt16TypeInContext(ctx)
+    return LLVMVectorType(i16_ty, 8)
+}
+
+/// Returns <4 x i32> type (128-bit vector of i32).
+pub fn simd_v128_i32_type(ctx: u64) u64 {
+    const i32_ty: u64 = LLVMInt32TypeInContext(ctx)
+    return LLVMVectorType(i32_ty, 4)
+}
+
+/// Returns <2 x i64> type (128-bit vector of i64).
+pub fn simd_v128_i64_type(ctx: u64) u64 {
+    const i64_ty: u64 = LLVMInt64TypeInContext(ctx)
+    return LLVMVectorType(i64_ty, 2)
+}
+
+// ============================================================
+// Common 256-bit vector types (AVX2)
+// ============================================================
+
+/// Returns <32 x i8> type (256-bit vector of bytes).
+pub fn simd_v256_i8_type(ctx: u64) u64 {
+    const i8_ty: u64 = LLVMInt8TypeInContext(ctx)
+    return LLVMVectorType(i8_ty, 32)
+}
+
+// ============================================================
+// Constant splat construction (no builder needed)
+// ============================================================
+
+/// Creates a <16 x i8> constant with all lanes set to val.
+/// Uses LLVMGetUndef + 16x LLVMConstInsertElement (pure constant, no builder).
+pub fn simd_const_splat_i8(ctx: u64, val: u64) u64 {
+    const vec_ty: u64 = LLVMVectorType(LLVMInt8TypeInContext(ctx), 16)
+    const i8_ty: u64 = LLVMInt8TypeInContext(ctx)
+    const i32_ty: u64 = LLVMInt32TypeInContext(ctx)
+    const scalar: u64 = LLVMConstInt(i8_ty, val, 0)
+    var vec: u64 = LLVMGetUndef(vec_ty)
+    vec = LLVMConstInsertElement(vec, scalar, LLVMConstInt(i32_ty, 0, 0))
+    vec = LLVMConstInsertElement(vec, scalar, LLVMConstInt(i32_ty, 1, 0))
+    vec = LLVMConstInsertElement(vec, scalar, LLVMConstInt(i32_ty, 2, 0))
+    vec = LLVMConstInsertElement(vec, scalar, LLVMConstInt(i32_ty, 3, 0))
+    vec = LLVMConstInsertElement(vec, scalar, LLVMConstInt(i32_ty, 4, 0))
+    vec = LLVMConstInsertElement(vec, scalar, LLVMConstInt(i32_ty, 5, 0))
+    vec = LLVMConstInsertElement(vec, scalar, LLVMConstInt(i32_ty, 6, 0))
+    vec = LLVMConstInsertElement(vec, scalar, LLVMConstInt(i32_ty, 7, 0))
+    vec = LLVMConstInsertElement(vec, scalar, LLVMConstInt(i32_ty, 8, 0))
+    vec = LLVMConstInsertElement(vec, scalar, LLVMConstInt(i32_ty, 9, 0))
+    vec = LLVMConstInsertElement(vec, scalar, LLVMConstInt(i32_ty, 10, 0))
+    vec = LLVMConstInsertElement(vec, scalar, LLVMConstInt(i32_ty, 11, 0))
+    vec = LLVMConstInsertElement(vec, scalar, LLVMConstInt(i32_ty, 12, 0))
+    vec = LLVMConstInsertElement(vec, scalar, LLVMConstInt(i32_ty, 13, 0))
+    vec = LLVMConstInsertElement(vec, scalar, LLVMConstInt(i32_ty, 14, 0))
+    vec = LLVMConstInsertElement(vec, scalar, LLVMConstInt(i32_ty, 15, 0))
+    return vec
+}
+
+// ============================================================
+// Builder-based splat construction (emits IR instructions)
+// ============================================================
+
+/// Creates a <16 x i8> splat via builder instructions (LLVMBuildInsertElement).
+/// Emits 16 insert instructions; useful when val is a runtime value.
+pub fn simd_build_splat_i8(builder: u64, ctx: u64, val: u64) u64 {
+    const vec_ty: u64 = LLVMVectorType(LLVMInt8TypeInContext(ctx), 16)
+    const i32_ty: u64 = LLVMInt32TypeInContext(ctx)
+    var vec: u64 = LLVMGetUndef(vec_ty)
+    vec = LLVMBuildInsertElement(builder, vec, val, LLVMConstInt(i32_ty, 0, 0), "splat0")
+    vec = LLVMBuildInsertElement(builder, vec, val, LLVMConstInt(i32_ty, 1, 0), "splat1")
+    vec = LLVMBuildInsertElement(builder, vec, val, LLVMConstInt(i32_ty, 2, 0), "splat2")
+    vec = LLVMBuildInsertElement(builder, vec, val, LLVMConstInt(i32_ty, 3, 0), "splat3")
+    vec = LLVMBuildInsertElement(builder, vec, val, LLVMConstInt(i32_ty, 4, 0), "splat4")
+    vec = LLVMBuildInsertElement(builder, vec, val, LLVMConstInt(i32_ty, 5, 0), "splat5")
+    vec = LLVMBuildInsertElement(builder, vec, val, LLVMConstInt(i32_ty, 6, 0), "splat6")
+    vec = LLVMBuildInsertElement(builder, vec, val, LLVMConstInt(i32_ty, 7, 0), "splat7")
+    vec = LLVMBuildInsertElement(builder, vec, val, LLVMConstInt(i32_ty, 8, 0), "splat8")
+    vec = LLVMBuildInsertElement(builder, vec, val, LLVMConstInt(i32_ty, 9, 0), "splat9")
+    vec = LLVMBuildInsertElement(builder, vec, val, LLVMConstInt(i32_ty, 10, 0), "splat10")
+    vec = LLVMBuildInsertElement(builder, vec, val, LLVMConstInt(i32_ty, 11, 0), "splat11")
+    vec = LLVMBuildInsertElement(builder, vec, val, LLVMConstInt(i32_ty, 12, 0), "splat12")
+    vec = LLVMBuildInsertElement(builder, vec, val, LLVMConstInt(i32_ty, 13, 0), "splat13")
+    vec = LLVMBuildInsertElement(builder, vec, val, LLVMConstInt(i32_ty, 14, 0), "splat14")
+    vec = LLVMBuildInsertElement(builder, vec, val, LLVMConstInt(i32_ty, 15, 0), "splat15")
+    return vec
+}
+
+// ============================================================
+// Builder instruction wrappers
+// ============================================================
+
+/// Wraps LLVMBuildInsertElement — insert a scalar into a vector lane.
+pub fn simd_build_insert(builder: u64, vec: u64, val: u64, idx: u64, name: string) u64 {
+    return LLVMBuildInsertElement(builder, vec, val, idx, name)
+}
+
+/// Wraps LLVMBuildExtractElement — extract a scalar from a vector lane.
+pub fn simd_build_extract(builder: u64, vec: u64, idx: u64, name: string) u64 {
+    return LLVMBuildExtractElement(builder, vec, idx, name)
+}
+
+/// Wraps LLVMBuildShuffleVector — shuffle two vectors with a mask.
+pub fn simd_build_shuffle(builder: u64, v1: u64, v2: u64, mask: u64, name: string) u64 {
+    return LLVMBuildShuffleVector(builder, v1, v2, mask, name)
+}
