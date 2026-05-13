@@ -1,0 +1,224 @@
+// t824_mono_trait.vl — Tests for monomorphization trait method resolution.
+//
+// EXPECT: PASS resolver_new_empty
+// EXPECT: PASS register_impl
+// EXPECT: PASS register_impl_dedup
+// EXPECT: PASS has_impl_true
+// EXPECT: PASS has_impl_false
+// EXPECT: PASS register_method
+// EXPECT: PASS register_method_dedup
+// EXPECT: PASS resolve_method_found
+// EXPECT: PASS resolve_method_no_impl
+// EXPECT: PASS resolve_method_no_method
+// EXPECT: PASS resolve_multi
+// EXPECT: PASS resolve_different_traits
+// EXPECT: PASS get_impl_at
+// EXPECT: PASS get_method_at
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn str_eq(a: string, b: string) bool
+
+// Forward-declare mono_trait module functions
+fn mono_trait_resolver_new() MonoTraitResolver
+fn mono_trait_register_impl(resolver: &mut MonoTraitResolver, type_name: string, trait_name: string) void
+fn mono_trait_register_method(resolver: &mut MonoTraitResolver, type_name: string, trait_name: string, method_name: string) void
+fn mono_trait_has_impl(resolver: &MonoTraitResolver, type_name: string, trait_name: string) bool
+fn mono_trait_get_impl_count(resolver: &MonoTraitResolver) i64
+fn mono_trait_get_method_count(resolver: &MonoTraitResolver) i64
+fn mono_trait_resolve_method(resolver: &MonoTraitResolver, concrete_type: string, trait_name: string, method_name: string) string
+fn mono_trait_resolve_all(resolver: &MonoTraitResolver, param_name: string, concrete_type: string, trait_name: string, methods: &List<string>) List<string>
+fn mono_trait_get_impl_type(resolver: &MonoTraitResolver, idx: i64) string
+fn mono_trait_get_impl_trait(resolver: &MonoTraitResolver, idx: i64) string
+fn mono_trait_get_method_at(resolver: &MonoTraitResolver, idx: i64) string
+fn mono_trait_get_method_type_at(resolver: &MonoTraitResolver, idx: i64) string
+fn mono_trait_get_method_trait_at(resolver: &MonoTraitResolver, idx: i64) string
+
+fn report(name: string, ok: bool) void {
+    if ok {
+        println(__vela_string_concat("PASS ", name))
+    } else {
+        println(__vela_string_concat("FAIL ", name))
+    }
+}
+
+// Test: new resolver has both counts 0
+fn test_resolver_new_empty() void {
+    var resolver = mono_trait_resolver_new()
+    const ic: i64 = mono_trait_get_impl_count(&resolver)
+    const mc: i64 = mono_trait_get_method_count(&resolver)
+    var ok: bool = ic == 0
+    if ok {
+        ok = mc == 0
+    }
+    report("resolver_new_empty", ok)
+}
+
+// Test: register one impl, count is 1
+fn test_register_impl() void {
+    var resolver = mono_trait_resolver_new()
+    mono_trait_register_impl(&mut resolver, "User", "Serializable")
+    const cnt: i64 = mono_trait_get_impl_count(&resolver)
+    report("register_impl", cnt == 1)
+}
+
+// Test: same impl twice, count stays 1
+fn test_register_impl_dedup() void {
+    var resolver = mono_trait_resolver_new()
+    mono_trait_register_impl(&mut resolver, "User", "Serializable")
+    mono_trait_register_impl(&mut resolver, "User", "Serializable")
+    const cnt: i64 = mono_trait_get_impl_count(&resolver)
+    report("register_impl_dedup", cnt == 1)
+}
+
+// Test: has_impl returns true for registered impl
+fn test_has_impl_true() void {
+    var resolver = mono_trait_resolver_new()
+    mono_trait_register_impl(&mut resolver, "User", "Serializable")
+    const has: bool = mono_trait_has_impl(&resolver, "User", "Serializable")
+    report("has_impl_true", has)
+}
+
+// Test: has_impl returns false for unregistered impl
+fn test_has_impl_false() void {
+    var resolver = mono_trait_resolver_new()
+    mono_trait_register_impl(&mut resolver, "User", "Serializable")
+    const has: bool = mono_trait_has_impl(&resolver, "Config", "Serializable")
+    report("has_impl_false", has == false)
+}
+
+// Test: register one method, count is 1
+fn test_register_method() void {
+    var resolver = mono_trait_resolver_new()
+    mono_trait_register_method(&mut resolver, "User", "Serializable", "serialize")
+    const cnt: i64 = mono_trait_get_method_count(&resolver)
+    report("register_method", cnt == 1)
+}
+
+// Test: same method twice, count stays 1
+fn test_register_method_dedup() void {
+    var resolver = mono_trait_resolver_new()
+    mono_trait_register_method(&mut resolver, "User", "Serializable", "serialize")
+    mono_trait_register_method(&mut resolver, "User", "Serializable", "serialize")
+    const cnt: i64 = mono_trait_get_method_count(&resolver)
+    report("register_method_dedup", cnt == 1)
+}
+
+// Test: resolve method returns "User.serialize"
+fn test_resolve_method_found() void {
+    var resolver = mono_trait_resolver_new()
+    mono_trait_register_impl(&mut resolver, "User", "Serializable")
+    mono_trait_register_method(&mut resolver, "User", "Serializable", "serialize")
+    const sym: string = mono_trait_resolve_method(&resolver, "User", "Serializable", "serialize")
+    report("resolve_method_found", str_eq(sym, "User.serialize"))
+}
+
+// Test: resolve returns "" when type doesn't impl trait
+fn test_resolve_method_no_impl() void {
+    var resolver = mono_trait_resolver_new()
+    mono_trait_register_method(&mut resolver, "User", "Serializable", "serialize")
+    const sym: string = mono_trait_resolve_method(&resolver, "User", "Serializable", "serialize")
+    report("resolve_method_no_impl", str_eq(sym, ""))
+}
+
+// Test: resolve returns "" when method not registered
+fn test_resolve_method_no_method() void {
+    var resolver = mono_trait_resolver_new()
+    mono_trait_register_impl(&mut resolver, "User", "Serializable")
+    const sym: string = mono_trait_resolve_method(&resolver, "User", "Serializable", "serialize")
+    report("resolve_method_no_method", str_eq(sym, ""))
+}
+
+// Test: multiple types/traits resolve correctly
+fn test_resolve_multi() void {
+    var resolver = mono_trait_resolver_new()
+    mono_trait_register_impl(&mut resolver, "User", "Serializable")
+    mono_trait_register_impl(&mut resolver, "Config", "Serializable")
+    mono_trait_register_method(&mut resolver, "User", "Serializable", "serialize")
+    mono_trait_register_method(&mut resolver, "Config", "Serializable", "serialize")
+    const sym1: string = mono_trait_resolve_method(&resolver, "User", "Serializable", "serialize")
+    const sym2: string = mono_trait_resolve_method(&resolver, "Config", "Serializable", "serialize")
+    var ok: bool = str_eq(sym1, "User.serialize")
+    if ok {
+        ok = str_eq(sym2, "Config.serialize")
+    }
+    report("resolve_multi", ok)
+}
+
+// Test: User:Serializable vs User:Eq resolve different methods
+fn test_resolve_different_traits() void {
+    var resolver = mono_trait_resolver_new()
+    mono_trait_register_impl(&mut resolver, "User", "Serializable")
+    mono_trait_register_impl(&mut resolver, "User", "Eq")
+    mono_trait_register_method(&mut resolver, "User", "Serializable", "serialize")
+    mono_trait_register_method(&mut resolver, "User", "Eq", "eq")
+    const sym1: string = mono_trait_resolve_method(&resolver, "User", "Serializable", "serialize")
+    const sym2: string = mono_trait_resolve_method(&resolver, "User", "Eq", "eq")
+    var ok: bool = str_eq(sym1, "User.serialize")
+    if ok {
+        ok = str_eq(sym2, "User.eq")
+    }
+    report("resolve_different_traits", ok)
+}
+
+// Test: get impl info at index
+fn test_get_impl_at() void {
+    var resolver = mono_trait_resolver_new()
+    mono_trait_register_impl(&mut resolver, "User", "Serializable")
+    mono_trait_register_impl(&mut resolver, "Config", "Eq")
+    const t0: string = mono_trait_get_impl_type(&resolver, 0)
+    const tr0: string = mono_trait_get_impl_trait(&resolver, 0)
+    const t1: string = mono_trait_get_impl_type(&resolver, 1)
+    const tr1: string = mono_trait_get_impl_trait(&resolver, 1)
+    var ok: bool = str_eq(t0, "User")
+    if ok {
+        ok = str_eq(tr0, "Serializable")
+    }
+    if ok {
+        ok = str_eq(t1, "Config")
+    }
+    if ok {
+        ok = str_eq(tr1, "Eq")
+    }
+    report("get_impl_at", ok)
+}
+
+// Test: get method info at index
+fn test_get_method_at() void {
+    var resolver = mono_trait_resolver_new()
+    mono_trait_register_method(&mut resolver, "User", "Serializable", "serialize")
+    mono_trait_register_method(&mut resolver, "Config", "Eq", "eq")
+    const m0: string = mono_trait_get_method_at(&resolver, 0)
+    const mt0: string = mono_trait_get_method_type_at(&resolver, 0)
+    const mtr0: string = mono_trait_get_method_trait_at(&resolver, 0)
+    const m1: string = mono_trait_get_method_at(&resolver, 1)
+    var ok: bool = str_eq(m0, "serialize")
+    if ok {
+        ok = str_eq(mt0, "User")
+    }
+    if ok {
+        ok = str_eq(mtr0, "Serializable")
+    }
+    if ok {
+        ok = str_eq(m1, "eq")
+    }
+    report("get_method_at", ok)
+}
+
+pub fn main() i64 {
+    test_resolver_new_empty()
+    test_register_impl()
+    test_register_impl_dedup()
+    test_has_impl_true()
+    test_has_impl_false()
+    test_register_method()
+    test_register_method_dedup()
+    test_resolve_method_found()
+    test_resolve_method_no_impl()
+    test_resolve_method_no_method()
+    test_resolve_multi()
+    test_resolve_different_traits()
+    test_get_impl_at()
+    test_get_method_at()
+    return 0
+}

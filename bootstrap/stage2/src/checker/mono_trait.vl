@@ -1,0 +1,179 @@
+// checker/mono_trait.vl — Trait method resolution for monomorphized generic calls.
+// Given a concrete type, trait name, and method name, resolves the LLVM symbol
+// for the concrete implementation (e.g., T=User, Serializable.serialize → "User.serialize").
+// Uses W-002 parallel-list pattern for impl and method tracking.
+
+fn str_eq(a: string, b: string) bool
+fn __vela_string_concat(a: string, b: string) string
+
+// MonoTraitResolver — tracks which concrete types implement which traits,
+// and which methods each (type, trait) pair provides.
+pub struct MonoTraitResolver {
+    // Impl tracking: type implements trait
+    impl_type_names: List<string>
+    impl_trait_names: List<string>
+    impl_count: i64
+
+    // Method tracking: type's trait method implementations
+    method_type_names: List<string>
+    method_trait_names: List<string>
+    method_names: List<string>
+    method_count: i64
+}
+
+// Create an empty resolver.
+pub fn mono_trait_resolver_new() MonoTraitResolver {
+    return MonoTraitResolver{
+        impl_type_names: List<string>.new(),
+        impl_trait_names: List<string>.new(),
+        impl_count: 0,
+        method_type_names: List<string>.new(),
+        method_trait_names: List<string>.new(),
+        method_names: List<string>.new(),
+        method_count: 0,
+    }
+}
+
+// Register that a concrete type implements a trait.
+// Dedup: if already registered, no-op.
+pub fn mono_trait_register_impl(resolver: &mut MonoTraitResolver, type_name: string, trait_name: string) void {
+    var i: i64 = 0
+    const n: i64 = resolver.impl_count
+    for i < n {
+        const existing_type: string = resolver.impl_type_names[i]
+        const existing_trait: string = resolver.impl_trait_names[i]
+        if str_eq(existing_type, type_name) {
+            if str_eq(existing_trait, trait_name) {
+                return
+            }
+        }
+        i = i + 1
+    }
+    resolver.impl_type_names.push(type_name)
+    resolver.impl_trait_names.push(trait_name)
+    resolver.impl_count = resolver.impl_count + 1
+    return
+}
+
+// Register a method implementation for a (type, trait) pair.
+// Dedup: if (type, trait, method) already registered, no-op.
+pub fn mono_trait_register_method(resolver: &mut MonoTraitResolver, type_name: string, trait_name: string, method_name: string) void {
+    var i: i64 = 0
+    const n: i64 = resolver.method_count
+    for i < n {
+        const existing_type: string = resolver.method_type_names[i]
+        const existing_trait: string = resolver.method_trait_names[i]
+        const existing_method: string = resolver.method_names[i]
+        if str_eq(existing_type, type_name) {
+            if str_eq(existing_trait, trait_name) {
+                if str_eq(existing_method, method_name) {
+                    return
+                }
+            }
+        }
+        i = i + 1
+    }
+    resolver.method_type_names.push(type_name)
+    resolver.method_trait_names.push(trait_name)
+    resolver.method_names.push(method_name)
+    resolver.method_count = resolver.method_count + 1
+    return
+}
+
+// Check if a concrete type implements a trait.
+pub fn mono_trait_has_impl(resolver: &MonoTraitResolver, type_name: string, trait_name: string) bool {
+    var i: i64 = 0
+    const n: i64 = resolver.impl_count
+    for i < n {
+        const existing_type: string = resolver.impl_type_names[i]
+        const existing_trait: string = resolver.impl_trait_names[i]
+        if str_eq(existing_type, type_name) {
+            if str_eq(existing_trait, trait_name) {
+                return true
+            }
+        }
+        i = i + 1
+    }
+    return false
+}
+
+// Return the number of registered impls.
+pub fn mono_trait_get_impl_count(resolver: &MonoTraitResolver) i64 {
+    return resolver.impl_count
+}
+
+// Return the number of registered methods.
+pub fn mono_trait_get_method_count(resolver: &MonoTraitResolver) i64 {
+    return resolver.method_count
+}
+
+// Resolve a trait method call to a concrete LLVM symbol.
+// Returns "ConcreteType.method_name" if the type implements the trait and method is registered.
+// Returns "" if not found.
+pub fn mono_trait_resolve_method(resolver: &MonoTraitResolver, concrete_type: string, trait_name: string, method_name: string) string {
+    // First check that the type implements the trait
+    const has: bool = mono_trait_has_impl(resolver, concrete_type, trait_name)
+    if has == false {
+        return ""
+    }
+    // Then check that the method is registered for this (type, trait)
+    var i: i64 = 0
+    const n: i64 = resolver.method_count
+    for i < n {
+        const mt: string = resolver.method_type_names[i]
+        const mtr: string = resolver.method_trait_names[i]
+        const mn: string = resolver.method_names[i]
+        if str_eq(mt, concrete_type) {
+            if str_eq(mtr, trait_name) {
+                if str_eq(mn, method_name) {
+                    // Build "ConcreteType.method_name"
+                    const dot_method: string = __vela_string_concat(".", method_name)
+                    const symbol: string = __vela_string_concat(concrete_type, dot_method)
+                    return symbol
+                }
+            }
+        }
+        i = i + 1
+    }
+    return ""
+}
+
+// Resolve all methods for a type param mapped to a concrete type.
+// Returns a list of resolved symbol names (empty strings for unresolved).
+pub fn mono_trait_resolve_all(resolver: &MonoTraitResolver, param_name: string, concrete_type: string, trait_name: string, methods: &List<string>) List<string> {
+    var results = List<string>.new()
+    const n: i64 = methods.len()
+    var i: i64 = 0
+    for i < n {
+        const method_name: string = methods[i]
+        const resolved: string = mono_trait_resolve_method(resolver, concrete_type, trait_name, method_name)
+        results.push(resolved)
+        i = i + 1
+    }
+    return results
+}
+
+// Get impl type name at index.
+pub fn mono_trait_get_impl_type(resolver: &MonoTraitResolver, idx: i64) string {
+    return resolver.impl_type_names[idx]
+}
+
+// Get impl trait name at index.
+pub fn mono_trait_get_impl_trait(resolver: &MonoTraitResolver, idx: i64) string {
+    return resolver.impl_trait_names[idx]
+}
+
+// Get method name at index.
+pub fn mono_trait_get_method_at(resolver: &MonoTraitResolver, idx: i64) string {
+    return resolver.method_names[idx]
+}
+
+// Get method type name at index.
+pub fn mono_trait_get_method_type_at(resolver: &MonoTraitResolver, idx: i64) string {
+    return resolver.method_type_names[idx]
+}
+
+// Get method trait name at index.
+pub fn mono_trait_get_method_trait_at(resolver: &MonoTraitResolver, idx: i64) string {
+    return resolver.method_trait_names[idx]
+}
