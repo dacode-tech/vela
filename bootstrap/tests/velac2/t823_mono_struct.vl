@@ -1,0 +1,252 @@
+// t823_mono_struct.vl — Tests for monomorphization struct registry.
+//
+// EXPECT: PASS registry_new_empty
+// EXPECT: PASS register_one
+// EXPECT: PASS register_dedup
+// EXPECT: PASS register_multi
+// EXPECT: PASS get_base
+// EXPECT: PASS get_mangled
+// EXPECT: PASS get_field_count
+// EXPECT: PASS lookup_found
+// EXPECT: PASS lookup_not_found
+// EXPECT: PASS needs_emit_true
+// EXPECT: PASS needs_emit_false
+// EXPECT: PASS get_type_args
+// EXPECT: PASS empty_args_guard
+// EXPECT: PASS emit_type_null_ctx
+// EXPECT: PASS emit_all_types
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn str_eq(a: string, b: string) bool
+fn __vela_i64_to_string(v: i64) string
+
+// LLVM C API forward declarations for emit test
+fn vela_make_struct_type_i64(llvm_ctx: u64, count: u64) u64
+
+// Forward-declare mono_struct module functions
+fn mono_struct_registry_new() MonoStructRegistry
+fn mono_struct_register(reg: &mut MonoStructRegistry, base_name: string, type_args: &List<string>, field_count: i64) string
+fn mono_struct_get_count(reg: &MonoStructRegistry) i64
+fn mono_struct_get_base(reg: &MonoStructRegistry, idx: i64) string
+fn mono_struct_get_mangled(reg: &MonoStructRegistry, idx: i64) string
+fn mono_struct_get_field_count(reg: &MonoStructRegistry, idx: i64) i64
+fn mono_struct_get_type_args(reg: &MonoStructRegistry, idx: i64) string
+fn mono_struct_lookup(reg: &MonoStructRegistry, base_name: string, type_args: &List<string>) string
+fn mono_struct_needs_emit(reg: &MonoStructRegistry, base_name: string) bool
+fn mono_struct_emit_type(llvm_ctx: u64, field_count: i64) u64
+fn mono_struct_emit_all_types(reg: &MonoStructRegistry, llvm_ctx: u64) i64
+fn mono_struct_build_mangled(base_name: string, type_args: &List<string>) string
+
+fn report(name: string, ok: bool) void {
+    if ok {
+        println(__vela_string_concat("PASS ", name))
+    } else {
+        println(__vela_string_concat("FAIL ", name))
+    }
+}
+
+// Test: new registry has count 0
+fn test_registry_new_empty() void {
+    var reg = mono_struct_registry_new()
+    const cnt: i64 = mono_struct_get_count(&reg)
+    report("registry_new_empty", cnt == 0)
+}
+
+// Test: adding one entry makes count 1 and returns correct mangled name
+fn test_register_one() void {
+    var reg = mono_struct_registry_new()
+    var args = List<string>.new()
+    args.push("i64")
+    args.push("string")
+    const mangled: string = mono_struct_register(&mut reg, "Pair", &args, 2)
+    const cnt: i64 = mono_struct_get_count(&reg)
+    var ok: bool = cnt == 1
+    if ok {
+        ok = str_eq(mangled, "Pair__i64_string")
+    }
+    report("register_one", ok)
+}
+
+// Test: same entry twice, count stays 1 (dedup)
+fn test_register_dedup() void {
+    var reg = mono_struct_registry_new()
+    var args = List<string>.new()
+    args.push("i64")
+    args.push("string")
+    const m1: string = mono_struct_register(&mut reg, "Pair", &args, 2)
+    const m2: string = mono_struct_register(&mut reg, "Pair", &args, 2)
+    const cnt: i64 = mono_struct_get_count(&reg)
+    var ok: bool = cnt == 1
+    if ok {
+        ok = str_eq(m1, m2)
+    }
+    report("register_dedup", ok)
+}
+
+// Test: two different entries, count is 2
+fn test_register_multi() void {
+    var reg = mono_struct_registry_new()
+    var args1 = List<string>.new()
+    args1.push("i64")
+    args1.push("string")
+    mono_struct_register(&mut reg, "Pair", &args1, 2)
+
+    var args2 = List<string>.new()
+    args2.push("string")
+    args2.push("bool")
+    mono_struct_register(&mut reg, "Pair", &args2, 2)
+
+    const cnt: i64 = mono_struct_get_count(&reg)
+    report("register_multi", cnt == 2)
+}
+
+// Test: get base name at index
+fn test_get_base() void {
+    var reg = mono_struct_registry_new()
+    var args = List<string>.new()
+    args.push("i64")
+    args.push("bool")
+    mono_struct_register(&mut reg, "Pair", &args, 2)
+    const base: string = mono_struct_get_base(&reg, 0)
+    report("get_base", str_eq(base, "Pair"))
+}
+
+// Test: get mangled name at index
+fn test_get_mangled() void {
+    var reg = mono_struct_registry_new()
+    var args = List<string>.new()
+    args.push("i64")
+    args.push("bool")
+    mono_struct_register(&mut reg, "Pair", &args, 2)
+    const mangled: string = mono_struct_get_mangled(&reg, 0)
+    report("get_mangled", str_eq(mangled, "Pair__i64_bool"))
+}
+
+// Test: get field count at index
+fn test_get_field_count() void {
+    var reg = mono_struct_registry_new()
+    var args = List<string>.new()
+    args.push("i64")
+    args.push("string")
+    args.push("bool")
+    mono_struct_register(&mut reg, "Triple", &args, 3)
+    const fc: i64 = mono_struct_get_field_count(&reg, 0)
+    report("get_field_count", fc == 3)
+}
+
+// Test: lookup returns mangled name for existing entry
+fn test_lookup_found() void {
+    var reg = mono_struct_registry_new()
+    var args = List<string>.new()
+    args.push("i64")
+    args.push("string")
+    mono_struct_register(&mut reg, "Pair", &args, 2)
+    const found: string = mono_struct_lookup(&reg, "Pair", &args)
+    report("lookup_found", str_eq(found, "Pair__i64_string"))
+}
+
+// Test: lookup returns "" for unregistered entry
+fn test_lookup_not_found() void {
+    var reg = mono_struct_registry_new()
+    var args = List<string>.new()
+    args.push("i64")
+    mono_struct_register(&mut reg, "Pair", &args, 2)
+
+    var other_args = List<string>.new()
+    other_args.push("string")
+    const found: string = mono_struct_lookup(&reg, "Pair", &other_args)
+    report("lookup_not_found", str_eq(found, ""))
+}
+
+// Test: needs_emit returns true for registered base
+fn test_needs_emit_true() void {
+    var reg = mono_struct_registry_new()
+    var args = List<string>.new()
+    args.push("i64")
+    mono_struct_register(&mut reg, "Box", &args, 1)
+    const needs: bool = mono_struct_needs_emit(&reg, "Box")
+    report("needs_emit_true", needs)
+}
+
+// Test: needs_emit returns false for unknown base
+fn test_needs_emit_false() void {
+    var reg = mono_struct_registry_new()
+    var args = List<string>.new()
+    args.push("i64")
+    mono_struct_register(&mut reg, "Box", &args, 1)
+    const needs: bool = mono_struct_needs_emit(&reg, "Unknown")
+    report("needs_emit_false", needs == false)
+}
+
+// Test: get type args at index
+fn test_get_type_args() void {
+    var reg = mono_struct_registry_new()
+    var args = List<string>.new()
+    args.push("i64")
+    args.push("string")
+    mono_struct_register(&mut reg, "Pair", &args, 2)
+    const ta: string = mono_struct_get_type_args(&reg, 0)
+    report("get_type_args", str_eq(ta, "i64,string"))
+}
+
+// Test: empty type_args returns base_name without registering
+fn test_empty_args_guard() void {
+    var reg = mono_struct_registry_new()
+    var empty_args = List<string>.new()
+    const result: string = mono_struct_register(&mut reg, "Plain", &empty_args, 2)
+    const count: i64 = mono_struct_get_count(&reg)
+    const name_ok: bool = str_eq(result, "Plain")
+    const count_ok: bool = count == 0
+    if name_ok {
+        if count_ok {
+            report("empty_args_guard", true)
+        } else {
+            report("empty_args_guard", false)
+        }
+    } else {
+        report("empty_args_guard", false)
+    }
+}
+
+// Test: emit_type with null context returns 0
+fn test_emit_type_null_ctx() void {
+    const ty: u64 = mono_struct_emit_type(0, 2)
+    report("emit_type_null_ctx", ty == 0)
+}
+
+// Test: emit_all_types with ctx=0 returns 0 (all fail gracefully)
+fn test_emit_all_types() void {
+    var reg = mono_struct_registry_new()
+    var args = List<string>.new()
+    args.push("i64")
+    mono_struct_register(&mut reg, "Box", &args, 1)
+
+    var args2 = List<string>.new()
+    args2.push("string")
+    args2.push("bool")
+    mono_struct_register(&mut reg, "Pair", &args2, 2)
+
+    // ctx=0 means vela_make_struct_type_i64 will get 0 → emit_type returns 0
+    const emitted: i64 = mono_struct_emit_all_types(&reg, 0)
+    report("emit_all_types", emitted == 0)
+}
+
+pub fn main() i64 {
+    test_registry_new_empty()
+    test_register_one()
+    test_register_dedup()
+    test_register_multi()
+    test_get_base()
+    test_get_mangled()
+    test_get_field_count()
+    test_lookup_found()
+    test_lookup_not_found()
+    test_needs_emit_true()
+    test_needs_emit_false()
+    test_get_type_args()
+    test_empty_args_guard()
+    test_emit_type_null_ctx()
+    test_emit_all_types()
+    return 0
+}
