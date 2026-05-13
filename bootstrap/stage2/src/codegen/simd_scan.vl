@@ -1,0 +1,130 @@
+// codegen/simd_scan.vl -- Composite SIMD scanning operations (S4 layer).
+// Combines S1 (type bindings), S2 (ops), S3 (arch) into high-level primitives
+// for SIMD-accelerated byte scanning (JSON parser, etc).
+//
+// Task: S4 — SIMD stdlib API surface
+// References: DEC-037 (FFI), DEC-126 (compiler layout)
+// All LLVM handles are u64 (velac2 ABI). All pub fns prefixed with simd_scan_.
+
+// ============================================================
+// Dependencies from simd.vl (S1)
+// ============================================================
+
+fn simd_v128_i8_type(ctx: u64) u64
+fn simd_build_splat_i8(builder: u64, ctx: u64, val: u64) u64
+
+// ============================================================
+// Dependencies from simd_ops.vl (S2)
+// ============================================================
+
+fn simd_build_load(builder: u64, vec_ty: u64, ptr: u64, name: string) u64
+fn simd_build_icmp_eq(builder: u64, v1: u64, v2: u64, name: string) u64
+fn simd_build_or(builder: u64, v1: u64, v2: u64, name: string) u64
+
+// ============================================================
+// Dependencies from simd_arch.vl (S3)
+// ============================================================
+
+fn simd_emit_movemask_i1(builder: u64, ctx: u64, mask: u64) u64
+fn simd_emit_movemask_i8(builder: u64, ctx: u64, vec: u64) u64
+fn simd_emit_sext_i1_to_i8(builder: u64, ctx: u64, mask: u64) u64
+
+// ============================================================
+// LLVM C API (for constant construction)
+// ============================================================
+
+fn LLVMInt8TypeInContext(ctx: u64) u64
+fn LLVMConstInt(ty: u64, val: u64, sign_ext: u64) u64
+
+// ============================================================
+// JSON structural character constants
+// ============================================================
+
+const SIMD_SCAN_LBRACE: u64 = 123
+const SIMD_SCAN_RBRACE: u64 = 125
+const SIMD_SCAN_LBRACKET: u64 = 91
+const SIMD_SCAN_RBRACKET: u64 = 93
+const SIMD_SCAN_COLON: u64 = 58
+const SIMD_SCAN_COMMA: u64 = 44
+const SIMD_SCAN_QUOTE: u64 = 34
+const SIMD_SCAN_BACKSLASH: u64 = 92
+
+// ============================================================
+// Composite scanning operations
+// ============================================================
+
+/// Load 16 bytes from ptr as <16 x i8>.
+pub fn simd_scan_load(builder: u64, ctx: u64, ptr: u64) u64 {
+    const vec_ty: u64 = simd_v128_i8_type(ctx)
+    return simd_build_load(builder, vec_ty, ptr, "scan_load")
+}
+
+/// Compare all 16 lanes against a single byte value. Returns <16 x i1>.
+pub fn simd_scan_cmpeq(builder: u64, ctx: u64, vec: u64, byte_val: u64) u64 {
+    const i8_ty: u64 = LLVMInt8TypeInContext(ctx)
+    const scalar: u64 = LLVMConstInt(i8_ty, byte_val, 0)
+    const splat: u64 = simd_build_splat_i8(builder, ctx, scalar)
+    return simd_build_icmp_eq(builder, vec, splat, "scan_cmpeq")
+}
+
+/// Compare all 16 lanes against a byte, return i64 bitmask.
+pub fn simd_scan_cmpeq_mask(builder: u64, ctx: u64, vec: u64, byte_val: u64) u64 {
+    const cmp: u64 = simd_scan_cmpeq(builder, ctx, vec, byte_val)
+    return simd_emit_movemask_i1(builder, ctx, cmp)
+}
+
+/// Convenience OR for combining two <16 x i8> vectors.
+pub fn simd_scan_or_v128(builder: u64, v1: u64, v2: u64) u64 {
+    return simd_build_or(builder, v1, v2, "scan_or")
+}
+
+/// Compare vec against two bytes, OR results, return i64 bitmask.
+/// Pattern: cmpeq(byte1) → sext i8, cmpeq(byte2) → sext i8, OR, movemask_i8.
+pub fn simd_scan_multi_cmpeq_mask(builder: u64, ctx: u64, vec: u64, byte1: u64, byte2: u64) u64 {
+    const cmp1: u64 = simd_scan_cmpeq(builder, ctx, vec, byte1)
+    const cmp2: u64 = simd_scan_cmpeq(builder, ctx, vec, byte2)
+    const ext1: u64 = simd_emit_sext_i1_to_i8(builder, ctx, cmp1)
+    const ext2: u64 = simd_emit_sext_i1_to_i8(builder, ctx, cmp2)
+    const combined: u64 = simd_build_or(builder, ext1, ext2, "scan_multi_or")
+    return simd_emit_movemask_i8(builder, ctx, combined)
+}
+
+/// JSON structural classifier: find positions of { } [ ] : , in vec.
+/// Returns i64 bitmask with bits set for structural character positions.
+pub fn simd_scan_classify_structural(builder: u64, ctx: u64, vec: u64) u64 {
+    // Compare against each structural byte
+    const cmp_lbrace: u64 = simd_scan_cmpeq(builder, ctx, vec, SIMD_SCAN_LBRACE)
+    const cmp_rbrace: u64 = simd_scan_cmpeq(builder, ctx, vec, SIMD_SCAN_RBRACE)
+    const cmp_lbracket: u64 = simd_scan_cmpeq(builder, ctx, vec, SIMD_SCAN_LBRACKET)
+    const cmp_rbracket: u64 = simd_scan_cmpeq(builder, ctx, vec, SIMD_SCAN_RBRACKET)
+    const cmp_colon: u64 = simd_scan_cmpeq(builder, ctx, vec, SIMD_SCAN_COLON)
+    const cmp_comma: u64 = simd_scan_cmpeq(builder, ctx, vec, SIMD_SCAN_COMMA)
+
+    // Sext all <16 x i1> results to <16 x i8>
+    const ext_lbrace: u64 = simd_emit_sext_i1_to_i8(builder, ctx, cmp_lbrace)
+    const ext_rbrace: u64 = simd_emit_sext_i1_to_i8(builder, ctx, cmp_rbrace)
+    const ext_lbracket: u64 = simd_emit_sext_i1_to_i8(builder, ctx, cmp_lbracket)
+    const ext_rbracket: u64 = simd_emit_sext_i1_to_i8(builder, ctx, cmp_rbracket)
+    const ext_colon: u64 = simd_emit_sext_i1_to_i8(builder, ctx, cmp_colon)
+    const ext_comma: u64 = simd_emit_sext_i1_to_i8(builder, ctx, cmp_comma)
+
+    // Progressively OR all results together
+    const or1: u64 = simd_build_or(builder, ext_lbrace, ext_rbrace, "struct_or1")
+    const or2: u64 = simd_build_or(builder, or1, ext_lbracket, "struct_or2")
+    const or3: u64 = simd_build_or(builder, or2, ext_rbracket, "struct_or3")
+    const or4: u64 = simd_build_or(builder, or3, ext_colon, "struct_or4")
+    const or5: u64 = simd_build_or(builder, or4, ext_comma, "struct_or5")
+
+    // Movemask the combined <16 x i8> (high bit set = 0xFF from sext)
+    return simd_emit_movemask_i8(builder, ctx, or5)
+}
+
+/// Find quote positions (0x22) in the vector. Returns i64 bitmask.
+pub fn simd_scan_find_quotes(builder: u64, ctx: u64, vec: u64) u64 {
+    return simd_scan_cmpeq_mask(builder, ctx, vec, SIMD_SCAN_QUOTE)
+}
+
+/// Find backslash positions (0x5C) in the vector. Returns i64 bitmask.
+pub fn simd_scan_find_backslash(builder: u64, ctx: u64, vec: u64) u64 {
+    return simd_scan_cmpeq_mask(builder, ctx, vec, SIMD_SCAN_BACKSLASH)
+}

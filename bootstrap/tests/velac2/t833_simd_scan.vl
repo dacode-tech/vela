@@ -1,0 +1,273 @@
+// t833_simd_scan.vl — Integration test for SIMD scan composite operations (S4).
+// Tests that simd_scan_* functions produce valid LLVM IR modules.
+//
+// EXPECT: PASS scan_load_verifies
+// EXPECT: PASS scan_cmpeq_verifies
+// EXPECT: PASS scan_cmpeq_mask_verifies
+// EXPECT: PASS scan_or_v128_verifies
+// EXPECT: PASS scan_multi_cmpeq_verifies
+// EXPECT: PASS scan_classify_structural_verifies
+// EXPECT: PASS scan_find_quotes_verifies
+// EXPECT: PASS scan_find_backslash_verifies
+
+fn println(s: string) void
+fn eprintln(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+
+// ============================================================
+// LLVM C API declarations
+// ============================================================
+
+fn LLVMContextCreate() u64
+fn LLVMContextDispose(ctx: u64) void
+fn LLVMModuleCreateWithNameInContext(name: string, ctx: u64) u64
+fn LLVMDisposeModule(m: u64) void
+fn LLVMVerifyModule(m: u64, action: u64, msg: u64) u64
+fn LLVMCreateBuilderInContext(ctx: u64) u64
+fn LLVMDisposeBuilder(b: u64) void
+fn LLVMAddFunction(m: u64, name: string, ty: u64) u64
+fn LLVMAppendBasicBlockInContext(ctx: u64, fn_val: u64, name: string) u64
+fn LLVMPositionBuilderAtEnd(b: u64, block: u64) void
+fn LLVMBuildRet(b: u64, val: u64) u64
+fn LLVMBuildRetVoid(b: u64) u64
+fn LLVMFunctionType(ret: u64, params: u64, count: u64, is_vararg: u64) u64
+fn LLVMVoidTypeInContext(ctx: u64) u64
+fn LLVMInt8TypeInContext(ctx: u64) u64
+fn LLVMInt64TypeInContext(ctx: u64) u64
+fn LLVMConstNull(ty: u64) u64
+fn LLVMBuildIntToPtr(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMPointerTypeInContext(ctx: u64, addr_space: u64) u64
+fn LLVMConstInt(ty: u64, val: u64, sign_ext: u64) u64
+
+// ============================================================
+// From simd.vl (S1)
+// ============================================================
+
+fn simd_build_splat_i8(builder: u64, ctx: u64, val: u64) u64
+fn simd_v128_i8_type(ctx: u64) u64
+
+// ============================================================
+// From simd_scan.vl (S4) — functions under test
+// ============================================================
+
+fn simd_scan_load(builder: u64, ctx: u64, ptr: u64) u64
+fn simd_scan_cmpeq(builder: u64, ctx: u64, vec: u64, byte_val: u64) u64
+fn simd_scan_cmpeq_mask(builder: u64, ctx: u64, vec: u64, byte_val: u64) u64
+fn simd_scan_or_v128(builder: u64, v1: u64, v2: u64) u64
+fn simd_scan_multi_cmpeq_mask(builder: u64, ctx: u64, vec: u64, byte1: u64, byte2: u64) u64
+fn simd_scan_classify_structural(builder: u64, ctx: u64, vec: u64) u64
+fn simd_scan_find_quotes(builder: u64, ctx: u64, vec: u64) u64
+fn simd_scan_find_backslash(builder: u64, ctx: u64, vec: u64) u64
+
+// ============================================================
+// Test helpers
+// ============================================================
+
+fn t833_cat(a: string, b: string) string { return __vela_string_concat(a, b) }
+fn t833_cat3(a: string, b: string, c: string) string {
+    return __vela_string_concat(__vela_string_concat(a, b), c)
+}
+fn t833_pass(name: string) void { println(t833_cat("PASS ", name)) }
+fn t833_fail(name: string, msg: string) void {
+    eprintln(t833_cat3("FAIL ", name, t833_cat(": ", msg)))
+}
+
+/// Verify module returning i64. Returns 0 on success, 1 on failure.
+fn t833_verify_ret(name: string, m: u64, builder: u64, ctx: u64, ret_val: u64) i32 {
+    LLVMBuildRet(builder, ret_val)
+    LLVMDisposeBuilder(builder)
+    const err: u64 = LLVMVerifyModule(m, 2, 0)
+    LLVMDisposeModule(m)
+    LLVMContextDispose(ctx)
+    if err != 0 {
+        t833_fail(name, "module verification failed")
+        return 1
+    }
+    t833_pass(name)
+    return 0
+}
+
+/// Verify module with void return.
+fn t833_verify_void(name: string, m: u64, builder: u64, ctx: u64) i32 {
+    LLVMBuildRetVoid(builder)
+    LLVMDisposeBuilder(builder)
+    const err: u64 = LLVMVerifyModule(m, 2, 0)
+    LLVMDisposeModule(m)
+    LLVMContextDispose(ctx)
+    if err != 0 {
+        t833_fail(name, "module verification failed")
+        return 1
+    }
+    t833_pass(name)
+    return 0
+}
+
+// ============================================================
+// Tests
+// ============================================================
+
+/// Test simd_scan_load: builds a load from a null ptr (valid IR, just not runtime-safe).
+/// Uses inttoptr to create a ptr value without needing function params.
+fn test_scan_load_verifies() i32 {
+    const name = "scan_load_verifies"
+    const ctx: u64 = LLVMContextCreate()
+    const m: u64 = LLVMModuleCreateWithNameInContext("t833_load", ctx)
+    const i64_ty: u64 = LLVMInt64TypeInContext(ctx)
+    const fn_ty: u64 = LLVMFunctionType(i64_ty, 0, 0, 0)
+    const func: u64 = LLVMAddFunction(m, "test_scan_load", fn_ty)
+    const entry: u64 = LLVMAppendBasicBlockInContext(ctx, func, "entry")
+    const builder: u64 = LLVMCreateBuilderInContext(ctx)
+    LLVMPositionBuilderAtEnd(builder, entry)
+
+    // Create a ptr via inttoptr(i64 0) — valid IR for verification
+    const ptr_ty: u64 = LLVMPointerTypeInContext(ctx, 0)
+    const zero: u64 = LLVMConstInt(i64_ty, 0, 0)
+    const ptr: u64 = LLVMBuildIntToPtr(builder, zero, ptr_ty, "fake_ptr")
+    const vec: u64 = simd_scan_load(builder, ctx, ptr)
+    const result: u64 = simd_scan_cmpeq_mask(builder, ctx, vec, 0)
+    return t833_verify_ret(name, m, builder, ctx, result)
+}
+
+/// Test simd_scan_cmpeq: creates a splat vector and compares against a byte.
+fn test_scan_cmpeq_verifies() i32 {
+    const name = "scan_cmpeq_verifies"
+    const ctx: u64 = LLVMContextCreate()
+    const m: u64 = LLVMModuleCreateWithNameInContext("t833_cmpeq", ctx)
+    const void_ty: u64 = LLVMVoidTypeInContext(ctx)
+    const fn_ty: u64 = LLVMFunctionType(void_ty, 0, 0, 0)
+    const func: u64 = LLVMAddFunction(m, "test_scan_cmpeq", fn_ty)
+    const entry: u64 = LLVMAppendBasicBlockInContext(ctx, func, "entry")
+    const builder: u64 = LLVMCreateBuilderInContext(ctx)
+    LLVMPositionBuilderAtEnd(builder, entry)
+
+    const i8_ty: u64 = LLVMInt8TypeInContext(ctx)
+    const vec: u64 = simd_build_splat_i8(builder, ctx, LLVMConstInt(i8_ty, 65, 0))
+    simd_scan_cmpeq(builder, ctx, vec, 42)
+    return t833_verify_void(name, m, builder, ctx)
+}
+
+/// Test simd_scan_cmpeq_mask: returns i64 bitmask.
+fn test_scan_cmpeq_mask_verifies() i32 {
+    const name = "scan_cmpeq_mask_verifies"
+    const ctx: u64 = LLVMContextCreate()
+    const m: u64 = LLVMModuleCreateWithNameInContext("t833_cmpeq_mask", ctx)
+    const i64_ty: u64 = LLVMInt64TypeInContext(ctx)
+    const fn_ty: u64 = LLVMFunctionType(i64_ty, 0, 0, 0)
+    const func: u64 = LLVMAddFunction(m, "test_scan_cmpeq_mask", fn_ty)
+    const entry: u64 = LLVMAppendBasicBlockInContext(ctx, func, "entry")
+    const builder: u64 = LLVMCreateBuilderInContext(ctx)
+    LLVMPositionBuilderAtEnd(builder, entry)
+
+    const i8_ty: u64 = LLVMInt8TypeInContext(ctx)
+    const vec: u64 = simd_build_splat_i8(builder, ctx, LLVMConstInt(i8_ty, 65, 0))
+    const result: u64 = simd_scan_cmpeq_mask(builder, ctx, vec, 65)
+    return t833_verify_ret(name, m, builder, ctx, result)
+}
+
+/// Test simd_scan_or_v128: OR two vectors, verify module.
+fn test_scan_or_v128_verifies() i32 {
+    const name = "scan_or_v128_verifies"
+    const ctx: u64 = LLVMContextCreate()
+    const m: u64 = LLVMModuleCreateWithNameInContext("t833_or_v128", ctx)
+    const void_ty: u64 = LLVMVoidTypeInContext(ctx)
+    const fn_ty: u64 = LLVMFunctionType(void_ty, 0, 0, 0)
+    const func: u64 = LLVMAddFunction(m, "test_scan_or_v128", fn_ty)
+    const entry: u64 = LLVMAppendBasicBlockInContext(ctx, func, "entry")
+    const builder: u64 = LLVMCreateBuilderInContext(ctx)
+    LLVMPositionBuilderAtEnd(builder, entry)
+
+    const i8_ty: u64 = LLVMInt8TypeInContext(ctx)
+    const v1: u64 = simd_build_splat_i8(builder, ctx, LLVMConstInt(i8_ty, 170, 0))
+    const v2: u64 = simd_build_splat_i8(builder, ctx, LLVMConstInt(i8_ty, 85, 0))
+    simd_scan_or_v128(builder, v1, v2)
+    return t833_verify_void(name, m, builder, ctx)
+}
+
+/// Test simd_scan_multi_cmpeq_mask: two-byte comparison.
+fn test_scan_multi_cmpeq_verifies() i32 {
+    const name = "scan_multi_cmpeq_verifies"
+    const ctx: u64 = LLVMContextCreate()
+    const m: u64 = LLVMModuleCreateWithNameInContext("t833_multi_cmpeq", ctx)
+    const i64_ty: u64 = LLVMInt64TypeInContext(ctx)
+    const fn_ty: u64 = LLVMFunctionType(i64_ty, 0, 0, 0)
+    const func: u64 = LLVMAddFunction(m, "test_scan_multi_cmpeq", fn_ty)
+    const entry: u64 = LLVMAppendBasicBlockInContext(ctx, func, "entry")
+    const builder: u64 = LLVMCreateBuilderInContext(ctx)
+    LLVMPositionBuilderAtEnd(builder, entry)
+
+    const i8_ty: u64 = LLVMInt8TypeInContext(ctx)
+    const vec: u64 = simd_build_splat_i8(builder, ctx, LLVMConstInt(i8_ty, 123, 0))
+    const result: u64 = simd_scan_multi_cmpeq_mask(builder, ctx, vec, 123, 125)
+    return t833_verify_ret(name, m, builder, ctx, result)
+}
+
+/// Test simd_scan_classify_structural: all 6 JSON structural chars.
+fn test_scan_classify_structural_verifies() i32 {
+    const name = "scan_classify_structural_verifies"
+    const ctx: u64 = LLVMContextCreate()
+    const m: u64 = LLVMModuleCreateWithNameInContext("t833_classify", ctx)
+    const i64_ty: u64 = LLVMInt64TypeInContext(ctx)
+    const fn_ty: u64 = LLVMFunctionType(i64_ty, 0, 0, 0)
+    const func: u64 = LLVMAddFunction(m, "test_scan_classify", fn_ty)
+    const entry: u64 = LLVMAppendBasicBlockInContext(ctx, func, "entry")
+    const builder: u64 = LLVMCreateBuilderInContext(ctx)
+    LLVMPositionBuilderAtEnd(builder, entry)
+
+    const i8_ty: u64 = LLVMInt8TypeInContext(ctx)
+    const vec: u64 = simd_build_splat_i8(builder, ctx, LLVMConstInt(i8_ty, 44, 0))
+    const result: u64 = simd_scan_classify_structural(builder, ctx, vec)
+    return t833_verify_ret(name, m, builder, ctx, result)
+}
+
+/// Test simd_scan_find_quotes: find quote character (0x22).
+fn test_scan_find_quotes_verifies() i32 {
+    const name = "scan_find_quotes_verifies"
+    const ctx: u64 = LLVMContextCreate()
+    const m: u64 = LLVMModuleCreateWithNameInContext("t833_quotes", ctx)
+    const i64_ty: u64 = LLVMInt64TypeInContext(ctx)
+    const fn_ty: u64 = LLVMFunctionType(i64_ty, 0, 0, 0)
+    const func: u64 = LLVMAddFunction(m, "test_scan_find_quotes", fn_ty)
+    const entry: u64 = LLVMAppendBasicBlockInContext(ctx, func, "entry")
+    const builder: u64 = LLVMCreateBuilderInContext(ctx)
+    LLVMPositionBuilderAtEnd(builder, entry)
+
+    const i8_ty: u64 = LLVMInt8TypeInContext(ctx)
+    const vec: u64 = simd_build_splat_i8(builder, ctx, LLVMConstInt(i8_ty, 34, 0))
+    const result: u64 = simd_scan_find_quotes(builder, ctx, vec)
+    return t833_verify_ret(name, m, builder, ctx, result)
+}
+
+/// Test simd_scan_find_backslash: find backslash character (0x5C).
+fn test_scan_find_backslash_verifies() i32 {
+    const name = "scan_find_backslash_verifies"
+    const ctx: u64 = LLVMContextCreate()
+    const m: u64 = LLVMModuleCreateWithNameInContext("t833_backslash", ctx)
+    const i64_ty: u64 = LLVMInt64TypeInContext(ctx)
+    const fn_ty: u64 = LLVMFunctionType(i64_ty, 0, 0, 0)
+    const func: u64 = LLVMAddFunction(m, "test_scan_find_backslash", fn_ty)
+    const entry: u64 = LLVMAppendBasicBlockInContext(ctx, func, "entry")
+    const builder: u64 = LLVMCreateBuilderInContext(ctx)
+    LLVMPositionBuilderAtEnd(builder, entry)
+
+    const i8_ty: u64 = LLVMInt8TypeInContext(ctx)
+    const vec: u64 = simd_build_splat_i8(builder, ctx, LLVMConstInt(i8_ty, 92, 0))
+    const result: u64 = simd_scan_find_backslash(builder, ctx, vec)
+    return t833_verify_ret(name, m, builder, ctx, result)
+}
+
+// ============================================================
+// Main
+// ============================================================
+
+pub fn main() i32 {
+    var fails: i32 = 0
+    fails = fails + test_scan_load_verifies()
+    fails = fails + test_scan_cmpeq_verifies()
+    fails = fails + test_scan_cmpeq_mask_verifies()
+    fails = fails + test_scan_or_v128_verifies()
+    fails = fails + test_scan_multi_cmpeq_verifies()
+    fails = fails + test_scan_classify_structural_verifies()
+    fails = fails + test_scan_find_quotes_verifies()
+    fails = fails + test_scan_find_backslash_verifies()
+    return fails
+}
