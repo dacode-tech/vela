@@ -1,0 +1,104 @@
+// codegen/simd_arch.vl -- Platform-specific SIMD patterns and runtime intrinsics.
+// Provides: movemask emission, CTZ/popcount runtime wrappers for bitmask iteration.
+//
+// Task: S3 — Platform movemask/compress
+// References: DEC-037 (FFI), DEC-126 (compiler layout)
+// All LLVM handles are u64 (velac2 ABI). Standalone pub fns prefixed with simd_.
+
+// ============================================================
+// LLVM C API declarations (link-time resolved)
+// ============================================================
+
+fn LLVMBuildICmp(b: u64, pred: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildBitCast(b: u64, v: u64, ty: u64, n: string) u64
+fn LLVMBuildZExt(b: u64, v: u64, ty: u64, n: string) u64
+fn LLVMBuildSExt(b: u64, v: u64, ty: u64, n: string) u64
+fn LLVMConstNull(ty: u64) u64
+fn LLVMVectorType(elem_type: u64, count: u64) u64
+fn LLVMInt1TypeInContext(ctx: u64) u64
+fn LLVMInt8TypeInContext(ctx: u64) u64
+fn LLVMInt16TypeInContext(ctx: u64) u64
+fn LLVMInt64TypeInContext(ctx: u64) u64
+
+// ============================================================
+// Runtime intrinsic shims (linked from simd_intrinsics.ll)
+// ============================================================
+
+fn __simd_cttz(val: u64) u64
+fn __simd_popcount(val: u64) u64
+fn __simd_clear_lowest_bit(val: u64) u64
+
+// ============================================================
+// Constants
+// ============================================================
+
+const SIMD_LLVM_INT_SLT: u64 = 40
+
+// ============================================================
+// Runtime intrinsic wrappers (call .ll shims at runtime)
+// ============================================================
+
+/// Count trailing zeros of a bitmask. Returns 64 if val == 0.
+pub fn simd_cttz(val: u64) u64 {
+    return __simd_cttz(val)
+}
+
+/// Count number of set bits in a bitmask.
+pub fn simd_popcount(val: u64) u64 {
+    return __simd_popcount(val)
+}
+
+/// Clear the lowest set bit: val & (val - 1). For iterating set bits.
+pub fn simd_clear_lowest_bit(val: u64) u64 {
+    return __simd_clear_lowest_bit(val)
+}
+
+// ============================================================
+// Codegen helpers (emit IR into target module using LLVM builder API)
+// ============================================================
+
+/// Emits the portable movemask pattern for a <16 x i8> vector.
+/// Input: vec must be a <16 x i8> where matching lanes have high bit set (0xFF/0x80+).
+/// Output: i64 value with bits 0..15 corresponding to matching lanes.
+///
+/// Pattern emitted:
+///   %cmp = icmp slt <16 x i8> %vec, zeroinitializer   ; high-bit -> i1
+///   %bits = bitcast <16 x i1> %cmp to i16
+///   %result = zext i16 %bits to i64
+///
+/// LLVM lowers this to pmovmskb (x86) or NEON equivalent (ARM64).
+pub fn simd_emit_movemask_i8(builder: u64, ctx: u64, vec: u64) u64 {
+    const i8_ty: u64 = LLVMInt8TypeInContext(ctx)
+    const i1_ty: u64 = LLVMInt1TypeInContext(ctx)
+    const i16_ty: u64 = LLVMInt16TypeInContext(ctx)
+    const i64_ty: u64 = LLVMInt64TypeInContext(ctx)
+    const vec_i8_ty: u64 = LLVMVectorType(i8_ty, 16)
+    const zero_vec: u64 = LLVMConstNull(vec_i8_ty)
+    // icmp slt vec, zeroinitializer -> <16 x i1> (true where high bit set)
+    const cmp: u64 = LLVMBuildICmp(builder, SIMD_LLVM_INT_SLT, vec, zero_vec, "mm_cmp")
+    // bitcast <16 x i1> -> i16
+    const bits: u64 = LLVMBuildBitCast(builder, cmp, i16_ty, "mm_bits")
+    // zext i16 -> i64
+    const result: u64 = LLVMBuildZExt(builder, bits, i64_ty, "mm_result")
+    return result
+}
+
+/// Emits movemask for a <16 x i1> comparison result directly.
+/// Input: mask must be a <16 x i1> (e.g., result of icmp eq on vectors).
+/// Output: i64 value with bits 0..15 corresponding to true lanes.
+pub fn simd_emit_movemask_i1(builder: u64, ctx: u64, mask: u64) u64 {
+    const i16_ty: u64 = LLVMInt16TypeInContext(ctx)
+    const i64_ty: u64 = LLVMInt64TypeInContext(ctx)
+    const bits: u64 = LLVMBuildBitCast(builder, mask, i16_ty, "mm1_bits")
+    const result: u64 = LLVMBuildZExt(builder, bits, i64_ty, "mm1_result")
+    return result
+}
+
+/// Emits a sign-extend from <16 x i1> to <16 x i8>.
+/// Converts comparison result (i1 per lane) to byte mask (0xFF or 0x00 per lane).
+/// Useful before applying bitwise ops on comparison results.
+pub fn simd_emit_sext_i1_to_i8(builder: u64, ctx: u64, mask: u64) u64 {
+    const i8_ty: u64 = LLVMInt8TypeInContext(ctx)
+    const vec_i8_ty: u64 = LLVMVectorType(i8_ty, 16)
+    return LLVMBuildSExt(builder, mask, vec_i8_ty, "sext_mask")
+}

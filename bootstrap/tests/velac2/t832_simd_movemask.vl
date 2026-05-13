@@ -1,0 +1,239 @@
+// t832_simd_movemask.vl — Integration test for SIMD movemask/compress patterns.
+// Tests runtime intrinsics (cttz, popcount, clear_lowest_bit) and codegen helpers
+// (emit_movemask_i8, emit_movemask_i1, emit_sext_i1_to_i8).
+//
+// EXPECT: PASS cttz_basic
+// EXPECT: PASS cttz_zero
+// EXPECT: PASS popcount_basic
+// EXPECT: PASS clear_lowest_bit
+// EXPECT: PASS emit_movemask_i8_verifies
+// EXPECT: PASS emit_movemask_i1_verifies
+// EXPECT: PASS emit_sext_verifies
+
+fn println(s: string) void
+fn eprintln(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: u64) string
+
+// LLVM C API declarations
+fn LLVMContextCreate() u64
+fn LLVMContextDispose(ctx: u64) void
+fn LLVMModuleCreateWithNameInContext(name: string, ctx: u64) u64
+fn LLVMDisposeModule(m: u64) void
+fn LLVMVerifyModule(m: u64, action: u64, msg: u64) u64
+fn LLVMCreateBuilderInContext(ctx: u64) u64
+fn LLVMDisposeBuilder(b: u64) void
+fn LLVMAddFunction(m: u64, name: string, ty: u64) u64
+fn LLVMAppendBasicBlockInContext(ctx: u64, fn_val: u64, name: string) u64
+fn LLVMPositionBuilderAtEnd(b: u64, block: u64) void
+fn LLVMBuildRet(b: u64, val: u64) u64
+fn LLVMBuildRetVoid(b: u64) u64
+fn LLVMFunctionType(ret: u64, params: u64, count: u64, is_vararg: u64) u64
+fn LLVMVoidTypeInContext(ctx: u64) u64
+fn LLVMInt8TypeInContext(ctx: u64) u64
+fn LLVMInt64TypeInContext(ctx: u64) u64
+fn LLVMConstInt(ty: u64, val: u64, sign_ext: u64) u64
+
+// From simd.vl
+fn simd_build_splat_i8(builder: u64, ctx: u64, val: u64) u64
+
+// From simd_ops.vl
+fn simd_build_icmp_eq(builder: u64, v1: u64, v2: u64, name: string) u64
+
+// From simd_arch.vl
+fn simd_cttz(val: u64) u64
+fn simd_popcount(val: u64) u64
+fn simd_clear_lowest_bit(val: u64) u64
+fn simd_emit_movemask_i8(builder: u64, ctx: u64, vec: u64) u64
+fn simd_emit_movemask_i1(builder: u64, ctx: u64, mask: u64) u64
+fn simd_emit_sext_i1_to_i8(builder: u64, ctx: u64, mask: u64) u64
+
+// ============================================================
+// Test helpers
+// ============================================================
+
+fn t832_cat(a: string, b: string) string { return __vela_string_concat(a, b) }
+fn t832_cat3(a: string, b: string, c: string) string {
+    return __vela_string_concat(__vela_string_concat(a, b), c)
+}
+fn t832_pass(name: string) void { println(t832_cat("PASS ", name)) }
+fn t832_fail(name: string, msg: string) void {
+    eprintln(t832_cat3("FAIL ", name, t832_cat(": ", msg)))
+}
+
+fn t832_assert_eq(name: string, got: u64, want: u64) bool {
+    if got != want {
+        const got_s: string = __vela_i64_to_string(got)
+        const want_s: string = __vela_i64_to_string(want)
+        t832_fail(name, t832_cat3("got ", got_s, t832_cat(" want ", want_s)))
+        return false
+    }
+    return true
+}
+
+// ============================================================
+// Runtime intrinsic tests
+// ============================================================
+
+fn test_cttz_basic() i32 {
+    const name = "cttz_basic"
+    const r1: u64 = simd_cttz(8)
+    if t832_assert_eq(name, r1, 3) == false {
+        return 1
+    }
+    const r2: u64 = simd_cttz(1)
+    if t832_assert_eq(name, r2, 0) == false {
+        return 1
+    }
+    const r3: u64 = simd_cttz(20)
+    if t832_assert_eq(name, r3, 2) == false {
+        return 1
+    }
+    t832_pass(name)
+    return 0
+}
+
+fn test_cttz_zero() i32 {
+    const name = "cttz_zero"
+    const r: u64 = simd_cttz(0)
+    if t832_assert_eq(name, r, 64) == false {
+        return 1
+    }
+    t832_pass(name)
+    return 0
+}
+
+fn test_popcount_basic() i32 {
+    const name = "popcount_basic"
+    const r1: u64 = simd_popcount(85)
+    if t832_assert_eq(name, r1, 4) == false {
+        return 1
+    }
+    const r2: u64 = simd_popcount(65535)
+    if t832_assert_eq(name, r2, 16) == false {
+        return 1
+    }
+    const r3: u64 = simd_popcount(0)
+    if t832_assert_eq(name, r3, 0) == false {
+        return 1
+    }
+    t832_pass(name)
+    return 0
+}
+
+fn test_clear_lowest_bit() i32 {
+    const name = "clear_lowest_bit"
+    const r1: u64 = simd_clear_lowest_bit(12)
+    if t832_assert_eq(name, r1, 8) == false {
+        return 1
+    }
+    const r2: u64 = simd_clear_lowest_bit(1)
+    if t832_assert_eq(name, r2, 0) == false {
+        return 1
+    }
+    t832_pass(name)
+    return 0
+}
+
+// ============================================================
+// Codegen tests (build LLVM modules, verify)
+// ============================================================
+
+fn t832_verify_ret(name: string, m: u64, builder: u64, ctx: u64, ret_val: u64) i32 {
+    LLVMBuildRet(builder, ret_val)
+    LLVMDisposeBuilder(builder)
+    const err: u64 = LLVMVerifyModule(m, 2, 0)
+    LLVMDisposeModule(m)
+    LLVMContextDispose(ctx)
+    if err != 0 {
+        t832_fail(name, "module verification failed")
+        return 1
+    }
+    t832_pass(name)
+    return 0
+}
+
+fn t832_verify_void(name: string, m: u64, builder: u64, ctx: u64) i32 {
+    LLVMBuildRetVoid(builder)
+    LLVMDisposeBuilder(builder)
+    const err: u64 = LLVMVerifyModule(m, 2, 0)
+    LLVMDisposeModule(m)
+    LLVMContextDispose(ctx)
+    if err != 0 {
+        t832_fail(name, "module verification failed")
+        return 1
+    }
+    t832_pass(name)
+    return 0
+}
+
+fn test_emit_movemask_i8_verifies() i32 {
+    const name = "emit_movemask_i8_verifies"
+    const ctx: u64 = LLVMContextCreate()
+    const m: u64 = LLVMModuleCreateWithNameInContext("t832_movemask_i8", ctx)
+    const i64_ty: u64 = LLVMInt64TypeInContext(ctx)
+    const fn_ty: u64 = LLVMFunctionType(i64_ty, 0, 0, 0)
+    const func: u64 = LLVMAddFunction(m, "test_movemask_i8", fn_ty)
+    const entry: u64 = LLVMAppendBasicBlockInContext(ctx, func, "entry")
+    const builder: u64 = LLVMCreateBuilderInContext(ctx)
+    LLVMPositionBuilderAtEnd(builder, entry)
+
+    const i8_ty: u64 = LLVMInt8TypeInContext(ctx)
+    const vec: u64 = simd_build_splat_i8(builder, ctx, LLVMConstInt(i8_ty, 200, 0))
+    const result: u64 = simd_emit_movemask_i8(builder, ctx, vec)
+    return t832_verify_ret(name, m, builder, ctx, result)
+}
+
+fn test_emit_movemask_i1_verifies() i32 {
+    const name = "emit_movemask_i1_verifies"
+    const ctx: u64 = LLVMContextCreate()
+    const m: u64 = LLVMModuleCreateWithNameInContext("t832_movemask_i1", ctx)
+    const i64_ty: u64 = LLVMInt64TypeInContext(ctx)
+    const fn_ty: u64 = LLVMFunctionType(i64_ty, 0, 0, 0)
+    const func: u64 = LLVMAddFunction(m, "test_movemask_i1", fn_ty)
+    const entry: u64 = LLVMAppendBasicBlockInContext(ctx, func, "entry")
+    const builder: u64 = LLVMCreateBuilderInContext(ctx)
+    LLVMPositionBuilderAtEnd(builder, entry)
+
+    const i8_ty: u64 = LLVMInt8TypeInContext(ctx)
+    const v1: u64 = simd_build_splat_i8(builder, ctx, LLVMConstInt(i8_ty, 42, 0))
+    const v2: u64 = simd_build_splat_i8(builder, ctx, LLVMConstInt(i8_ty, 42, 0))
+    const cmp: u64 = simd_build_icmp_eq(builder, v1, v2, "eq_cmp")
+    const result: u64 = simd_emit_movemask_i1(builder, ctx, cmp)
+    return t832_verify_ret(name, m, builder, ctx, result)
+}
+
+fn test_emit_sext_verifies() i32 {
+    const name = "emit_sext_verifies"
+    const ctx: u64 = LLVMContextCreate()
+    const m: u64 = LLVMModuleCreateWithNameInContext("t832_sext", ctx)
+    const void_ty: u64 = LLVMVoidTypeInContext(ctx)
+    const fn_ty: u64 = LLVMFunctionType(void_ty, 0, 0, 0)
+    const func: u64 = LLVMAddFunction(m, "test_sext", fn_ty)
+    const entry: u64 = LLVMAppendBasicBlockInContext(ctx, func, "entry")
+    const builder: u64 = LLVMCreateBuilderInContext(ctx)
+    LLVMPositionBuilderAtEnd(builder, entry)
+
+    const i8_ty: u64 = LLVMInt8TypeInContext(ctx)
+    const v1: u64 = simd_build_splat_i8(builder, ctx, LLVMConstInt(i8_ty, 5, 0))
+    const v2: u64 = simd_build_splat_i8(builder, ctx, LLVMConstInt(i8_ty, 5, 0))
+    const cmp: u64 = simd_build_icmp_eq(builder, v1, v2, "eq_cmp")
+    simd_emit_sext_i1_to_i8(builder, ctx, cmp)
+    return t832_verify_void(name, m, builder, ctx)
+}
+
+// ============================================================
+// Main
+// ============================================================
+
+pub fn main() i32 {
+    var fails: i32 = 0
+    fails = fails + test_cttz_basic()
+    fails = fails + test_cttz_zero()
+    fails = fails + test_popcount_basic()
+    fails = fails + test_clear_lowest_bit()
+    fails = fails + test_emit_movemask_i8_verifies()
+    fails = fails + test_emit_movemask_i1_verifies()
+    fails = fails + test_emit_sext_verifies()
+    return fails
+}
