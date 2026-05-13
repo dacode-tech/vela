@@ -1,0 +1,184 @@
+// codegen/mono_emit.vl — Monomorphized function codegen registry and clone emission.
+//
+// Task: G3 — Monomorphized Function Codegen
+// References: DEC-009 (generics), DEC-126 (compiler layout)
+// Purpose: Tracks which generic function instantiations need codegen clones,
+//          emits LLVM aliases or trampolines for each monomorphized specialization.
+// Compiled by velac1; all LLVM handles are u64.
+
+fn println(s: string) void
+fn eprintln(s: string) void
+fn str_eq(a: string, b: string) bool
+fn __vela_string_concat(a: string, b: string) string
+
+// LLVM C API forward declarations
+fn LLVMGetNamedFunction(m: u64, name: string) u64
+fn LLVMGlobalGetValueType(val: u64) u64
+fn LLVMAddAlias2(m: u64, value_ty: u64, addr_space: u64, aliasee: u64, name: string) u64
+
+// MonoEmitRegistry — codegen-side registry for monomorphized instantiations.
+// Uses parallel lists (W-002 workaround).
+pub struct MonoEmitRegistry {
+    base_names: List<string>
+    type_args_joined: List<string>
+    mangled_names: List<string>
+    count: i64
+}
+
+// Create a new empty codegen-side mono registry.
+pub fn mono_emit_registry_new() MonoEmitRegistry {
+    return MonoEmitRegistry {
+        base_names: List<string>.new(),
+        type_args_joined: List<string>.new(),
+        mangled_names: List<string>.new(),
+        count: 0,
+    }
+}
+
+// Join type args with comma separator (private helper).
+fn mono_emit_join_args(type_args: &List<string>) string {
+    const len: i64 = type_args.len()
+    if len == 0 {
+        return ""
+    }
+    var result: string = type_args[0]
+    var i: i64 = 1
+    for i < len {
+        result = __vela_string_concat(result, ",")
+        result = __vela_string_concat(result, type_args[i])
+        i = i + 1
+    }
+    return result
+}
+
+// Build mangled name: base_name + "__" + args joined by "_".
+fn mono_emit_build_mangled(base_name: string, type_args: &List<string>) string {
+    const len: i64 = type_args.len()
+    if len == 0 {
+        return base_name
+    }
+    var result: string = __vela_string_concat(base_name, "__")
+    result = __vela_string_concat(result, type_args[0])
+    var i: i64 = 1
+    for i < len {
+        result = __vela_string_concat(result, "_")
+        result = __vela_string_concat(result, type_args[i])
+        i = i + 1
+    }
+    return result
+}
+
+// Register a monomorphized instantiation. Returns the mangled name.
+// Deduplicates: if already registered, returns existing mangled name without adding.
+pub fn mono_emit_register(reg: &mut MonoEmitRegistry, base_name: string, type_args: &List<string>) string {
+    // Guard: empty type_args means no monomorphization needed
+    const args_len: i64 = type_args.len()
+    if args_len == 0 {
+        return base_name
+    }
+    const joined: string = mono_emit_join_args(type_args)
+    const mangled: string = mono_emit_build_mangled(base_name, type_args)
+
+    // Check for existing entry (dedup)
+    const cnt: i64 = reg.count
+    var i: i64 = 0
+    for i < cnt {
+        if str_eq(reg.base_names[i], base_name) {
+            if str_eq(reg.type_args_joined[i], joined) {
+                return reg.mangled_names[i]
+            }
+        }
+        i = i + 1
+    }
+
+    // New entry
+    reg.base_names.push(base_name)
+    reg.type_args_joined.push(joined)
+    reg.mangled_names.push(mangled)
+    reg.count = reg.count + 1
+    return mangled
+}
+
+// Get number of registered instantiations.
+pub fn mono_emit_get_count(reg: &MonoEmitRegistry) i64 {
+    return reg.count
+}
+
+// Get base function name at index.
+pub fn mono_emit_get_base(reg: &MonoEmitRegistry, idx: i64) string {
+    return reg.base_names[idx]
+}
+
+// Get mangled name at index.
+pub fn mono_emit_get_mangled(reg: &MonoEmitRegistry, idx: i64) string {
+    return reg.mangled_names[idx]
+}
+
+// Get joined type args at index.
+pub fn mono_emit_get_type_args(reg: &MonoEmitRegistry, idx: i64) string {
+    return reg.type_args_joined[idx]
+}
+
+// Check if a function has any registered clones.
+pub fn mono_emit_needs_clone(reg: &MonoEmitRegistry, fn_name: string) bool {
+    const cnt: i64 = reg.count
+    var i: i64 = 0
+    for i < cnt {
+        if str_eq(reg.base_names[i], fn_name) {
+            return true
+        }
+        i = i + 1
+    }
+    return false
+}
+
+// Create an LLVM alias/clone of base_name as mangled_name.
+// Returns the alias value (non-zero on success), or 0 if original not found or module is null.
+pub fn mono_emit_clone_fn(module: u64, base_name: string, mangled_name: string) u64 {
+    if module == 0 {
+        return 0
+    }
+    const original: u64 = LLVMGetNamedFunction(module, base_name)
+    if original == 0 {
+        // Original not emitted yet — cannot create alias
+        return 0
+    }
+    const fn_ty: u64 = LLVMGlobalGetValueType(original)
+    const alias: u64 = LLVMAddAlias2(module, fn_ty, 0, original, mangled_name)
+    return alias
+}
+
+// Emit all registered clones into the given LLVM module.
+// Returns count of successfully emitted clones (aliases with non-zero result).
+pub fn mono_emit_all_clones(reg: &MonoEmitRegistry, module: u64) i64 {
+    const cnt: i64 = reg.count
+    var emitted: i64 = 0
+    var i: i64 = 0
+    for i < cnt {
+        const base: string = reg.base_names[i]
+        const mangled: string = reg.mangled_names[i]
+        const result: u64 = mono_emit_clone_fn(module, base, mangled)
+        if result != 0 {
+            emitted = emitted + 1
+        }
+        i = i + 1
+    }
+    return emitted
+}
+
+// Lookup the mangled name for a given base + type_args combination.
+// Returns the mangled name if found, or empty string if not registered.
+pub fn mono_emit_lookup(reg: &MonoEmitRegistry, base_name: string, type_args: &List<string>) string {
+    const joined: string = mono_emit_join_args(type_args)
+    const cnt: i64 = reg.count
+    var i: i64 = 0
+    for i < cnt {
+        if str_eq(reg.base_names[i], base_name) {
+            if str_eq(reg.type_args_joined[i], joined) {
+                return reg.mangled_names[i]
+            }
+        }
+        i = i + 1
+    }
+    return ""
+}

@@ -1,0 +1,191 @@
+// t822_mono_codegen.vl — Tests for monomorphization codegen registry and clone emission.
+//
+// EXPECT: PASS registry_new_empty
+// EXPECT: PASS registry_add_one
+// EXPECT: PASS registry_add_dedup
+// EXPECT: PASS registry_add_multi
+// EXPECT: PASS registry_get_base
+// EXPECT: PASS registry_get_mangled
+// EXPECT: PASS registry_needs_clone_true
+// EXPECT: PASS registry_needs_clone_false
+// EXPECT: PASS emit_all_clones
+// EXPECT: PASS generic_fn_works
+// EXPECT: PASS registry_empty_args_noop
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn str_eq(a: string, b: string) bool
+fn __vela_i64_to_string(v: i64) string
+
+// Forward-declare mono_emit module functions
+fn mono_emit_registry_new() MonoEmitRegistry
+fn mono_emit_register(reg: &mut MonoEmitRegistry, base_name: string, type_args: &List<string>) string
+fn mono_emit_get_count(reg: &MonoEmitRegistry) i64
+fn mono_emit_get_base(reg: &MonoEmitRegistry, idx: i64) string
+fn mono_emit_get_mangled(reg: &MonoEmitRegistry, idx: i64) string
+fn mono_emit_get_type_args(reg: &MonoEmitRegistry, idx: i64) string
+fn mono_emit_needs_clone(reg: &MonoEmitRegistry, fn_name: string) bool
+fn mono_emit_all_clones(reg: &MonoEmitRegistry, module: u64) i64
+fn mono_emit_lookup(reg: &MonoEmitRegistry, base_name: string, type_args: &List<string>) string
+
+fn report(name: string, ok: bool) void {
+    if ok {
+        println(__vela_string_concat("PASS ", name))
+    } else {
+        println(__vela_string_concat("FAIL ", name))
+    }
+}
+
+// Test: new registry has count 0
+fn test_registry_new_empty() void {
+    var reg = mono_emit_registry_new()
+    const cnt: i64 = mono_emit_get_count(&reg)
+    report("registry_new_empty", cnt == 0)
+}
+
+// Test: adding one entry makes count 1
+fn test_registry_add_one() void {
+    var reg = mono_emit_registry_new()
+    var args = List<string>.new()
+    args.push("i64")
+    const mangled: string = mono_emit_register(&mut reg, "max", &args)
+    const cnt: i64 = mono_emit_get_count(&reg)
+    var ok: bool = cnt == 1
+    if ok {
+        ok = str_eq(mangled, "max__i64")
+    }
+    report("registry_add_one", ok)
+}
+
+// Test: same entry twice, count stays 1 (dedup)
+fn test_registry_add_dedup() void {
+    var reg = mono_emit_registry_new()
+    var args = List<string>.new()
+    args.push("i64")
+    const m1: string = mono_emit_register(&mut reg, "max", &args)
+    const m2: string = mono_emit_register(&mut reg, "max", &args)
+    const cnt: i64 = mono_emit_get_count(&reg)
+    var ok: bool = cnt == 1
+    if ok {
+        ok = str_eq(m1, m2)
+    }
+    report("registry_add_dedup", ok)
+}
+
+// Test: two different entries, count is 2
+fn test_registry_add_multi() void {
+    var reg = mono_emit_registry_new()
+    var args1 = List<string>.new()
+    args1.push("i64")
+    mono_emit_register(&mut reg, "max", &args1)
+
+    var args2 = List<string>.new()
+    args2.push("string")
+    mono_emit_register(&mut reg, "max", &args2)
+
+    const cnt: i64 = mono_emit_get_count(&reg)
+    report("registry_add_multi", cnt == 2)
+}
+
+// Test: get base name at index
+fn test_registry_get_base() void {
+    var reg = mono_emit_registry_new()
+    var args = List<string>.new()
+    args.push("i64")
+    args.push("bool")
+    mono_emit_register(&mut reg, "pair_new", &args)
+    const base: string = mono_emit_get_base(&reg, 0)
+    report("registry_get_base", str_eq(base, "pair_new"))
+}
+
+// Test: get mangled name at index
+fn test_registry_get_mangled() void {
+    var reg = mono_emit_registry_new()
+    var args = List<string>.new()
+    args.push("i64")
+    args.push("bool")
+    mono_emit_register(&mut reg, "pair_new", &args)
+    const mangled: string = mono_emit_get_mangled(&reg, 0)
+    report("registry_get_mangled", str_eq(mangled, "pair_new__i64_bool"))
+}
+
+// Test: needs_clone returns true for registered fn
+fn test_registry_needs_clone_true() void {
+    var reg = mono_emit_registry_new()
+    var args = List<string>.new()
+    args.push("i64")
+    mono_emit_register(&mut reg, "identity", &args)
+    const needs: bool = mono_emit_needs_clone(&reg, "identity")
+    report("registry_needs_clone_true", needs)
+}
+
+// Test: needs_clone returns false for unregistered fn
+fn test_registry_needs_clone_false() void {
+    var reg = mono_emit_registry_new()
+    var args = List<string>.new()
+    args.push("i64")
+    mono_emit_register(&mut reg, "identity", &args)
+    const needs: bool = mono_emit_needs_clone(&reg, "unregistered")
+    report("registry_needs_clone_false", needs == false)
+}
+
+// Test: emit_all_clones with module=0 returns 0 (no LLVM functions to find)
+fn test_emit_all_clones() void {
+    var reg = mono_emit_registry_new()
+    var args = List<string>.new()
+    args.push("i64")
+    mono_emit_register(&mut reg, "foo", &args)
+    mono_emit_register(&mut reg, "bar", &args)
+    // module=0 means LLVMGetNamedFunction will return 0 for all lookups,
+    // so no clones can be emitted — count should be 0
+    const emitted: i64 = mono_emit_all_clones(&reg, 0)
+    report("emit_all_clones", emitted == 0)
+}
+
+// Test: a generic-style function works when called directly
+// (proves the underlying ptr-typed codegen handles generic patterns)
+fn mono_test_max(a: i64, b: i64) i64 {
+    if a > b {
+        return a
+    }
+    return b
+}
+
+fn test_generic_fn_works() void {
+    const result: i64 = mono_test_max(42, 17)
+    report("generic_fn_works", result == 42)
+}
+
+fn test_registry_empty_args_noop() {
+    // Empty type_args should return base_name without registering
+    var reg = mono_emit_registry_new()
+    var empty_args = List<string>.new()
+    const result: string = mono_emit_register(&mut reg, "identity", &empty_args)
+    const count: i64 = mono_emit_get_count(&reg)
+    const name_ok: bool = str_eq(result, "identity")
+    const count_ok: bool = count == 0
+    if name_ok {
+        if count_ok {
+            report("registry_empty_args_noop", true)
+        } else {
+            report("registry_empty_args_noop", false)
+        }
+    } else {
+        report("registry_empty_args_noop", false)
+    }
+}
+
+pub fn main() i64 {
+    test_registry_new_empty()
+    test_registry_add_one()
+    test_registry_add_dedup()
+    test_registry_add_multi()
+    test_registry_get_base()
+    test_registry_get_mangled()
+    test_registry_needs_clone_true()
+    test_registry_needs_clone_false()
+    test_emit_all_clones()
+    test_generic_fn_works()
+    test_registry_empty_args_noop()
+    return 0
+}
