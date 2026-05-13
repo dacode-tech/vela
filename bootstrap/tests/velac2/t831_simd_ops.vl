@@ -1,0 +1,206 @@
+// t831_simd_ops.vl — Integration test for SIMD vector operation wrappers.
+// Builds real LLVM modules containing vector arithmetic, bitwise, compare,
+// load/store, bitcast, and select instructions, then verifies each module.
+//
+// EXPECT: PASS bitwise_ops
+// EXPECT: PASS icmp_ops
+// EXPECT: PASS add_sub
+// EXPECT: PASS load_store
+// EXPECT: PASS bitcast
+// EXPECT: PASS select
+
+fn println(s: string) void
+fn eprintln(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+
+fn LLVMContextCreate() u64
+fn LLVMContextDispose(ctx: u64) void
+fn LLVMModuleCreateWithNameInContext(name: string, ctx: u64) u64
+fn LLVMDisposeModule(m: u64) void
+fn LLVMVerifyModule(m: u64, action: u64, msg: u64) u64
+fn LLVMCreateBuilderInContext(ctx: u64) u64
+fn LLVMDisposeBuilder(b: u64) void
+fn LLVMAddFunction(m: u64, name: string, ty: u64) u64
+fn LLVMAppendBasicBlockInContext(ctx: u64, fn_val: u64, name: string) u64
+fn LLVMPositionBuilderAtEnd(b: u64, block: u64) void
+fn LLVMBuildRetVoid(b: u64) u64
+fn LLVMBuildAlloca(b: u64, ty: u64, name: string) u64
+fn LLVMFunctionType(ret: u64, params: u64, count: u64, is_vararg: u64) u64
+fn LLVMVoidTypeInContext(ctx: u64) u64
+fn LLVMInt8TypeInContext(ctx: u64) u64
+fn LLVMInt32TypeInContext(ctx: u64) u64
+fn LLVMConstInt(ty: u64, val: u64, sign_ext: u64) u64
+fn LLVMVectorType(elem_type: u64, count: u64) u64
+
+fn simd_v128_i8_type(ctx: u64) u64
+fn simd_v128_i32_type(ctx: u64) u64
+fn simd_build_splat_i8(builder: u64, ctx: u64, val: u64) u64
+fn simd_const_splat_i8(ctx: u64, val: u64) u64
+
+fn simd_build_and(builder: u64, v1: u64, v2: u64, name: string) u64
+fn simd_build_or(builder: u64, v1: u64, v2: u64, name: string) u64
+fn simd_build_xor(builder: u64, v1: u64, v2: u64, name: string) u64
+fn simd_build_not(builder: u64, v: u64, name: string) u64
+fn simd_build_add(builder: u64, v1: u64, v2: u64, name: string) u64
+fn simd_build_sub(builder: u64, v1: u64, v2: u64, name: string) u64
+fn simd_build_icmp_eq(builder: u64, v1: u64, v2: u64, name: string) u64
+fn simd_build_icmp_ne(builder: u64, v1: u64, v2: u64, name: string) u64
+fn simd_build_icmp_ult(builder: u64, v1: u64, v2: u64, name: string) u64
+fn simd_build_icmp_ugt(builder: u64, v1: u64, v2: u64, name: string) u64
+fn simd_build_load(builder: u64, vec_ty: u64, ptr: u64, name: string) u64
+fn simd_build_store(builder: u64, vec: u64, ptr: u64) u64
+fn simd_build_bitcast(builder: u64, val: u64, dest_ty: u64, name: string) u64
+fn simd_build_select(builder: u64, mask: u64, v_true: u64, v_false: u64, name: string) u64
+
+fn t831_cat(a: string, b: string) string { return __vela_string_concat(a, b) }
+fn t831_cat3(a: string, b: string, c: string) string {
+    return __vela_string_concat(__vela_string_concat(a, b), c)
+}
+fn t831_pass(name: string) void { println(t831_cat("PASS ", name)) }
+fn t831_fail(name: string, msg: string) void {
+    eprintln(t831_cat3("FAIL ", name, t831_cat(": ", msg)))
+}
+
+fn t831_verify(name: string, m: u64, builder: u64, ctx: u64) i32 {
+    LLVMBuildRetVoid(builder)
+    LLVMDisposeBuilder(builder)
+    const err: u64 = LLVMVerifyModule(m, 2, 0)
+    LLVMDisposeModule(m)
+    LLVMContextDispose(ctx)
+    if err != 0 {
+        t831_fail(name, "module verification failed")
+        return 1
+    }
+    t831_pass(name)
+    return 0
+}
+
+fn test_bitwise_ops() i32 {
+    const name = "bitwise_ops"
+    const ctx: u64 = LLVMContextCreate()
+    const m: u64 = LLVMModuleCreateWithNameInContext("t831_bitwise", ctx)
+    const void_ty: u64 = LLVMVoidTypeInContext(ctx)
+    const fn_ty: u64 = LLVMFunctionType(void_ty, 0, 0, 0)
+    const func: u64 = LLVMAddFunction(m, "test_bitwise_fn", fn_ty)
+    const entry: u64 = LLVMAppendBasicBlockInContext(ctx, func, "entry")
+    const builder: u64 = LLVMCreateBuilderInContext(ctx)
+    LLVMPositionBuilderAtEnd(builder, entry)
+
+    const i8_ty: u64 = LLVMInt8TypeInContext(ctx)
+    const v1: u64 = simd_build_splat_i8(builder, ctx, LLVMConstInt(i8_ty, 240, 0))
+    const v2: u64 = simd_build_splat_i8(builder, ctx, LLVMConstInt(i8_ty, 15, 0))
+    const a: u64 = simd_build_and(builder, v1, v2, "andv")
+    const o: u64 = simd_build_or(builder, a, v2, "orv")
+    const x: u64 = simd_build_xor(builder, o, v1, "xorv")
+    const n: u64 = simd_build_not(builder, x, "notv")
+    return t831_verify(name, m, builder, ctx)
+}
+
+fn test_icmp_ops() i32 {
+    const name = "icmp_ops"
+    const ctx: u64 = LLVMContextCreate()
+    const m: u64 = LLVMModuleCreateWithNameInContext("t831_icmp", ctx)
+    const void_ty: u64 = LLVMVoidTypeInContext(ctx)
+    const fn_ty: u64 = LLVMFunctionType(void_ty, 0, 0, 0)
+    const func: u64 = LLVMAddFunction(m, "test_icmp_fn", fn_ty)
+    const entry: u64 = LLVMAppendBasicBlockInContext(ctx, func, "entry")
+    const builder: u64 = LLVMCreateBuilderInContext(ctx)
+    LLVMPositionBuilderAtEnd(builder, entry)
+
+    const i8_ty: u64 = LLVMInt8TypeInContext(ctx)
+    const v1: u64 = simd_build_splat_i8(builder, ctx, LLVMConstInt(i8_ty, 3, 0))
+    const v2: u64 = simd_build_splat_i8(builder, ctx, LLVMConstInt(i8_ty, 9, 0))
+    const eq: u64 = simd_build_icmp_eq(builder, v1, v2, "eqv")
+    const ne: u64 = simd_build_icmp_ne(builder, v1, v2, "nev")
+    const ult: u64 = simd_build_icmp_ult(builder, v1, v2, "ultv")
+    const ugt: u64 = simd_build_icmp_ugt(builder, v2, v1, "ugtv")
+    return t831_verify(name, m, builder, ctx)
+}
+
+fn test_add_sub() i32 {
+    const name = "add_sub"
+    const ctx: u64 = LLVMContextCreate()
+    const m: u64 = LLVMModuleCreateWithNameInContext("t831_add_sub", ctx)
+    const void_ty: u64 = LLVMVoidTypeInContext(ctx)
+    const fn_ty: u64 = LLVMFunctionType(void_ty, 0, 0, 0)
+    const func: u64 = LLVMAddFunction(m, "test_add_sub_fn", fn_ty)
+    const entry: u64 = LLVMAppendBasicBlockInContext(ctx, func, "entry")
+    const builder: u64 = LLVMCreateBuilderInContext(ctx)
+    LLVMPositionBuilderAtEnd(builder, entry)
+
+    const i8_ty: u64 = LLVMInt8TypeInContext(ctx)
+    const v1: u64 = simd_build_splat_i8(builder, ctx, LLVMConstInt(i8_ty, 10, 0))
+    const v2: u64 = simd_build_splat_i8(builder, ctx, LLVMConstInt(i8_ty, 4, 0))
+    const sum: u64 = simd_build_add(builder, v1, v2, "sumv")
+    const diff: u64 = simd_build_sub(builder, sum, v2, "diffv")
+    return t831_verify(name, m, builder, ctx)
+}
+
+fn test_load_store() i32 {
+    const name = "load_store"
+    const ctx: u64 = LLVMContextCreate()
+    const m: u64 = LLVMModuleCreateWithNameInContext("t831_load_store", ctx)
+    const void_ty: u64 = LLVMVoidTypeInContext(ctx)
+    const fn_ty: u64 = LLVMFunctionType(void_ty, 0, 0, 0)
+    const func: u64 = LLVMAddFunction(m, "test_load_store_fn", fn_ty)
+    const entry: u64 = LLVMAppendBasicBlockInContext(ctx, func, "entry")
+    const builder: u64 = LLVMCreateBuilderInContext(ctx)
+    LLVMPositionBuilderAtEnd(builder, entry)
+
+    const i8_ty: u64 = LLVMInt8TypeInContext(ctx)
+    const vec_ty: u64 = simd_v128_i8_type(ctx)
+    const slot: u64 = LLVMBuildAlloca(builder, vec_ty, "slot")
+    const vec: u64 = simd_build_splat_i8(builder, ctx, LLVMConstInt(i8_ty, 55, 0))
+    const st: u64 = simd_build_store(builder, vec, slot)
+    const loaded: u64 = simd_build_load(builder, vec_ty, slot, "loaded")
+    return t831_verify(name, m, builder, ctx)
+}
+
+fn test_bitcast() i32 {
+    const name = "bitcast"
+    const ctx: u64 = LLVMContextCreate()
+    const m: u64 = LLVMModuleCreateWithNameInContext("t831_bitcast", ctx)
+    const void_ty: u64 = LLVMVoidTypeInContext(ctx)
+    const fn_ty: u64 = LLVMFunctionType(void_ty, 0, 0, 0)
+    const func: u64 = LLVMAddFunction(m, "test_bitcast_fn", fn_ty)
+    const entry: u64 = LLVMAppendBasicBlockInContext(ctx, func, "entry")
+    const builder: u64 = LLVMCreateBuilderInContext(ctx)
+    LLVMPositionBuilderAtEnd(builder, entry)
+
+    const i8_ty: u64 = LLVMInt8TypeInContext(ctx)
+    const vec_i32_ty: u64 = simd_v128_i32_type(ctx)
+    const bytes: u64 = simd_build_splat_i8(builder, ctx, LLVMConstInt(i8_ty, 1, 0))
+    const words: u64 = simd_build_bitcast(builder, bytes, vec_i32_ty, "words")
+    return t831_verify(name, m, builder, ctx)
+}
+
+fn test_select() i32 {
+    const name = "select"
+    const ctx: u64 = LLVMContextCreate()
+    const m: u64 = LLVMModuleCreateWithNameInContext("t831_select", ctx)
+    const void_ty: u64 = LLVMVoidTypeInContext(ctx)
+    const fn_ty: u64 = LLVMFunctionType(void_ty, 0, 0, 0)
+    const func: u64 = LLVMAddFunction(m, "test_select_fn", fn_ty)
+    const entry: u64 = LLVMAppendBasicBlockInContext(ctx, func, "entry")
+    const builder: u64 = LLVMCreateBuilderInContext(ctx)
+    LLVMPositionBuilderAtEnd(builder, entry)
+
+    const i8_ty: u64 = LLVMInt8TypeInContext(ctx)
+    const v1: u64 = simd_build_splat_i8(builder, ctx, LLVMConstInt(i8_ty, 7, 0))
+    const v2: u64 = simd_build_splat_i8(builder, ctx, LLVMConstInt(i8_ty, 9, 0))
+    const v3: u64 = simd_build_splat_i8(builder, ctx, LLVMConstInt(i8_ty, 11, 0))
+    const mask: u64 = simd_build_icmp_eq(builder, v1, v1, "mask")
+    const selected: u64 = simd_build_select(builder, mask, v2, v3, "selected")
+    return t831_verify(name, m, builder, ctx)
+}
+
+pub fn main() i32 {
+    var fails: i32 = 0
+    fails = fails + test_bitwise_ops()
+    fails = fails + test_icmp_ops()
+    fails = fails + test_add_sub()
+    fails = fails + test_load_store()
+    fails = fails + test_bitcast()
+    fails = fails + test_select()
+    return fails
+}
