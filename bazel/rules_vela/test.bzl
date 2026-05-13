@@ -102,6 +102,10 @@ def _vela_test_impl(ctx):
             '_VELA_LINK_FLAGS="-Wl,--unresolved-symbols=ignore-in-object-files"; ' + \
             'fi; '
 
+    # Append extra linker flags (e.g., -L/path -llib for FFI benchmarks)
+    for opt in ctx.attr.linkopts:
+        link_cmd_parts.append(opt)
+
     ctx.actions.run_shell(
         command = link_detect + LINK_TIMEOUT + " ".join(link_cmd_parts),
         inputs = [obj_out] + runtime_objs,
@@ -223,6 +227,10 @@ vela_test = rule(
             default = [],
             allow_files = True,
             doc = "Additional data files needed at compile time (e.g., .velaconfig)",
+        ),
+        "linkopts": attr.string_list(
+            default = [],
+            doc = "Extra linker flags (e.g., -L/path -llib for FFI library linking)",
         ),
     },
     test = True,

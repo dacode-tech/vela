@@ -604,6 +604,23 @@ llc_object(
     visibility = ["//bootstrap:__subpackages__"],
 )
 
+# FFI bridge for JSON benchmark: wraps cJSON + yyjson C libraries (B4)
+genrule(
+    name = "s2rt_json_ffi_bridge",
+    srcs = ["bench/json_ffi_bridge.c"],
+    outs = ["json_ffi_bridge.o"],
+    cmd = select({
+        "@platforms//os:macos": "clang -O2 -c" +
+            " -I/opt/homebrew/opt/cjson/include" +
+            " -I/opt/homebrew/opt/yyjson/include" +
+            " -o $@ $<",
+        "//conditions:default": "gcc -O2 -c" +
+            " -I/usr/include" +
+            " -o $@ $<",
+    }),
+    visibility = ["//bootstrap:__subpackages__"],
+)
+
 # Minimal entry trampoline for velac2 tests: main() → __vela_user_main()
 llc_object(
     name = "s2rt_test_entry",
