@@ -1,0 +1,790 @@
+// stdlib/encoding/json/tier3/parse.vl -- Tier 3: yyjson-inspired JSON parser
+//
+// The tier3 JSON parser reimplements key algorithmic ideas from yyjson
+// in pure Vela. No C code is copied — only parsing strategies are adapted:
+// - Flat 16-byte value nodes (tag + payload) in a pre-allocated pool
+// - Single-pass recursive descent with pool allocation
+// - Fast number parsing via digit accumulation
+// - Branchless whitespace skipping where possible
+//
+// Original yyjson author (MIT license):
+//   YaoYuan <ibireme@gmail.com>
+//
+// See: https://github.com/ibireme/yyjson
+// License: MIT License
+//
+// Selected via: bazel build --define json_tier=3
+
+fn println(s: string) void
+fn __vela_page_alloc(size: i64) i64
+fn __tui_buf_store(buf: i64, offset: i64, value: i64) void
+fn __tui_buf_load(buf: i64, offset: i64) i64
+fn __tui_str_byte(s: string, idx: i64) i64
+fn strlen(s: string) u64
+fn json_is_whitespace(ch: i64) bool
+fn json_skip_whitespace(input: string, pos: i64) i64
+fn json_is_valid_escape(b: i64) bool
+fn json_dq_char() string
+fn json_bs_char() string
+fn json_skip_string(input: string, pos: i64) i64
+fn json_skip_number(input: string, pos: i64) i64
+fn str_eq(a: string, b: string) i64
+fn json_cat(a: string, b: string) string
+fn fmt_newline_str() string
+fn fmt_cr_str() string
+fn fmt_tab_str() string
+fn fmt_backslash_str() string
+fn fmt_fslash_str() string
+
+// =====================================================================
+// Value pool: flat array of 16-byte nodes (yyjson-inspired)
+// Node: 16B = tag(i64) + payload(i64). Tag low 8 bits = type, upper = aux.
+// Types: NULL=0, BOOL=1(payload:0/1), NUMBER=2(payload:val), STRING=3(aux:len,payload:pos),
+//        ARRAY=4(aux:count,payload:first_child), OBJECT=5(same), KEY=6(same as STRING)
+// Pool header (32B): [count, capacity, input_len, root_idx] then nodes[...]
+// =====================================================================
+
+fn T_NULL() i64 { return 0 }
+fn T_BOOL() i64 { return 1 }
+fn T_NUMBER() i64 { return 2 }
+fn T_STRING() i64 { return 3 }
+fn T_ARRAY() i64 { return 4 }
+fn T_OBJECT() i64 { return 5 }
+fn T_KEY() i64 { return 6 }
+
+fn POOL_HEADER() i64 { return 32 }
+fn NODE_SIZE() i64 { return 16 }
+
+fn make_tag(typ: i64, aux: i64) i64 {
+    return (aux * 256) + typ
+}
+
+fn tag_type(tag: i64) i64 { return tag % 256 }
+fn tag_aux(tag: i64) i64 { return tag / 256 }
+
+// --- Pool allocation ---
+fn pool_alloc(capacity: i64) i64 {
+    const size: i64 = POOL_HEADER() + (capacity * NODE_SIZE())
+    const pool: i64 = __vela_page_alloc(size)
+    __tui_buf_store(pool, 0, 0)
+    __tui_buf_store(pool, 8, capacity)
+    __tui_buf_store(pool, 16, 0)
+    __tui_buf_store(pool, 24, 0)
+    return pool
+}
+
+fn pool_count(pool: i64) i64 { return __tui_buf_load(pool, 0) }
+
+fn pool_push(pool: i64, tag: i64, payload: i64) i64 {
+    const idx: i64 = __tui_buf_load(pool, 0)
+    const off: i64 = POOL_HEADER() + (idx * NODE_SIZE())
+    __tui_buf_store(pool, off, tag)
+    __tui_buf_store(pool, off + 8, payload)
+    __tui_buf_store(pool, 0, idx + 1)
+    return idx
+}
+
+fn pool_tag(pool: i64, idx: i64) i64 {
+    const off: i64 = POOL_HEADER() + (idx * NODE_SIZE())
+    return __tui_buf_load(pool, off)
+}
+
+fn pool_payload(pool: i64, idx: i64) i64 {
+    const off: i64 = POOL_HEADER() + (idx * NODE_SIZE())
+    return __tui_buf_load(pool, off + 8)
+}
+
+fn pool_set_tag(pool: i64, idx: i64, tag: i64) void {
+    const off: i64 = POOL_HEADER() + (idx * NODE_SIZE())
+    __tui_buf_store(pool, off, tag)
+}
+
+fn pool_set_payload(pool: i64, idx: i64, payload: i64) void {
+    const off: i64 = POOL_HEADER() + (idx * NODE_SIZE())
+    __tui_buf_store(pool, off + 8, payload)
+}
+
+// =====================================================================
+// Single-pass recursive descent parser — populates flat node pool
+// =====================================================================
+fn parse_value(input: string, pos: i64, pool: i64) i64 {
+    const len: i64 = strlen(input)
+    var p: i64 = json_skip_whitespace(input, pos)
+    if p >= len {
+        pool_push(pool, make_tag(T_NULL(), 0), 0)
+        return p
+    }
+
+    const ch: i64 = __tui_str_byte(input, p)
+
+    // String
+    if ch == 34 {
+        const start: i64 = p + 1
+        const end: i64 = json_skip_string(input, p)
+        const slen: i64 = end - start - 1
+        pool_push(pool, make_tag(T_STRING(), slen), start)
+        return end
+    }
+
+    // Object
+    if ch == 123 {
+        return parse_object(input, p, pool)
+    }
+
+    // Array
+    if ch == 91 {
+        return parse_array(input, p, pool)
+    }
+
+    // true — validate all 4 bytes
+    if ch == 116 and p + 4 <= len {
+        if __tui_str_byte(input, p + 1) == 114 and __tui_str_byte(input, p + 2) == 117 and __tui_str_byte(input, p + 3) == 101 {
+            pool_push(pool, make_tag(T_BOOL(), 0), 1)
+            return p + 4
+        }
+    }
+
+    // false — validate all 5 bytes
+    if ch == 102 and p + 5 <= len {
+        if __tui_str_byte(input, p + 1) == 97 and __tui_str_byte(input, p + 2) == 108 and __tui_str_byte(input, p + 3) == 115 and __tui_str_byte(input, p + 4) == 101 {
+            pool_push(pool, make_tag(T_BOOL(), 0), 0)
+            return p + 5
+        }
+    }
+
+    // null — validate all 4 bytes
+    if ch == 110 and p + 4 <= len {
+        if __tui_str_byte(input, p + 1) == 117 and __tui_str_byte(input, p + 2) == 108 and __tui_str_byte(input, p + 3) == 108 {
+            pool_push(pool, make_tag(T_NULL(), 0), 0)
+            return p + 4
+        }
+    }
+
+    // Number
+    if ch == 45 or (ch >= 48 and ch <= 57) {
+        return parse_number(input, p, pool)
+    }
+
+    // Unknown — push null, advance
+    pool_push(pool, make_tag(T_NULL(), 0), 0)
+    return p + 1
+}
+
+fn parse_number(input: string, pos: i64, pool: i64) i64 {
+    const len: i64 = strlen(input)
+    var p: i64 = pos
+    var neg: bool = false
+    if p < len {
+        if __tui_str_byte(input, p) == 45 {
+            neg = true
+            p = p + 1
+        }
+    }
+    var result: i64 = 0
+    for p < len {
+        const b: i64 = __tui_str_byte(input, p)
+        if b >= 48 and b <= 57 {
+            result = result * 10 + (b - 48)
+            p = p + 1
+        } else if b == 46 or b == 101 or b == 69 or b == 43 or b == 45 {
+            // Skip decimal/exponent (integer approximation)
+            p = p + 1
+        } else {
+            if neg { result = 0 - result }
+            pool_push(pool, make_tag(T_NUMBER(), 0), result)
+            return p
+        }
+    }
+    if neg { result = 0 - result }
+    pool_push(pool, make_tag(T_NUMBER(), 0), result)
+    return p
+}
+
+fn parse_object(input: string, pos: i64, pool: i64) i64 {
+    const len: i64 = strlen(input)
+    var p: i64 = pos + 1
+    // Reserve slot for object node — fill count+first_child later
+    const obj_idx: i64 = pool_push(pool, make_tag(T_OBJECT(), 0), 0)
+    const first_child: i64 = pool_count(pool)
+
+    p = json_skip_whitespace(input, p)
+    if p < len {
+        if __tui_str_byte(input, p) == 125 {
+            pool_set_tag(pool, obj_idx, make_tag(T_OBJECT(), 0))
+            pool_set_payload(pool, obj_idx, first_child)
+            return p + 1
+        }
+    }
+
+    var count: i64 = 0
+    for p < len {
+        p = json_skip_whitespace(input, p)
+        if p >= len { return p }
+        // Key (must be string — also rejects trailing comma: } != ")
+        if __tui_str_byte(input, p) != 34 { return p }
+        const kstart: i64 = p + 1
+        const kend: i64 = json_skip_string(input, p)
+        const klen: i64 = kend - kstart - 1
+        pool_push(pool, make_tag(T_KEY(), klen), kstart)
+        p = kend
+
+        // Colon
+        p = json_skip_whitespace(input, p)
+        if p >= len or __tui_str_byte(input, p) != 58 { return p }
+        p = p + 1
+
+        // Value
+        p = parse_value(input, p, pool)
+        count = count + 1
+
+        // Comma or end — require separator
+        p = json_skip_whitespace(input, p)
+        if p >= len { return p }
+        if __tui_str_byte(input, p) == 125 {
+            pool_set_tag(pool, obj_idx, make_tag(T_OBJECT(), count))
+            pool_set_payload(pool, obj_idx, first_child)
+            return p + 1
+        }
+        if __tui_str_byte(input, p) != 44 { return p }
+        p = p + 1
+    }
+    pool_set_tag(pool, obj_idx, make_tag(T_OBJECT(), count))
+    pool_set_payload(pool, obj_idx, first_child)
+    return p
+}
+
+fn parse_array(input: string, pos: i64, pool: i64) i64 {
+    const len: i64 = strlen(input)
+    var p: i64 = pos + 1
+    const arr_idx: i64 = pool_push(pool, make_tag(T_ARRAY(), 0), 0)
+    const first_child: i64 = pool_count(pool)
+
+    p = json_skip_whitespace(input, p)
+    if p < len {
+        if __tui_str_byte(input, p) == 93 {
+            pool_set_tag(pool, arr_idx, make_tag(T_ARRAY(), 0))
+            pool_set_payload(pool, arr_idx, first_child)
+            return p + 1
+        }
+    }
+
+    var count: i64 = 0
+    for p < len {
+        p = parse_value(input, p, pool)
+        count = count + 1
+        p = json_skip_whitespace(input, p)
+        if p >= len { return p }
+        if __tui_str_byte(input, p) == 93 {
+            pool_set_tag(pool, arr_idx, make_tag(T_ARRAY(), count))
+            pool_set_payload(pool, arr_idx, first_child)
+            return p + 1
+        }
+        if __tui_str_byte(input, p) != 44 { return p }
+        p = p + 1
+        // Reject trailing comma
+        p = json_skip_whitespace(input, p)
+        if p >= len { return p }
+        if __tui_str_byte(input, p) == 93 { return p }
+    }
+    pool_set_tag(pool, arr_idx, make_tag(T_ARRAY(), count))
+    pool_set_payload(pool, arr_idx, first_child)
+    return p
+}
+
+// =====================================================================
+// Public API — matches tier1/tier2 signatures exactly
+// =====================================================================
+fn yy_parse(input: string) i64 {
+    const len: i64 = strlen(input)
+    // Worst case: 1 node per byte (e.g. deeply nested [[[...)
+    var cap: i64 = len + 1
+    if cap < 64 { cap = 64 }
+    const pool: i64 = pool_alloc(cap)
+    __tui_buf_store(pool, 16, len)
+    parse_value(input, 0, pool)
+    __tui_buf_store(pool, 24, 0)
+    return pool
+}
+
+// --- Type detection ---
+
+pub fn json_detect_type(input: string) string {
+    const len: i64 = strlen(input)
+    var pos: i64 = json_skip_whitespace(input, 0)
+    if pos >= len { return "unknown" }
+    const b: i64 = __tui_str_byte(input, pos)
+    if b == 34 { return "string" }
+    if b == 123 { return "object" }
+    if b == 91 { return "array" }
+    if b == 116 {
+        if pos + 4 <= len { return "bool" }
+    }
+    if b == 102 {
+        if pos + 5 <= len { return "bool" }
+    }
+    if b == 110 {
+        if pos + 4 <= len { return "null" }
+    }
+    if b == 45 { return "number" }
+    if b >= 48 and b <= 57 { return "number" }
+    return "unknown"
+}
+
+// --- Scalar parsing ---
+
+pub fn json_parse_string(input: string) string {
+    const len: i64 = strlen(input)
+    var pos: i64 = json_skip_whitespace(input, 0)
+    if pos >= len { return "" }
+    if __tui_str_byte(input, pos) != 34 { return "" }
+    return json_extract_string(input, pos)
+}
+
+pub fn json_extract_string(input: string, pos: i64) string {
+    const len: i64 = strlen(input)
+    var p: i64 = pos + 1
+    const dq: string = json_dq_char()
+    const bs: string = json_bs_char()
+    var result: string = ""
+
+    for p < len {
+        const b: i64 = __tui_str_byte(input, p)
+        if b == 34 { return result }
+        if b == 92 {
+            p = p + 1
+            if p >= len { return result }
+            const esc: i64 = __tui_str_byte(input, p)
+            if esc == 34 {
+                result = json_cat(result, dq)
+            } else if esc == 92 {
+                const bsl: string = fmt_backslash_str()
+                result = json_cat(result, bsl)
+            } else if esc == 47 {
+                const fsl: string = fmt_fslash_str()
+                result = json_cat(result, fsl)
+            } else if esc == 110 {
+                const nl: string = fmt_newline_str()
+                result = json_cat(result, nl)
+            } else if esc == 114 {
+                const cr: string = fmt_cr_str()
+                result = json_cat(result, cr)
+            } else if esc == 116 {
+                const tab: string = fmt_tab_str()
+                result = json_cat(result, tab)
+            } else if esc == 98 {
+                result = json_cat(result, " ")
+            } else if esc == 102 {
+                result = json_cat(result, " ")
+            } else if esc == 117 {
+                if p + 4 <= len { p = p + 4 }
+                result = json_cat(result, "?")
+            }
+        } else {
+            const ch: string = input.slice(p, p + 1)
+            result = json_cat(result, ch)
+        }
+        p = p + 1
+    }
+    return result
+}
+
+pub fn json_parse_number(input: string) i64 {
+    const len: i64 = strlen(input)
+    var pos: i64 = json_skip_whitespace(input, 0)
+    if pos >= len { return 0 }
+
+    var neg: bool = false
+    if __tui_str_byte(input, pos) == 45 {
+        neg = true
+        pos = pos + 1
+    }
+    var result: i64 = 0
+    for pos < len {
+        const b: i64 = __tui_str_byte(input, pos)
+        if b >= 48 and b <= 57 {
+            result = result * 10 + (b - 48)
+            pos = pos + 1
+        } else {
+            if neg { return 0 - result }
+            return result
+        }
+    }
+    if neg { return 0 - result }
+    return result
+}
+
+pub fn json_parse_bool(input: string) bool {
+    const len: i64 = strlen(input)
+    var pos: i64 = json_skip_whitespace(input, 0)
+    if pos + 4 <= len {
+        if input.slice(pos, pos + 4) == "true" { return true }
+    }
+    return false
+}
+
+pub fn json_validate_string(input: string) bool {
+    const len: i64 = strlen(input)
+    var pos: i64 = json_skip_whitespace(input, 0)
+    if pos >= len { return false }
+    if __tui_str_byte(input, pos) != 34 { return false }
+    pos = pos + 1
+    for pos < len {
+        const b: i64 = __tui_str_byte(input, pos)
+        if b == 34 { return true }
+        if b == 92 {
+            pos = pos + 1
+            if pos >= len { return false }
+            const esc: i64 = __tui_str_byte(input, pos)
+            if esc == 117 {
+                if pos + 4 >= len { return false }
+                pos = pos + 4
+            } else if not json_is_valid_escape(esc) {
+                return false
+            }
+        } else if b < 32 {
+            return false
+        }
+        pos = pos + 1
+    }
+    return false
+}
+
+// --- Skip functions ---
+
+pub fn json_skip_value(input: string, pos: i64) i64 {
+    const len: i64 = strlen(input)
+    var p: i64 = json_skip_whitespace(input, pos)
+    if p >= len { return p }
+    const ch: i64 = __tui_str_byte(input, p)
+    if ch == 34 { return json_skip_string(input, p) }
+    if ch == 123 { return json_skip_object(input, p) }
+    if ch == 91 { return json_skip_array(input, p) }
+    // Validate literal content (not just first byte + length)
+    if ch == 116 and p + 4 <= len {
+        if __tui_str_byte(input, p + 1) == 114 and __tui_str_byte(input, p + 2) == 117 and __tui_str_byte(input, p + 3) == 101 {
+            return p + 4
+        }
+    }
+    if ch == 102 and p + 5 <= len {
+        if __tui_str_byte(input, p + 1) == 97 and __tui_str_byte(input, p + 2) == 108 and __tui_str_byte(input, p + 3) == 115 and __tui_str_byte(input, p + 4) == 101 {
+            return p + 5
+        }
+    }
+    if ch == 110 and p + 4 <= len {
+        if __tui_str_byte(input, p + 1) == 117 and __tui_str_byte(input, p + 2) == 108 and __tui_str_byte(input, p + 3) == 108 {
+            return p + 4
+        }
+    }
+    if ch == 45 or (ch >= 48 and ch <= 57) {
+        return json_skip_number(input, p)
+    }
+    return len + 1
+}
+
+pub fn json_skip_object(input: string, pos: i64) i64 {
+    const len: i64 = strlen(input)
+    var p: i64 = pos + 1
+    p = json_skip_whitespace(input, p)
+    if p < len and __tui_str_byte(input, p) == 125 { return p + 1 }
+    for p < len {
+        p = json_skip_whitespace(input, p)
+        if p >= len { return len + 1 }
+        // Key must be string (also rejects trailing comma: } != ")
+        if __tui_str_byte(input, p) == 34 {
+            p = json_skip_string(input, p)
+        } else {
+            return len + 1
+        }
+        p = json_skip_whitespace(input, p)
+        if p >= len or __tui_str_byte(input, p) != 58 { return len + 1 }
+        p = p + 1
+        p = json_skip_value(input, p)
+        p = json_skip_whitespace(input, p)
+        if p >= len { return len + 1 }
+        if __tui_str_byte(input, p) == 125 { return p + 1 }
+        if __tui_str_byte(input, p) != 44 { return len + 1 }
+        p = p + 1
+    }
+    return len + 1
+}
+
+pub fn json_skip_array(input: string, pos: i64) i64 {
+    const len: i64 = strlen(input)
+    var p: i64 = pos + 1
+    p = json_skip_whitespace(input, p)
+    if p < len and __tui_str_byte(input, p) == 93 { return p + 1 }
+    for p < len {
+        p = json_skip_value(input, p)
+        p = json_skip_whitespace(input, p)
+        if p >= len { return len + 1 }
+        if __tui_str_byte(input, p) == 93 { return p + 1 }
+        if __tui_str_byte(input, p) != 44 { return len + 1 }
+        p = p + 1
+        // Reject trailing comma
+        p = json_skip_whitespace(input, p)
+        if p >= len { return len + 1 }
+        if __tui_str_byte(input, p) == 93 { return len + 1 }
+    }
+    return len + 1
+}
+
+// --- Object navigation (pool-accelerated) ---
+
+pub fn json_object_get(input: string, key: string) string {
+    const pool: i64 = yy_parse(input)
+    const root_idx: i64 = __tui_buf_load(pool, 24)
+    const root_tag: i64 = pool_tag(pool, root_idx)
+    if tag_type(root_tag) != T_OBJECT() { return "" }
+
+    const count: i64 = tag_aux(root_tag)
+    const first: i64 = pool_payload(pool, root_idx)
+    // Children: key0, val0, key1, val1, ...
+    var i: i64 = 0
+    var ci: i64 = first
+    for i < count {
+        const ktag: i64 = pool_tag(pool, ci)
+        const kpos: i64 = pool_payload(pool, ci)
+        const klen: i64 = tag_aux(ktag)
+        const k: string = input.slice(kpos, kpos + klen)
+        if str_eq(k, key) == 1 {
+            // Value is next node
+            return pool_val_to_json(input, pool, ci + 1)
+        }
+        // Skip key + value subtree
+        ci = ci + 1
+        ci = pool_skip_subtree(pool, ci)
+        i = i + 1
+    }
+    return ""
+}
+
+pub fn json_object_count(input: string) i64 {
+    const pool: i64 = yy_parse(input)
+    const root_idx: i64 = __tui_buf_load(pool, 24)
+    const root_tag: i64 = pool_tag(pool, root_idx)
+    if tag_type(root_tag) != T_OBJECT() { return 0 }
+    return tag_aux(root_tag)
+}
+
+pub fn json_object_keys(input: string) string {
+    const pool: i64 = yy_parse(input)
+    const root_idx: i64 = __tui_buf_load(pool, 24)
+    const root_tag: i64 = pool_tag(pool, root_idx)
+    if tag_type(root_tag) != T_OBJECT() { return "" }
+
+    const count: i64 = tag_aux(root_tag)
+    const first: i64 = pool_payload(pool, root_idx)
+    var result: string = ""
+    var is_first: bool = true
+    var i: i64 = 0
+    var ci: i64 = first
+    for i < count {
+        const ktag: i64 = pool_tag(pool, ci)
+        const kpos: i64 = pool_payload(pool, ci)
+        const klen: i64 = tag_aux(ktag)
+        const k: string = input.slice(kpos, kpos + klen)
+        if is_first {
+            result = k
+            is_first = false
+        } else {
+            result = json_cat(json_cat(result, ","), k)
+        }
+        ci = ci + 1
+        ci = pool_skip_subtree(pool, ci)
+        i = i + 1
+    }
+    return result
+}
+
+// --- Array navigation (pool-accelerated) ---
+
+pub fn json_array_get(input: string, idx: i64) string {
+    const pool: i64 = yy_parse(input)
+    const root_idx: i64 = __tui_buf_load(pool, 24)
+    const root_tag: i64 = pool_tag(pool, root_idx)
+    if tag_type(root_tag) != T_ARRAY() { return "" }
+
+    const count: i64 = tag_aux(root_tag)
+    if idx >= count or idx < 0 { return "" }
+    const first: i64 = pool_payload(pool, root_idx)
+    var i: i64 = 0
+    var ci: i64 = first
+    for i < idx {
+        ci = pool_skip_subtree(pool, ci)
+        i = i + 1
+    }
+    return pool_val_to_json(input, pool, ci)
+}
+
+pub fn json_array_count(input: string) i64 {
+    const pool: i64 = yy_parse(input)
+    const root_idx: i64 = __tui_buf_load(pool, 24)
+    const root_tag: i64 = pool_tag(pool, root_idx)
+    if tag_type(root_tag) != T_ARRAY() { return 0 }
+    return tag_aux(root_tag)
+}
+
+// --- Validation ---
+
+pub fn json_validate(input: string) bool {
+    const len: i64 = strlen(input)
+    if len == 0 { return false }
+    var p: i64 = json_skip_whitespace(input, 0)
+    if p >= len { return false }
+    const end: i64 = json_skip_value(input, p)
+    const final_pos: i64 = json_skip_whitespace(input, end)
+    return final_pos == len
+}
+
+// --- Convenience ---
+pub fn json_parse_value_at(input: string, pos: i64) string {
+    const len: i64 = strlen(input)
+    var p: i64 = json_skip_whitespace(input, pos)
+    if p >= len { return "" }
+    const end: i64 = json_skip_value(input, p)
+    if end == p { return "" }
+    return input.slice(p, end)
+}
+
+// =====================================================================
+// Internal helpers: subtree traversal and value rendering
+// =====================================================================
+fn pool_skip_subtree(pool: i64, idx: i64) i64 {
+    const tag: i64 = pool_tag(pool, idx)
+    const typ: i64 = tag_type(tag)
+
+    // Leaf nodes: advance by 1
+    if typ == T_NULL() or typ == T_BOOL() or typ == T_NUMBER() or typ == T_STRING() or typ == T_KEY() {
+        return idx + 1
+    }
+
+    // Object: skip count*(key+value) children
+    if typ == T_OBJECT() {
+        const count: i64 = tag_aux(tag)
+        var ci: i64 = idx + 1
+        var i: i64 = 0
+        for i < count {
+            ci = ci + 1
+            ci = pool_skip_subtree(pool, ci)
+            i = i + 1
+        }
+        return ci
+    }
+
+    // Array: skip count children
+    if typ == T_ARRAY() {
+        const count: i64 = tag_aux(tag)
+        var ci: i64 = idx + 1
+        var i: i64 = 0
+        for i < count {
+            ci = pool_skip_subtree(pool, ci)
+            i = i + 1
+        }
+        return ci
+    }
+
+    return idx + 1
+}
+
+// Render a pool node back to JSON text
+fn pool_val_to_json(input: string, pool: i64, idx: i64) string {
+    const tag: i64 = pool_tag(pool, idx)
+    const typ: i64 = tag_type(tag)
+    const payload: i64 = pool_payload(pool, idx)
+
+    if typ == T_NULL() { return "null" }
+    if typ == T_BOOL() {
+        if payload == 1 { return "true" }
+        return "false"
+    }
+    if typ == T_NUMBER() {
+        return json_format_i64(payload)
+    }
+    if typ == T_STRING() {
+        const slen: i64 = tag_aux(tag)
+        const dq: string = json_dq_char()
+        const raw: string = input.slice(payload, payload + slen)
+        return json_cat(json_cat(dq, raw), dq)
+    }
+
+    // For objects/arrays, use the original input positions via skip
+    // (re-extract the raw substring for complex types)
+    if typ == T_OBJECT() or typ == T_ARRAY() {
+        return pool_container_to_json(input, pool, idx)
+    }
+
+    return ""
+}
+
+fn pool_container_to_json(input: string, pool: i64, idx: i64) string {
+    // Find the original input boundaries by reparsing from the start
+    // For containers, re-extract from input using skip functions
+    // (the pool stores first_child index, not input position)
+    // Fallback: reconstruct from children
+    const tag: i64 = pool_tag(pool, idx)
+    const typ: i64 = tag_type(tag)
+    const count: i64 = tag_aux(tag)
+
+    if typ == T_OBJECT() {
+        const lb: string = r"{"
+        const rb: string = r"}"
+        if count == 0 { return json_cat(lb, rb) }
+        var result: string = lb
+        const first: i64 = pool_payload(pool, idx)
+        var ci: i64 = first
+        var i: i64 = 0
+        for i < count {
+            if i > 0 { result = json_cat(result, ",") }
+            // Key
+            const ktag: i64 = pool_tag(pool, ci)
+            const kpos: i64 = pool_payload(pool, ci)
+            const klen: i64 = tag_aux(ktag)
+            const dq: string = json_dq_char()
+            const kraw: string = input.slice(kpos, kpos + klen)
+            result = json_cat(result, json_cat(json_cat(dq, kraw), dq))
+            result = json_cat(result, ":")
+            ci = ci + 1
+            // Value
+            result = json_cat(result, pool_val_to_json(input, pool, ci))
+            ci = pool_skip_subtree(pool, ci)
+            i = i + 1
+        }
+        return json_cat(result, rb)
+    }
+
+    if typ == T_ARRAY() {
+        if count == 0 { return "[]" }
+        var result: string = "["
+        var ci: i64 = idx + 1
+        var i: i64 = 0
+        for i < count {
+            if i > 0 { result = json_cat(result, ",") }
+            result = json_cat(result, pool_val_to_json(input, pool, ci))
+            ci = pool_skip_subtree(pool, ci)
+            i = i + 1
+        }
+        return json_cat(result, "]")
+    }
+
+    return ""
+}
+
+fn json_format_i64(val: i64) string {
+    const digits: string = "0123456789"
+    if val == 0 { return "0" }
+    var v: i64 = val
+    var neg: bool = false
+    if v < 0 {
+        neg = true
+        v = 0 - v
+    }
+    var result: string = ""
+    for v > 0 {
+        const d: i64 = v % 10
+        const ch: string = digits.slice(d, d + 1)
+        result = json_cat(ch, result)
+        v = v / 10
+    }
+    if neg { return json_cat("-", result) }
+    return result
+}

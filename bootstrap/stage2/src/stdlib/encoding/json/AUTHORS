@@ -1,4 +1,6 @@
-# JSON tier2 parser — simdjson-inspired algorithms
+# JSON parser — algorithm attribution
+#
+# tier2: simdjson-inspired algorithms
 #
 # The tier2 JSON parser reimplements key algorithmic ideas from simdjson
 # in pure Vela. No C/C++ code is copied — only parsing strategies are adapted:
@@ -13,3 +15,18 @@
 #
 # See: https://github.com/simdjson/simdjson
 # License: Apache License 2.0
+#
+# tier3: yyjson-inspired algorithms
+#
+# The tier3 JSON parser reimplements key algorithmic ideas from yyjson
+# in pure Vela. No C code is copied — only parsing strategies are adapted:
+# - Flat 16-byte value nodes (tag + payload) in a pre-allocated pool
+# - Single-pass recursive descent with pool allocation
+# - Fast number parsing via digit accumulation
+# - Capacity heuristic: len+1 nodes (worst-case safe)
+#
+# Original yyjson author (MIT license):
+#   YaoYuan <ibireme@gmail.com>
+#
+# See: https://github.com/ibireme/yyjson
+# License: MIT License

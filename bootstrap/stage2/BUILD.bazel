@@ -65,6 +65,11 @@ config_setting(
     values = {"define": "json_tier=2"},
 )
 
+config_setting(
+    name = "json_tier_3",
+    values = {"define": "json_tier=3"},
+)
+
 # DEC-038 sw-2: linux+aarch64 detection for security shims selection.
 config_setting(
     name = "linux_aarch64",
@@ -95,6 +100,7 @@ _JSON_TIER_SRCS = select({
     ":json_tier_0": glob(["src/stdlib/encoding/json/tier0/**/*.vl"]),
     ":json_tier_1": glob(["src/stdlib/encoding/json/tier1/**/*.vl"]),
     ":json_tier_2": glob(["src/stdlib/encoding/json/tier2/**/*.vl"]),
+    ":json_tier_3": glob(["src/stdlib/encoding/json/tier3/**/*.vl"]),
     "//conditions:default": glob(["src/stdlib/encoding/json/tier1/**/*.vl"]),
 })
 
@@ -329,6 +335,17 @@ vela_library(
     compiler = ":velac2_frozen",
 )
 
+vela_library(
+    name = "compiler_ll_json_tier3",
+    srcs = glob(
+        ["src/**/*.vl"],
+        exclude = ["src/main.vl", "src/stdlib/tui/backend_ncurses.vl", "src/stdlib/tui/backend_ansi.vl", "src/stdlib/tui/buffer.vl", "src/stdlib/tui/menu.vl", "src/stdlib/tui/dialog.vl", "src/stdlib/tui/app.vl", "src/stdlib/tui/menuconfig.vl"] + _JSON_TIER_EXCLUDE,
+    ) + ["src/main.vl"] + glob(["src/stdlib/encoding/json/tier3/**/*.vl"]),
+    emit_meta = True,
+    runtime_meta = [":runtime_header_metas"],
+    compiler = ":velac2_frozen",
+)
+
 # ============================================================
 # Runtime .ll files from stage1 stdlib0
 # Stage2 uses a different subset than stage1 (no token_ctor_shims,
@@ -502,6 +519,12 @@ vela_inject_declarations(
 vela_inject_declarations(
     name = "injected_ll_json_tier2",
     srcs = [":compiler_ll_json_tier2"],
+    runtime = [":runtime_ll"],
+)
+
+vela_inject_declarations(
+    name = "injected_ll_json_tier3",
+    srcs = [":compiler_ll_json_tier3"],
     runtime = [":runtime_ll"],
 )
 
@@ -905,6 +928,17 @@ vela_archive(
 vela_archive(
     name = "stage2_lib_json_tier2",
     srcs = [":injected_ll_json_tier2"],
+    exclude = [
+        "src_main",
+        "stdlib0_",
+        "stage2_runtime",
+    ],
+    visibility = ["//bootstrap:__subpackages__"],
+)
+
+vela_archive(
+    name = "stage2_lib_json_tier3",
+    srcs = [":injected_ll_json_tier3"],
     exclude = [
         "src_main",
         "stdlib0_",

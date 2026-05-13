@@ -1,0 +1,280 @@
+// t843_json_tier3_parse.vl — Tests for tier3 (yyjson-inspired) JSON parser
+//
+// Verifies the flat-pool parser provides the same API and results as tier1/tier2.
+// Tests: type detection, scalar parsing, object/array navigation, validation, skip.
+//
+// EXPECT: PASS detect_type_object
+// EXPECT: PASS detect_type_array
+// EXPECT: PASS detect_type_string
+// EXPECT: PASS detect_type_number
+// EXPECT: PASS detect_type_bool
+// EXPECT: PASS detect_type_null
+// EXPECT: PASS parse_string_basic
+// EXPECT: PASS parse_number_positive
+// EXPECT: PASS parse_number_negative
+// EXPECT: PASS parse_bool_true
+// EXPECT: PASS parse_bool_false
+// EXPECT: PASS validate_valid_object
+// EXPECT: PASS validate_invalid
+// EXPECT: PASS object_get_found
+// EXPECT: PASS object_get_missing
+// EXPECT: PASS object_count
+// EXPECT: PASS object_keys
+// EXPECT: PASS array_get_first
+// EXPECT: PASS array_get_last
+// EXPECT: PASS array_count
+// EXPECT: PASS skip_value_basic
+// EXPECT: PASS nested_object
+// EXPECT: PASS nested_array
+// EXPECT: PASS empty_object
+// EXPECT: PASS empty_array
+// EXPECT: PASS reject_trailing_comma_object
+// EXPECT: PASS reject_trailing_comma_array
+// EXPECT: PASS reject_trailing_comma_skip_object
+// EXPECT: PASS reject_trailing_comma_skip_array
+// EXPECT: PASS reject_unknown_token
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn json_detect_type(input: string) string
+fn json_parse_string(input: string) string
+fn json_parse_number(input: string) i64
+fn json_parse_bool(input: string) bool
+fn json_validate(input: string) bool
+fn json_validate_string(input: string) bool
+fn json_object_get(input: string, key: string) string
+fn json_object_count(input: string) i64
+fn json_object_keys(input: string) string
+fn json_array_get(input: string, idx: i64) string
+fn json_array_count(input: string) i64
+fn json_skip_value(input: string, pos: i64) i64
+fn json_skip_object(input: string, pos: i64) i64
+fn json_skip_array(input: string, pos: i64) i64
+fn json_parse_value_at(input: string, pos: i64) string
+fn str_eq(a: string, b: string) i64
+fn strlen(s: string) i64
+
+fn cat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+fn report_result(name: string, ok: bool) void {
+    if ok {
+        println(cat("PASS ", name))
+        return
+    }
+    println(cat("FAIL ", name))
+}
+
+// --- Type detection ---
+
+fn test_detect_type_object() void {
+    const t: string = json_detect_type("\{\"a\":1\}")
+    report_result("detect_type_object", t == "object")
+}
+
+fn test_detect_type_array() void {
+    const t: string = json_detect_type("[1,2]")
+    report_result("detect_type_array", t == "array")
+}
+
+fn test_detect_type_string() void {
+    const t: string = json_detect_type("\"hello\"")
+    report_result("detect_type_string", t == "string")
+}
+
+fn test_detect_type_number() void {
+    const t: string = json_detect_type("42")
+    report_result("detect_type_number", t == "number")
+}
+
+fn test_detect_type_bool() void {
+    const t: string = json_detect_type("true")
+    report_result("detect_type_bool", t == "bool")
+}
+
+fn test_detect_type_null() void {
+    const t: string = json_detect_type("null")
+    report_result("detect_type_null", t == "null")
+}
+
+// --- Scalar parsing ---
+
+fn test_parse_string_basic() void {
+    const s: string = json_parse_string("\"hello\"")
+    report_result("parse_string_basic", s == "hello")
+}
+
+fn test_parse_number_positive() void {
+    const n: i64 = json_parse_number("42")
+    report_result("parse_number_positive", n == 42)
+}
+
+fn test_parse_number_negative() void {
+    const n: i64 = json_parse_number("-7")
+    report_result("parse_number_negative", n == -7)
+}
+
+fn test_parse_bool_true() void {
+    const b: bool = json_parse_bool("true")
+    report_result("parse_bool_true", b == true)
+}
+
+fn test_parse_bool_false() void {
+    const b: bool = json_parse_bool("false")
+    report_result("parse_bool_false", b == false)
+}
+
+// --- Validation ---
+
+fn test_validate_valid_object() void {
+    const ok: bool = json_validate("\{\"a\":1\}")
+    report_result("validate_valid_object", ok == true)
+}
+
+fn test_validate_invalid() void {
+    const ok: bool = json_validate("\{")
+    report_result("validate_invalid", ok == false)
+}
+
+// --- Object navigation ---
+
+fn test_object_get_found() void {
+    const val: string = json_object_get("\{\"name\":\"Alice\",\"age\":30\}", "name")
+    report_result("object_get_found", val == "\"Alice\"")
+}
+
+fn test_object_get_missing() void {
+    const val: string = json_object_get("\{\"name\":\"Alice\"\}", "missing")
+    report_result("object_get_missing", val == "")
+}
+
+fn test_object_count() void {
+    const n: i64 = json_object_count("\{\"a\":1,\"b\":2,\"c\":3\}")
+    report_result("object_count", n == 3)
+}
+
+fn test_object_keys() void {
+    const k: string = json_object_keys("\{\"x\":1,\"y\":2\}")
+    report_result("object_keys", k == "x,y")
+}
+
+// --- Array navigation ---
+
+fn test_array_get_first() void {
+    const v: string = json_array_get("[10,20,30]", 0)
+    report_result("array_get_first", v == "10")
+}
+
+fn test_array_get_last() void {
+    const v: string = json_array_get("[10,20,30]", 2)
+    report_result("array_get_last", v == "30")
+}
+
+fn test_array_count() void {
+    const n: i64 = json_array_count("[1,2,3,4,5]")
+    report_result("array_count", n == 5)
+}
+
+// --- Skip ---
+
+fn test_skip_value_basic() void {
+    const end: i64 = json_skip_value("42 rest", 0)
+    report_result("skip_value_basic", end == 2)
+}
+
+// --- Nested structures ---
+
+fn test_nested_object() void {
+    const input: string = "\{\"user\":\{\"name\":\"Bob\",\"id\":7\}\}"
+    const inner: string = json_object_get(input, "user")
+    const name: string = json_object_get(inner, "name")
+    report_result("nested_object", name == "\"Bob\"")
+}
+
+fn test_nested_array() void {
+    const input: string = "[[1,2],[3,4]]"
+    const inner: string = json_array_get(input, 1)
+    const val: string = json_array_get(inner, 0)
+    report_result("nested_array", val == "3")
+}
+
+fn test_empty_object() void {
+    const n: i64 = json_object_count("\{\}")
+    report_result("empty_object", n == 0)
+}
+
+fn test_empty_array() void {
+    const n: i64 = json_array_count("[]")
+    report_result("empty_array", n == 0)
+}
+
+// --- Trailing comma rejection ---
+
+fn test_reject_trailing_comma_object() void {
+    const ok: bool = json_validate("\{\"a\":1,\}")
+    report_result("reject_trailing_comma_object", ok == false)
+}
+
+fn test_reject_trailing_comma_array() void {
+    const ok: bool = json_validate("[1,]")
+    report_result("reject_trailing_comma_array", ok == false)
+}
+
+fn test_reject_trailing_comma_skip_object() void {
+    const input: string = "\{\"a\":1,\}"
+    const len: i64 = strlen(input)
+    const end: i64 = json_skip_object(input, 0)
+    report_result("reject_trailing_comma_skip_object", end > len)
+}
+
+fn test_reject_trailing_comma_skip_array() void {
+    const input: string = "[1,]"
+    const len: i64 = strlen(input)
+    const end: i64 = json_skip_array(input, 0)
+    report_result("reject_trailing_comma_skip_array", end > len)
+}
+
+fn test_reject_unknown_token() void {
+    // json_validate must reject bare unknown tokens like "x"
+    const ok1: bool = json_validate("x")
+    const ok2: bool = json_validate("[x]")
+    const ok3: bool = json_validate("\{\"a\":x\}")
+    report_result("reject_unknown_token", ok1 == false and ok2 == false and ok3 == false)
+}
+
+// --- main ---
+
+fn main() i32 {
+    test_detect_type_object()
+    test_detect_type_array()
+    test_detect_type_string()
+    test_detect_type_number()
+    test_detect_type_bool()
+    test_detect_type_null()
+    test_parse_string_basic()
+    test_parse_number_positive()
+    test_parse_number_negative()
+    test_parse_bool_true()
+    test_parse_bool_false()
+    test_validate_valid_object()
+    test_validate_invalid()
+    test_object_get_found()
+    test_object_get_missing()
+    test_object_count()
+    test_object_keys()
+    test_array_get_first()
+    test_array_get_last()
+    test_array_count()
+    test_skip_value_basic()
+    test_nested_object()
+    test_nested_array()
+    test_empty_object()
+    test_empty_array()
+    test_reject_trailing_comma_object()
+    test_reject_trailing_comma_array()
+    test_reject_trailing_comma_skip_object()
+    test_reject_trailing_comma_skip_array()
+    test_reject_unknown_token()
+    return 0
+}
