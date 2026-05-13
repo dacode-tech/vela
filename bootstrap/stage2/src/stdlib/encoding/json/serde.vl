@@ -1,0 +1,419 @@
+// stdlib/encoding/json/serde.vl — JSON serialization/deserialization framework.
+// Integrates trait-based type registration with JSON building and parsing.
+// Uses W-002 parallel-list pattern for self-contained trait + field metadata tracking.
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) bool
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: i64) string
+
+// From json/common.vl
+fn json_format_string(val: string) string
+fn json_format_number(val: i64) string
+fn json_format_bool(val: bool) string
+fn json_format_null() string
+fn json_dq_char() string
+
+// From json/emit.vl builder API
+fn json_build_new() string
+fn json_build_object_open(state: string) string
+fn json_build_object_close(state: string) string
+fn json_build_array_open(state: string) string
+fn json_build_array_close(state: string) string
+fn json_build_key(state: string, key: string) string
+fn json_build_string(state: string, val: string) string
+fn json_build_number(state: string, val: i64) string
+fn json_build_bool(state: string, val: bool) string
+fn json_build_finish(state: string) string
+
+// From json/json_object.vl
+fn json_object_get_string(obj: &JsonObject, key: string) string
+fn json_object_get_int(obj: &JsonObject, key: string) i64
+fn json_object_get_bool(obj: &JsonObject, key: string) bool
+fn json_object_has(obj: &JsonObject, key: string) bool
+
+// ---------------------------------------------------------------------------
+// SerdeRegistry — self-contained registry combining trait tracking + field metadata.
+// Tracks which types implement "JsonSerializable" and what fields each type has.
+// ---------------------------------------------------------------------------
+
+pub struct SerdeRegistry {
+    // Trait impl tracking (which types are serializable)
+    impl_type_names: List<string>
+    impl_trait_names: List<string>
+    impl_count: i64
+
+    // Method tracking (type.method registrations)
+    method_type_names: List<string>
+    method_trait_names: List<string>
+    method_names: List<string>
+    method_count: i64
+
+    // Field metadata: parallel lists indexed by a flat offset
+    // Each registered type has N fields stored consecutively.
+    // A separate index tracks where each type's fields begin.
+    field_owner_types: List<string>
+    field_names: List<string>
+    field_types: List<string>
+    field_count: i64
+
+    // Type index: maps type_name → start offset + length in field lists
+    type_index_names: List<string>
+    type_index_starts: List<i64>
+    type_index_lengths: List<i64>
+    type_count: i64
+}
+
+// Create a new empty SerdeRegistry.
+pub fn json_serde_registry_new() SerdeRegistry {
+    return SerdeRegistry{
+        impl_type_names: List<string>.new(),
+        impl_trait_names: List<string>.new(),
+        impl_count: 0,
+        method_type_names: List<string>.new(),
+        method_trait_names: List<string>.new(),
+        method_names: List<string>.new(),
+        method_count: 0,
+        field_owner_types: List<string>.new(),
+        field_names: List<string>.new(),
+        field_types: List<string>.new(),
+        field_count: 0,
+        type_index_names: List<string>.new(),
+        type_index_starts: List<i64>.new(),
+        type_index_lengths: List<i64>.new(),
+        type_count: 0,
+    }
+}
+
+// Register a type as JsonSerializable with its field metadata.
+// fields and field_types are parallel lists describing the struct's fields.
+pub fn json_serde_register_type(reg: &mut SerdeRegistry, type_name: string, fields: &List<string>, field_types: &List<string>) void {
+    // Register trait impl (dedup)
+    var already: bool = false
+    var i: i64 = 0
+    const n: i64 = reg.impl_count
+    for i < n {
+        if str_eq(reg.impl_type_names[i], type_name) {
+            if str_eq(reg.impl_trait_names[i], "JsonSerializable") {
+                already = true
+            }
+        }
+        i = i + 1
+    }
+    if already == false {
+        reg.impl_type_names.push(type_name)
+        reg.impl_trait_names.push("JsonSerializable")
+        reg.impl_count = reg.impl_count + 1
+    }
+
+    // Register default methods
+    json_serde_register_method_internal(reg, type_name, "JsonSerializable", "serialize")
+    json_serde_register_method_internal(reg, type_name, "JsonSerializable", "deserialize")
+
+    // Store field metadata
+    const start: i64 = reg.field_count
+    const field_len: i64 = List.len(fields)
+    var fi: i64 = 0
+    for fi < field_len {
+        reg.field_owner_types.push(type_name)
+        reg.field_names.push(fields[fi])
+        reg.field_types.push(field_types[fi])
+        reg.field_count = reg.field_count + 1
+        fi = fi + 1
+    }
+
+    // Update type index
+    reg.type_index_names.push(type_name)
+    reg.type_index_starts.push(start)
+    reg.type_index_lengths.push(field_len)
+    reg.type_count = reg.type_count + 1
+    return
+}
+
+// Register a single field for a type (append to existing metadata).
+// CONSTRAINT: Only safe when type_name is the most recently registered type,
+// or when no other type has been registered after it. If fields are not
+// contiguous (due to interleaving), lookups will be incorrect.
+pub fn json_serde_register_field(reg: &mut SerdeRegistry, type_name: string, field_name: string, field_type: string) void {
+    // Find the type's index entry
+    var type_idx: i64 = 0 - 1
+    var i: i64 = 0
+    const n: i64 = reg.type_count
+    for i < n {
+        if str_eq(reg.type_index_names[i], type_name) {
+            type_idx = i
+        }
+        i = i + 1
+    }
+    // If type not registered, silently ignore
+    if type_idx < 0 {
+        return
+    }
+
+    // Safety check: only allow field addition if this type's fields end at
+    // the current tail (i.e., no other type's fields were appended after it)
+    const start: i64 = reg.type_index_starts[type_idx]
+    const length: i64 = reg.type_index_lengths[type_idx]
+    const expected_tail: i64 = start + length
+    if expected_tail != reg.field_count {
+        // Another type's fields were appended — cannot safely extend
+        return
+    }
+
+    reg.field_owner_types.push(type_name)
+    reg.field_names.push(field_name)
+    reg.field_types.push(field_type)
+    reg.field_count = reg.field_count + 1
+
+    // Update the type index length
+    var new_lengths = List<i64>.new()
+    var j: i64 = 0
+    for j < n {
+        if j == type_idx {
+            new_lengths.push(length + 1)
+        } else {
+            new_lengths.push(reg.type_index_lengths[j])
+        }
+        j = j + 1
+    }
+    reg.type_index_lengths = new_lengths
+    return
+}
+
+// Internal: register a method (dedup).
+fn json_serde_register_method_internal(reg: &mut SerdeRegistry, type_name: string, trait_name: string, method_name: string) void {
+    var i: i64 = 0
+    const n: i64 = reg.method_count
+    for i < n {
+        if str_eq(reg.method_type_names[i], type_name) {
+            if str_eq(reg.method_trait_names[i], trait_name) {
+                if str_eq(reg.method_names[i], method_name) {
+                    return
+                }
+            }
+        }
+        i = i + 1
+    }
+    reg.method_type_names.push(type_name)
+    reg.method_trait_names.push(trait_name)
+    reg.method_names.push(method_name)
+    reg.method_count = reg.method_count + 1
+    return
+}
+
+// ---------------------------------------------------------------------------
+// Serialization functions — primitives
+// ---------------------------------------------------------------------------
+
+// Serialize a string value as JSON.
+pub fn json_serde_serialize_string(val: string) string {
+    return json_format_string(val)
+}
+
+// Serialize an integer value as JSON.
+pub fn json_serde_serialize_int(val: i64) string {
+    return json_format_number(val)
+}
+
+// Serialize a boolean value as JSON.
+pub fn json_serde_serialize_bool(val: bool) string {
+    return json_format_bool(val)
+}
+
+// Serialize null.
+pub fn json_serde_serialize_null() string {
+    return json_format_null()
+}
+
+// ---------------------------------------------------------------------------
+// Serialization functions — object builder
+// ---------------------------------------------------------------------------
+
+// Begin building a JSON object. Returns builder state.
+pub fn json_serde_begin_object() string {
+    const state: string = json_build_new()
+    return json_build_object_open(state)
+}
+
+// Add a string field to the object being built.
+pub fn json_serde_add_string_field(state: string, key: string, val: string) string {
+    const s1: string = json_build_key(state, key)
+    return json_build_string(s1, val)
+}
+
+// Add an integer field to the object being built.
+pub fn json_serde_add_int_field(state: string, key: string, val: i64) string {
+    const s1: string = json_build_key(state, key)
+    return json_build_number(s1, val)
+}
+
+// Add a boolean field to the object being built.
+pub fn json_serde_add_bool_field(state: string, key: string, val: bool) string {
+    const s1: string = json_build_key(state, key)
+    return json_build_bool(s1, val)
+}
+
+// End building and return the finished JSON string.
+pub fn json_serde_end_object(state: string) string {
+    const s1: string = json_build_object_close(state)
+    return json_build_finish(s1)
+}
+
+// ---------------------------------------------------------------------------
+// Serialization functions — lists
+// ---------------------------------------------------------------------------
+
+// Serialize a list of strings as a JSON array.
+pub fn json_serde_serialize_list_strings(items: &List<string>) string {
+    const state: string = json_build_new()
+    var s: string = json_build_array_open(state)
+    const n: i64 = List.len(items)
+    var i: i64 = 0
+    for i < n {
+        s = json_build_string(s, items[i])
+        i = i + 1
+    }
+    s = json_build_array_close(s)
+    return json_build_finish(s)
+}
+
+// Serialize a list of integers as a JSON array.
+pub fn json_serde_serialize_list_ints(items: &List<i64>) string {
+    const state: string = json_build_new()
+    var s: string = json_build_array_open(state)
+    const n: i64 = List.len(items)
+    var i: i64 = 0
+    for i < n {
+        s = json_build_number(s, items[i])
+        i = i + 1
+    }
+    s = json_build_array_close(s)
+    return json_build_finish(s)
+}
+
+// ---------------------------------------------------------------------------
+// Deserialization helpers — extract typed values from JsonObject
+// ---------------------------------------------------------------------------
+
+// Deserialize a string field from a JsonObject.
+pub fn json_serde_deserialize_string(obj: &JsonObject, key: string) string {
+    return json_object_get_string(obj, key)
+}
+
+// Deserialize an integer field from a JsonObject.
+pub fn json_serde_deserialize_int(obj: &JsonObject, key: string) i64 {
+    return json_object_get_int(obj, key)
+}
+
+// Deserialize a boolean field from a JsonObject.
+pub fn json_serde_deserialize_bool(obj: &JsonObject, key: string) bool {
+    return json_object_get_bool(obj, key)
+}
+
+// ---------------------------------------------------------------------------
+// Trait resolution integration
+// ---------------------------------------------------------------------------
+
+// Check if a type can be serialized (implements JsonSerializable).
+pub fn json_serde_can_serialize(reg: &SerdeRegistry, type_name: string) bool {
+    var i: i64 = 0
+    const n: i64 = reg.impl_count
+    for i < n {
+        if str_eq(reg.impl_type_names[i], type_name) {
+            if str_eq(reg.impl_trait_names[i], "JsonSerializable") {
+                return true
+            }
+        }
+        i = i + 1
+    }
+    return false
+}
+
+// Get the number of fields registered for a type.
+pub fn json_serde_get_field_count(reg: &SerdeRegistry, type_name: string) i64 {
+    var i: i64 = 0
+    const n: i64 = reg.type_count
+    for i < n {
+        if str_eq(reg.type_index_names[i], type_name) {
+            return reg.type_index_lengths[i]
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+// Get the name of a field by index for a type.
+pub fn json_serde_get_field_name(reg: &SerdeRegistry, type_name: string, idx: i64) string {
+    var i: i64 = 0
+    const n: i64 = reg.type_count
+    for i < n {
+        if str_eq(reg.type_index_names[i], type_name) {
+            const start: i64 = reg.type_index_starts[i]
+            const length: i64 = reg.type_index_lengths[i]
+            if idx < 0 { return "" }
+            if idx >= length { return "" }
+            const offset: i64 = start + idx
+            return reg.field_names[offset]
+        }
+        i = i + 1
+    }
+    return ""
+}
+
+// Get the type of a field by index for a type.
+pub fn json_serde_get_field_type(reg: &SerdeRegistry, type_name: string, idx: i64) string {
+    var i: i64 = 0
+    const n: i64 = reg.type_count
+    for i < n {
+        if str_eq(reg.type_index_names[i], type_name) {
+            const start: i64 = reg.type_index_starts[i]
+            const length: i64 = reg.type_index_lengths[i]
+            if idx < 0 { return "" }
+            if idx >= length { return "" }
+            const offset: i64 = start + idx
+            return reg.field_types[offset]
+        }
+        i = i + 1
+    }
+    return ""
+}
+
+// Resolve a method for a type via the internal trait table.
+// Returns "TypeName.method_name" or "" if not found.
+pub fn json_serde_resolve_method(reg: &SerdeRegistry, type_name: string, method: string) string {
+    // Check impl exists
+    const can: bool = json_serde_can_serialize(reg, type_name)
+    if can == false {
+        return ""
+    }
+    // Search method table
+    var i: i64 = 0
+    const n: i64 = reg.method_count
+    for i < n {
+        if str_eq(reg.method_type_names[i], type_name) {
+            if str_eq(reg.method_trait_names[i], "JsonSerializable") {
+                if str_eq(reg.method_names[i], method) {
+                    const dot_method: string = __vela_string_concat(".", method)
+                    return __vela_string_concat(type_name, dot_method)
+                }
+            }
+        }
+        i = i + 1
+    }
+    return ""
+}
+
+// Get the total number of registered serializable types.
+pub fn json_serde_get_type_count(reg: &SerdeRegistry) i64 {
+    return reg.type_count
+}
+
+// Get the total number of trait impls registered.
+pub fn json_serde_get_impl_count(reg: &SerdeRegistry) i64 {
+    return reg.impl_count
+}
+
+// Get the total number of methods registered.
+pub fn json_serde_get_method_count(reg: &SerdeRegistry) i64 {
+    return reg.method_count
+}

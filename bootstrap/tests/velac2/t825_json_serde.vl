@@ -1,0 +1,441 @@
+// t825_json_serde.vl — Tests for JSON serde framework integration.
+// Exercises SerdeRegistry, serialization, deserialization, trait resolution.
+//
+// EXPECT: PASS registry_new
+// EXPECT: PASS register_type
+// EXPECT: PASS serialize_string
+// EXPECT: PASS serialize_int
+// EXPECT: PASS serialize_bool
+// EXPECT: PASS serialize_null
+// EXPECT: PASS object_builder
+// EXPECT: PASS object_multi_fields
+// EXPECT: PASS list_strings
+// EXPECT: PASS list_ints
+// EXPECT: PASS can_serialize
+// EXPECT: PASS cannot_serialize_unregistered
+// EXPECT: PASS field_count
+// EXPECT: PASS field_names
+// EXPECT: PASS field_types
+// EXPECT: PASS resolve_serialize
+// EXPECT: PASS resolve_deserialize
+// EXPECT: PASS resolve_unknown_method
+// EXPECT: PASS resolve_unregistered_type
+// EXPECT: PASS multi_type_independence
+// EXPECT: PASS register_field_incremental
+// EXPECT: PASS method_count
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) bool
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: i64) string
+
+// From serde.vl
+fn json_serde_registry_new() SerdeRegistry
+fn json_serde_register_type(reg: &mut SerdeRegistry, type_name: string, fields: &List<string>, field_types: &List<string>) void
+fn json_serde_register_field(reg: &mut SerdeRegistry, type_name: string, field_name: string, field_type: string) void
+fn json_serde_serialize_string(val: string) string
+fn json_serde_serialize_int(val: i64) string
+fn json_serde_serialize_bool(val: bool) string
+fn json_serde_serialize_null() string
+fn json_serde_begin_object() string
+fn json_serde_add_string_field(state: string, key: string, val: string) string
+fn json_serde_add_int_field(state: string, key: string, val: i64) string
+fn json_serde_add_bool_field(state: string, key: string, val: bool) string
+fn json_serde_end_object(state: string) string
+fn json_serde_serialize_list_strings(items: &List<string>) string
+fn json_serde_serialize_list_ints(items: &List<i64>) string
+fn json_serde_can_serialize(reg: &SerdeRegistry, type_name: string) bool
+fn json_serde_get_field_count(reg: &SerdeRegistry, type_name: string) i64
+fn json_serde_get_field_name(reg: &SerdeRegistry, type_name: string, idx: i64) string
+fn json_serde_get_field_type(reg: &SerdeRegistry, type_name: string, idx: i64) string
+fn json_serde_resolve_method(reg: &SerdeRegistry, type_name: string, method: string) string
+fn json_serde_get_type_count(reg: &SerdeRegistry) i64
+fn json_serde_get_impl_count(reg: &SerdeRegistry) i64
+fn json_serde_get_method_count(reg: &SerdeRegistry) i64
+
+fn json_dq_char() string
+
+fn test_registry_new() void {
+    var reg = json_serde_registry_new()
+    const tc: i64 = json_serde_get_type_count(&reg)
+    const ic: i64 = json_serde_get_impl_count(&reg)
+    if tc == 0 {
+        if ic == 0 {
+            println("PASS registry_new")
+            return
+        }
+    }
+    println("FAIL registry_new")
+}
+
+fn test_register_type() void {
+    var reg = json_serde_registry_new()
+    var fields = List<string>.new()
+    fields.push("name")
+    fields.push("age")
+    var ftypes = List<string>.new()
+    ftypes.push("string")
+    ftypes.push("i64")
+    json_serde_register_type(&mut reg, "User", &fields, &ftypes)
+    const tc: i64 = json_serde_get_type_count(&reg)
+    const ic: i64 = json_serde_get_impl_count(&reg)
+    if tc == 1 {
+        if ic == 1 {
+            println("PASS register_type")
+            return
+        }
+    }
+    println("FAIL register_type")
+}
+
+fn test_serialize_string() void {
+    const dq = json_dq_char()
+    const result: string = json_serde_serialize_string("hello")
+    const expected: string = __vela_string_concat(__vela_string_concat(dq, "hello"), dq)
+    if str_eq(result, expected) {
+        println("PASS serialize_string")
+    } else {
+        println(__vela_string_concat("FAIL serialize_string: got ", result))
+    }
+}
+
+fn test_serialize_int() void {
+    const result: string = json_serde_serialize_int(42)
+    if str_eq(result, "42") {
+        println("PASS serialize_int")
+    } else {
+        println(__vela_string_concat("FAIL serialize_int: got ", result))
+    }
+}
+
+fn test_serialize_bool() void {
+    const result_t: string = json_serde_serialize_bool(true)
+    const result_f: string = json_serde_serialize_bool(false)
+    if str_eq(result_t, "true") {
+        if str_eq(result_f, "false") {
+            println("PASS serialize_bool")
+            return
+        }
+    }
+    println("FAIL serialize_bool")
+}
+
+fn test_serialize_null() void {
+    const result: string = json_serde_serialize_null()
+    if str_eq(result, "null") {
+        println("PASS serialize_null")
+    } else {
+        println(__vela_string_concat("FAIL serialize_null: got ", result))
+    }
+}
+
+fn test_object_builder() void {
+    var state: string = json_serde_begin_object()
+    state = json_serde_add_string_field(state, "name", "Alice")
+    const result: string = json_serde_end_object(state)
+    // Expected: {"name":"Alice"} = 16 chars
+    const len: i64 = result.len()
+    if len == 16 {
+        if result[0] == 123 {
+            if result[15] == 125 {
+                // Verify "name" substring at positions 1-6
+                if result[1] == 34 {
+                    if result[6] == 34 {
+                        println("PASS object_builder")
+                        return
+                    }
+                }
+            }
+        }
+    }
+    println(__vela_string_concat("FAIL object_builder: got ", result))
+}
+
+fn test_object_multi_fields() void {
+    var state: string = json_serde_begin_object()
+    state = json_serde_add_string_field(state, "city", "NYC")
+    state = json_serde_add_int_field(state, "pop", 8000000)
+    state = json_serde_add_bool_field(state, "capital", false)
+    const result: string = json_serde_end_object(state)
+    // Expected: {"city":"NYC","pop":8000000,"capital":false} = 44 chars
+    const len: i64 = result.len()
+    if len == 44 {
+        if result[0] == 123 {
+            if result[43] == 125 {
+                // Verify commas at positions 13 and 27
+                if result[13] == 44 {
+                    if result[27] == 44 {
+                        println("PASS object_multi_fields")
+                        return
+                    }
+                }
+            }
+        }
+    }
+    println(__vela_string_concat("FAIL object_multi_fields: len=", __vela_i64_to_string(len)))
+}
+
+fn test_list_strings() void {
+    const dq = json_dq_char()
+    var items = List<string>.new()
+    items.push("a")
+    items.push("b")
+    items.push("c")
+    const result: string = json_serde_serialize_list_strings(&items)
+    // Expected: ["a","b","c"]
+    const e1: string = __vela_string_concat("[", dq)
+    const e2: string = __vela_string_concat("a", __vela_string_concat(dq, ","))
+    const e3: string = __vela_string_concat(dq, __vela_string_concat("b", __vela_string_concat(dq, ",")))
+    const e4: string = __vela_string_concat(dq, __vela_string_concat("c", __vela_string_concat(dq, "]")))
+    const expected: string = __vela_string_concat(__vela_string_concat(e1, e2), __vela_string_concat(e3, e4))
+    if str_eq(result, expected) {
+        println("PASS list_strings")
+    } else {
+        println(__vela_string_concat("FAIL list_strings: got ", result))
+    }
+}
+
+fn test_list_ints() void {
+    var items = List<i64>.new()
+    items.push(10)
+    items.push(20)
+    items.push(30)
+    const result: string = json_serde_serialize_list_ints(&items)
+    if str_eq(result, "[10,20,30]") {
+        println("PASS list_ints")
+    } else {
+        println(__vela_string_concat("FAIL list_ints: got ", result))
+    }
+}
+
+fn test_can_serialize() void {
+    var reg = json_serde_registry_new()
+    var fields = List<string>.new()
+    fields.push("id")
+    var ftypes = List<string>.new()
+    ftypes.push("i64")
+    json_serde_register_type(&mut reg, "Item", &fields, &ftypes)
+    const can: bool = json_serde_can_serialize(&reg, "Item")
+    if can {
+        println("PASS can_serialize")
+    } else {
+        println("FAIL can_serialize")
+    }
+}
+
+fn test_cannot_serialize_unregistered() void {
+    var reg = json_serde_registry_new()
+    const can: bool = json_serde_can_serialize(&reg, "Unknown")
+    if can == false {
+        println("PASS cannot_serialize_unregistered")
+    } else {
+        println("FAIL cannot_serialize_unregistered")
+    }
+}
+
+fn test_field_count() void {
+    var reg = json_serde_registry_new()
+    var fields = List<string>.new()
+    fields.push("x")
+    fields.push("y")
+    fields.push("z")
+    var ftypes = List<string>.new()
+    ftypes.push("f64")
+    ftypes.push("f64")
+    ftypes.push("f64")
+    json_serde_register_type(&mut reg, "Point3D", &fields, &ftypes)
+    const count: i64 = json_serde_get_field_count(&reg, "Point3D")
+    if count == 3 {
+        println("PASS field_count")
+    } else {
+        println(__vela_string_concat("FAIL field_count: got ", __vela_i64_to_string(count)))
+    }
+}
+
+fn test_field_names() void {
+    var reg = json_serde_registry_new()
+    var fields = List<string>.new()
+    fields.push("first")
+    fields.push("last")
+    var ftypes = List<string>.new()
+    ftypes.push("string")
+    ftypes.push("string")
+    json_serde_register_type(&mut reg, "Name", &fields, &ftypes)
+    const f0: string = json_serde_get_field_name(&reg, "Name", 0)
+    const f1: string = json_serde_get_field_name(&reg, "Name", 1)
+    if str_eq(f0, "first") {
+        if str_eq(f1, "last") {
+            println("PASS field_names")
+            return
+        }
+    }
+    println("FAIL field_names")
+}
+
+fn test_field_types() void {
+    var reg = json_serde_registry_new()
+    var fields = List<string>.new()
+    fields.push("active")
+    fields.push("score")
+    var ftypes = List<string>.new()
+    ftypes.push("bool")
+    ftypes.push("i64")
+    json_serde_register_type(&mut reg, "Player", &fields, &ftypes)
+    const t0: string = json_serde_get_field_type(&reg, "Player", 0)
+    const t1: string = json_serde_get_field_type(&reg, "Player", 1)
+    if str_eq(t0, "bool") {
+        if str_eq(t1, "i64") {
+            println("PASS field_types")
+            return
+        }
+    }
+    println("FAIL field_types")
+}
+
+fn test_resolve_serialize() void {
+    var reg = json_serde_registry_new()
+    var fields = List<string>.new()
+    fields.push("val")
+    var ftypes = List<string>.new()
+    ftypes.push("i64")
+    json_serde_register_type(&mut reg, "Counter", &fields, &ftypes)
+    const sym: string = json_serde_resolve_method(&reg, "Counter", "serialize")
+    if str_eq(sym, "Counter.serialize") {
+        println("PASS resolve_serialize")
+    } else {
+        println(__vela_string_concat("FAIL resolve_serialize: got ", sym))
+    }
+}
+
+fn test_resolve_deserialize() void {
+    var reg = json_serde_registry_new()
+    var fields = List<string>.new()
+    fields.push("data")
+    var ftypes = List<string>.new()
+    ftypes.push("string")
+    json_serde_register_type(&mut reg, "Message", &fields, &ftypes)
+    const sym: string = json_serde_resolve_method(&reg, "Message", "deserialize")
+    if str_eq(sym, "Message.deserialize") {
+        println("PASS resolve_deserialize")
+    } else {
+        println(__vela_string_concat("FAIL resolve_deserialize: got ", sym))
+    }
+}
+
+fn test_resolve_unknown_method() void {
+    var reg = json_serde_registry_new()
+    var fields = List<string>.new()
+    var ftypes = List<string>.new()
+    json_serde_register_type(&mut reg, "Empty", &fields, &ftypes)
+    const sym: string = json_serde_resolve_method(&reg, "Empty", "unknown_method")
+    if str_eq(sym, "") {
+        println("PASS resolve_unknown_method")
+    } else {
+        println(__vela_string_concat("FAIL resolve_unknown_method: got ", sym))
+    }
+}
+
+fn test_resolve_unregistered_type() void {
+    var reg = json_serde_registry_new()
+    const sym: string = json_serde_resolve_method(&reg, "Ghost", "serialize")
+    if str_eq(sym, "") {
+        println("PASS resolve_unregistered_type")
+    } else {
+        println(__vela_string_concat("FAIL resolve_unregistered_type: got ", sym))
+    }
+}
+
+fn test_multi_type_independence() void {
+    var reg = json_serde_registry_new()
+    var f1 = List<string>.new()
+    f1.push("name")
+    var t1 = List<string>.new()
+    t1.push("string")
+    json_serde_register_type(&mut reg, "Cat", &f1, &t1)
+
+    var f2 = List<string>.new()
+    f2.push("breed")
+    f2.push("age")
+    var t2 = List<string>.new()
+    t2.push("string")
+    t2.push("i64")
+    json_serde_register_type(&mut reg, "Dog", &f2, &t2)
+
+    const cat_count: i64 = json_serde_get_field_count(&reg, "Cat")
+    const dog_count: i64 = json_serde_get_field_count(&reg, "Dog")
+    const cat_f0: string = json_serde_get_field_name(&reg, "Cat", 0)
+    const dog_f0: string = json_serde_get_field_name(&reg, "Dog", 0)
+    const dog_f1: string = json_serde_get_field_name(&reg, "Dog", 1)
+
+    if cat_count == 1 {
+        if dog_count == 2 {
+            if str_eq(cat_f0, "name") {
+                if str_eq(dog_f0, "breed") {
+                    if str_eq(dog_f1, "age") {
+                        println("PASS multi_type_independence")
+                        return
+                    }
+                }
+            }
+        }
+    }
+    println("FAIL multi_type_independence")
+}
+
+fn test_register_field_incremental() void {
+    var reg = json_serde_registry_new()
+    var fields = List<string>.new()
+    fields.push("x")
+    var ftypes = List<string>.new()
+    ftypes.push("i64")
+    json_serde_register_type(&mut reg, "Vec", &fields, &ftypes)
+
+    // Add a field incrementally
+    json_serde_register_field(&mut reg, "Vec", "y", "i64")
+    const count: i64 = json_serde_get_field_count(&reg, "Vec")
+    if count == 2 {
+        println("PASS register_field_incremental")
+    } else {
+        println(__vela_string_concat("FAIL register_field_incremental: got ", __vela_i64_to_string(count)))
+    }
+}
+
+fn test_method_count() void {
+    var reg = json_serde_registry_new()
+    var fields = List<string>.new()
+    var ftypes = List<string>.new()
+    json_serde_register_type(&mut reg, "A", &fields, &ftypes)
+    json_serde_register_type(&mut reg, "B", &fields, &ftypes)
+    // Each type gets serialize + deserialize = 2 methods each, total = 4
+    const mc: i64 = json_serde_get_method_count(&reg)
+    if mc == 4 {
+        println("PASS method_count")
+    } else {
+        println(__vela_string_concat("FAIL method_count: got ", __vela_i64_to_string(mc)))
+    }
+}
+
+fn main() void {
+    test_registry_new()
+    test_register_type()
+    test_serialize_string()
+    test_serialize_int()
+    test_serialize_bool()
+    test_serialize_null()
+    test_object_builder()
+    test_object_multi_fields()
+    test_list_strings()
+    test_list_ints()
+    test_can_serialize()
+    test_cannot_serialize_unregistered()
+    test_field_count()
+    test_field_names()
+    test_field_types()
+    test_resolve_serialize()
+    test_resolve_deserialize()
+    test_resolve_unknown_method()
+    test_resolve_unregistered_type()
+    test_multi_type_independence()
+    test_register_field_incremental()
+    test_method_count()
+}
