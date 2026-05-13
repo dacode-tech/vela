@@ -1,8 +1,12 @@
-// t842_json_bench_ffi.vl — Unified benchmark: Vela (scalar + SIMD) vs C (cJSON + yyjson)
+// t842_json_bench_ffi.vl — Unified benchmark: Vela (scalar + SIMD) vs C (cJSON + yyjson + simdjson)
 //
-// Runs all four JSON processing implementations on the same embedded payloads
+// Runs all five JSON processing implementations on the same embedded payloads
 // in-process, using __vela_clock_ns() for Vela paths and the C bridge's
 // internal clock_gettime for C paths. Reports throughput (MB/s) and speedup.
+//
+// PREREQUISITES (manual test — not in default suite):
+//   brew install cjson yyjson
+//   git clone https://github.com/simdjson/simdjson 3py/simdjson
 //
 // EXPECT: exit:0
 
@@ -23,6 +27,7 @@ fn json_structural_count_simd(handle: i64) i64
 // C FFI bridge — each returns total elapsed nanoseconds for N parse iterations
 fn bench_ffi_cjson_parse(data: string, len: i64, iters: i64) i64
 fn bench_ffi_yyjson_parse(data: string, len: i64, iters: i64) i64
+fn bench_ffi_simdjson_parse(data: string, len: i64, iters: i64) i64
 
 // --- helpers ---
 
@@ -133,6 +138,15 @@ fn bench_yyjson(input: string, len: i64, iters: i64) i64 {
     return ns
 }
 
+fn bench_simdjson(input: string, len: i64, iters: i64) i64 {
+    const ns: i64 = bench_ffi_simdjson_parse(input, len, iters)
+    if ns < 0 {
+        println("ERROR: simdjson parse failure")
+        return 0
+    }
+    return ns
+}
+
 // --- reporting ---
 
 fn report(label: string, len: i64, iters: i64, elapsed_ns: i64) void {
@@ -168,6 +182,7 @@ fn warmup(input: string, len: i64, n: i64) void {
         const h2: i64 = json_structural_scan_simd(input)
         const c: i64 = bench_ffi_cjson_parse(input, len, 1)
         const y: i64 = bench_ffi_yyjson_parse(input, len, 1)
+        const s: i64 = bench_ffi_simdjson_parse(input, len, 1)
         i = i + 1
     }
 }
@@ -204,10 +219,12 @@ fn main() i32 {
     const vi_s: i64 = bench_vela_simd(small, iters_s)
     const cj_s: i64 = bench_cjson(small, len_s, iters_s)
     const yj_s: i64 = bench_yyjson(small, len_s, iters_s)
+    const sj_s: i64 = bench_simdjson(small, len_s, iters_s)
     report("vela_scalar ", len_s, iters_s, vs_s)
     report("vela_simd   ", len_s, iters_s, vi_s)
     report("cjson       ", len_s, iters_s, cj_s)
     report("yyjson      ", len_s, iters_s, yj_s)
+    report("simdjson    ", len_s, iters_s, sj_s)
     println("")
 
     // --- Medium payload ---
@@ -216,10 +233,12 @@ fn main() i32 {
     const vi_m: i64 = bench_vela_simd(medium, iters_m)
     const cj_m: i64 = bench_cjson(medium, len_m, iters_m)
     const yj_m: i64 = bench_yyjson(medium, len_m, iters_m)
+    const sj_m: i64 = bench_simdjson(medium, len_m, iters_m)
     report("vela_scalar ", len_m, iters_m, vs_m)
     report("vela_simd   ", len_m, iters_m, vi_m)
     report("cjson       ", len_m, iters_m, cj_m)
     report("yyjson      ", len_m, iters_m, yj_m)
+    report("simdjson    ", len_m, iters_m, sj_m)
     println("")
 
     // --- Large payload ---
@@ -228,10 +247,12 @@ fn main() i32 {
     const vi_l: i64 = bench_vela_simd(large, iters_l)
     const cj_l: i64 = bench_cjson(large, len_l, iters_l)
     const yj_l: i64 = bench_yyjson(large, len_l, iters_l)
+    const sj_l: i64 = bench_simdjson(large, len_l, iters_l)
     report("vela_scalar ", len_l, iters_l, vs_l)
     report("vela_simd   ", len_l, iters_l, vi_l)
     report("cjson       ", len_l, iters_l, cj_l)
     report("yyjson      ", len_l, iters_l, yj_l)
+    report("simdjson    ", len_l, iters_l, sj_l)
     println("")
 
     // --- Speedup summary (relative to vela_scalar) ---
@@ -239,12 +260,15 @@ fn main() i32 {
     report_speedup("small  vela_simd", vs_s, vi_s)
     report_speedup("small  cjson    ", vs_s, cj_s)
     report_speedup("small  yyjson   ", vs_s, yj_s)
+    report_speedup("small  simdjson ", vs_s, sj_s)
     report_speedup("medium vela_simd", vs_m, vi_m)
     report_speedup("medium cjson    ", vs_m, cj_m)
     report_speedup("medium yyjson   ", vs_m, yj_m)
+    report_speedup("medium simdjson ", vs_m, sj_m)
     report_speedup("large  vela_simd", vs_l, vi_l)
     report_speedup("large  cjson    ", vs_l, cj_l)
     report_speedup("large  yyjson   ", vs_l, yj_l)
+    report_speedup("large  simdjson ", vs_l, sj_l)
 
     return 0
 }

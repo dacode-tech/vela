@@ -621,6 +621,32 @@ genrule(
     visibility = ["//bootstrap:__subpackages__"],
 )
 
+# FFI bridge for simdjson (C++ with extern "C" linkage)
+# Compiles bridge + simdjson amalgamation, partial-links into single .o
+# local=True because 3py/ is not tracked by Bazel.
+# PREREQUISITE: git clone https://github.com/simdjson/simdjson 3py/simdjson
+genrule(
+    name = "s2rt_json_ffi_bridge_simdjson",
+    srcs = ["bench/json_ffi_bridge_simdjson.cpp"],
+    outs = ["json_ffi_bridge_simdjson.o"],
+    local = True,
+    cmd = select({
+        "@platforms//os:macos":
+            "SIMDJSON=3py/simdjson/singleheader && " +
+            "clang++ -O2 -std=c++17 -c -I$$SIMDJSON -o $@.bridge.o $< && " +
+            "clang++ -O2 -std=c++17 -c -I$$SIMDJSON -o $@.lib.o $$SIMDJSON/simdjson.cpp && " +
+            "ld -r -o $@ $@.bridge.o $@.lib.o && " +
+            "rm -f $@.bridge.o $@.lib.o",
+        "//conditions:default":
+            "SIMDJSON=3py/simdjson/singleheader && " +
+            "g++ -O2 -std=c++17 -c -I$$SIMDJSON -o $@.bridge.o $< && " +
+            "g++ -O2 -std=c++17 -c -I$$SIMDJSON -o $@.lib.o $$SIMDJSON/simdjson.cpp && " +
+            "ld -r -o $@ $@.bridge.o $@.lib.o && " +
+            "rm -f $@.bridge.o $@.lib.o",
+    }),
+    visibility = ["//bootstrap:__subpackages__"],
+)
+
 # Minimal entry trampoline for velac2 tests: main() → __vela_user_main()
 llc_object(
     name = "s2rt_test_entry",
