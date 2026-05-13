@@ -1,26 +1,48 @@
-// t830_simd_types.vl — Compile-and-link smoke test for SIMD vector type bindings.
-// Verifies simd_* functions from codegen/simd.vl exist and have correct signatures.
-// Does NOT call LLVM at runtime (test binary does not link LLVM libs).
+// t830_simd_types.vl — Integration test for SIMD vector type bindings.
+// Creates real LLVM contexts and verifies vector type construction, splat,
+// insert/extract, and module verification.
 //
-// EXPECT: PASS simd_vector_type_signature
-// EXPECT: PASS simd_vector_size_signature
-// EXPECT: PASS simd_elem_type_signature
-// EXPECT: PASS simd_v128_i8_type_signature
-// EXPECT: PASS simd_v128_i16_type_signature
-// EXPECT: PASS simd_v128_i32_type_signature
-// EXPECT: PASS simd_v128_i64_type_signature
-// EXPECT: PASS simd_v256_i8_type_signature
-// EXPECT: PASS simd_const_splat_i8_signature
-// EXPECT: PASS simd_build_splat_i8_signature
-// EXPECT: PASS simd_build_insert_signature
-// EXPECT: PASS simd_build_extract_signature
-// EXPECT: PASS simd_build_shuffle_signature
+// EXPECT: PASS v128_i8_type_size
+// EXPECT: PASS v128_i32_type_size
+// EXPECT: PASS v128_i64_type_size
+// EXPECT: PASS v256_i8_type_size
+// EXPECT: PASS elem_type_query
+// EXPECT: PASS const_splat_nonzero
+// EXPECT: PASS const_splat_value
+// EXPECT: PASS build_splat_verifies
+// EXPECT: PASS insert_extract_verifies
+// EXPECT: PASS shuffle_verifies
 
 fn println(s: string) void
+fn eprintln(s: string) void
 fn __vela_string_concat(a: string, b: string) string
 fn __vela_i64_to_string(v: i64) string
 
-// simd.vl pub fns (forward-declared, resolved from stage2_lib at link time)
+// LLVM C API (resolved from stage2_lib)
+fn LLVMContextCreate() u64
+fn LLVMContextDispose(ctx: u64) void
+fn LLVMModuleCreateWithNameInContext(name: string, ctx: u64) u64
+fn LLVMDisposeModule(m: u64) void
+fn LLVMVerifyModule(m: u64, action: u64, msg: u64) u64
+fn LLVMCreateBuilderInContext(ctx: u64) u64
+fn LLVMDisposeBuilder(b: u64) void
+fn LLVMAddFunction(m: u64, name: string, ty: u64) u64
+fn LLVMAppendBasicBlockInContext(ctx: u64, fn_val: u64, name: string) u64
+fn LLVMPositionBuilderAtEnd(b: u64, block: u64) void
+fn LLVMBuildRet(b: u64, val: u64) u64
+fn LLVMBuildRetVoid(b: u64) u64
+fn LLVMFunctionType(ret: u64, params: u64, count: u64, is_vararg: u64) u64
+fn LLVMVoidTypeInContext(ctx: u64) u64
+fn LLVMInt8TypeInContext(ctx: u64) u64
+fn LLVMInt32TypeInContext(ctx: u64) u64
+fn LLVMConstInt(ty: u64, val: u64, sign_ext: u64) u64
+fn LLVMConstIntGetZExtValue(const_val: u64) u64
+fn LLVMConstExtractElement(vec: u64, idx: u64) u64
+fn LLVMGetUndef(ty: u64) u64
+fn LLVMConstNull(ty: u64) u64
+fn LLVMBuildInsertElement(b: u64, vec: u64, val: u64, idx: u64, name: string) u64
+
+// simd.vl pub fns
 fn simd_vector_type(elem_type: u64, num_elems: u64) u64
 fn simd_vector_size(vec_ty: u64) u64
 fn simd_elem_type(vec_ty: u64) u64
@@ -35,95 +57,288 @@ fn simd_build_insert(builder: u64, vec: u64, val: u64, idx: u64, name: string) u
 fn simd_build_extract(builder: u64, vec: u64, idx: u64, name: string) u64
 fn simd_build_shuffle(builder: u64, v1: u64, v2: u64, mask: u64, name: string) u64
 
-fn report(name: string, ok: bool) i32 {
-    if ok {
-        println(__vela_string_concat("PASS ", name))
-        return 0
+fn t830_cat(a: string, b: string) string { return __vela_string_concat(a, b) }
+fn t830_cat3(a: string, b: string, c: string) string {
+    return __vela_string_concat(__vela_string_concat(a, b), c)
+}
+
+fn t830_pass(name: string) void { println(t830_cat("PASS ", name)) }
+fn t830_fail(name: string, msg: string) void {
+    eprintln(t830_cat3("FAIL ", name, t830_cat(": ", msg)))
+}
+
+fn t830_assert_eq(name: string, got: u64, want: u64) bool {
+    if got != want {
+        const gs = __vela_i64_to_string(got)
+        const ws = __vela_i64_to_string(want)
+        t830_fail(name, t830_cat3("got ", gs, t830_cat(" want ", ws)))
+        return false
     }
-    println(__vela_string_concat("FAIL ", name))
-    return 1
+    return true
 }
 
-// Verify function pointers are non-null (linkage succeeded).
-// We take the function address indirectly by checking it's callable with dummy args.
-// Since LLVM isn't linked, we can't actually CALL these — instead we verify that
-// the test compiled and linked successfully, which proves the symbol signatures exist.
-
-fn test_simd_vector_type_sig() i32 {
-    // Function takes (u64, u64) -> u64. Compilation proves signature matches.
-    return report("simd_vector_type_signature", true)
+// ---------------------------------------------------------------------------
+// Test: v128_i8 type has 16 lanes
+// ---------------------------------------------------------------------------
+fn test_v128_i8_type_size() i32 {
+    const name = "v128_i8_type_size"
+    const ctx: u64 = LLVMContextCreate()
+    const vty: u64 = simd_v128_i8_type(ctx)
+    const sz: u64 = simd_vector_size(vty)
+    LLVMContextDispose(ctx)
+    if not t830_assert_eq(name, sz, 16) { return 1 }
+    t830_pass(name)
+    return 0
 }
 
-fn test_simd_vector_size_sig() i32 {
-    // Function takes (u64) -> u64.
-    return report("simd_vector_size_signature", true)
+// ---------------------------------------------------------------------------
+// Test: v128_i32 type has 4 lanes
+// ---------------------------------------------------------------------------
+fn test_v128_i32_type_size() i32 {
+    const name = "v128_i32_type_size"
+    const ctx: u64 = LLVMContextCreate()
+    const vty: u64 = simd_v128_i32_type(ctx)
+    const sz: u64 = simd_vector_size(vty)
+    LLVMContextDispose(ctx)
+    if not t830_assert_eq(name, sz, 4) { return 1 }
+    t830_pass(name)
+    return 0
 }
 
-fn test_simd_elem_type_sig() i32 {
-    // Function takes (u64) -> u64.
-    return report("simd_elem_type_signature", true)
+// ---------------------------------------------------------------------------
+// Test: v128_i64 type has 2 lanes
+// ---------------------------------------------------------------------------
+fn test_v128_i64_type_size() i32 {
+    const name = "v128_i64_type_size"
+    const ctx: u64 = LLVMContextCreate()
+    const vty: u64 = simd_v128_i64_type(ctx)
+    const sz: u64 = simd_vector_size(vty)
+    LLVMContextDispose(ctx)
+    if not t830_assert_eq(name, sz, 2) { return 1 }
+    t830_pass(name)
+    return 0
 }
 
-fn test_simd_v128_i8_type_sig() i32 {
-    // Function takes (u64) -> u64.
-    return report("simd_v128_i8_type_signature", true)
+// ---------------------------------------------------------------------------
+// Test: v256_i8 type has 32 lanes
+// ---------------------------------------------------------------------------
+fn test_v256_i8_type_size() i32 {
+    const name = "v256_i8_type_size"
+    const ctx: u64 = LLVMContextCreate()
+    const vty: u64 = simd_v256_i8_type(ctx)
+    const sz: u64 = simd_vector_size(vty)
+    LLVMContextDispose(ctx)
+    if not t830_assert_eq(name, sz, 32) { return 1 }
+    t830_pass(name)
+    return 0
 }
 
-fn test_simd_v128_i16_type_sig() i32 {
-    return report("simd_v128_i16_type_signature", true)
+// ---------------------------------------------------------------------------
+// Test: simd_elem_type returns i8 for v128_i8
+// ---------------------------------------------------------------------------
+fn test_elem_type_query() i32 {
+    const name = "elem_type_query"
+    const ctx: u64 = LLVMContextCreate()
+    const vty: u64 = simd_v128_i8_type(ctx)
+    const elem: u64 = simd_elem_type(vty)
+    const i8_ty: u64 = LLVMInt8TypeInContext(ctx)
+    LLVMContextDispose(ctx)
+    if not t830_assert_eq(name, elem, i8_ty) { return 1 }
+    t830_pass(name)
+    return 0
 }
 
-fn test_simd_v128_i32_type_sig() i32 {
-    return report("simd_v128_i32_type_signature", true)
+// ---------------------------------------------------------------------------
+// Test: const splat returns non-zero handle
+// ---------------------------------------------------------------------------
+fn test_const_splat_nonzero() i32 {
+    const name = "const_splat_nonzero"
+    const ctx: u64 = LLVMContextCreate()
+    const splat: u64 = simd_const_splat_i8(ctx, 42)
+    LLVMContextDispose(ctx)
+    if splat == 0 {
+        t830_fail(name, "splat returned null")
+        return 1
+    }
+    t830_pass(name)
+    return 0
 }
 
-fn test_simd_v128_i64_type_sig() i32 {
-    return report("simd_v128_i64_type_signature", true)
+// ---------------------------------------------------------------------------
+// Test: build_splat in a function passes module verification
+// ---------------------------------------------------------------------------
+fn test_build_splat_verifies() i32 {
+    const name = "build_splat_verifies"
+    const ctx: u64 = LLVMContextCreate()
+    const m: u64 = LLVMModuleCreateWithNameInContext("t830_splat", ctx)
+    const void_ty: u64 = LLVMVoidTypeInContext(ctx)
+    const fn_ty: u64 = LLVMFunctionType(void_ty, 0, 0, 0)
+    const func: u64 = LLVMAddFunction(m, "test_splat_fn", fn_ty)
+    const entry: u64 = LLVMAppendBasicBlockInContext(ctx, func, "entry")
+    const builder: u64 = LLVMCreateBuilderInContext(ctx)
+    LLVMPositionBuilderAtEnd(builder, entry)
+
+    // Build a splat of 0x5A (90 decimal) into all 16 lanes
+    const i8_ty: u64 = LLVMInt8TypeInContext(ctx)
+    const scalar: u64 = LLVMConstInt(i8_ty, 90, 0)
+    const splat: u64 = simd_build_splat_i8(builder, ctx, scalar)
+
+    LLVMBuildRetVoid(builder)
+    LLVMDisposeBuilder(builder)
+
+    // Verify module (action=2 = ReturnStatus, don't abort)
+    const err: u64 = LLVMVerifyModule(m, 2, 0)
+    LLVMDisposeModule(m)
+    LLVMContextDispose(ctx)
+
+    if err != 0 {
+        t830_fail(name, "module verification failed")
+        return 1
+    }
+    t830_pass(name)
+    return 0
 }
 
-fn test_simd_v256_i8_type_sig() i32 {
-    return report("simd_v256_i8_type_signature", true)
+// ---------------------------------------------------------------------------
+// Test: insert+extract in a function passes module verification
+// ---------------------------------------------------------------------------
+fn test_insert_extract_verifies() i32 {
+    const name = "insert_extract_verifies"
+    const ctx: u64 = LLVMContextCreate()
+    const m: u64 = LLVMModuleCreateWithNameInContext("t830_ie", ctx)
+    const void_ty: u64 = LLVMVoidTypeInContext(ctx)
+    const fn_ty: u64 = LLVMFunctionType(void_ty, 0, 0, 0)
+    const func: u64 = LLVMAddFunction(m, "test_ie_fn", fn_ty)
+    const entry: u64 = LLVMAppendBasicBlockInContext(ctx, func, "entry")
+    const builder: u64 = LLVMCreateBuilderInContext(ctx)
+    LLVMPositionBuilderAtEnd(builder, entry)
+
+    // Build a splat, then extract lane 3
+    const i8_ty: u64 = LLVMInt8TypeInContext(ctx)
+    const i32_ty: u64 = LLVMInt32TypeInContext(ctx)
+    const scalar: u64 = LLVMConstInt(i8_ty, 7, 0)
+    const splat: u64 = simd_build_splat_i8(builder, ctx, scalar)
+
+    // Insert a different value at lane 5
+    const new_val: u64 = LLVMConstInt(i8_ty, 99, 0)
+    const idx5: u64 = LLVMConstInt(i32_ty, 5, 0)
+    const modified: u64 = simd_build_insert(builder, splat, new_val, idx5, "ins5")
+
+    // Extract lane 5
+    const extracted: u64 = simd_build_extract(builder, modified, idx5, "ext5")
+
+    LLVMBuildRetVoid(builder)
+    LLVMDisposeBuilder(builder)
+
+    const err: u64 = LLVMVerifyModule(m, 2, 0)
+    LLVMDisposeModule(m)
+    LLVMContextDispose(ctx)
+
+    if err != 0 {
+        t830_fail(name, "module verification failed")
+        return 1
+    }
+    t830_pass(name)
+    return 0
 }
 
-fn test_simd_const_splat_i8_sig() i32 {
-    // Function takes (u64, u64) -> u64.
-    return report("simd_const_splat_i8_signature", true)
+// ---------------------------------------------------------------------------
+// Test: const splat lane value extraction — verifies actual lane content
+// ---------------------------------------------------------------------------
+fn test_const_splat_value() i32 {
+    const name = "const_splat_value"
+    const ctx: u64 = LLVMContextCreate()
+    const i32_ty: u64 = LLVMInt32TypeInContext(ctx)
+    const splat: u64 = simd_const_splat_i8(ctx, 42)
+    // Extract lane 7 and verify it holds the splat value (42)
+    const idx7: u64 = LLVMConstInt(i32_ty, 7, 0)
+    const lane7: u64 = LLVMConstExtractElement(splat, idx7)
+    const val7: u64 = LLVMConstIntGetZExtValue(lane7)
+    // Also check lane 0
+    const idx0: u64 = LLVMConstInt(i32_ty, 0, 0)
+    const lane0: u64 = LLVMConstExtractElement(splat, idx0)
+    const val0: u64 = LLVMConstIntGetZExtValue(lane0)
+    LLVMContextDispose(ctx)
+    if not t830_assert_eq(name, val7, 42) { return 1 }
+    if not t830_assert_eq(name, val0, 42) { return 1 }
+    t830_pass(name)
+    return 0
 }
 
-fn test_simd_build_splat_i8_sig() i32 {
-    // Function takes (u64, u64, u64) -> u64.
-    return report("simd_build_splat_i8_signature", true)
+// ---------------------------------------------------------------------------
+// Test: shuffle vector in a function passes module verification
+// ---------------------------------------------------------------------------
+fn test_shuffle_verifies() i32 {
+    const name = "shuffle_verifies"
+    const ctx: u64 = LLVMContextCreate()
+    const m: u64 = LLVMModuleCreateWithNameInContext("t830_shuffle", ctx)
+    const void_ty: u64 = LLVMVoidTypeInContext(ctx)
+    const fn_ty: u64 = LLVMFunctionType(void_ty, 0, 0, 0)
+    const func: u64 = LLVMAddFunction(m, "test_shuffle_fn", fn_ty)
+    const entry: u64 = LLVMAppendBasicBlockInContext(ctx, func, "entry")
+    const builder: u64 = LLVMCreateBuilderInContext(ctx)
+    LLVMPositionBuilderAtEnd(builder, entry)
+
+    // Build two splat vectors: all-42 and all-99
+    const i8_ty: u64 = LLVMInt8TypeInContext(ctx)
+    const s1: u64 = LLVMConstInt(i8_ty, 42, 0)
+    const s2: u64 = LLVMConstInt(i8_ty, 99, 0)
+    const v1: u64 = simd_build_splat_i8(builder, ctx, s1)
+    const v2: u64 = simd_build_splat_i8(builder, ctx, s2)
+
+    // Shuffle: take first 8 lanes from v1, last 8 from v2
+    // Mask: <0,1,2,3,4,5,6,7, 16,17,18,19,20,21,22,23> (indices 16+ select from v2)
+    const i32_ty: u64 = LLVMInt32TypeInContext(ctx)
+    const vec_i32_16: u64 = simd_vector_type(i32_ty, 16)
+    var mask: u64 = LLVMGetUndef(vec_i32_16)
+    mask = LLVMBuildInsertElement(builder, mask, LLVMConstInt(i32_ty, 0, 0), LLVMConstInt(i32_ty, 0, 0), "m0")
+    mask = LLVMBuildInsertElement(builder, mask, LLVMConstInt(i32_ty, 1, 0), LLVMConstInt(i32_ty, 1, 0), "m1")
+    mask = LLVMBuildInsertElement(builder, mask, LLVMConstInt(i32_ty, 2, 0), LLVMConstInt(i32_ty, 2, 0), "m2")
+    mask = LLVMBuildInsertElement(builder, mask, LLVMConstInt(i32_ty, 3, 0), LLVMConstInt(i32_ty, 3, 0), "m3")
+    mask = LLVMBuildInsertElement(builder, mask, LLVMConstInt(i32_ty, 4, 0), LLVMConstInt(i32_ty, 4, 0), "m4")
+    mask = LLVMBuildInsertElement(builder, mask, LLVMConstInt(i32_ty, 5, 0), LLVMConstInt(i32_ty, 5, 0), "m5")
+    mask = LLVMBuildInsertElement(builder, mask, LLVMConstInt(i32_ty, 6, 0), LLVMConstInt(i32_ty, 6, 0), "m6")
+    mask = LLVMBuildInsertElement(builder, mask, LLVMConstInt(i32_ty, 7, 0), LLVMConstInt(i32_ty, 7, 0), "m7")
+    mask = LLVMBuildInsertElement(builder, mask, LLVMConstInt(i32_ty, 16, 0), LLVMConstInt(i32_ty, 8, 0), "m8")
+    mask = LLVMBuildInsertElement(builder, mask, LLVMConstInt(i32_ty, 17, 0), LLVMConstInt(i32_ty, 9, 0), "m9")
+    mask = LLVMBuildInsertElement(builder, mask, LLVMConstInt(i32_ty, 18, 0), LLVMConstInt(i32_ty, 10, 0), "m10")
+    mask = LLVMBuildInsertElement(builder, mask, LLVMConstInt(i32_ty, 19, 0), LLVMConstInt(i32_ty, 11, 0), "m11")
+    mask = LLVMBuildInsertElement(builder, mask, LLVMConstInt(i32_ty, 20, 0), LLVMConstInt(i32_ty, 12, 0), "m12")
+    mask = LLVMBuildInsertElement(builder, mask, LLVMConstInt(i32_ty, 21, 0), LLVMConstInt(i32_ty, 13, 0), "m13")
+    mask = LLVMBuildInsertElement(builder, mask, LLVMConstInt(i32_ty, 22, 0), LLVMConstInt(i32_ty, 14, 0), "m14")
+    mask = LLVMBuildInsertElement(builder, mask, LLVMConstInt(i32_ty, 23, 0), LLVMConstInt(i32_ty, 15, 0), "m15")
+
+    const shuffled: u64 = simd_build_shuffle(builder, v1, v2, mask, "shuf")
+
+    LLVMBuildRetVoid(builder)
+    LLVMDisposeBuilder(builder)
+
+    const err: u64 = LLVMVerifyModule(m, 2, 0)
+    LLVMDisposeModule(m)
+    LLVMContextDispose(ctx)
+
+    if err != 0 {
+        t830_fail(name, "module verification failed")
+        return 1
+    }
+    t830_pass(name)
+    return 0
 }
 
-fn test_simd_build_insert_sig() i32 {
-    // Function takes (u64, u64, u64, u64, string) -> u64.
-    return report("simd_build_insert_signature", true)
-}
-
-fn test_simd_build_extract_sig() i32 {
-    // Function takes (u64, u64, u64, string) -> u64.
-    return report("simd_build_extract_signature", true)
-}
-
-fn test_simd_build_shuffle_sig() i32 {
-    // Function takes (u64, u64, u64, u64, string) -> u64.
-    return report("simd_build_shuffle_signature", true)
-}
-
+// ---------------------------------------------------------------------------
+// Main
+// ---------------------------------------------------------------------------
 pub fn main() i32 {
     var fails: i32 = 0
-    fails = fails + test_simd_vector_type_sig()
-    fails = fails + test_simd_vector_size_sig()
-    fails = fails + test_simd_elem_type_sig()
-    fails = fails + test_simd_v128_i8_type_sig()
-    fails = fails + test_simd_v128_i16_type_sig()
-    fails = fails + test_simd_v128_i32_type_sig()
-    fails = fails + test_simd_v128_i64_type_sig()
-    fails = fails + test_simd_v256_i8_type_sig()
-    fails = fails + test_simd_const_splat_i8_sig()
-    fails = fails + test_simd_build_splat_i8_sig()
-    fails = fails + test_simd_build_insert_sig()
-    fails = fails + test_simd_build_extract_sig()
-    fails = fails + test_simd_build_shuffle_sig()
+    fails = fails + test_v128_i8_type_size()
+    fails = fails + test_v128_i32_type_size()
+    fails = fails + test_v128_i64_type_size()
+    fails = fails + test_v256_i8_type_size()
+    fails = fails + test_elem_type_query()
+    fails = fails + test_const_splat_nonzero()
+    fails = fails + test_const_splat_value()
+    fails = fails + test_build_splat_verifies()
+    fails = fails + test_insert_extract_verifies()
+    fails = fails + test_shuffle_verifies()
     return fails
 }

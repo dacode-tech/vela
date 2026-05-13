@@ -62,22 +62,45 @@ def _vela_test_impl(ctx):
     for rt in ctx.attr.runtime:
         runtime_objs.extend(rt[DefaultInfo].files.to_list())
 
-    # Platform-specific linker flags for test binaries:
-    # macOS: -Wl,-undefined,dynamic_lookup (allow unresolved LLVM-C symbols)
-    # Linux: -Wl,--start-group/--end-group (rescan archives for circular deps)
-    link_cmd_parts.append("$_VELA_GROUP_START")
-    link_cmd_parts.append(obj_out.path)
-    link_cmd_parts.extend([obj.path for obj in runtime_objs])
-    link_cmd_parts.append("$_VELA_GROUP_END")
-    link_cmd_parts.append("$_VELA_LINK_FLAGS")
-    link_detect = \
-        'if [ "$(uname)" = "Darwin" ]; then ' + \
-        '_VELA_GROUP_START="" _VELA_GROUP_END="" ' + \
-        '_VELA_LINK_FLAGS="-Wl,-undefined,dynamic_lookup"; ' + \
-        'else ' + \
-        '_VELA_GROUP_START="-Wl,--start-group" _VELA_GROUP_END="-Wl,--end-group" ' + \
-        '_VELA_LINK_FLAGS="-Wl,--unresolved-symbols=ignore-in-object-files"; ' + \
-        'fi; '
+    # If llvm_libs is specified, link against real LLVM libraries (no unresolved symbols).
+    # Otherwise use the permissive mode that allows undefined LLVM-C symbols.
+    if ctx.attr.llvm_libs:
+        for comp in ctx.attr.llvm_libs:
+            for ch in comp.elems():
+                if not (ch.isalpha() or ch.isdigit() or ch == "-"):
+                    fail("llvm_libs component %r contains invalid character %r" % (comp, ch))
+        link_cmd_parts.append("$_VELA_GROUP_START")
+        link_cmd_parts.append(obj_out.path)
+        link_cmd_parts.extend([obj.path for obj in runtime_objs])
+        link_cmd_parts.append("$_VELA_GROUP_END")
+        llvm_flags = "$({llvm_config} --ldflags --libs {components} --system-libs)".format(
+            llvm_config = llvm.llvm_config,
+            components = " ".join(ctx.attr.llvm_libs),
+        )
+        link_cmd_parts.append(llvm_flags)
+        link_detect = \
+            'if [ "$(uname)" = "Darwin" ]; then ' + \
+            '_VELA_GROUP_START="" _VELA_GROUP_END=""; ' + \
+            'else ' + \
+            '_VELA_GROUP_START="-Wl,--start-group" _VELA_GROUP_END="-Wl,--end-group"; ' + \
+            'fi; '
+    else:
+        # Platform-specific linker flags for test binaries:
+        # macOS: -Wl,-undefined,dynamic_lookup (allow unresolved LLVM-C symbols)
+        # Linux: -Wl,--start-group/--end-group (rescan archives for circular deps)
+        link_cmd_parts.append("$_VELA_GROUP_START")
+        link_cmd_parts.append(obj_out.path)
+        link_cmd_parts.extend([obj.path for obj in runtime_objs])
+        link_cmd_parts.append("$_VELA_GROUP_END")
+        link_cmd_parts.append("$_VELA_LINK_FLAGS")
+        link_detect = \
+            'if [ "$(uname)" = "Darwin" ]; then ' + \
+            '_VELA_GROUP_START="" _VELA_GROUP_END="" ' + \
+            '_VELA_LINK_FLAGS="-Wl,-undefined,dynamic_lookup"; ' + \
+            'else ' + \
+            '_VELA_GROUP_START="-Wl,--start-group" _VELA_GROUP_END="-Wl,--end-group" ' + \
+            '_VELA_LINK_FLAGS="-Wl,--unresolved-symbols=ignore-in-object-files"; ' + \
+            'fi; '
 
     ctx.actions.run_shell(
         command = link_detect + LINK_TIMEOUT + " ".join(link_cmd_parts),
@@ -191,6 +214,10 @@ vela_test = rule(
         "compiler_flags": attr.string_list(
             default = [],
             doc = "Extra flags to pass to the compiler (e.g., --typed-abi)",
+        ),
+        "llvm_libs": attr.string_list(
+            default = [],
+            doc = "LLVM library components to link (e.g., ['core', 'target']). When set, resolves all LLVM symbols.",
         ),
         "data": attr.label_list(
             default = [],

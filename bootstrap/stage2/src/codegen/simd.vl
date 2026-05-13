@@ -98,12 +98,14 @@ pub fn simd_v256_i8_type(ctx: u64) u64 {
 
 /// Creates a <16 x i8> constant with all lanes set to val.
 /// Uses LLVMGetUndef + 16x LLVMConstInsertElement (pure constant, no builder).
+/// Returns 0 if LLVMGetUndef fails (invalid type/context).
 pub fn simd_const_splat_i8(ctx: u64, val: u64) u64 {
     const vec_ty: u64 = LLVMVectorType(LLVMInt8TypeInContext(ctx), 16)
     const i8_ty: u64 = LLVMInt8TypeInContext(ctx)
     const i32_ty: u64 = LLVMInt32TypeInContext(ctx)
     const scalar: u64 = LLVMConstInt(i8_ty, val, 0)
     var vec: u64 = LLVMGetUndef(vec_ty)
+    if vec == 0 { return 0 }
     vec = LLVMConstInsertElement(vec, scalar, LLVMConstInt(i32_ty, 0, 0))
     vec = LLVMConstInsertElement(vec, scalar, LLVMConstInt(i32_ty, 1, 0))
     vec = LLVMConstInsertElement(vec, scalar, LLVMConstInt(i32_ty, 2, 0))
@@ -129,10 +131,12 @@ pub fn simd_const_splat_i8(ctx: u64, val: u64) u64 {
 
 /// Creates a <16 x i8> splat via builder instructions (LLVMBuildInsertElement).
 /// Emits 16 insert instructions; useful when val is a runtime value.
+/// Returns 0 if LLVMGetUndef fails (invalid type/context).
 pub fn simd_build_splat_i8(builder: u64, ctx: u64, val: u64) u64 {
     const vec_ty: u64 = LLVMVectorType(LLVMInt8TypeInContext(ctx), 16)
     const i32_ty: u64 = LLVMInt32TypeInContext(ctx)
     var vec: u64 = LLVMGetUndef(vec_ty)
+    if vec == 0 { return 0 }
     vec = LLVMBuildInsertElement(builder, vec, val, LLVMConstInt(i32_ty, 0, 0), "splat0")
     vec = LLVMBuildInsertElement(builder, vec, val, LLVMConstInt(i32_ty, 1, 0), "splat1")
     vec = LLVMBuildInsertElement(builder, vec, val, LLVMConstInt(i32_ty, 2, 0), "splat2")

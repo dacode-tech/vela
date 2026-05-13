@@ -1329,10 +1329,11 @@ vela_test(
     size = "small",
     src = "velac2/t830_simd_types.vl",
     compiler = "//bootstrap/stage2:velac2_frozen",
+    llvm_libs = ["core", "target", "analysis"],
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib",
-        "//bootstrap/stage2:stage2_test_runtime_objs",
+        "//bootstrap/stage2:stage2_test_runtime_objs_llvm",
     ],
 )
 

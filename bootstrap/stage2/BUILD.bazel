@@ -725,6 +725,38 @@ filegroup(
     visibility = ["//bootstrap:__subpackages__"],
 )
 
+# Variant of stage2_test_runtime_objs for tests that link real LLVM libraries.
+# Excludes debug_stubs (null-returning LLVM C API stubs) so the real libLLVM
+# symbols are used at runtime.
+filegroup(
+    name = "stage2_test_runtime_objs_llvm",
+    srcs = [":s2rt_" + mod.replace("/", "_") for mod in _STAGE2_RUNTIME_NOENTRY] + [
+        ":s2rt_runtime_platform",
+        ":s2rt_token_list_shims",
+        ":s2rt_async_atomic_shims",
+        ":s2rt_async_thread_shims",
+        ":s2rt_llvm_shims",
+        ":s2rt_debug_shims",
+        # NOTE: no s2rt_debug_stubs — real LLVM libs provide these symbols
+        ":s2rt_fmt_helpers",
+        ":s2rt_link_shims",
+        ":s2rt_inline_test_stubs",
+        ":s2rt_test_entry",
+        ":s2rt_test_assert",
+        ":s2rt_ffi_shims",
+        ":s2rt_security_shims",
+        ":s2rt_process_ffi_shims",
+        ":s2rt_marshal_shims",
+        ":s2rt_fs_helpers",
+        ":s2rt_fs_helpers_platform",
+        ":s2rt_net_helpers",
+        ":s2rt_tui_buffer_helpers",
+        ":s2rt_isolated_dispatch_shims",
+        ":s2rt_isolated_worker_main_shim",
+    ],
+    visibility = ["//bootstrap:__subpackages__"],
+)
+
 # ============================================================
 # Stage2 stdlib library — compiled separately for user programs
 # These are the stdlib .vl modules (math, collections, io, etc.)
