@@ -141,9 +141,13 @@ EXPECTED=$(grep '// EXPECT:' "$SRC" | sed 's/.*EXPECT: //' || true)
 if echo "$EXPECTED" | grep -q '^exit:'; then
     EXPECTED_EXIT=$(echo "$EXPECTED" | sed 's/exit://')
     set +e
-    $_VELA_TMOUT "$EXE" >/dev/null 2>&1
+    ACTUAL_OUTPUT=$($_VELA_TMOUT "$EXE" 2>&1)
     ACTUAL_EXIT=$?
     set -e
+    # Print program output (visible for benchmarks, diagnostics)
+    if [ -n "$ACTUAL_OUTPUT" ]; then
+        echo "$ACTUAL_OUTPUT"
+    fi
     # Exit 124 = timeout killed the process (stuck test)
     if [ "$ACTUAL_EXIT" -eq 124 ]; then
         echo "FAIL: {name} (timed out — possible infinite loop)"
