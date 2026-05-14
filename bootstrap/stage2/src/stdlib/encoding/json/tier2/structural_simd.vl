@@ -65,6 +65,16 @@ pub fn json_structural_scan_simd(input: string) i64 {
         cap = len
     }
     const handle: i64 = json_structural_new_simd(cap)
+    json_structural_scan_simd_into(input, handle)
+    return handle
+}
+
+// json_structural_scan_simd_into -- scan into a pre-allocated handle buffer.
+// Caller must ensure handle has capacity >= input length.
+// Handle must be initialized with count=0 at offset 0.
+pub fn json_structural_scan_simd_into(input: string, handle: i64) void {
+    const len_u64: u64 = strlen(input)
+    const len: i64 = len_u64
 
     var in_string: bool = false
     var escaped: bool = false
@@ -168,6 +178,4 @@ pub fn json_structural_scan_simd(input: string) i64 {
 
         offset = offset + 1
     }
-
-    return handle
 }
