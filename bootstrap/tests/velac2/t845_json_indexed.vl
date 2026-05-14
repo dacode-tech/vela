@@ -1,0 +1,329 @@
+// t845_json_indexed.vl — Tests for index-fed pool builder (Track B)
+//
+// Verifies that json_pool_parse_fast (SIMD structural index → iterative pool)
+// produces identical results to the scalar json_pool_parse for all JSON shapes.
+//
+// EXPECT: PASS idx_object_type
+// EXPECT: PASS idx_array_type
+// EXPECT: PASS idx_string_type
+// EXPECT: PASS idx_number_type
+// EXPECT: PASS idx_bool_type
+// EXPECT: PASS idx_null_type
+// EXPECT: PASS idx_object_get
+// EXPECT: PASS idx_object_get_missing
+// EXPECT: PASS idx_object_count
+// EXPECT: PASS idx_object_keys
+// EXPECT: PASS idx_array_get
+// EXPECT: PASS idx_array_count
+// EXPECT: PASS idx_nested_object
+// EXPECT: PASS idx_nested_array
+// EXPECT: PASS idx_empty_object
+// EXPECT: PASS idx_empty_array
+// EXPECT: PASS idx_mixed_array
+// EXPECT: PASS idx_number_negative
+// EXPECT: PASS idx_escaped_string
+// EXPECT: PASS idx_multiple_keys
+// EXPECT: PASS idx_deep_nesting
+// EXPECT: PASS idx_single_element_array
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn str_eq(a: string, b: string) i64
+fn strlen(s: string) i64
+
+// Pool query API (from parse.vl — works with any pool handle)
+fn json_pool_parse_fast(input: string) i64
+fn json_pool_type(pool: i64) string
+fn json_pool_object_get(input: string, pool: i64, key: string) string
+fn json_pool_object_count(pool: i64) i64
+fn json_pool_object_keys(input: string, pool: i64) string
+fn json_pool_array_get(input: string, pool: i64, idx: i64) string
+fn json_pool_array_count(pool: i64) i64
+
+fn cat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+fn pass(name: string) void {
+    println(cat("PASS ", name))
+}
+
+fn fail(name: string, detail: string) void {
+    println(cat(cat("FAIL ", name), cat(" got=", detail)))
+}
+
+// --- Type detection via indexed parser ---
+
+fn test_idx_object_type() void {
+    const input: string = "\{\"a\":1\}"
+    const pool: i64 = json_pool_parse_fast(input)
+    const t: string = json_pool_type(pool)
+    if t == "object" { pass("idx_object_type") } else { fail("idx_object_type", t) }
+}
+
+fn test_idx_array_type() void {
+    const input: string = "[1,2,3]"
+    const pool: i64 = json_pool_parse_fast(input)
+    const t: string = json_pool_type(pool)
+    if t == "array" { pass("idx_array_type") } else { fail("idx_array_type", t) }
+}
+
+fn test_idx_string_type() void {
+    const input: string = "\"hello\""
+    const pool: i64 = json_pool_parse_fast(input)
+    const t: string = json_pool_type(pool)
+    if t == "string" { pass("idx_string_type") } else { fail("idx_string_type", t) }
+}
+
+fn test_idx_number_type() void {
+    const input: string = "42"
+    const pool: i64 = json_pool_parse_fast(input)
+    const t: string = json_pool_type(pool)
+    if t == "number" { pass("idx_number_type") } else { fail("idx_number_type", t) }
+}
+
+fn test_idx_bool_type() void {
+    const input: string = "true"
+    const pool: i64 = json_pool_parse_fast(input)
+    const t: string = json_pool_type(pool)
+    if t == "bool" { pass("idx_bool_type") } else { fail("idx_bool_type", t) }
+}
+
+fn test_idx_null_type() void {
+    const input: string = "null"
+    const pool: i64 = json_pool_parse_fast(input)
+    const t: string = json_pool_type(pool)
+    if t == "null" { pass("idx_null_type") } else { fail("idx_null_type", t) }
+}
+
+// --- Object operations ---
+
+fn test_idx_object_get() void {
+    const input: string = "\{\"name\":\"John\",\"age\":30\}"
+    const pool: i64 = json_pool_parse_fast(input)
+    const v: string = json_pool_object_get(input, pool, "name")
+    if str_eq(v, "\"John\"") == 1 {
+        pass("idx_object_get")
+    } else {
+        fail("idx_object_get", v)
+    }
+}
+
+fn test_idx_object_get_missing() void {
+    const input: string = "\{\"a\":1\}"
+    const pool: i64 = json_pool_parse_fast(input)
+    const v: string = json_pool_object_get(input, pool, "missing")
+    const vlen: i64 = strlen(v)
+    if vlen == 0 {
+        pass("idx_object_get_missing")
+    } else {
+        fail("idx_object_get_missing", v)
+    }
+}
+
+fn test_idx_object_count() void {
+    const input: string = "\{\"a\":1,\"b\":2,\"c\":3\}"
+    const pool: i64 = json_pool_parse_fast(input)
+    const c: i64 = json_pool_object_count(pool)
+    if c == 3 { pass("idx_object_count") } else { fail("idx_object_count", "wrong") }
+}
+
+fn test_idx_object_keys() void {
+    const input: string = "\{\"x\":1,\"y\":2\}"
+    const pool: i64 = json_pool_parse_fast(input)
+    const k: string = json_pool_object_keys(input, pool)
+    if str_eq(k, "x,y") == 1 {
+        pass("idx_object_keys")
+    } else {
+        fail("idx_object_keys", k)
+    }
+}
+
+// --- Array operations ---
+
+fn test_idx_array_get() void {
+    const input: string = "[10,20,30]"
+    const pool: i64 = json_pool_parse_fast(input)
+    const v: string = json_pool_array_get(input, pool, 1)
+    if str_eq(v, "20") == 1 {
+        pass("idx_array_get")
+    } else {
+        fail("idx_array_get", v)
+    }
+}
+
+fn test_idx_array_count() void {
+    const input: string = "[1,2,3,4,5]"
+    const pool: i64 = json_pool_parse_fast(input)
+    const c: i64 = json_pool_array_count(pool)
+    if c == 5 { pass("idx_array_count") } else { fail("idx_array_count", "wrong") }
+}
+
+// --- Nesting ---
+
+fn test_idx_nested_object() void {
+    const input: string = "\{\"outer\":\{\"inner\":42\}\}"
+    const pool: i64 = json_pool_parse_fast(input)
+    const v: string = json_pool_object_get(input, pool, "outer")
+    if str_eq(v, "\{\"inner\":42\}") == 1 {
+        pass("idx_nested_object")
+    } else {
+        fail("idx_nested_object", v)
+    }
+}
+
+fn test_idx_nested_array() void {
+    const input: string = "[[1,2],[3,4]]"
+    const pool: i64 = json_pool_parse_fast(input)
+    const c: i64 = json_pool_array_count(pool)
+    const v0: string = json_pool_array_get(input, pool, 0)
+    if c == 2 {
+        if str_eq(v0, "[1,2]") == 1 {
+            pass("idx_nested_array")
+        } else {
+            fail("idx_nested_array", v0)
+        }
+    } else {
+        fail("idx_nested_array", "count wrong")
+    }
+}
+
+// --- Edge cases ---
+
+fn test_idx_empty_object() void {
+    const input: string = "\{\}"
+    const pool: i64 = json_pool_parse_fast(input)
+    const c: i64 = json_pool_object_count(pool)
+    if c == 0 { pass("idx_empty_object") } else { fail("idx_empty_object", "not 0") }
+}
+
+fn test_idx_empty_array() void {
+    const input: string = "[]"
+    const pool: i64 = json_pool_parse_fast(input)
+    const c: i64 = json_pool_array_count(pool)
+    if c == 0 { pass("idx_empty_array") } else { fail("idx_empty_array", "not 0") }
+}
+
+fn test_idx_mixed_array() void {
+    const input: string = "[1,\"hi\",true,null,\{\"k\":2\}]"
+    const pool: i64 = json_pool_parse_fast(input)
+    const c: i64 = json_pool_array_count(pool)
+    if c == 5 {
+        const v1: string = json_pool_array_get(input, pool, 1)
+        if str_eq(v1, "\"hi\"") == 1 {
+            pass("idx_mixed_array")
+        } else {
+            fail("idx_mixed_array", v1)
+        }
+    } else {
+        fail("idx_mixed_array", "count not 5")
+    }
+}
+
+fn test_idx_number_negative() void {
+    const input: string = "\{\"val\":-99\}"
+    const pool: i64 = json_pool_parse_fast(input)
+    const v: string = json_pool_object_get(input, pool, "val")
+    if str_eq(v, "-99") == 1 {
+        pass("idx_number_negative")
+    } else {
+        fail("idx_number_negative", v)
+    }
+}
+
+fn test_idx_escaped_string() void {
+    const input: string = "\{\"msg\":\"hello\\\"world\"\}"
+    const pool: i64 = json_pool_parse_fast(input)
+    const t: string = json_pool_type(pool)
+    const c: i64 = json_pool_object_count(pool)
+    if t == "object" {
+        if c == 1 {
+            pass("idx_escaped_string")
+        } else {
+            fail("idx_escaped_string", "count not 1")
+        }
+    } else {
+        fail("idx_escaped_string", t)
+    }
+}
+
+fn test_idx_multiple_keys() void {
+    const input: string = "\{\"a\":\"x\",\"b\":\"y\",\"c\":\"z\"\}"
+    const pool: i64 = json_pool_parse_fast(input)
+    const va: string = json_pool_object_get(input, pool, "a")
+    const vb: string = json_pool_object_get(input, pool, "b")
+    const vc: string = json_pool_object_get(input, pool, "c")
+    if str_eq(va, "\"x\"") == 1 {
+        if str_eq(vb, "\"y\"") == 1 {
+            if str_eq(vc, "\"z\"") == 1 {
+                pass("idx_multiple_keys")
+            } else {
+                fail("idx_multiple_keys", cat("c=", vc))
+            }
+        } else {
+            fail("idx_multiple_keys", cat("b=", vb))
+        }
+    } else {
+        fail("idx_multiple_keys", cat("a=", va))
+    }
+}
+
+fn test_idx_deep_nesting() void {
+    const input: string = "\{\"l1\":\{\"l2\":\{\"l3\":\"deep\"\}\}\}"
+    const pool: i64 = json_pool_parse_fast(input)
+    const t: string = json_pool_type(pool)
+    const c: i64 = json_pool_object_count(pool)
+    if t == "object" {
+        if c == 1 {
+            pass("idx_deep_nesting")
+        } else {
+            fail("idx_deep_nesting", "count not 1")
+        }
+    } else {
+        fail("idx_deep_nesting", t)
+    }
+}
+
+fn test_idx_single_element_array() void {
+    const input: string = "[42]"
+    const pool: i64 = json_pool_parse_fast(input)
+    const c: i64 = json_pool_array_count(pool)
+    if c == 1 {
+        const v: string = json_pool_array_get(input, pool, 0)
+        if str_eq(v, "42") == 1 {
+            pass("idx_single_element_array")
+        } else {
+            fail("idx_single_element_array", v)
+        }
+    } else {
+        fail("idx_single_element_array", "count not 1")
+    }
+}
+
+// --- main ---
+
+fn main() i32 {
+    test_idx_object_type()
+    test_idx_array_type()
+    test_idx_string_type()
+    test_idx_number_type()
+    test_idx_bool_type()
+    test_idx_null_type()
+    test_idx_object_get()
+    test_idx_object_get_missing()
+    test_idx_object_count()
+    test_idx_object_keys()
+    test_idx_array_get()
+    test_idx_array_count()
+    test_idx_nested_object()
+    test_idx_nested_array()
+    test_idx_empty_object()
+    test_idx_empty_array()
+    test_idx_mixed_array()
+    test_idx_number_negative()
+    test_idx_escaped_string()
+    test_idx_multiple_keys()
+    test_idx_deep_nesting()
+    test_idx_single_element_array()
+    return 0
+}

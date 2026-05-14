@@ -340,7 +340,10 @@ vela_library(
     srcs = glob(
         ["src/**/*.vl"],
         exclude = ["src/main.vl", "src/stdlib/tui/backend_ncurses.vl", "src/stdlib/tui/backend_ansi.vl", "src/stdlib/tui/buffer.vl", "src/stdlib/tui/menu.vl", "src/stdlib/tui/dialog.vl", "src/stdlib/tui/app.vl", "src/stdlib/tui/menuconfig.vl"] + _JSON_TIER_EXCLUDE,
-    ) + ["src/main.vl"] + glob(["src/stdlib/encoding/json/tier3/**/*.vl"]),
+    ) + ["src/main.vl"] + glob(["src/stdlib/encoding/json/tier3/**/*.vl"]) + [
+        "src/stdlib/encoding/json/tier2/structural.vl",
+        "src/stdlib/encoding/json/tier2/structural_simd.vl",
+    ],
     emit_meta = True,
     runtime_meta = [":runtime_header_metas"],
     compiler = ":velac2_frozen",

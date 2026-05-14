@@ -1,0 +1,444 @@
+// stdlib/encoding/json/tier3/parse_indexed.vl — Index-fed pool builder
+// Consumes tier2 SIMD structural index, builds tier3-compatible flat pool.
+// No byte scanning, no strlen, no recursion — pure iterative walk.
+// Reuses existing simd_json_scan.ll via structural_simd.vl (no new .ll files).
+
+fn __vela_page_alloc(size: i64) i64
+fn __tui_buf_store(buf: i64, offset: i64, value: i64) void
+fn __tui_buf_load(buf: i64, offset: i64) i64
+fn __tui_str_byte(s: string, idx: i64) i64
+fn strlen(s: string) u64
+
+// Tier2 SIMD structural scanner (already linked from structural_simd.vl)
+fn json_structural_scan_simd(input: string) i64
+fn json_structural_count_simd(handle: i64) i64
+fn json_structural_get_simd(handle: i64, idx: i64) i64
+
+// =====================================================================
+// Pool layout (identical to parse.vl — binary compatible)
+// Header (32B): [count, capacity, input_len, root_idx]
+// Nodes (16B each): tag(i64) + payload(i64)
+// Tag: low 8 bits = type, upper bits = aux (shifted by 256)
+// =====================================================================
+
+fn IDX_T_NULL() i64 { return 0 }
+fn IDX_T_BOOL() i64 { return 1 }
+fn IDX_T_NUMBER() i64 { return 2 }
+fn IDX_T_STRING() i64 { return 3 }
+fn IDX_T_ARRAY() i64 { return 4 }
+fn IDX_T_OBJECT() i64 { return 5 }
+fn IDX_T_KEY() i64 { return 6 }
+
+fn IDX_POOL_HEADER() i64 { return 32 }
+fn IDX_NODE_SIZE() i64 { return 16 }
+fn IDX_STACK_MAX() i64 { return 256 }
+
+fn idx_make_tag(typ: i64, aux: i64) i64 {
+    return (aux * 256) + typ
+}
+
+// --- Pool operations ---
+
+fn idx_pool_alloc(capacity: i64) i64 {
+    const size: i64 = IDX_POOL_HEADER() + (capacity * IDX_NODE_SIZE())
+    const pool: i64 = __vela_page_alloc(size)
+    __tui_buf_store(pool, 0, 0)
+    __tui_buf_store(pool, 8, capacity)
+    __tui_buf_store(pool, 16, 0)
+    __tui_buf_store(pool, 24, 0)
+    return pool
+}
+
+fn idx_pool_push(pool: i64, tag: i64, payload: i64) i64 {
+    const idx: i64 = __tui_buf_load(pool, 0)
+    const off: i64 = IDX_POOL_HEADER() + (idx * IDX_NODE_SIZE())
+    __tui_buf_store(pool, off, tag)
+    __tui_buf_store(pool, off + 8, payload)
+    __tui_buf_store(pool, 0, idx + 1)
+    return idx
+}
+
+fn idx_pool_count(pool: i64) i64 { return __tui_buf_load(pool, 0) }
+
+fn idx_pool_set_tag(pool: i64, idx: i64, tag: i64) void {
+    const off: i64 = IDX_POOL_HEADER() + (idx * IDX_NODE_SIZE())
+    __tui_buf_store(pool, off, tag)
+}
+
+fn idx_pool_set_payload(pool: i64, idx: i64, payload: i64) void {
+    const off: i64 = IDX_POOL_HEADER() + (idx * IDX_NODE_SIZE())
+    __tui_buf_store(pool, off + 8, payload)
+}
+
+// =====================================================================
+// Nesting context: tracks parent containers on explicit stack.
+// ctx_buf layout: 24 bytes per level [node_idx, child_count, first_child]
+// =====================================================================
+
+fn idx_ctx_alloc() i64 {
+    const size: i64 = IDX_STACK_MAX() * 24
+    const buf: i64 = __vela_page_alloc(size)
+    return buf
+}
+
+fn idx_ctx_push(ctx: i64, depth_ptr: i64, node_idx: i64, first_child: i64) void {
+    const depth: i64 = __tui_buf_load(depth_ptr, 0)
+    if depth >= IDX_STACK_MAX() { return }
+    __tui_buf_store(ctx, depth * 24, node_idx)
+    __tui_buf_store(ctx, depth * 24 + 8, 0)
+    __tui_buf_store(ctx, depth * 24 + 16, first_child)
+    __tui_buf_store(depth_ptr, 0, depth + 1)
+}
+
+fn idx_ctx_pop(ctx: i64, depth_ptr: i64) void {
+    const depth: i64 = __tui_buf_load(depth_ptr, 0)
+    if depth > 0 {
+        __tui_buf_store(depth_ptr, 0, depth - 1)
+    }
+}
+
+fn idx_ctx_node(ctx: i64, depth: i64) i64 {
+    return __tui_buf_load(ctx, depth * 24)
+}
+
+fn idx_ctx_count(ctx: i64, depth: i64) i64 {
+    return __tui_buf_load(ctx, depth * 24 + 8)
+}
+
+fn idx_ctx_first_child(ctx: i64, depth: i64) i64 {
+    return __tui_buf_load(ctx, depth * 24 + 16)
+}
+
+fn idx_ctx_inc_count(ctx: i64, depth: i64) void {
+    const old: i64 = __tui_buf_load(ctx, depth * 24 + 8)
+    __tui_buf_store(ctx, depth * 24 + 8, old + 1)
+}
+
+// =====================================================================
+// Bounded scalar parsing (numbers, true, false, null)
+// These values occupy the gaps between structural positions.
+// Max span is ~20 bytes — scalar loops are fine here.
+// =====================================================================
+
+fn idx_skip_ws(input: string, from: i64, to: i64) i64 {
+    var p: i64 = from
+    for p < to {
+        const b: i64 = __tui_str_byte(input, p)
+        if b != 32 {
+            if b != 9 {
+                if b != 10 {
+                    if b != 13 {
+                        return p
+                    }
+                }
+            }
+        }
+        p = p + 1
+    }
+    return to
+}
+
+fn idx_parse_number(input: string, pool: i64, start: i64, bound: i64) void {
+    var neg: bool = false
+    var p: i64 = start
+    if __tui_str_byte(input, p) == 45 {
+        neg = true
+        p = p + 1
+    }
+    var result: i64 = 0
+    for p < bound {
+        const b: i64 = __tui_str_byte(input, p)
+        if b >= 48 {
+            if b <= 57 {
+                result = result * 10 + (b - 48)
+                p = p + 1
+            } else if b == 101 or b == 69 {
+                p = p + 1
+            } else {
+                p = bound
+            }
+        } else if b == 46 or b == 43 or b == 45 {
+            p = p + 1
+        } else {
+            p = bound
+        }
+    }
+    if neg { result = 0 - result }
+    idx_pool_push(pool, idx_make_tag(IDX_T_NUMBER(), 0), result)
+}
+
+// Parse scalar value in [from, to) gap. Pushes one node to pool.
+fn idx_parse_scalar(input: string, pool: i64, from: i64, to: i64) void {
+    const start: i64 = idx_skip_ws(input, from, to)
+    if start >= to {
+        idx_pool_push(pool, idx_make_tag(IDX_T_NULL(), 0), 0)
+        return
+    }
+    const b: i64 = __tui_str_byte(input, start)
+
+    // true
+    if b == 116 {
+        if start + 4 <= to {
+            if __tui_str_byte(input, start + 1) == 114 {
+                if __tui_str_byte(input, start + 2) == 117 {
+                    if __tui_str_byte(input, start + 3) == 101 {
+                        idx_pool_push(pool, idx_make_tag(IDX_T_BOOL(), 0), 1)
+                        return
+                    }
+                }
+            }
+        }
+    }
+
+    // false
+    if b == 102 {
+        if start + 5 <= to {
+            if __tui_str_byte(input, start + 1) == 97 {
+                if __tui_str_byte(input, start + 2) == 108 {
+                    if __tui_str_byte(input, start + 3) == 115 {
+                        if __tui_str_byte(input, start + 4) == 101 {
+                            idx_pool_push(pool, idx_make_tag(IDX_T_BOOL(), 0), 0)
+                            return
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // null
+    if b == 110 {
+        if start + 4 <= to {
+            if __tui_str_byte(input, start + 1) == 117 {
+                if __tui_str_byte(input, start + 2) == 108 {
+                    if __tui_str_byte(input, start + 3) == 108 {
+                        idx_pool_push(pool, idx_make_tag(IDX_T_NULL(), 0), 0)
+                        return
+                    }
+                }
+            }
+        }
+    }
+
+    // Number
+    if b == 45 or (b >= 48 and b <= 57) {
+        idx_parse_number(input, pool, start, to)
+        return
+    }
+
+    // Unknown — null
+    idx_pool_push(pool, idx_make_tag(IDX_T_NULL(), 0), 0)
+}
+
+// =====================================================================
+// Main algorithm: walk structural index, build pool iteratively
+// =====================================================================
+
+pub fn json_indexed_pool_build(input: string, si_handle: i64) i64 {
+    const si_count: i64 = json_structural_count_simd(si_handle)
+    const len_u: u64 = strlen(input)
+    const input_len: i64 = len_u
+
+    // Pool capacity: si_count is upper bound for node count
+    var cap: i64 = si_count + 1
+    if cap < 64 { cap = 64 }
+    const pool: i64 = idx_pool_alloc(cap)
+    __tui_buf_store(pool, 16, input_len)
+
+    // Empty input or no structural chars → top-level scalar
+    if si_count == 0 {
+        idx_parse_scalar(input, pool, 0, input_len)
+        __tui_buf_store(pool, 24, 0)
+        return pool
+    }
+
+    // Check for top-level scalar (rare: "42\n" with no structural chars is si_count==0 above)
+    const first_pos: i64 = json_structural_get_simd(si_handle, 0)
+    const first_ch: i64 = __tui_str_byte(input, first_pos)
+    if first_ch != 123 {
+        if first_ch != 91 {
+            if first_ch != 34 {
+                // Top-level scalar with structural chars after it (malformed)
+                idx_parse_scalar(input, pool, 0, first_pos)
+                __tui_buf_store(pool, 24, 0)
+                return pool
+            }
+        }
+    }
+
+    // Allocate nesting context stack
+    const ctx: i64 = idx_ctx_alloc()
+    const depth_ptr: i64 = __vela_page_alloc(8)
+    __tui_buf_store(depth_ptr, 0, 0)
+
+    var si: i64 = 0
+
+    for si < si_count {
+        const pos: i64 = json_structural_get_simd(si_handle, si)
+        const ch: i64 = __tui_str_byte(input, pos)
+
+        // --- Object open ---
+        if ch == 123 {
+            const obj_idx: i64 = idx_pool_push(pool, idx_make_tag(IDX_T_OBJECT(), 0), 0)
+            const first_child: i64 = idx_pool_count(pool)
+            idx_ctx_push(ctx, depth_ptr, obj_idx, first_child)
+            si = si + 1
+
+        // --- Object close ---
+        } else if ch == 125 {
+            const depth: i64 = __tui_buf_load(depth_ptr, 0) - 1
+            const obj_idx: i64 = idx_ctx_node(ctx, depth)
+            const count: i64 = idx_ctx_count(ctx, depth)
+            const first_child: i64 = idx_ctx_first_child(ctx, depth)
+            idx_pool_set_tag(pool, obj_idx, idx_make_tag(IDX_T_OBJECT(), count))
+            idx_pool_set_payload(pool, obj_idx, first_child)
+            idx_ctx_pop(ctx, depth_ptr)
+            si = si + 1
+            // Increment grandparent's count (this object is a value in its parent)
+            if depth > 0 {
+                idx_ctx_inc_count(ctx, depth - 1)
+            }
+
+        // --- Array open ---
+        } else if ch == 91 {
+            const arr_idx: i64 = idx_pool_push(pool, idx_make_tag(IDX_T_ARRAY(), 0), 0)
+            const first_child: i64 = idx_pool_count(pool)
+            idx_ctx_push(ctx, depth_ptr, arr_idx, first_child)
+            si = si + 1
+            // Check for scalar first element or empty array
+            if si < si_count {
+                const next_pos: i64 = json_structural_get_simd(si_handle, si)
+                const next_ch: i64 = __tui_str_byte(input, next_pos)
+                if next_ch == 93 {
+                    // Close bracket: single-element scalar or empty array
+                    const gap_start: i64 = idx_skip_ws(input, pos + 1, next_pos)
+                    if gap_start < next_pos {
+                        idx_parse_scalar(input, pool, pos + 1, next_pos)
+                        const d: i64 = __tui_buf_load(depth_ptr, 0) - 1
+                        idx_ctx_inc_count(ctx, d)
+                    }
+                } else if next_ch != 34 {
+                    if next_ch != 123 {
+                        if next_ch != 91 {
+                            // Scalar first element in gap
+                            idx_parse_scalar(input, pool, pos + 1, next_pos)
+                            const d: i64 = __tui_buf_load(depth_ptr, 0) - 1
+                            idx_ctx_inc_count(ctx, d)
+                        }
+                    }
+                }
+            }
+
+        // --- Array close ---
+        } else if ch == 93 {
+            const depth: i64 = __tui_buf_load(depth_ptr, 0) - 1
+            const arr_idx: i64 = idx_ctx_node(ctx, depth)
+            const count: i64 = idx_ctx_count(ctx, depth)
+            const first_child: i64 = idx_ctx_first_child(ctx, depth)
+            idx_pool_set_tag(pool, arr_idx, idx_make_tag(IDX_T_ARRAY(), count))
+            idx_pool_set_payload(pool, arr_idx, first_child)
+            idx_ctx_pop(ctx, depth_ptr)
+            si = si + 1
+            // Increment grandparent's count
+            if depth > 0 {
+                idx_ctx_inc_count(ctx, depth - 1)
+            }
+
+        // --- Quote: string or key ---
+        } else if ch == 34 {
+            const open_pos: i64 = pos
+            si = si + 1
+            if si >= si_count {
+                // Unterminated string — push what we have
+                idx_pool_push(pool, idx_make_tag(IDX_T_STRING(), 0), open_pos + 1)
+                si = si_count
+            } else {
+                const close_pos: i64 = json_structural_get_simd(si_handle, si)
+                const str_start: i64 = open_pos + 1
+                const str_len: i64 = close_pos - open_pos - 1
+                si = si + 1
+                // Determine: KEY (followed by ':') or STRING value
+                var is_key: bool = false
+                if si < si_count {
+                    const peek_pos: i64 = json_structural_get_simd(si_handle, si)
+                    const peek_ch: i64 = __tui_str_byte(input, peek_pos)
+                    if peek_ch == 58 { is_key = true }
+                }
+                if is_key {
+                    idx_pool_push(pool, idx_make_tag(IDX_T_KEY(), str_len), str_start)
+                } else {
+                    idx_pool_push(pool, idx_make_tag(IDX_T_STRING(), str_len), str_start)
+                    // Increment parent's child count
+                    const depth: i64 = __tui_buf_load(depth_ptr, 0)
+                    if depth > 0 {
+                        idx_ctx_inc_count(ctx, depth - 1)
+                    }
+                }
+            }
+
+        // --- Colon: value follows ---
+        } else if ch == 58 {
+            si = si + 1
+            // Check if next structural starts a value or if scalar in gap
+            if si < si_count {
+                const next_pos: i64 = json_structural_get_simd(si_handle, si)
+                const next_ch: i64 = __tui_str_byte(input, next_pos)
+                if next_ch != 34 {
+                    if next_ch != 123 {
+                        if next_ch != 91 {
+                            // Scalar value in gap between colon and next structural
+                            idx_parse_scalar(input, pool, pos + 1, next_pos)
+                            const depth: i64 = __tui_buf_load(depth_ptr, 0)
+                            if depth > 0 {
+                                idx_ctx_inc_count(ctx, depth - 1)
+                            }
+                        }
+                    }
+                }
+            }
+
+        // --- Comma: separator ---
+        } else if ch == 44 {
+            si = si + 1
+            // In array context, next element might be a scalar in the gap
+            if si < si_count {
+                const next_pos: i64 = json_structural_get_simd(si_handle, si)
+                const next_ch: i64 = __tui_str_byte(input, next_pos)
+                if next_ch != 34 {
+                    if next_ch != 123 {
+                        if next_ch != 91 {
+                            // Check parent is array (objects expect key-quote next)
+                            const depth: i64 = __tui_buf_load(depth_ptr, 0)
+                            if depth > 0 {
+                                const parent_idx: i64 = idx_ctx_node(ctx, depth - 1)
+                                const parent_off: i64 = IDX_POOL_HEADER() + parent_idx * IDX_NODE_SIZE()
+                                const parent_tag: i64 = __tui_buf_load(pool, parent_off)
+                                const parent_type: i64 = parent_tag % 256
+                                if parent_type == IDX_T_ARRAY() {
+                                    idx_parse_scalar(input, pool, pos + 1, next_pos)
+                                    idx_ctx_inc_count(ctx, depth - 1)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+        // --- Unknown structural char: skip ---
+        } else {
+            si = si + 1
+        }
+    }
+
+    __tui_buf_store(pool, 24, 0)
+    return pool
+}
+
+// =====================================================================
+// Public API: SIMD scan + indexed build in one call
+// =====================================================================
+
+pub fn json_pool_parse_fast(input: string) i64 {
+    const si_handle: i64 = json_structural_scan_simd(input)
+    return json_indexed_pool_build(input, si_handle)
+}

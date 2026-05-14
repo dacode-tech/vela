@@ -25,6 +25,7 @@ fn json_skip_value(input: string, pos: i64) i64
 
 // Tier3 pool handle API (parse-once-query-many)
 fn json_pool_parse(input: string) i64
+fn json_pool_parse_fast(input: string) i64
 fn json_pool_object_get(input: string, pool: i64, key: string) string
 fn json_pool_object_count(pool: i64) i64
 fn json_pool_array_count(pool: i64) i64
@@ -206,6 +207,51 @@ fn bench_pool_array_count(input: string, iters: i64) i64 {
     return end - start
 }
 
+// --- Index-fed pool benchmarks (SIMD structural + iterative build) ---
+
+fn bench_indexed_parse(input: string, iters: i64) i64 {
+    const start: i64 = __vela_clock_ns()
+    var i: i64 = 0
+    var sink: i64 = 0
+    for i < iters {
+        const pool: i64 = json_pool_parse_fast(input)
+        sink = sink + json_pool_object_count(pool)
+        i = i + 1
+    }
+    const end: i64 = __vela_clock_ns()
+    if sink < 0 { println("unreachable") }
+    return end - start
+}
+
+fn bench_scalar_parse(input: string, iters: i64) i64 {
+    const start: i64 = __vela_clock_ns()
+    var i: i64 = 0
+    var sink: i64 = 0
+    for i < iters {
+        const pool: i64 = json_pool_parse(input)
+        sink = sink + json_pool_object_count(pool)
+        i = i + 1
+    }
+    const end: i64 = __vela_clock_ns()
+    if sink < 0 { println("unreachable") }
+    return end - start
+}
+
+fn bench_indexed_object_get(input: string, key: string, iters: i64) i64 {
+    const pool: i64 = json_pool_parse_fast(input)
+    const start: i64 = __vela_clock_ns()
+    var i: i64 = 0
+    var sink: i64 = 0
+    for i < iters {
+        const val: string = json_pool_object_get(input, pool, key)
+        sink = sink + strlen(val)
+        i = i + 1
+    }
+    const end: i64 = __vela_clock_ns()
+    if sink < 0 { println("unreachable") }
+    return end - start
+}
+
 // --- reporting ---
 
 fn report(label: string, len: i64, iters: i64, ns: i64) void {
@@ -308,6 +354,25 @@ fn main() i32 {
         report("pool_arr/nodes ", nlen, m_iters, bench_pool_array_count(nodes_json, m_iters))
         println("")
     }
+
+    // --- Index-fed parser (SIMD structural → iterative pool) ---
+    println("--- INDEXED parse (SIMD scan + pool build) ---")
+    report("indexed/small  ", strlen(small), s_iters, bench_indexed_parse(small, s_iters))
+    report("indexed/medium ", strlen(medium), m_iters, bench_indexed_parse(medium, m_iters))
+    report("indexed/large  ", strlen(large), l_iters, bench_indexed_parse(large, l_iters))
+    println("")
+
+    println("--- SCALAR parse (comparison baseline) ---")
+    report("scalar/small   ", strlen(small), s_iters, bench_scalar_parse(small, s_iters))
+    report("scalar/medium  ", strlen(medium), m_iters, bench_scalar_parse(medium, m_iters))
+    report("scalar/large   ", strlen(large), l_iters, bench_scalar_parse(large, l_iters))
+    println("")
+
+    println("--- indexed_pool_object_get (pre-parsed, lookup only) ---")
+    report("idx_get/small  ", strlen(small), s_iters, bench_indexed_object_get(small, "name", s_iters))
+    report("idx_get/medium ", strlen(medium), m_iters, bench_indexed_object_get(medium, "name", m_iters))
+    report("idx_get/large  ", strlen(large), l_iters, bench_indexed_object_get(large, "name", l_iters))
+    println("")
 
     println("=== Done ===")
     return 0
