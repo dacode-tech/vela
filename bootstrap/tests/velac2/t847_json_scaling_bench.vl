@@ -1,0 +1,299 @@
+// t847_json_scaling_bench.vl — Y5: Scaling benchmark + phase profiling
+//
+// Measures parser throughput at 2KB, 10KB, and 50KB input sizes.
+// Profiles SIMD scan vs pool build phases separately.
+//
+// EXPECT: exit:0
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: i64) string
+fn __vela_clock_ns() i64
+fn strlen(s: string) u64
+
+// Tier3 pool parser
+fn json_pool_parse(input: string) i64
+fn json_pool_parse_fast(input: string) i64
+fn json_workspace_create(max_input_len: i64) i64
+fn json_pool_parse_ws(input: string, ws: i64) i64
+fn json_pool_object_count(pool: i64) i64
+fn json_pool_array_count(pool: i64) i64
+fn json_pool_type(pool: i64) string
+
+// SIMD structural scanner (for phase profiling)
+fn json_structural_scan_simd(input: string) i64
+fn json_structural_count_simd(handle: i64) i64
+
+// --- helpers ---
+
+fn cat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+fn cat3(a: string, b: string, c: string) string {
+    return cat(cat(a, b), c)
+}
+
+fn cat4(a: string, b: string, c: string, d: string) string {
+    return cat(cat(a, b), cat(c, d))
+}
+
+fn i2s(n: i64) string {
+    return __vela_i64_to_string(n)
+}
+
+// --- payloads ---
+
+// Build a JSON object element (~550 bytes each)
+fn make_elem(id: i64) string {
+    const id_str: string = i2s(id)
+    return cat4(
+        cat3("\{\"id\":", id_str, ",\"host\":\"node-"),
+        cat3(id_str, ".dc1.prod\",\"role\":\"worker\",\"cpu\":32,\"mem\":256,\"disk\":2048,\"active\":true,", ""),
+        "\"tags\":[\"hot\",\"blue\",\"primary\",\"fast\",\"ssd\"],\"metrics\":\{\"qps\":11000,\"lat_p50\":3,\"lat_p99\":18,\"err_rate\":0},",
+        "\"config\":\{\"max_conn\":8192,\"timeout\":30,\"retry\":3,\"batch\":512,\"compress\":true,\"tls\":true},\"uptime\":864000}"
+    )
+}
+
+// ~2KB: array of 4 elements
+fn payload_2k() string {
+    const e0: string = make_elem(1)
+    const e1: string = make_elem(2)
+    const e2: string = make_elem(3)
+    const e3: string = make_elem(4)
+    return cat3("[", cat(cat3(e0, ",", e1), cat3(",", cat3(e2, ",", e3), "")), "]")
+}
+
+// ~10KB: array of 20 elements
+fn payload_10k() string {
+    const b4: string = cat(cat3(make_elem(1), ",", make_elem(2)), cat3(",", cat3(make_elem(3), ",", make_elem(4)), ""))
+    const b8: string = cat(cat3(make_elem(5), ",", make_elem(6)), cat3(",", cat3(make_elem(7), ",", make_elem(8)), ""))
+    const b12: string = cat(cat3(make_elem(9), ",", make_elem(10)), cat3(",", cat3(make_elem(11), ",", make_elem(12)), ""))
+    const b16: string = cat(cat3(make_elem(13), ",", make_elem(14)), cat3(",", cat3(make_elem(15), ",", make_elem(16)), ""))
+    const b20: string = cat(cat3(make_elem(17), ",", make_elem(18)), cat3(",", cat3(make_elem(19), ",", make_elem(20)), ""))
+    return cat3("[", cat(cat(cat3(b4, ",", b8), cat3(",", b12, ",")), cat(b16, cat(",", b20))), "]")
+}
+
+// ~50KB: array of 100 elements (build from 5x payload_10k innards)
+fn payload_50k() string {
+    const g1: string = cat(cat3(make_elem(1), ",", make_elem(2)), cat3(",", cat3(make_elem(3), ",", make_elem(4)), ""))
+    const g2: string = cat(cat3(make_elem(5), ",", make_elem(6)), cat3(",", cat3(make_elem(7), ",", make_elem(8)), ""))
+    const g3: string = cat(cat3(make_elem(9), ",", make_elem(10)), cat3(",", cat3(make_elem(11), ",", make_elem(12)), ""))
+    const g4: string = cat(cat3(make_elem(13), ",", make_elem(14)), cat3(",", cat3(make_elem(15), ",", make_elem(16)), ""))
+    const g5: string = cat(cat3(make_elem(17), ",", make_elem(18)), cat3(",", cat3(make_elem(19), ",", make_elem(20)), ""))
+    const block20: string = cat(cat(cat3(g1, ",", g2), cat3(",", g3, ",")), cat(g4, cat(",", g5)))
+    // Repeat 5 times = 100 elements
+    const b2: string = cat(cat3(make_elem(21), ",", make_elem(22)), cat3(",", cat3(make_elem(23), ",", make_elem(24)), ""))
+    const b3: string = cat(cat3(make_elem(25), ",", make_elem(26)), cat3(",", cat3(make_elem(27), ",", make_elem(28)), ""))
+    const b4: string = cat(cat3(make_elem(29), ",", make_elem(30)), cat3(",", cat3(make_elem(31), ",", make_elem(32)), ""))
+    const b5: string = cat(cat3(make_elem(33), ",", make_elem(34)), cat3(",", cat3(make_elem(35), ",", make_elem(36)), ""))
+    const b6: string = cat(cat3(make_elem(37), ",", make_elem(38)), cat3(",", cat3(make_elem(39), ",", make_elem(40)), ""))
+    const block2: string = cat(cat(cat3(b2, ",", b3), cat3(",", b4, ",")), cat(b5, cat(",", b6)))
+    const c2: string = cat(cat3(make_elem(41), ",", make_elem(42)), cat3(",", cat3(make_elem(43), ",", make_elem(44)), ""))
+    const c3: string = cat(cat3(make_elem(45), ",", make_elem(46)), cat3(",", cat3(make_elem(47), ",", make_elem(48)), ""))
+    const c4: string = cat(cat3(make_elem(49), ",", make_elem(50)), cat3(",", cat3(make_elem(51), ",", make_elem(52)), ""))
+    const c5: string = cat(cat3(make_elem(53), ",", make_elem(54)), cat3(",", cat3(make_elem(55), ",", make_elem(56)), ""))
+    const c6: string = cat(cat3(make_elem(57), ",", make_elem(58)), cat3(",", cat3(make_elem(59), ",", make_elem(60)), ""))
+    const block3: string = cat(cat(cat3(c2, ",", c3), cat3(",", c4, ",")), cat(c5, cat(",", c6)))
+    const d2: string = cat(cat3(make_elem(61), ",", make_elem(62)), cat3(",", cat3(make_elem(63), ",", make_elem(64)), ""))
+    const d3: string = cat(cat3(make_elem(65), ",", make_elem(66)), cat3(",", cat3(make_elem(67), ",", make_elem(68)), ""))
+    const d4: string = cat(cat3(make_elem(69), ",", make_elem(70)), cat3(",", cat3(make_elem(71), ",", make_elem(72)), ""))
+    const d5: string = cat(cat3(make_elem(73), ",", make_elem(74)), cat3(",", cat3(make_elem(75), ",", make_elem(76)), ""))
+    const d6: string = cat(cat3(make_elem(77), ",", make_elem(78)), cat3(",", cat3(make_elem(79), ",", make_elem(80)), ""))
+    const block4: string = cat(cat(cat3(d2, ",", d3), cat3(",", d4, ",")), cat(d5, cat(",", d6)))
+    const e2: string = cat(cat3(make_elem(81), ",", make_elem(82)), cat3(",", cat3(make_elem(83), ",", make_elem(84)), ""))
+    const e3: string = cat(cat3(make_elem(85), ",", make_elem(86)), cat3(",", cat3(make_elem(87), ",", make_elem(88)), ""))
+    const e4: string = cat(cat3(make_elem(89), ",", make_elem(90)), cat3(",", cat3(make_elem(91), ",", make_elem(92)), ""))
+    const e5: string = cat(cat3(make_elem(93), ",", make_elem(94)), cat3(",", cat3(make_elem(95), ",", make_elem(96)), ""))
+    const e6: string = cat(cat3(make_elem(97), ",", make_elem(98)), cat3(",", cat3(make_elem(99), ",", make_elem(100)), ""))
+    const block5: string = cat(cat(cat3(e2, ",", e3), cat3(",", e4, ",")), cat(e5, cat(",", e6)))
+    return cat3("[", cat(cat(cat3(block20, ",", block2), cat3(",", block3, ",")), cat(block4, cat(",", block5))), "]")
+}
+
+// --- benchmark runners ---
+
+fn bench_ws(input: string, ws: i64, iters: i64) i64 {
+    const start: i64 = __vela_clock_ns()
+    var i: i64 = 0
+    var sink: i64 = 0
+    for i < iters {
+        const pool: i64 = json_pool_parse_ws(input, ws)
+        sink = sink + json_pool_array_count(pool)
+        i = i + 1
+    }
+    const end: i64 = __vela_clock_ns()
+    if sink < 0 { println("unreachable") }
+    return end - start
+}
+
+fn bench_indexed(input: string, iters: i64) i64 {
+    const start: i64 = __vela_clock_ns()
+    var i: i64 = 0
+    var sink: i64 = 0
+    for i < iters {
+        const pool: i64 = json_pool_parse_fast(input)
+        sink = sink + json_pool_array_count(pool)
+        i = i + 1
+    }
+    const end: i64 = __vela_clock_ns()
+    if sink < 0 { println("unreachable") }
+    return end - start
+}
+
+fn bench_scalar(input: string, iters: i64) i64 {
+    const start: i64 = __vela_clock_ns()
+    var i: i64 = 0
+    var sink: i64 = 0
+    for i < iters {
+        const pool: i64 = json_pool_parse(input)
+        sink = sink + json_pool_array_count(pool)
+        i = i + 1
+    }
+    const end: i64 = __vela_clock_ns()
+    if sink < 0 { println("unreachable") }
+    return end - start
+}
+
+// Phase profiling: SIMD scan only (no pool build)
+fn bench_scan_only(input: string, iters: i64) i64 {
+    const start: i64 = __vela_clock_ns()
+    var i: i64 = 0
+    var sink: i64 = 0
+    for i < iters {
+        const handle: i64 = json_structural_scan_simd(input)
+        sink = sink + json_structural_count_simd(handle)
+        i = i + 1
+    }
+    const end: i64 = __vela_clock_ns()
+    if sink < 0 { println("unreachable") }
+    return end - start
+}
+
+// --- reporting ---
+
+fn report(label: string, len: i64, iters: i64, ns: i64) void {
+    var ns_per: i64 = 0
+    if iters > 0 { ns_per = ns / iters }
+    var mb_s: i64 = 0
+    if ns > 0 { mb_s = (len * iters * 1000) / ns }
+    println(cat4(
+        cat3(label, "  size=", i2s(len)),
+        cat3("B  iters=", i2s(iters), "  mean="),
+        cat3(i2s(ns_per), "ns  throughput=", i2s(mb_s)),
+        "MB/s"
+    ))
+}
+
+fn report_phase(label: string, len: i64, iters: i64, scan_ns: i64, total_ns: i64) void {
+    var build_ns: i64 = total_ns - scan_ns
+    if build_ns < 0 { build_ns = 0 }
+    var scan_pct: i64 = 0
+    if total_ns > 0 { scan_pct = (scan_ns * 100) / total_ns }
+    var build_pct: i64 = 100 - scan_pct
+    var scan_mean: i64 = 0
+    if iters > 0 { scan_mean = scan_ns / iters }
+    var build_mean: i64 = 0
+    if iters > 0 { build_mean = build_ns / iters }
+    var total_mean: i64 = 0
+    if iters > 0 { total_mean = total_ns / iters }
+    println(cat4(
+        cat3(label, "  size=", i2s(len)),
+        cat3("B  scan=", i2s(scan_mean), "ns("),
+        cat3(i2s(scan_pct), "%)  build=", i2s(build_mean)),
+        cat3("ns(", cat3(i2s(build_pct), "%)  total=", i2s(total_mean)), "ns")
+    ))
+}
+
+// --- warmup ---
+
+fn warmup(input: string, iters: i64) void {
+    var i: i64 = 0
+    for i < iters {
+        const pool: i64 = json_pool_parse_fast(input)
+        if json_pool_array_count(pool) < 0 { println("warmup fail") }
+        i = i + 1
+    }
+}
+
+// --- main ---
+
+fn main() i32 {
+    const p2k: string = payload_2k()
+    const p10k: string = payload_10k()
+    const p50k: string = payload_50k()
+
+    const len2k: i64 = strlen(p2k)
+    const len10k: i64 = strlen(p10k)
+    const len50k: i64 = strlen(p50k)
+
+    println("=== Y5: Scaling Benchmark + Phase Profiling ===")
+    println(cat3("2KB =", i2s(len2k), "B"))
+    println(cat3("10KB=", i2s(len10k), "B"))
+    println(cat3("50KB=", i2s(len50k), "B"))
+
+    // Verify payloads are valid JSON arrays
+    const pool2k: i64 = json_pool_parse_fast(p2k)
+    const pool10k: i64 = json_pool_parse_fast(p10k)
+    const pool50k: i64 = json_pool_parse_fast(p50k)
+    println(cat3("2KB  type=", json_pool_type(pool2k), cat3("  elements=", i2s(json_pool_array_count(pool2k)), "")))
+    println(cat3("10KB type=", json_pool_type(pool10k), cat3("  elements=", i2s(json_pool_array_count(pool10k)), "")))
+    println(cat3("50KB type=", json_pool_type(pool50k), cat3("  elements=", i2s(json_pool_array_count(pool50k)), "")))
+    println("")
+
+    // Warmup
+    warmup(p2k, 100)
+    warmup(p10k, 50)
+    warmup(p50k, 10)
+
+    // Iteration counts — fewer for larger payloads to keep runtime ~1-2s per bench
+    const i2k: i64 = 5000
+    const i10k: i64 = 1000
+    const i50k: i64 = 200
+
+    // Create workspace large enough for 50KB
+    const ws: i64 = json_workspace_create(60000)
+
+    // === Throughput comparison: WS vs Indexed vs Scalar ===
+    println("--- INDEXED+WS (best path) ---")
+    report("ws/2KB  ", len2k, i2k, bench_ws(p2k, ws, i2k))
+    report("ws/10KB ", len10k, i10k, bench_ws(p10k, ws, i10k))
+    report("ws/50KB ", len50k, i50k, bench_ws(p50k, ws, i50k))
+    println("")
+
+    println("--- INDEXED (no workspace cache) ---")
+    report("idx/2KB ", len2k, i2k, bench_indexed(p2k, i2k))
+    report("idx/10KB", len10k, i10k, bench_indexed(p10k, i10k))
+    report("idx/50KB", len50k, i50k, bench_indexed(p50k, i50k))
+    println("")
+
+    println("--- SCALAR (comparison baseline) ---")
+    report("scl/2KB ", len2k, i2k, bench_scalar(p2k, i2k))
+    report("scl/10KB", len10k, i10k, bench_scalar(p10k, i10k))
+    report("scl/50KB", len50k, i50k, bench_scalar(p50k, i50k))
+    println("")
+
+    // === Phase profiling: scan vs build ===
+    println("--- Phase Profiling (scan vs build) ---")
+    const scan_2k: i64 = bench_scan_only(p2k, i2k)
+    const total_2k: i64 = bench_ws(p2k, ws, i2k)
+    report_phase("prof/2KB ", len2k, i2k, scan_2k, total_2k)
+
+    const scan_10k: i64 = bench_scan_only(p10k, i10k)
+    const total_10k: i64 = bench_ws(p10k, ws, i10k)
+    report_phase("prof/10KB", len10k, i10k, scan_10k, total_10k)
+
+    const scan_50k: i64 = bench_scan_only(p50k, i50k)
+    const total_50k: i64 = bench_ws(p50k, ws, i50k)
+    report_phase("prof/50KB", len50k, i50k, scan_50k, total_50k)
+    println("")
+
+    // === Scan-only throughput ===
+    println("--- SIMD Scan Only (structural detection) ---")
+    report("scan/2KB ", len2k, i2k, scan_2k)
+    report("scan/10KB", len10k, i10k, scan_10k)
+    report("scan/50KB", len50k, i50k, scan_50k)
+    println("")
+
+    println("=== Done ===")
+    return 0
+}
