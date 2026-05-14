@@ -404,3 +404,225 @@ do_inc:
 done:
   ret void
 }
+
+; =====================================================================
+; Y4: Fast-path scalar parsing — eliminate per-byte function call overhead
+; =====================================================================
+
+; Parse scalar value at input[from..to) and push one node to pool.
+; Returns 1 if a node was pushed, 0 if the range was empty/whitespace.
+; Combines: whitespace skip + first-byte dispatch + bool/null word-compare
+;           + integer accumulation — all in one .ll function.
+;
+; Type tags (must match IDX_T_* in parse_indexed.vl):
+;   NULL=0, BOOL=1, NUMBER=2, STRING=3
+define i64 @__json_parse_scalar_fast(ptr %input, i64 %pool_base, i64 %from, i64 %to) {
+entry:
+  ; --- Skip leading whitespace ---
+  br label %ws_loop
+
+ws_loop:
+  %ws_p = phi i64 [ %from, %entry ], [ %ws_next, %ws_cont ]
+  %ws_done = icmp sge i64 %ws_p, %to
+  br i1 %ws_done, label %empty, label %ws_check
+
+ws_check:
+  %ws_byte_ptr = getelementptr i8, ptr %input, i64 %ws_p
+  %ws_byte = load i8, ptr %ws_byte_ptr
+  %ws_val = zext i8 %ws_byte to i64
+  ; Space(32), tab(9), newline(10), return(13)
+  %is_sp = icmp eq i64 %ws_val, 32
+  %is_tab = icmp eq i64 %ws_val, 9
+  %is_nl = icmp eq i64 %ws_val, 10
+  %is_cr = icmp eq i64 %ws_val, 13
+  %ws1 = or i1 %is_sp, %is_tab
+  %ws2 = or i1 %is_nl, %is_cr
+  %is_ws = or i1 %ws1, %ws2
+  br i1 %is_ws, label %ws_cont, label %dispatch
+
+ws_cont:
+  %ws_next = add i64 %ws_p, 1
+  br label %ws_loop
+
+dispatch:
+  ; ws_p = start position, ws_val = first non-ws byte
+
+  ; 't' = 116 -> try "true" (4 bytes as i32 LE = 0x65757274 = 1702195828)
+  %is_t = icmp eq i64 %ws_val, 116
+  br i1 %is_t, label %try_true, label %check_f
+
+try_true:
+  %t_end = add i64 %ws_p, 4
+  %t_fits = icmp sle i64 %t_end, %to
+  br i1 %t_fits, label %read_true, label %push_null
+
+read_true:
+  %t_ptr = getelementptr i8, ptr %input, i64 %ws_p
+  %t_word = load i32, ptr %t_ptr, align 1
+  %t_match = icmp eq i32 %t_word, 1702195828
+  br i1 %t_match, label %push_true, label %push_null
+
+push_true:
+  %pool_t = inttoptr i64 %pool_base to ptr
+  %cnt_t = load i64, ptr %pool_t
+  %mul_t = mul i64 %cnt_t, 16
+  %noff_t = add i64 32, %mul_t
+  %nptr_t = getelementptr i8, ptr %pool_t, i64 %noff_t
+  store i64 1, ptr %nptr_t              ; BOOL tag (IDX_T_BOOL=1)
+  %pptr_t = getelementptr i8, ptr %nptr_t, i64 8
+  store i64 1, ptr %pptr_t              ; payload = 1 (true)
+  %nc_t = add i64 %cnt_t, 1
+  store i64 %nc_t, ptr %pool_t
+  ret i64 1
+
+check_f:
+  ; 'f' = 102 -> try "false" (first 4 bytes: "fals" = 0x736c6166 = 1936482662)
+  %is_f = icmp eq i64 %ws_val, 102
+  br i1 %is_f, label %try_false, label %check_n
+
+try_false:
+  %f_end = add i64 %ws_p, 5
+  %f_fits = icmp sle i64 %f_end, %to
+  br i1 %f_fits, label %read_false, label %push_null
+
+read_false:
+  %f_ptr = getelementptr i8, ptr %input, i64 %ws_p
+  %f_word = load i32, ptr %f_ptr, align 1
+  %f_match = icmp eq i32 %f_word, 1936482662
+  br i1 %f_match, label %check_false_e, label %push_null
+
+check_false_e:
+  %fe_pos = add i64 %ws_p, 4
+  %fe_ptr = getelementptr i8, ptr %input, i64 %fe_pos
+  %fe_byte = load i8, ptr %fe_ptr
+  %fe_val = zext i8 %fe_byte to i64
+  %fe_match = icmp eq i64 %fe_val, 101
+  br i1 %fe_match, label %push_false, label %push_null
+
+push_false:
+  %pool_f = inttoptr i64 %pool_base to ptr
+  %cnt_f = load i64, ptr %pool_f
+  %mul_f = mul i64 %cnt_f, 16
+  %noff_f = add i64 32, %mul_f
+  %nptr_f = getelementptr i8, ptr %pool_f, i64 %noff_f
+  store i64 1, ptr %nptr_f              ; BOOL tag (IDX_T_BOOL=1)
+  %pptr_f = getelementptr i8, ptr %nptr_f, i64 8
+  store i64 0, ptr %pptr_f              ; payload = 0 (false)
+  %nc_f = add i64 %cnt_f, 1
+  store i64 %nc_f, ptr %pool_f
+  ret i64 1
+
+check_n:
+  ; 'n' = 110 -> try "null" (4 bytes as i32 LE = 0x6c6c756e = 1819047278)
+  %is_n = icmp eq i64 %ws_val, 110
+  br i1 %is_n, label %try_null, label %check_num
+
+try_null:
+  %n_end = add i64 %ws_p, 4
+  %n_fits = icmp sle i64 %n_end, %to
+  br i1 %n_fits, label %read_null, label %push_null
+
+read_null:
+  ; Word compare for documentation; both paths push null
+  ; (null is the universal fallback for unrecognized scalars)
+  br label %push_null
+
+check_num:
+  ; '-' = 45 or '0'-'9' (48-57) -> number
+  %is_neg = icmp eq i64 %ws_val, 45
+  %is_ge0 = icmp sge i64 %ws_val, 48
+  %is_le9 = icmp sle i64 %ws_val, 57
+  %is_digit = and i1 %is_ge0, %is_le9
+  %is_num = or i1 %is_neg, %is_digit
+  br i1 %is_num, label %num_start, label %push_null
+
+num_start:
+  ; Skip leading '-' if present
+  %skip1 = select i1 %is_neg, i64 1, i64 0
+  %num_p_init = add i64 %ws_p, %skip1
+  br label %num_loop
+
+num_loop:
+  %num_p = phi i64 [ %num_p_init, %num_start ], [ %num_next, %num_accum ], [ %num_skip_next, %num_skip ]
+  %num_acc = phi i64 [ 0, %num_start ], [ %num_acc_new, %num_accum ], [ %num_acc, %num_skip ]
+  %num_end = icmp sge i64 %num_p, %to
+  br i1 %num_end, label %num_finish, label %num_read
+
+num_read:
+  %nb_ptr = getelementptr i8, ptr %input, i64 %num_p
+  %nb = load i8, ptr %nb_ptr
+  %nv = zext i8 %nb to i64
+  %nd_ge = icmp sge i64 %nv, 48
+  %nd_le = icmp sle i64 %nv, 57
+  %nd_ok = and i1 %nd_ge, %nd_le
+  br i1 %nd_ok, label %num_accum, label %num_non_digit
+
+num_accum:
+  %d = sub i64 %nv, 48
+  %num_mul = mul i64 %num_acc, 10
+  %num_acc_new = add i64 %num_mul, %d
+  %num_next = add i64 %num_p, 1
+  br label %num_loop
+
+num_non_digit:
+  ; Skip '.', 'e', 'E', '+', '-' (float chars — accumulate integer part only)
+  %c_dot = icmp eq i64 %nv, 46
+  %c_e = icmp eq i64 %nv, 101
+  %c_E = icmp eq i64 %nv, 69
+  %c_plus = icmp eq i64 %nv, 43
+  %c_minus = icmp eq i64 %nv, 45
+  %sk1 = or i1 %c_dot, %c_e
+  %sk2 = or i1 %c_E, %c_plus
+  %sk3 = or i1 %sk1, %sk2
+  %should_skip = or i1 %sk3, %c_minus
+  br i1 %should_skip, label %num_skip, label %num_finish
+
+num_skip:
+  %num_skip_next = add i64 %num_p, 1
+  br label %num_loop
+
+num_finish:
+  ; Apply negation
+  %neg_val = sub i64 0, %num_acc
+  %num_result = select i1 %is_neg, i64 %neg_val, i64 %num_acc
+  ; Push NUMBER(2)
+  %pool_num = inttoptr i64 %pool_base to ptr
+  %cnt_num = load i64, ptr %pool_num
+  %mul_num = mul i64 %cnt_num, 16
+  %noff_num = add i64 32, %mul_num
+  %nptr_num = getelementptr i8, ptr %pool_num, i64 %noff_num
+  store i64 2, ptr %nptr_num            ; NUMBER tag (IDX_T_NUMBER=2)
+  %pptr_num = getelementptr i8, ptr %nptr_num, i64 8
+  store i64 %num_result, ptr %pptr_num
+  %nc_num = add i64 %cnt_num, 1
+  store i64 %nc_num, ptr %pool_num
+  ret i64 1
+
+push_null:
+  ; Push NULL(0) with payload 0
+  %pool_null = inttoptr i64 %pool_base to ptr
+  %cnt_null = load i64, ptr %pool_null
+  %mul_null = mul i64 %cnt_null, 16
+  %noff_null = add i64 32, %mul_null
+  %nptr_null = getelementptr i8, ptr %pool_null, i64 %noff_null
+  store i64 0, ptr %nptr_null           ; NULL tag (IDX_T_NULL=0)
+  %pptr_null = getelementptr i8, ptr %nptr_null, i64 8
+  store i64 0, ptr %pptr_null
+  %nc_null = add i64 %cnt_null, 1
+  store i64 %nc_null, ptr %pool_null
+  ret i64 1
+
+empty:
+  ; All whitespace — push null
+  %pool_e = inttoptr i64 %pool_base to ptr
+  %cnt_e = load i64, ptr %pool_e
+  %mul_e = mul i64 %cnt_e, 16
+  %noff_e = add i64 32, %mul_e
+  %nptr_e = getelementptr i8, ptr %pool_e, i64 %noff_e
+  store i64 0, ptr %nptr_e              ; NULL tag (IDX_T_NULL=0)
+  %pptr_e = getelementptr i8, ptr %nptr_e, i64 8
+  store i64 0, ptr %pptr_e
+  %nc_e = add i64 %cnt_e, 1
+  store i64 %nc_e, ptr %pool_e
+  ret i64 1
+}

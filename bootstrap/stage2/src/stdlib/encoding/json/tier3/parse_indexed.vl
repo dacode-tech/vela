@@ -36,6 +36,9 @@ fn __json_open_container(pool: i64, ctx: i64, depth_ptr: i64, type_tag: i64) i64
 fn __json_close_container(pool: i64, ctx: i64, depth_ptr: i64, type_code: i64) i64
 fn __json_push_string(pool: i64, ctx: i64, depth_ptr: i64, str_start: i64, str_len: i64, is_key: i64) void
 
+// Y4: Fast-path scalar parsing (ws skip + bool/null word-compare + int accumulate)
+fn __json_parse_scalar_fast(input: string, pool: i64, from: i64, to: i64) i64
+
 // Tier2 SIMD structural scanner (already linked from structural_simd.vl)
 fn json_structural_scan_simd(input: string) i64
 fn json_structural_scan_simd_into(input: string, handle: i64) void
@@ -257,7 +260,7 @@ pub fn json_indexed_pool_build(input: string, si_handle: i64) i64 {
 
     // Empty input or no structural chars → top-level scalar
     if si_count == 0 {
-        idx_parse_scalar(input, pool, 0, input_len)
+        __json_parse_scalar_fast(input, pool, 0, input_len)
         __json_pool_set_root(pool, 0)
         return pool
     }
@@ -269,7 +272,7 @@ pub fn json_indexed_pool_build(input: string, si_handle: i64) i64 {
         if first_ch != 91 {
             if first_ch != 34 {
                 // Top-level scalar with structural chars after it (malformed)
-                idx_parse_scalar(input, pool, 0, first_pos)
+                __json_parse_scalar_fast(input, pool, 0, first_pos)
                 __json_pool_set_root(pool, 0)
                 return pool
             }
@@ -323,7 +326,7 @@ pub fn json_indexed_pool_build(input: string, si_handle: i64) i64 {
                     // Close bracket: single-element scalar or empty array
                     const gap_start: i64 = idx_skip_ws(input, pos + 1, next_pos)
                     if gap_start < next_pos {
-                        idx_parse_scalar(input, pool, pos + 1, next_pos)
+                        __json_parse_scalar_fast(input, pool, pos + 1, next_pos)
                         const d: i64 = __json_depth_load(depth_ptr) - 1
                         idx_ctx_inc_count(ctx, d)
                     }
@@ -331,7 +334,7 @@ pub fn json_indexed_pool_build(input: string, si_handle: i64) i64 {
                     if next_ch != 123 {
                         if next_ch != 91 {
                             // Scalar first element in gap
-                            idx_parse_scalar(input, pool, pos + 1, next_pos)
+                            __json_parse_scalar_fast(input, pool, pos + 1, next_pos)
                             const d: i64 = __json_depth_load(depth_ptr) - 1
                             idx_ctx_inc_count(ctx, d)
                         }
@@ -397,7 +400,7 @@ pub fn json_indexed_pool_build(input: string, si_handle: i64) i64 {
                     if next_ch != 123 {
                         if next_ch != 91 {
                             // Scalar value in gap between colon and next structural
-                            idx_parse_scalar(input, pool, pos + 1, next_pos)
+                            __json_parse_scalar_fast(input, pool, pos + 1, next_pos)
                             const depth: i64 = __json_depth_load(depth_ptr)
                             if depth > 0 {
                                 idx_ctx_inc_count(ctx, depth - 1)
@@ -424,7 +427,7 @@ pub fn json_indexed_pool_build(input: string, si_handle: i64) i64 {
                                 const parent_tag: i64 = __json_pool_get_tag(pool, parent_idx)
                                 const parent_type: i64 = parent_tag % 256
                                 if parent_type == IDX_T_ARRAY() {
-                                    idx_parse_scalar(input, pool, pos + 1, next_pos)
+                                    __json_parse_scalar_fast(input, pool, pos + 1, next_pos)
                                     idx_ctx_inc_count(ctx, depth - 1)
                                 }
                             }
@@ -491,7 +494,7 @@ pub fn json_pool_parse_fast(input: string) i64 {
 
     // Empty input or no structural chars → top-level scalar
     if si_count == 0 {
-        idx_parse_scalar(input, pool, 0, input_len)
+        __json_parse_scalar_fast(input, pool, 0, input_len)
         __json_pool_set_root(pool, 0)
         return pool
     }
@@ -502,7 +505,7 @@ pub fn json_pool_parse_fast(input: string) i64 {
         if first_ch != 91 {
             if first_ch != 34 {
                 const first_pos: i64 = __json_si_get_pos(si_handle, 0)
-                idx_parse_scalar(input, pool, 0, first_pos)
+                __json_parse_scalar_fast(input, pool, 0, first_pos)
                 __json_pool_set_root(pool, 0)
                 return pool
             }
@@ -537,7 +540,7 @@ pub fn json_pool_parse_fast(input: string) i64 {
                     const next_pos: i64 = __json_si_get_pos(si_handle, si)
                     const gap_start: i64 = idx_skip_ws(input, pos + 1, next_pos)
                     if gap_start < next_pos {
-                        idx_parse_scalar(input, pool, pos + 1, next_pos)
+                        __json_parse_scalar_fast(input, pool, pos + 1, next_pos)
                         const d: i64 = __json_depth_load(depth_ptr) - 1
                         __json_ctx_inc_count(ctx, d)
                     }
@@ -546,7 +549,7 @@ pub fn json_pool_parse_fast(input: string) i64 {
                         if next_ch != 91 {
                             const pos: i64 = __json_si_get_pos(si_handle, si - 1)
                             const next_pos: i64 = __json_si_get_pos(si_handle, si)
-                            idx_parse_scalar(input, pool, pos + 1, next_pos)
+                            __json_parse_scalar_fast(input, pool, pos + 1, next_pos)
                             const d: i64 = __json_depth_load(depth_ptr) - 1
                             __json_ctx_inc_count(ctx, d)
                         }
@@ -590,7 +593,7 @@ pub fn json_pool_parse_fast(input: string) i64 {
                         if next_ch != 91 {
                             const pos: i64 = __json_si_get_pos(si_handle, si - 1)
                             const next_pos: i64 = __json_si_get_pos(si_handle, si)
-                            idx_parse_scalar(input, pool, pos + 1, next_pos)
+                            __json_parse_scalar_fast(input, pool, pos + 1, next_pos)
                             const depth: i64 = __json_depth_load(depth_ptr)
                             if depth > 0 {
                                 __json_ctx_inc_count(ctx, depth - 1)
@@ -616,7 +619,7 @@ pub fn json_pool_parse_fast(input: string) i64 {
                                 if parent_type == IDX_T_ARRAY() {
                                     const pos: i64 = __json_si_get_pos(si_handle, si - 1)
                                     const next_pos: i64 = __json_si_get_pos(si_handle, si)
-                                    idx_parse_scalar(input, pool, pos + 1, next_pos)
+                                    __json_parse_scalar_fast(input, pool, pos + 1, next_pos)
                                     __json_ctx_inc_count(ctx, depth - 1)
                                 }
                             }
@@ -708,7 +711,7 @@ pub fn json_pool_parse_ws(input: string, ws: i64) i64 {
     const si_count: i64 = json_structural_count_simd(si_handle)
 
     if si_count == 0 {
-        idx_parse_scalar(input, pool, 0, input_len)
+        __json_parse_scalar_fast(input, pool, 0, input_len)
         __json_pool_set_root(pool, 0)
         return pool
     }
@@ -719,7 +722,7 @@ pub fn json_pool_parse_ws(input: string, ws: i64) i64 {
         if first_ch != 91 {
             if first_ch != 34 {
                 const first_pos: i64 = __json_si_get_pos(si_handle, 0)
-                idx_parse_scalar(input, pool, 0, first_pos)
+                __json_parse_scalar_fast(input, pool, 0, first_pos)
                 __json_pool_set_root(pool, 0)
                 return pool
             }
@@ -750,7 +753,7 @@ pub fn json_pool_parse_ws(input: string, ws: i64) i64 {
                     const next_pos: i64 = __json_si_get_pos(si_handle, si)
                     const gap_start: i64 = idx_skip_ws(input, pos + 1, next_pos)
                     if gap_start < next_pos {
-                        idx_parse_scalar(input, pool, pos + 1, next_pos)
+                        __json_parse_scalar_fast(input, pool, pos + 1, next_pos)
                         const d: i64 = __json_depth_load(depth_ptr) - 1
                         __json_ctx_inc_count(ctx, d)
                     }
@@ -759,7 +762,7 @@ pub fn json_pool_parse_ws(input: string, ws: i64) i64 {
                         if next_ch != 91 {
                             const pos: i64 = __json_si_get_pos(si_handle, si - 1)
                             const next_pos: i64 = __json_si_get_pos(si_handle, si)
-                            idx_parse_scalar(input, pool, pos + 1, next_pos)
+                            __json_parse_scalar_fast(input, pool, pos + 1, next_pos)
                             const d: i64 = __json_depth_load(depth_ptr) - 1
                             __json_ctx_inc_count(ctx, d)
                         }
@@ -799,7 +802,7 @@ pub fn json_pool_parse_ws(input: string, ws: i64) i64 {
                         if next_ch != 91 {
                             const pos: i64 = __json_si_get_pos(si_handle, si - 1)
                             const next_pos: i64 = __json_si_get_pos(si_handle, si)
-                            idx_parse_scalar(input, pool, pos + 1, next_pos)
+                            __json_parse_scalar_fast(input, pool, pos + 1, next_pos)
                             const depth: i64 = __json_depth_load(depth_ptr)
                             if depth > 0 {
                                 __json_ctx_inc_count(ctx, depth - 1)
@@ -824,7 +827,7 @@ pub fn json_pool_parse_ws(input: string, ws: i64) i64 {
                                 if parent_type == IDX_T_ARRAY() {
                                     const pos: i64 = __json_si_get_pos(si_handle, si - 1)
                                     const next_pos: i64 = __json_si_get_pos(si_handle, si)
-                                    idx_parse_scalar(input, pool, pos + 1, next_pos)
+                                    __json_parse_scalar_fast(input, pool, pos + 1, next_pos)
                                     __json_ctx_inc_count(ctx, depth - 1)
                                 }
                             }
