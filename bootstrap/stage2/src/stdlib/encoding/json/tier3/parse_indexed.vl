@@ -633,3 +633,211 @@ pub fn json_pool_parse_fast(input: string) i64 {
     __json_pool_set_root(pool, 0)
     return pool
 }
+
+// =====================================================================
+// Public API: Cached workspace — reuse allocation across multiple parses
+// Workspace header (48B): [max_input_len, si_handle, pool, ctx, depth_ptr, pool_cap]
+// Followed by: [si_region | pool_region | ctx_stack | depth_i64]
+// =====================================================================
+
+fn WS_HEADER() i64 { return 48 }
+
+pub fn json_workspace_create(max_input_len: i64) i64 {
+    const si_cap: i64 = max_input_len + 1
+    const si_size: i64 = (si_cap + 1) * 8
+
+    var pool_cap: i64 = si_cap + 1
+    if pool_cap < 64 { pool_cap = 64 }
+    const pool_size: i64 = IDX_POOL_HEADER() + (pool_cap * IDX_NODE_SIZE())
+
+    const ctx_size: i64 = IDX_STACK_MAX() * 24
+    const depth_size: i64 = 8
+
+    const total: i64 = WS_HEADER() + si_size + pool_size + ctx_size + depth_size
+    const ws: i64 = __vela_page_alloc(total)
+
+    // Pre-compute region pointers and store in header
+    const base: i64 = ws + WS_HEADER()
+    const si_handle: i64 = base
+    const pool: i64 = base + si_size
+    const ctx: i64 = pool + pool_size
+    const depth_ptr: i64 = ctx + ctx_size
+
+    __tui_buf_store(ws, 0, max_input_len)
+    __tui_buf_store(ws, 8, si_handle)
+    __tui_buf_store(ws, 16, pool)
+    __tui_buf_store(ws, 24, ctx)
+    __tui_buf_store(ws, 32, depth_ptr)
+    __tui_buf_store(ws, 40, pool_cap)
+
+    return ws
+}
+
+// NOTE: Returned pool pointer lives inside the workspace and is invalidated
+// by the next call to json_pool_parse_ws on the same workspace.
+pub fn json_pool_parse_ws(input: string, ws: i64) i64 {
+    const len_u: u64 = strlen(input)
+    const input_len: i64 = len_u
+
+    // Bounds check — fall back to fresh alloc if input too large
+    const max_len: i64 = __tui_buf_load(ws, 0)
+    if input_len > max_len {
+        return json_pool_parse_fast(input)
+    }
+
+    // Load pre-computed region pointers from workspace header
+    const si_handle: i64 = __tui_buf_load(ws, 8)
+    const pool: i64 = __tui_buf_load(ws, 16)
+    const ctx: i64 = __tui_buf_load(ws, 24)
+    const depth_ptr: i64 = __tui_buf_load(ws, 32)
+    const pool_cap: i64 = __tui_buf_load(ws, 40)
+
+    // Initialize structural handle (count = 0)
+    __tui_buf_store(si_handle, 0, 0)
+
+    // Run SIMD structural scan into our buffer
+    json_structural_scan_simd_into(input, si_handle)
+
+    // Initialize pool header
+    __json_pool_init(pool, pool_cap, input_len)
+
+    // Initialize depth
+    __json_depth_store(depth_ptr, 0)
+
+    // Build pool from structural index
+    const si_count: i64 = json_structural_count_simd(si_handle)
+
+    if si_count == 0 {
+        idx_parse_scalar(input, pool, 0, input_len)
+        __json_pool_set_root(pool, 0)
+        return pool
+    }
+
+    // Check for top-level scalar
+    const first_ch: i64 = __json_si_get_byte(si_handle, 0, input)
+    if first_ch != 123 {
+        if first_ch != 91 {
+            if first_ch != 34 {
+                const first_pos: i64 = __json_si_get_pos(si_handle, 0)
+                idx_parse_scalar(input, pool, 0, first_pos)
+                __json_pool_set_root(pool, 0)
+                return pool
+            }
+        }
+    }
+
+    // SYNC: keep in sync with json_pool_parse_fast build loop
+    var si: i64 = 0
+
+    for si < si_count {
+        const ch: i64 = __json_si_get_byte(si_handle, si, input)
+
+        if ch == 123 {
+            __json_open_container(pool, ctx, depth_ptr, IDX_T_OBJECT())
+            si = si + 1
+
+        } else if ch == 125 {
+            __json_close_container(pool, ctx, depth_ptr, IDX_T_OBJECT())
+            si = si + 1
+
+        } else if ch == 91 {
+            __json_open_container(pool, ctx, depth_ptr, IDX_T_ARRAY())
+            si = si + 1
+            if si < si_count {
+                const next_ch: i64 = __json_si_get_byte(si_handle, si, input)
+                if next_ch == 93 {
+                    const pos: i64 = __json_si_get_pos(si_handle, si - 1)
+                    const next_pos: i64 = __json_si_get_pos(si_handle, si)
+                    const gap_start: i64 = idx_skip_ws(input, pos + 1, next_pos)
+                    if gap_start < next_pos {
+                        idx_parse_scalar(input, pool, pos + 1, next_pos)
+                        const d: i64 = __json_depth_load(depth_ptr) - 1
+                        __json_ctx_inc_count(ctx, d)
+                    }
+                } else if next_ch != 34 {
+                    if next_ch != 123 {
+                        if next_ch != 91 {
+                            const pos: i64 = __json_si_get_pos(si_handle, si - 1)
+                            const next_pos: i64 = __json_si_get_pos(si_handle, si)
+                            idx_parse_scalar(input, pool, pos + 1, next_pos)
+                            const d: i64 = __json_depth_load(depth_ptr) - 1
+                            __json_ctx_inc_count(ctx, d)
+                        }
+                    }
+                }
+            }
+
+        } else if ch == 93 {
+            __json_close_container(pool, ctx, depth_ptr, IDX_T_ARRAY())
+            si = si + 1
+
+        } else if ch == 34 {
+            const open_pos: i64 = __json_si_get_pos(si_handle, si)
+            si = si + 1
+            if si >= si_count {
+                __json_pool_push(pool, idx_make_tag(IDX_T_STRING(), 0), open_pos + 1)
+                si = si_count
+            } else {
+                const close_pos: i64 = __json_si_get_pos(si_handle, si)
+                const str_start: i64 = open_pos + 1
+                const str_len: i64 = close_pos - open_pos - 1
+                si = si + 1
+                var is_key_val: i64 = 0
+                if si < si_count {
+                    const peek_ch: i64 = __json_si_get_byte(si_handle, si, input)
+                    if peek_ch == 58 { is_key_val = 1 }
+                }
+                __json_push_string(pool, ctx, depth_ptr, str_start, str_len, is_key_val)
+            }
+
+        } else if ch == 58 {
+            si = si + 1
+            if si < si_count {
+                const next_ch: i64 = __json_si_get_byte(si_handle, si, input)
+                if next_ch != 34 {
+                    if next_ch != 123 {
+                        if next_ch != 91 {
+                            const pos: i64 = __json_si_get_pos(si_handle, si - 1)
+                            const next_pos: i64 = __json_si_get_pos(si_handle, si)
+                            idx_parse_scalar(input, pool, pos + 1, next_pos)
+                            const depth: i64 = __json_depth_load(depth_ptr)
+                            if depth > 0 {
+                                __json_ctx_inc_count(ctx, depth - 1)
+                            }
+                        }
+                    }
+                }
+            }
+
+        } else if ch == 44 {
+            si = si + 1
+            if si < si_count {
+                const next_ch: i64 = __json_si_get_byte(si_handle, si, input)
+                if next_ch != 34 {
+                    if next_ch != 123 {
+                        if next_ch != 91 {
+                            const depth: i64 = __json_depth_load(depth_ptr)
+                            if depth > 0 {
+                                const parent_idx: i64 = __json_ctx_get_node(ctx, depth - 1)
+                                const parent_tag: i64 = __json_pool_get_tag(pool, parent_idx)
+                                const parent_type: i64 = parent_tag % 256
+                                if parent_type == IDX_T_ARRAY() {
+                                    const pos: i64 = __json_si_get_pos(si_handle, si - 1)
+                                    const next_pos: i64 = __json_si_get_pos(si_handle, si)
+                                    idx_parse_scalar(input, pool, pos + 1, next_pos)
+                                    __json_ctx_inc_count(ctx, depth - 1)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+        } else {
+            si = si + 1
+        }
+    }
+
+    __json_pool_set_root(pool, 0)
+    return pool
+}

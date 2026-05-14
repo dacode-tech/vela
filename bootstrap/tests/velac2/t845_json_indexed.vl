@@ -25,6 +25,11 @@
 // EXPECT: PASS idx_multiple_keys
 // EXPECT: PASS idx_deep_nesting
 // EXPECT: PASS idx_single_element_array
+// EXPECT: PASS ws_object_type
+// EXPECT: PASS ws_object_get
+// EXPECT: PASS ws_array_count
+// EXPECT: PASS ws_nested
+// EXPECT: PASS ws_reuse
 
 fn println(s: string) void
 fn __vela_string_concat(a: string, b: string) string
@@ -33,6 +38,8 @@ fn strlen(s: string) i64
 
 // Pool query API (from parse.vl — works with any pool handle)
 fn json_pool_parse_fast(input: string) i64
+fn json_workspace_create(max_input_len: i64) i64
+fn json_pool_parse_ws(input: string, ws: i64) i64
 fn json_pool_type(pool: i64) string
 fn json_pool_object_get(input: string, pool: i64, key: string) string
 fn json_pool_object_count(pool: i64) i64
@@ -300,6 +307,54 @@ fn test_idx_single_element_array() void {
     }
 }
 
+// --- Workspace-cached parser tests ---
+
+fn test_ws_object_type() void {
+    const ws: i64 = json_workspace_create(1024)
+    const pool: i64 = json_pool_parse_ws("\{\"a\":1\}", ws)
+    const t: string = json_pool_type(pool)
+    if str_eq(t, "object") == 1 { pass("ws_object_type") } else { fail("ws_object_type", t) }
+}
+
+fn test_ws_object_get() void {
+    const ws: i64 = json_workspace_create(1024)
+    const input: string = "\{\"name\":\"alice\",\"age\":30\}"
+    const pool: i64 = json_pool_parse_ws(input, ws)
+    const v: string = json_pool_object_get(input, pool, "name")
+    if str_eq(v, "\"alice\"") == 1 { pass("ws_object_get") } else { fail("ws_object_get", v) }
+}
+
+fn test_ws_array_count() void {
+    const ws: i64 = json_workspace_create(1024)
+    const pool: i64 = json_pool_parse_ws("[1,2,3,4,5]", ws)
+    const c: i64 = json_pool_array_count(pool)
+    if c == 5 { pass("ws_array_count") } else { fail("ws_array_count", "wrong count") }
+}
+
+fn test_ws_nested() void {
+    const ws: i64 = json_workspace_create(1024)
+    const input: string = "\{\"items\":[\{\"id\":1\},\{\"id\":2\}]\}"
+    const pool: i64 = json_pool_parse_ws(input, ws)
+    const c: i64 = json_pool_object_count(pool)
+    if c == 1 { pass("ws_nested") } else { fail("ws_nested", "wrong count") }
+}
+
+fn test_ws_reuse() void {
+    // Parse multiple different inputs with the same workspace
+    const ws: i64 = json_workspace_create(1024)
+    const p1: i64 = json_pool_parse_ws("\{\"x\":1\}", ws)
+    const c1: i64 = json_pool_object_count(p1)
+    const p2: i64 = json_pool_parse_ws("[1,2,3]", ws)
+    const c2: i64 = json_pool_array_count(p2)
+    const p3: i64 = json_pool_parse_ws("\{\"a\":1,\"b\":2,\"c\":3\}", ws)
+    const c3: i64 = json_pool_object_count(p3)
+    if c1 == 1 {
+        if c2 == 3 {
+            if c3 == 3 { pass("ws_reuse") } else { fail("ws_reuse", "c3 wrong") }
+        } else { fail("ws_reuse", "c2 wrong") }
+    } else { fail("ws_reuse", "c1 wrong") }
+}
+
 // --- main ---
 
 fn main() i32 {
@@ -325,5 +380,10 @@ fn main() i32 {
     test_idx_multiple_keys()
     test_idx_deep_nesting()
     test_idx_single_element_array()
+    test_ws_object_type()
+    test_ws_object_get()
+    test_ws_array_count()
+    test_ws_nested()
+    test_ws_reuse()
     return 0
 }
