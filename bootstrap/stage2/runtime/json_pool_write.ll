@@ -226,3 +226,181 @@ define void @__json_depth_store(i64 %depth_ptr_base, i64 %val) {
   store i64 %val, ptr %dp
   ret void
 }
+
+; =====================================================================
+; Y2: Combined operations — eliminate multiple calls per loop iteration
+; =====================================================================
+
+; Get structural position at index si.
+; Handle layout: [count at offset 0, pos[0] at offset 8, pos[1] at offset 16, ...]
+; So pos[si] is at offset (si+1)*8.
+define i64 @__json_si_get_pos(i64 %si_handle, i64 %si) {
+  %ptr = inttoptr i64 %si_handle to ptr
+  %idx_plus1 = add i64 %si, 1
+  %off = mul i64 %idx_plus1, 8
+  %pos_ptr = getelementptr i8, ptr %ptr, i64 %off
+  %pos = load i64, ptr %pos_ptr
+  ret i64 %pos
+}
+
+; Get the byte from input at structural position si.
+; Combines: pos = handle[(si+1)*8]; byte = input[pos]
+; Replaces: json_structural_get_simd(handle, si) + __tui_str_byte(input, pos)
+define i64 @__json_si_get_byte(i64 %si_handle, i64 %si, ptr %input) {
+  ; Load position from structural handle
+  %h_ptr = inttoptr i64 %si_handle to ptr
+  %idx_plus1 = add i64 %si, 1
+  %off = mul i64 %idx_plus1, 8
+  %pos_ptr = getelementptr i8, ptr %h_ptr, i64 %off
+  %pos = load i64, ptr %pos_ptr
+
+  ; Load byte from input at that position
+  %byte_ptr = getelementptr i8, ptr %input, i64 %pos
+  %byte = load i8, ptr %byte_ptr
+  %result = zext i8 %byte to i64
+  ret i64 %result
+}
+
+; Open a container (object or array): push placeholder node, get next count, push ctx.
+; type_tag = IDX_T_OBJECT()*1 or IDX_T_ARRAY()*1 encoded with aux=0 (raw type value)
+; Returns the node index of the new container node.
+; Combined: __json_pool_push(pool, tag, 0) + __json_pool_get_count(pool) + __json_ctx_push(ctx, dp, idx, fc)
+define i64 @__json_open_container(i64 %pool, i64 %ctx, i64 %depth_ptr, i64 %type_tag) {
+  ; --- pool push with tag=type_tag, payload=0 ---
+  %pool_ptr = inttoptr i64 %pool to ptr
+  %count = load i64, ptr %pool_ptr
+  %node_off_raw = mul i64 %count, 16
+  %node_off = add i64 %node_off_raw, 32
+  %node_ptr = getelementptr i8, ptr %pool_ptr, i64 %node_off
+  store i64 %type_tag, ptr %node_ptr
+  %pay_ptr = getelementptr i8, ptr %node_ptr, i64 8
+  store i64 0, ptr %pay_ptr
+  %new_count = add i64 %count, 1
+  store i64 %new_count, ptr %pool_ptr
+
+  ; first_child = new_count (next node index after this one)
+  ; --- ctx push: write [node_idx, 0, first_child] at depth, bump depth ---
+  %dp = inttoptr i64 %depth_ptr to ptr
+  %depth = load i64, ptr %dp
+  %overflow = icmp uge i64 %depth, 256
+  br i1 %overflow, label %done, label %push
+
+push:
+  %ctx_ptr = inttoptr i64 %ctx to ptr
+  %ctx_off = mul i64 %depth, 24
+  %level_ptr = getelementptr i8, ptr %ctx_ptr, i64 %ctx_off
+  store i64 %count, ptr %level_ptr
+  %cnt_slot = getelementptr i8, ptr %level_ptr, i64 8
+  store i64 0, ptr %cnt_slot
+  %fc_slot = getelementptr i8, ptr %level_ptr, i64 16
+  store i64 %new_count, ptr %fc_slot
+  %new_depth = add i64 %depth, 1
+  store i64 %new_depth, ptr %dp
+  br label %done
+
+done:
+  ret i64 %count
+}
+
+; Close a container: read ctx state, finalize node (set tag+payload), pop, inc parent.
+; type_code: 4 = ARRAY, 5 = OBJECT (raw IDX_T_* value)
+; Returns the depth BEFORE pop (i.e., the depth of the closed container).
+; The caller uses this to decide if grandparent inc is needed.
+define i64 @__json_close_container(i64 %pool, i64 %ctx, i64 %depth_ptr, i64 %type_code) {
+  ; Load depth, compute parent level
+  %dp = inttoptr i64 %depth_ptr to ptr
+  %raw_depth = load i64, ptr %dp
+  %depth = sub i64 %raw_depth, 1
+
+  ; Read ctx[depth]: node_idx, count, first_child
+  %ctx_ptr = inttoptr i64 %ctx to ptr
+  %ctx_off = mul i64 %depth, 24
+  %level_ptr = getelementptr i8, ptr %ctx_ptr, i64 %ctx_off
+  %node_idx = load i64, ptr %level_ptr
+  %cnt_slot = getelementptr i8, ptr %level_ptr, i64 8
+  %child_count = load i64, ptr %cnt_slot
+  %fc_slot = getelementptr i8, ptr %level_ptr, i64 16
+  %first_child = load i64, ptr %fc_slot
+
+  ; Compute final tag: (child_count * 256) + type_code
+  %tag_aux = mul i64 %child_count, 256
+  %final_tag = add i64 %tag_aux, %type_code
+
+  ; Write tag and payload to the container node
+  %pool_ptr = inttoptr i64 %pool to ptr
+  %node_off_raw = mul i64 %node_idx, 16
+  %node_off = add i64 %node_off_raw, 32
+  %tag_ptr = getelementptr i8, ptr %pool_ptr, i64 %node_off
+  store i64 %final_tag, ptr %tag_ptr
+  %pay_slot = getelementptr i8, ptr %tag_ptr, i64 8
+  store i64 %first_child, ptr %pay_slot
+
+  ; Pop: decrement depth
+  store i64 %depth, ptr %dp
+
+  ; Inc grandparent's count if depth > 0
+  %has_parent = icmp ugt i64 %depth, 0
+  br i1 %has_parent, label %inc_parent, label %ret
+
+inc_parent:
+  %parent_depth = sub i64 %depth, 1
+  %parent_off = mul i64 %parent_depth, 24
+  %parent_level = getelementptr i8, ptr %ctx_ptr, i64 %parent_off
+  %parent_cnt_ptr = getelementptr i8, ptr %parent_level, i64 8
+  %old_cnt = load i64, ptr %parent_cnt_ptr
+  %new_cnt = add i64 %old_cnt, 1
+  store i64 %new_cnt, ptr %parent_cnt_ptr
+  br label %ret
+
+ret:
+  ret i64 %depth
+}
+
+; Push a string or key node AND increment parent count if it's a string (not key).
+; is_key: 0 = STRING (inc parent count), 1 = KEY (don't inc parent count)
+; str_len goes into aux field of tag, str_start is payload.
+; type for STRING=3, KEY=6
+define void @__json_push_string(i64 %pool, i64 %ctx, i64 %depth_ptr, i64 %str_start, i64 %str_len, i64 %is_key) {
+  ; Compute tag: (str_len * 256) + type
+  ; type = 6 if is_key, 3 if not
+  %type_key = mul i64 %is_key, 3   ; 0 or 3
+  %type_base = add i64 3, %type_key ; 3 or 6
+  %tag_aux = mul i64 %str_len, 256
+  %tag = add i64 %tag_aux, %type_base
+
+  ; Push node
+  %pool_ptr = inttoptr i64 %pool to ptr
+  %count = load i64, ptr %pool_ptr
+  %node_off_raw = mul i64 %count, 16
+  %node_off = add i64 %node_off_raw, 32
+  %node_ptr = getelementptr i8, ptr %pool_ptr, i64 %node_off
+  store i64 %tag, ptr %node_ptr
+  %pay_ptr = getelementptr i8, ptr %node_ptr, i64 8
+  store i64 %str_start, ptr %pay_ptr
+  %new_count = add i64 %count, 1
+  store i64 %new_count, ptr %pool_ptr
+
+  ; If not key (is_key == 0), increment parent count
+  %skip = icmp ne i64 %is_key, 0
+  br i1 %skip, label %done, label %inc
+
+inc:
+  %dp = inttoptr i64 %depth_ptr to ptr
+  %depth = load i64, ptr %dp
+  %has_parent = icmp ugt i64 %depth, 0
+  br i1 %has_parent, label %do_inc, label %done
+
+do_inc:
+  %parent_depth = sub i64 %depth, 1
+  %ctx_ptr = inttoptr i64 %ctx to ptr
+  %ctx_off = mul i64 %parent_depth, 24
+  %level_ptr = getelementptr i8, ptr %ctx_ptr, i64 %ctx_off
+  %cnt_ptr = getelementptr i8, ptr %level_ptr, i64 8
+  %old = load i64, ptr %cnt_ptr
+  %new = add i64 %old, 1
+  store i64 %new, ptr %cnt_ptr
+  br label %done
+
+done:
+  ret void
+}
