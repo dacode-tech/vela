@@ -1,18 +1,6 @@
-// stdlib/encoding/json/tier3/parse.vl -- Tier 3: yyjson-inspired JSON parser
-//
-// The tier3 JSON parser reimplements key algorithmic ideas from yyjson
-// in pure Vela. No C code is copied — only parsing strategies are adapted:
-// - Flat 16-byte value nodes (tag + payload) in a pre-allocated pool
-// - Single-pass recursive descent with pool allocation
-// - Fast number parsing via digit accumulation
-// - Branchless whitespace skipping where possible
-//
-// Original yyjson author (MIT license):
-//   YaoYuan <ibireme@gmail.com>
-//
-// See: https://github.com/ibireme/yyjson
-// License: MIT License
-//
+// stdlib/encoding/json/tier3/parse.vl -- yyjson-inspired flat-pool JSON parser
+// Reimplements yyjson's parsing strategies in pure Vela (no C code copied).
+// Original: YaoYuan <ibireme@gmail.com>, MIT — https://github.com/ibireme/yyjson
 // Selected via: bazel build --define json_tier=3
 
 fn println(s: string) void
@@ -528,60 +516,64 @@ pub fn json_skip_array(input: string, pos: i64) i64 {
     return len + 1
 }
 
-// --- Object navigation (pool-accelerated) ---
+// --- Pool handle API (parse once, query many) ---
+// Callers must pass the same `input` string used in json_pool_parse.
+// Pool memory is arena-allocated (never freed).
 
-pub fn json_object_get(input: string, key: string) string {
-    const pool: i64 = yy_parse(input)
-    const root_idx: i64 = __tui_buf_load(pool, 24)
-    const root_tag: i64 = pool_tag(pool, root_idx)
+pub fn json_pool_parse(input: string) i64 { return yy_parse(input) }
+
+fn pool_root_tag(pool: i64) i64 {
+    if pool_count(pool) == 0 { return make_tag(T_NULL(), 0) }
+    return pool_tag(pool, __tui_buf_load(pool, 24))
+}
+
+pub fn json_pool_type(pool: i64) string {
+    const typ: i64 = tag_type(pool_root_tag(pool))
+    if typ == T_OBJECT() { return "object" }
+    if typ == T_ARRAY() { return "array" }
+    if typ == T_STRING() { return "string" }
+    if typ == T_NUMBER() { return "number" }
+    if typ == T_BOOL() { return "bool" }
+    if typ == T_NULL() { return "null" }
+    return "unknown"
+}
+
+pub fn json_pool_object_get(input: string, pool: i64, key: string) string {
+    const root_tag: i64 = pool_root_tag(pool)
     if tag_type(root_tag) != T_OBJECT() { return "" }
-
     const count: i64 = tag_aux(root_tag)
-    const first: i64 = pool_payload(pool, root_idx)
-    // Children: key0, val0, key1, val1, ...
+    const first: i64 = pool_payload(pool, __tui_buf_load(pool, 24))
     var i: i64 = 0
     var ci: i64 = first
     for i < count {
-        const ktag: i64 = pool_tag(pool, ci)
+        const klen: i64 = tag_aux(pool_tag(pool, ci))
         const kpos: i64 = pool_payload(pool, ci)
-        const klen: i64 = tag_aux(ktag)
         const k: string = input.slice(kpos, kpos + klen)
-        if str_eq(k, key) == 1 {
-            // Value is next node
-            return pool_val_to_json(input, pool, ci + 1)
-        }
-        // Skip key + value subtree
-        ci = ci + 1
-        ci = pool_skip_subtree(pool, ci)
+        if str_eq(k, key) == 1 { return pool_val_to_json(input, pool, ci + 1) }
+        ci = pool_skip_subtree(pool, ci + 1)
         i = i + 1
     }
     return ""
 }
 
-pub fn json_object_count(input: string) i64 {
-    const pool: i64 = yy_parse(input)
-    const root_idx: i64 = __tui_buf_load(pool, 24)
-    const root_tag: i64 = pool_tag(pool, root_idx)
+pub fn json_pool_object_count(pool: i64) i64 {
+    const root_tag: i64 = pool_root_tag(pool)
     if tag_type(root_tag) != T_OBJECT() { return 0 }
     return tag_aux(root_tag)
 }
 
-pub fn json_object_keys(input: string) string {
-    const pool: i64 = yy_parse(input)
-    const root_idx: i64 = __tui_buf_load(pool, 24)
-    const root_tag: i64 = pool_tag(pool, root_idx)
+pub fn json_pool_object_keys(input: string, pool: i64) string {
+    const root_tag: i64 = pool_root_tag(pool)
     if tag_type(root_tag) != T_OBJECT() { return "" }
-
     const count: i64 = tag_aux(root_tag)
-    const first: i64 = pool_payload(pool, root_idx)
+    const first: i64 = pool_payload(pool, __tui_buf_load(pool, 24))
     var result: string = ""
     var is_first: bool = true
     var i: i64 = 0
     var ci: i64 = first
     for i < count {
-        const ktag: i64 = pool_tag(pool, ci)
+        const klen: i64 = tag_aux(pool_tag(pool, ci))
         const kpos: i64 = pool_payload(pool, ci)
-        const klen: i64 = tag_aux(ktag)
         const k: string = input.slice(kpos, kpos + klen)
         if is_first {
             result = k
@@ -589,24 +581,18 @@ pub fn json_object_keys(input: string) string {
         } else {
             result = json_cat(json_cat(result, ","), k)
         }
-        ci = ci + 1
-        ci = pool_skip_subtree(pool, ci)
+        ci = pool_skip_subtree(pool, ci + 1)
         i = i + 1
     }
     return result
 }
 
-// --- Array navigation (pool-accelerated) ---
-
-pub fn json_array_get(input: string, idx: i64) string {
-    const pool: i64 = yy_parse(input)
-    const root_idx: i64 = __tui_buf_load(pool, 24)
-    const root_tag: i64 = pool_tag(pool, root_idx)
+pub fn json_pool_array_get(input: string, pool: i64, idx: i64) string {
+    const root_tag: i64 = pool_root_tag(pool)
     if tag_type(root_tag) != T_ARRAY() { return "" }
-
     const count: i64 = tag_aux(root_tag)
     if idx >= count or idx < 0 { return "" }
-    const first: i64 = pool_payload(pool, root_idx)
+    const first: i64 = pool_payload(pool, __tui_buf_load(pool, 24))
     var i: i64 = 0
     var ci: i64 = first
     for i < idx {
@@ -616,12 +602,28 @@ pub fn json_array_get(input: string, idx: i64) string {
     return pool_val_to_json(input, pool, ci)
 }
 
-pub fn json_array_count(input: string) i64 {
-    const pool: i64 = yy_parse(input)
-    const root_idx: i64 = __tui_buf_load(pool, 24)
-    const root_tag: i64 = pool_tag(pool, root_idx)
+pub fn json_pool_array_count(pool: i64) i64 {
+    const root_tag: i64 = pool_root_tag(pool)
     if tag_type(root_tag) != T_ARRAY() { return 0 }
     return tag_aux(root_tag)
+}
+
+// --- Legacy API (per-call parse, delegates to pool API) ---
+
+pub fn json_object_get(input: string, key: string) string {
+    return json_pool_object_get(input, yy_parse(input), key)
+}
+pub fn json_object_count(input: string) i64 {
+    return json_pool_object_count(yy_parse(input))
+}
+pub fn json_object_keys(input: string) string {
+    return json_pool_object_keys(input, yy_parse(input))
+}
+pub fn json_array_get(input: string, idx: i64) string {
+    return json_pool_array_get(input, yy_parse(input), idx)
+}
+pub fn json_array_count(input: string) i64 {
+    return json_pool_array_count(yy_parse(input))
 }
 
 // --- Validation ---

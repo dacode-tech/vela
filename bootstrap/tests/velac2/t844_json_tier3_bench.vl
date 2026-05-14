@@ -1,0 +1,314 @@
+// t844_json_tier3_bench.vl — Tier3 yyjson-pool parser benchmark
+//
+// Measures throughput of tier3 pool-based JSON parsing operations:
+// - json_validate (skip-based structural validation)
+// - json_object_get (full pool parse + key lookup)
+// - json_array_count (full pool parse + count extraction)
+//
+// Compares against tier1/tier2 validate and object_get using the same payloads.
+//
+// EXPECT: exit:0
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: i64) string
+fn __vela_clock_ns() i64
+fn strlen(s: string) u64
+
+// Tier3 pool parser
+fn json_validate(input: string) bool
+fn json_object_get(input: string, key: string) string
+fn json_object_count(input: string) i64
+fn json_array_count(input: string) i64
+fn json_detect_type(input: string) string
+fn json_skip_value(input: string, pos: i64) i64
+
+// Tier3 pool handle API (parse-once-query-many)
+fn json_pool_parse(input: string) i64
+fn json_pool_object_get(input: string, pool: i64, key: string) string
+fn json_pool_object_count(pool: i64) i64
+fn json_pool_array_count(pool: i64) i64
+fn json_pool_type(pool: i64) string
+
+// --- helpers ---
+
+fn cat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+fn cat3(a: string, b: string, c: string) string {
+    return cat(cat(a, b), c)
+}
+
+fn cat4(a: string, b: string, c: string, d: string) string {
+    return cat(cat(a, b), cat(c, d))
+}
+
+fn i2s(n: i64) string {
+    return __vela_i64_to_string(n)
+}
+
+// --- payloads (same as t841/t842) ---
+
+fn small_payload() string {
+    return "\{\"name\":\"Alice\",\"age\":30,\"active\":true,\"city\":\"Paris\",\"team\":\"core\"}"
+}
+
+fn medium_payload() string {
+    return cat4(
+        "\{\"name\":\"config-service\",\"version\":7,\"active\":true,\"region\":\"us-east-1\",\"ports\":[8080,8081,8082,8083],",
+        "\"owners\":[\"ops\",\"dev\",\"qa\",\"sec\"],\"features\":\{\"auth\":true,\"cache\":true,\"metrics\":true,\"audit\":false},",
+        "\"tags\":\{\"env\":\"prod\",\"tier\":\"gold\",\"dc\":\"dc1\"},\"limits\":\{\"rps\":1000,\"burst\":50,\"timeout\":30},",
+        "\"nested\":\{\"env\":\"prod\",\"zone\":\"1a\",\"labels\":[\"blue\",\"green\",\"fast\"],\"replicas\":[\{\"id\":1,\"state\":\"ok\"},\{\"id\":2,\"state\":\"ok\"},\{\"id\":3,\"state\":\"drain\"}]}}"
+    )
+}
+
+fn large_payload() string {
+    return cat(
+        cat4(
+            "\{\"name\":\"analytics-cluster\",\"version\":19,\"active\":true,\"meta\":\{\"owner\":\"data\",\"region\":\"eu-west-1\",\"tier\":\"prod\"",
+            ",\"build\":\"2026.03\",\"flags\":[\"ingest\",\"query\",\"archive\",\"report\"]},\"nodes\":[",
+            "\{\"id\":1,\"host\":\"n1\",\"role\":\"ingest\",\"cpu\":16,\"mem\":64,\"tags\":[\"hot\",\"blue\"],\"metrics\":\{\"qps\":1100,\"lat\":12}},",
+            "\{\"id\":2,\"host\":\"n2\",\"role\":\"ingest\",\"cpu\":16,\"mem\":64,\"tags\":[\"hot\",\"green\"],\"metrics\":\{\"qps\":1088,\"lat\":13}},"
+        ),
+        cat(
+            cat4(
+                "\{\"id\":3,\"host\":\"n3\",\"role\":\"query\",\"cpu\":32,\"mem\":128,\"tags\":[\"warm\",\"blue\"],\"metrics\":\{\"qps\":980,\"lat\":16}},",
+                "\{\"id\":4,\"host\":\"n4\",\"role\":\"query\",\"cpu\":32,\"mem\":128,\"tags\":[\"warm\",\"green\"],\"metrics\":\{\"qps\":975,\"lat\":17}},",
+                "\{\"id\":5,\"host\":\"n5\",\"role\":\"archive\",\"cpu\":8,\"mem\":256,\"tags\":[\"cold\",\"blue\"],\"metrics\":\{\"qps\":210,\"lat\":44}},",
+                "\{\"id\":6,\"host\":\"n6\",\"role\":\"archive\",\"cpu\":8,\"mem\":256,\"tags\":[\"cold\",\"green\"],\"metrics\":\{\"qps\":205,\"lat\":45}}"
+            ),
+            cat(
+                cat4(
+                    "],\"pipelines\":[\{\"name\":\"events\",\"enabled\":true,\"steps\":[\"parse\",\"route\",\"store\",\"compact\"]},",
+                    "\{\"name\":\"sessions\",\"enabled\":true,\"steps\":[\"scan\",\"group\",\"store\",\"ship\"]},",
+                    "\{\"name\":\"billing\",\"enabled\":false,\"steps\":[\"load\",\"join\",\"emit\"]}],\"windows\":[60,300,900,3600],",
+                    "\"alerts\":[\{\"kind\":\"cpu\",\"level\":\"warn\",\"value\":70},\{\"kind\":\"cpu\",\"level\":\"crit\",\"value\":90},"
+                ),
+                "\{\"kind\":\"latency\",\"level\":\"warn\",\"value\":25},\{\"kind\":\"latency\",\"level\":\"crit\",\"value\":50}],\"limits\":\{\"max_clients\":4000,\"max_jobs\":12000,\"max_batch\":256}}"
+            )
+        )
+    )
+}
+
+// --- benchmark runners ---
+
+fn bench_validate(input: string, iters: i64) i64 {
+    const start: i64 = __vela_clock_ns()
+    var i: i64 = 0
+    var sink: i64 = 0
+    for i < iters {
+        const ok: bool = json_validate(input)
+        if ok { sink = sink + 1 }
+        i = i + 1
+    }
+    const end: i64 = __vela_clock_ns()
+    if sink < 0 { println("unreachable") }
+    return end - start
+}
+
+fn bench_object_get(input: string, key: string, iters: i64) i64 {
+    const start: i64 = __vela_clock_ns()
+    var i: i64 = 0
+    var sink: i64 = 0
+    for i < iters {
+        const val: string = json_object_get(input, key)
+        sink = sink + strlen(val)
+        i = i + 1
+    }
+    const end: i64 = __vela_clock_ns()
+    if sink < 0 { println("unreachable") }
+    return end - start
+}
+
+fn bench_skip_value(input: string, iters: i64) i64 {
+    const start: i64 = __vela_clock_ns()
+    var i: i64 = 0
+    var sink: i64 = 0
+    for i < iters {
+        sink = sink + json_skip_value(input, 0)
+        i = i + 1
+    }
+    const end: i64 = __vela_clock_ns()
+    if sink < 0 { println("unreachable") }
+    return end - start
+}
+
+fn bench_detect_type(input: string, iters: i64) i64 {
+    const start: i64 = __vela_clock_ns()
+    var i: i64 = 0
+    var sink: i64 = 0
+    for i < iters {
+        const t: string = json_detect_type(input)
+        sink = sink + strlen(t)
+        i = i + 1
+    }
+    const end: i64 = __vela_clock_ns()
+    if sink < 0 { println("unreachable") }
+    return end - start
+}
+
+fn bench_array_count(input: string, iters: i64) i64 {
+    const start: i64 = __vela_clock_ns()
+    var i: i64 = 0
+    var sink: i64 = 0
+    for i < iters {
+        sink = sink + json_array_count(input)
+        i = i + 1
+    }
+    const end: i64 = __vela_clock_ns()
+    if sink < 0 { println("unreachable") }
+    return end - start
+}
+
+// --- Pool handle benchmarks (parse once, query N times) ---
+
+fn bench_pool_object_get(input: string, key: string, iters: i64) i64 {
+    const pool: i64 = json_pool_parse(input)
+    const start: i64 = __vela_clock_ns()
+    var i: i64 = 0
+    var sink: i64 = 0
+    for i < iters {
+        const val: string = json_pool_object_get(input, pool, key)
+        sink = sink + strlen(val)
+        i = i + 1
+    }
+    const end: i64 = __vela_clock_ns()
+    if sink < 0 { println("unreachable") }
+    return end - start
+}
+
+fn bench_pool_object_count(input: string, iters: i64) i64 {
+    const pool: i64 = json_pool_parse(input)
+    const start: i64 = __vela_clock_ns()
+    var i: i64 = 0
+    var sink: i64 = 0
+    for i < iters {
+        sink = sink + json_pool_object_count(pool)
+        i = i + 1
+    }
+    const end: i64 = __vela_clock_ns()
+    if sink < 0 { println("unreachable") }
+    return end - start
+}
+
+fn bench_pool_array_count(input: string, iters: i64) i64 {
+    const pool: i64 = json_pool_parse(input)
+    const start: i64 = __vela_clock_ns()
+    var i: i64 = 0
+    var sink: i64 = 0
+    for i < iters {
+        sink = sink + json_pool_array_count(pool)
+        i = i + 1
+    }
+    const end: i64 = __vela_clock_ns()
+    if sink < 0 { println("unreachable") }
+    return end - start
+}
+
+// --- reporting ---
+
+fn report(label: string, len: i64, iters: i64, ns: i64) void {
+    var ns_per: i64 = 0
+    if iters > 0 { ns_per = ns / iters }
+    var mb_s: i64 = 0
+    if ns > 0 { mb_s = (len * iters * 1000) / ns }
+    println(cat4(
+        cat3(label, "  size=", i2s(len)),
+        cat3("B  iters=", i2s(iters), "  total="),
+        cat3(i2s(ns / 1000000), "ms  mean=", i2s(ns_per)),
+        cat3("ns  throughput=", i2s(mb_s), "MB/s")
+    ))
+}
+
+// --- warmup ---
+
+fn warmup(input: string, iters: i64) void {
+    var i: i64 = 0
+    for i < iters {
+        const ok: bool = json_validate(input)
+        if not ok { println("warmup fail") }
+        i = i + 1
+    }
+}
+
+// --- main ---
+
+fn main() i32 {
+    const small: string = small_payload()
+    const medium: string = medium_payload()
+    const large: string = large_payload()
+
+    println("=== Tier3 yyjson-pool JSON Benchmark ===")
+    println(cat3("small=", i2s(strlen(small)), "B"))
+    println(cat3("medium=", i2s(strlen(medium)), "B"))
+    println(cat3("large=", i2s(strlen(large)), "B"))
+    println("")
+
+    warmup(small, 200)
+    warmup(medium, 100)
+    warmup(large, 50)
+
+    const s_iters: i64 = 100000
+    const m_iters: i64 = 20000
+    const l_iters: i64 = 5000
+
+    // --- json_validate (skip-only, no pool) ---
+    println("--- validate (skip-only) ---")
+    report("validate/small ", strlen(small), s_iters, bench_validate(small, s_iters))
+    report("validate/medium", strlen(medium), m_iters, bench_validate(medium, m_iters))
+    report("validate/large ", strlen(large), l_iters, bench_validate(large, l_iters))
+    println("")
+
+    // --- json_skip_value (raw skip, no pool) ---
+    println("--- skip_value (raw skip) ---")
+    report("skip/small     ", strlen(small), s_iters, bench_skip_value(small, s_iters))
+    report("skip/medium    ", strlen(medium), m_iters, bench_skip_value(medium, m_iters))
+    report("skip/large     ", strlen(large), l_iters, bench_skip_value(large, l_iters))
+    println("")
+
+    // --- json_detect_type (first-byte only) ---
+    println("--- detect_type (first-byte) ---")
+    report("detect/small   ", strlen(small), s_iters, bench_detect_type(small, s_iters))
+    report("detect/medium  ", strlen(medium), m_iters, bench_detect_type(medium, m_iters))
+    report("detect/large   ", strlen(large), l_iters, bench_detect_type(large, l_iters))
+    println("")
+
+    // --- json_object_get (full pool parse + lookup) ---
+    println("--- object_get (pool parse + lookup) ---")
+    report("get/small      ", strlen(small), s_iters, bench_object_get(small, "name", s_iters))
+    report("get/medium     ", strlen(medium), m_iters, bench_object_get(medium, "name", m_iters))
+    report("get/large      ", strlen(large), l_iters, bench_object_get(large, "name", l_iters))
+    println("")
+
+    // Array benchmark: extract nodes array from large payload and count it
+    const nodes_json: string = json_object_get(large, "nodes")
+    const nlen: i64 = strlen(nodes_json)
+    if nlen > 0 {
+        println("--- array_count (pool parse + count) ---")
+        report("count/nodes    ", nlen, m_iters, bench_array_count(nodes_json, m_iters))
+        println("")
+    }
+
+    // --- Pool handle API (parse once, query many) ---
+    println("--- pool_object_get (pre-parsed, lookup only) ---")
+    report("pool_get/small ", strlen(small), s_iters, bench_pool_object_get(small, "name", s_iters))
+    report("pool_get/medium", strlen(medium), m_iters, bench_pool_object_get(medium, "name", m_iters))
+    report("pool_get/large ", strlen(large), l_iters, bench_pool_object_get(large, "name", l_iters))
+    println("")
+
+    println("--- pool_object_count (pre-parsed) ---")
+    report("pool_cnt/small ", strlen(small), s_iters, bench_pool_object_count(small, s_iters))
+    report("pool_cnt/medium", strlen(medium), m_iters, bench_pool_object_count(medium, m_iters))
+    report("pool_cnt/large ", strlen(large), l_iters, bench_pool_object_count(large, l_iters))
+    println("")
+
+    if nlen > 0 {
+        println("--- pool_array_count (pre-parsed) ---")
+        report("pool_arr/nodes ", nlen, m_iters, bench_pool_array_count(nodes_json, m_iters))
+        println("")
+    }
+
+    println("=== Done ===")
+    return 0
+}

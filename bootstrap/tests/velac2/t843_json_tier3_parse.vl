@@ -33,9 +33,17 @@
 // EXPECT: PASS reject_trailing_comma_skip_object
 // EXPECT: PASS reject_trailing_comma_skip_array
 // EXPECT: PASS reject_unknown_token
+// EXPECT: PASS pool_parse_and_type
+// EXPECT: PASS pool_object_get
+// EXPECT: PASS pool_object_count
+// EXPECT: PASS pool_object_keys
+// EXPECT: PASS pool_array_get
+// EXPECT: PASS pool_array_count
+// EXPECT: PASS pool_reuse
 
 fn println(s: string) void
 fn __vela_string_concat(a: string, b: string) string
+fn str_eq(a: string, b: string) i64
 fn json_detect_type(input: string) string
 fn json_parse_string(input: string) string
 fn json_parse_number(input: string) i64
@@ -51,7 +59,13 @@ fn json_skip_value(input: string, pos: i64) i64
 fn json_skip_object(input: string, pos: i64) i64
 fn json_skip_array(input: string, pos: i64) i64
 fn json_parse_value_at(input: string, pos: i64) string
-fn str_eq(a: string, b: string) i64
+fn json_pool_parse(input: string) i64
+fn json_pool_type(pool: i64) string
+fn json_pool_object_get(input: string, pool: i64, key: string) string
+fn json_pool_object_count(pool: i64) i64
+fn json_pool_object_keys(input: string, pool: i64) string
+fn json_pool_array_get(input: string, pool: i64, idx: i64) string
+fn json_pool_array_count(pool: i64) i64
 fn strlen(s: string) i64
 
 fn cat(a: string, b: string) string {
@@ -146,7 +160,7 @@ fn test_object_get_found() void {
 
 fn test_object_get_missing() void {
     const val: string = json_object_get("\{\"name\":\"Alice\"\}", "missing")
-    report_result("object_get_missing", val == "")
+    report_result("object_get_missing", strlen(val) == 0)
 }
 
 fn test_object_count() void {
@@ -243,6 +257,95 @@ fn test_reject_unknown_token() void {
     report_result("reject_unknown_token", ok1 == false and ok2 == false and ok3 == false)
 }
 
+// --- Pool handle API tests ---
+
+fn test_pool_parse_and_type() void {
+    const obj: string = "\{\"a\":1\}"
+    const pool: i64 = json_pool_parse(obj)
+    const typ: string = json_pool_type(pool)
+    if str_eq(typ, "object") == 1 {
+        println("PASS pool_parse_and_type")
+    } else {
+        println(cat("FAIL pool_parse_and_type got=", typ))
+    }
+}
+
+fn test_pool_object_get() void {
+    const input: string = "\{\"name\":\"alice\",\"age\":30\}"
+    const pool: i64 = json_pool_parse(input)
+    const v: string = json_pool_object_get(input, pool, "name")
+    if str_eq(v, "\"alice\"") == 1 {
+        println("PASS pool_object_get")
+    } else {
+        println(cat("FAIL pool_object_get got=", v))
+    }
+}
+
+fn test_pool_object_count() void {
+    const input: string = "\{\"a\":1,\"b\":2,\"c\":3\}"
+    const pool: i64 = json_pool_parse(input)
+    const c: i64 = json_pool_object_count(pool)
+    if c == 3 {
+        println("PASS pool_object_count")
+    } else {
+        println("FAIL pool_object_count")
+    }
+}
+
+fn test_pool_object_keys() void {
+    const input: string = "\{\"x\":1,\"y\":2\}"
+    const pool: i64 = json_pool_parse(input)
+    const k: string = json_pool_object_keys(input, pool)
+    if str_eq(k, "x,y") == 1 {
+        println("PASS pool_object_keys")
+    } else {
+        println(cat("FAIL pool_object_keys got=", k))
+    }
+}
+
+fn test_pool_array_get() void {
+    const input: string = "[10,20,30]"
+    const pool: i64 = json_pool_parse(input)
+    const v: string = json_pool_array_get(input, pool, 1)
+    if str_eq(v, "20") == 1 {
+        println("PASS pool_array_get")
+    } else {
+        println(cat("FAIL pool_array_get got=", v))
+    }
+}
+
+fn test_pool_array_count() void {
+    const input: string = "[1,2,3,4,5]"
+    const pool: i64 = json_pool_parse(input)
+    const c: i64 = json_pool_array_count(pool)
+    if c == 5 {
+        println("PASS pool_array_count")
+    } else {
+        println("FAIL pool_array_count")
+    }
+}
+
+fn test_pool_reuse() void {
+    const input: string = "\{\"a\":\"hello\",\"b\":\"world\"\}"
+    const pool: i64 = json_pool_parse(input)
+    const v1: string = json_pool_object_get(input, pool, "a")
+    const v2: string = json_pool_object_get(input, pool, "b")
+    const c: i64 = json_pool_object_count(pool)
+    if str_eq(v1, "\"hello\"") == 1 {
+        if str_eq(v2, "\"world\"") == 1 {
+            if c == 2 {
+                println("PASS pool_reuse")
+            } else {
+                println("FAIL pool_reuse count")
+            }
+        } else {
+            println(cat("FAIL pool_reuse b=", v2))
+        }
+    } else {
+        println(cat("FAIL pool_reuse a=", v1))
+    }
+}
+
 // --- main ---
 
 fn main() i32 {
@@ -276,5 +379,12 @@ fn main() i32 {
     test_reject_trailing_comma_skip_object()
     test_reject_trailing_comma_skip_array()
     test_reject_unknown_token()
+    test_pool_parse_and_type()
+    test_pool_object_get()
+    test_pool_object_count()
+    test_pool_object_keys()
+    test_pool_array_get()
+    test_pool_array_count()
+    test_pool_reuse()
     return 0
 }
