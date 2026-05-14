@@ -92,6 +92,47 @@ fn large_payload() string {
     )
 }
 
+// ~10KB payload: array of 8 cluster objects with deep nesting
+fn xlarge_payload() string {
+    const node: string = cat4(
+        "\{\"id\":1,\"host\":\"node-alpha-001.dc1.prod\",\"role\":\"ingest\",\"cpu\":32,\"mem\":256,\"disk\":2048,\"active\":true,",
+        "\"tags\":[\"hot\",\"blue\",\"primary\",\"fast\",\"ssd\"],\"metrics\":\{\"qps\":11000,\"lat_p50\":3,\"lat_p99\":18,\"err_rate\":0},",
+        "\"config\":\{\"max_conn\":8192,\"timeout\":30,\"retry\":3,\"batch\":512,\"compress\":true,\"tls\":true},",
+        "\"peers\":[\"n2\",\"n3\",\"n4\",\"n5\",\"n6\",\"n7\",\"n8\"],\"uptime\":864000,\"version\":\"3.14.159\"}"
+    )
+    const node2: string = cat4(
+        "\{\"id\":2,\"host\":\"node-beta-002.dc2.prod\",\"role\":\"query\",\"cpu\":64,\"mem\":512,\"disk\":4096,\"active\":true,",
+        "\"tags\":[\"warm\",\"green\",\"secondary\",\"balanced\",\"nvme\"],\"metrics\":\{\"qps\":8500,\"lat_p50\":5,\"lat_p99\":25,\"err_rate\":1},",
+        "\"config\":\{\"max_conn\":16384,\"timeout\":60,\"retry\":5,\"batch\":1024,\"compress\":true,\"tls\":true},",
+        "\"peers\":[\"n1\",\"n3\",\"n4\",\"n5\",\"n6\",\"n7\",\"n8\"],\"uptime\":720000,\"version\":\"3.14.160\"}"
+    )
+    const node3: string = cat4(
+        "\{\"id\":3,\"host\":\"node-gamma-003.dc1.prod\",\"role\":\"archive\",\"cpu\":16,\"mem\":128,\"disk\":16384,\"active\":true,",
+        "\"tags\":[\"cold\",\"blue\",\"archive\",\"hdd\",\"bulk\"],\"metrics\":\{\"qps\":2100,\"lat_p50\":22,\"lat_p99\":88,\"err_rate\":0},",
+        "\"config\":\{\"max_conn\":2048,\"timeout\":120,\"retry\":10,\"batch\":4096,\"compress\":false,\"tls\":true},",
+        "\"peers\":[\"n1\",\"n2\",\"n4\",\"n5\",\"n6\",\"n7\",\"n8\"],\"uptime\":950000,\"version\":\"3.14.158\"}"
+    )
+    const node4: string = cat4(
+        "\{\"id\":4,\"host\":\"node-delta-004.dc2.prod\",\"role\":\"ingest\",\"cpu\":32,\"mem\":256,\"disk\":2048,\"active\":false,",
+        "\"tags\":[\"hot\",\"green\",\"standby\",\"fast\",\"ssd\"],\"metrics\":\{\"qps\":0,\"lat_p50\":0,\"lat_p99\":0,\"err_rate\":0},",
+        "\"config\":\{\"max_conn\":8192,\"timeout\":30,\"retry\":3,\"batch\":512,\"compress\":true,\"tls\":true},",
+        "\"peers\":[\"n1\",\"n2\",\"n3\",\"n5\",\"n6\",\"n7\",\"n8\"],\"uptime\":0,\"version\":\"3.14.159\"}"
+    )
+    const cluster: string = cat4(
+        "\{\"cluster\":\"analytics-mega\",\"version\":42,\"region\":\"us-west-2\",\"tier\":\"platinum\",",
+        "\"settings\":\{\"replication\":3,\"shards\":128,\"max_batch\":65536,\"gc_interval\":3600,\"snapshot\":true},",
+        "\"topology\":\{\"racks\":[\"r1\",\"r2\",\"r3\",\"r4\"],\"zones\":[\"a\",\"b\",\"c\"],\"dc\":[\"dc1\",\"dc2\"]},",
+        "\"nodes\":["
+    )
+    const tail: string = cat4(
+        "],\"pipelines\":[\{\"name\":\"events\",\"enabled\":true,\"input\":\"kafka\",\"output\":\"s3\",\"steps\":[\"parse\",\"validate\",\"enrich\",\"route\",\"store\",\"compact\",\"archive\"]},",
+        "\{\"name\":\"sessions\",\"enabled\":true,\"input\":\"kinesis\",\"output\":\"redshift\",\"steps\":[\"scan\",\"dedupe\",\"group\",\"aggregate\",\"store\",\"ship\",\"notify\"]},",
+        "\{\"name\":\"metrics\",\"enabled\":true,\"input\":\"prometheus\",\"output\":\"tsdb\",\"steps\":[\"scrape\",\"downsample\",\"store\",\"alert\"]}],",
+        "\"limits\":\{\"max_clients\":100000,\"max_jobs\":500000,\"max_batch\":8192,\"max_memory\":1073741824,\"max_disk\":10995116277760}}"
+    )
+    return cat(cat(cluster, cat(cat(node, cat(",", node2)), cat(cat(",", node3), cat(",", node4)))), tail)
+}
+
 // --- benchmark runners ---
 
 fn bench_validate(input: string, iters: i64) i64 {
@@ -284,20 +325,24 @@ fn main() i32 {
     const small: string = small_payload()
     const medium: string = medium_payload()
     const large: string = large_payload()
+    const xlarge: string = xlarge_payload()
 
     println("=== Tier3 yyjson-pool JSON Benchmark ===")
     println(cat3("small=", i2s(strlen(small)), "B"))
     println(cat3("medium=", i2s(strlen(medium)), "B"))
     println(cat3("large=", i2s(strlen(large)), "B"))
+    println(cat3("xlarge=", i2s(strlen(xlarge)), "B"))
     println("")
 
     warmup(small, 200)
     warmup(medium, 100)
     warmup(large, 50)
+    warmup(xlarge, 20)
 
     const s_iters: i64 = 100000
     const m_iters: i64 = 20000
     const l_iters: i64 = 5000
+    const xl_iters: i64 = 2000
 
     // --- json_validate (skip-only, no pool) ---
     println("--- validate (skip-only) ---")
@@ -360,12 +405,14 @@ fn main() i32 {
     report("indexed/small  ", strlen(small), s_iters, bench_indexed_parse(small, s_iters))
     report("indexed/medium ", strlen(medium), m_iters, bench_indexed_parse(medium, m_iters))
     report("indexed/large  ", strlen(large), l_iters, bench_indexed_parse(large, l_iters))
+    report("indexed/xlarge ", strlen(xlarge), xl_iters, bench_indexed_parse(xlarge, xl_iters))
     println("")
 
     println("--- SCALAR parse (comparison baseline) ---")
     report("scalar/small   ", strlen(small), s_iters, bench_scalar_parse(small, s_iters))
     report("scalar/medium  ", strlen(medium), m_iters, bench_scalar_parse(medium, m_iters))
     report("scalar/large   ", strlen(large), l_iters, bench_scalar_parse(large, l_iters))
+    report("scalar/xlarge  ", strlen(xlarge), xl_iters, bench_scalar_parse(xlarge, xl_iters))
     println("")
 
     println("--- indexed_pool_object_get (pre-parsed, lookup only) ---")
