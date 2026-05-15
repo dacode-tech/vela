@@ -1,0 +1,449 @@
+// stdlib/encoding/json/tier3/parse_onepass.vl — Single-pass JSON pool parser (D1)
+//
+// yyjson-inspired: walks input once, dispatches on each byte, writes pool
+// nodes immediately. No structural positions array, no second pass.
+//
+// Uses existing .ll helpers for pool writes (Y1-Y4) and a direct byte read
+// (__json_read_byte). The parser state machine itself is pure Vela.
+
+fn __vela_page_alloc(size: i64) i64
+fn __tui_buf_store(buf: i64, offset: i64, value: i64) void
+fn __tui_buf_load(buf: i64, offset: i64) i64
+fn strlen(s: string) u64
+
+// Direct byte read (json_pool_write.ll — D1)
+fn __json_read_byte(input: string, pos: i64) i64
+
+// Pool operations (json_pool_write.ll — Y1)
+fn __json_pool_push(pool_base: i64, tag: i64, payload: i64) i64
+fn __json_pool_init(pool_base: i64, capacity: i64, input_len: i64) void
+fn __json_pool_set_root(pool_base: i64, root_idx: i64) void
+
+// Combined operations (json_pool_write.ll — Y2)
+fn __json_open_container(pool: i64, ctx: i64, depth_ptr: i64, type_tag: i64) i64
+fn __json_close_container(pool: i64, ctx: i64, depth_ptr: i64, type_code: i64) i64
+fn __json_push_string(pool: i64, ctx: i64, depth_ptr: i64, str_start: i64, str_len: i64, is_key: i64) void
+
+// Scalar fast path (json_pool_write.ll — Y4)
+fn __json_parse_scalar_fast(input: string, pool: i64, from: i64, to: i64) i64
+
+// Depth operations (json_pool_write.ll)
+fn __json_depth_load(depth_ptr: i64) i64
+fn __json_depth_store(depth_ptr: i64, val: i64) void
+fn __json_ctx_inc_count(ctx_base: i64, depth: i64) void
+
+// =====================================================================
+// Constants
+// =====================================================================
+
+fn OP_T_NULL() i64 { return 0 }
+fn OP_T_BOOL() i64 { return 1 }
+fn OP_T_NUMBER() i64 { return 2 }
+fn OP_T_STRING() i64 { return 3 }
+fn OP_T_ARRAY() i64 { return 4 }
+fn OP_T_OBJECT() i64 { return 5 }
+fn OP_T_KEY() i64 { return 6 }
+
+fn OP_POOL_HEADER() i64 { return 32 }
+fn OP_NODE_SIZE() i64 { return 16 }
+fn OP_STACK_MAX() i64 { return 256 }
+
+// =====================================================================
+// Byte classification helpers (inline-friendly, no .ll needed)
+// =====================================================================
+
+fn op_is_ws(ch: i64) bool {
+    if ch == 32 { return true }
+    if ch == 9 { return true }
+    if ch == 10 { return true }
+    if ch == 13 { return true }
+    return false
+}
+
+fn op_is_digit(ch: i64) bool {
+    if ch >= 48 {
+        if ch <= 57 { return true }
+    }
+    return false
+}
+
+// =====================================================================
+// Whitespace skip — per-byte for D1, replaced by SIMD in D2
+// =====================================================================
+
+fn op_skip_ws(input: string, pos: i64, len: i64) i64 {
+    var p: i64 = pos
+    for p < len {
+        const ch: i64 = __json_read_byte(input, p)
+        if not op_is_ws(ch) { return p }
+        p = p + 1
+    }
+    return p
+}
+
+// =====================================================================
+// String scan — find closing quote, handling backslash escapes.
+// Returns position AFTER the closing quote.
+// =====================================================================
+
+fn op_skip_string(input: string, pos: i64, len: i64) i64 {
+    // pos points at opening '"'; scan from pos+1
+    var p: i64 = pos + 1
+    for p < len {
+        const ch: i64 = __json_read_byte(input, p)
+        if ch == 34 { return p + 1 }
+        if ch == 92 {
+            // Backslash escape — skip next byte
+            p = p + 2
+            continue
+        }
+        p = p + 1
+    }
+    return p
+}
+
+// =====================================================================
+// Scalar value scan — find end of a number/bool/null token.
+// Returns position of first non-scalar byte (ws, comma, bracket, etc.)
+// =====================================================================
+
+fn op_find_scalar_end(input: string, pos: i64, len: i64) i64 {
+    var p: i64 = pos
+    for p < len {
+        const ch: i64 = __json_read_byte(input, p)
+        if ch == 44 { return p }
+        if ch == 125 { return p }
+        if ch == 93 { return p }
+        if op_is_ws(ch) { return p }
+        p = p + 1
+    }
+    return p
+}
+
+// =====================================================================
+// Single-pass parser — the core yyjson-inspired state machine
+// =====================================================================
+
+pub fn json_pool_parse_onepass(input: string) i64 {
+    const len_u: u64 = strlen(input)
+    const input_len: i64 = len_u
+
+    // Allocate pool
+    var pool_cap: i64 = input_len + 1
+    if pool_cap < 64 { pool_cap = 64 }
+    const pool_size: i64 = OP_POOL_HEADER() + (pool_cap * OP_NODE_SIZE())
+    const ctx_size: i64 = OP_STACK_MAX() * 24
+    const depth_size: i64 = 8
+    const total: i64 = pool_size + ctx_size + depth_size
+
+    const mem: i64 = __vela_page_alloc(total)
+    const pool: i64 = mem
+    const ctx: i64 = mem + pool_size
+    const depth_ptr: i64 = ctx + ctx_size
+
+    __json_pool_init(pool, pool_cap, input_len)
+    __json_depth_store(depth_ptr, 0)
+
+    // Skip leading whitespace
+    var pos: i64 = op_skip_ws(input, 0, input_len)
+    if pos >= input_len {
+        // Empty input → push null
+        __json_pool_push(pool, OP_T_NULL(), 0)
+        __json_pool_set_root(pool, 0)
+        return pool
+    }
+
+    const first: i64 = __json_read_byte(input, pos)
+
+    // Top-level scalar (not object or array)
+    if first != 123 {
+        if first != 91 {
+            if first == 34 {
+                // Top-level string
+                const str_end: i64 = op_skip_string(input, pos, input_len)
+                const str_start: i64 = pos + 1
+                const str_len: i64 = str_end - pos - 2
+                __json_push_string(pool, ctx, depth_ptr, str_start, str_len, 0)
+            } else {
+                // Top-level number/bool/null
+                const sc_end: i64 = op_find_scalar_end(input, pos, input_len)
+                __json_parse_scalar_fast(input, pool, pos, sc_end)
+            }
+            __json_pool_set_root(pool, 0)
+            return pool
+        }
+    }
+
+    // Top-level container
+    if first == 123 {
+        __json_open_container(pool, ctx, depth_ptr, OP_T_OBJECT())
+    } else {
+        __json_open_container(pool, ctx, depth_ptr, OP_T_ARRAY())
+    }
+    __json_pool_set_root(pool, 0)
+    pos = pos + 1
+
+    // State: expect_key tracks whether we're awaiting a key (in objects)
+    // We determine this from the container type at current depth
+
+    for pos < input_len {
+        pos = op_skip_ws(input, pos, input_len)
+        if pos >= input_len { break }
+
+        const ch: i64 = __json_read_byte(input, pos)
+
+        // Close bracket/brace
+        if ch == 125 {
+            // '}'
+            __json_close_container(pool, ctx, depth_ptr, OP_T_OBJECT())
+            pos = pos + 1
+            // After closing, skip comma if present
+            pos = op_skip_ws(input, pos, input_len)
+            if pos < input_len {
+                const after: i64 = __json_read_byte(input, pos)
+                if after == 44 { pos = pos + 1 }
+            }
+            continue
+        }
+        if ch == 93 {
+            // ']'
+            __json_close_container(pool, ctx, depth_ptr, OP_T_ARRAY())
+            pos = pos + 1
+            // After closing, skip comma if present
+            pos = op_skip_ws(input, pos, input_len)
+            if pos < input_len {
+                const after: i64 = __json_read_byte(input, pos)
+                if after == 44 { pos = pos + 1 }
+            }
+            continue
+        }
+
+        // Check if we're in an object (expect key) or array (expect value)
+        const depth: i64 = __json_depth_load(depth_ptr)
+        if depth == 0 { break }
+        const parent_depth: i64 = depth - 1
+        const parent_node: i64 = __json_ctx_get_node(ctx, parent_depth)
+        const parent_tag: i64 = __json_pool_get_tag(pool, parent_node)
+        const parent_type: i64 = parent_tag % 256
+
+        if parent_type == OP_T_OBJECT() {
+            // Object context: expect "key": value
+            if ch == 34 {
+                // Parse key string
+                const key_end: i64 = op_skip_string(input, pos, input_len)
+                const key_start: i64 = pos + 1
+                const key_len: i64 = key_end - pos - 2
+                __json_push_string(pool, ctx, depth_ptr, key_start, key_len, 1)
+                pos = key_end
+
+                // Skip whitespace and colon
+                pos = op_skip_ws(input, pos, input_len)
+                if pos < input_len {
+                    const colon: i64 = __json_read_byte(input, pos)
+                    if colon == 58 { pos = pos + 1 }
+                }
+
+                // Skip whitespace before value
+                pos = op_skip_ws(input, pos, input_len)
+                if pos >= input_len { break }
+
+                // Parse value
+                const val_ch: i64 = __json_read_byte(input, pos)
+                pos = op_parse_value(input, input_len, pool, ctx, depth_ptr, pos, val_ch)
+
+                // Skip comma
+                pos = op_skip_ws(input, pos, input_len)
+                if pos < input_len {
+                    const comma: i64 = __json_read_byte(input, pos)
+                    if comma == 44 { pos = pos + 1 }
+                }
+            } else {
+                // Unexpected byte in object — skip
+                pos = pos + 1
+            }
+        } else {
+            // Array context: expect value
+            pos = op_parse_value(input, input_len, pool, ctx, depth_ptr, pos, ch)
+
+            // Skip comma
+            pos = op_skip_ws(input, pos, input_len)
+            if pos < input_len {
+                const comma: i64 = __json_read_byte(input, pos)
+                if comma == 44 { pos = pos + 1 }
+            }
+        }
+    }
+
+    return pool
+}
+
+// ctx helpers needed for parent-type check (reimported for this file)
+fn __json_ctx_get_node(ctx_base: i64, depth: i64) i64
+fn __json_pool_get_tag(pool_base: i64, idx: i64) i64
+
+// =====================================================================
+// Parse a single value at pos, return position after the value.
+// Handles: { [ " true false null numbers
+// =====================================================================
+
+fn op_parse_value(input: string, len: i64, pool: i64, ctx: i64, depth_ptr: i64, pos: i64, ch: i64) i64 {
+    if ch == 123 {
+        // '{'
+        __json_open_container(pool, ctx, depth_ptr, OP_T_OBJECT())
+        return pos + 1
+    }
+    if ch == 91 {
+        // '['
+        __json_open_container(pool, ctx, depth_ptr, OP_T_ARRAY())
+        return pos + 1
+    }
+    if ch == 34 {
+        // '"' — string value
+        const str_end: i64 = op_skip_string(input, pos, len)
+        const str_start: i64 = pos + 1
+        const str_len: i64 = str_end - pos - 2
+        __json_push_string(pool, ctx, depth_ptr, str_start, str_len, 0)
+        return str_end
+    }
+
+    // Scalar: number, bool, or null
+    const sc_end: i64 = op_find_scalar_end(input, pos, len)
+    __json_parse_scalar_fast(input, pool, pos, sc_end)
+    // Increment parent count for scalar
+    const depth: i64 = __json_depth_load(depth_ptr)
+    if depth > 0 {
+        __json_ctx_inc_count(ctx, depth - 1)
+    }
+    return sc_end
+}
+
+// =====================================================================
+// Workspace-cached variant — reuses allocation across parses
+// =====================================================================
+
+pub fn json_pool_parse_onepass_ws(input: string, ws: i64) i64 {
+    const len_u: u64 = strlen(input)
+    const input_len: i64 = len_u
+
+    // Bounds check — fall back to fresh alloc if input too large
+    const max_len: i64 = __tui_buf_load(ws, 0)
+    if input_len > max_len {
+        return json_pool_parse_onepass(input)
+    }
+
+    // Load pre-computed region pointers from workspace header
+    // Note: onepass doesn't need si_handle (no structural scan)
+    const pool: i64 = __tui_buf_load(ws, 16)
+    const ctx: i64 = __tui_buf_load(ws, 24)
+    const depth_ptr: i64 = __tui_buf_load(ws, 32)
+    const pool_cap: i64 = __tui_buf_load(ws, 40)
+
+    __json_pool_init(pool, pool_cap, input_len)
+    __json_depth_store(depth_ptr, 0)
+
+    // Skip leading whitespace
+    var pos: i64 = op_skip_ws(input, 0, input_len)
+    if pos >= input_len {
+        __json_pool_push(pool, OP_T_NULL(), 0)
+        __json_pool_set_root(pool, 0)
+        return pool
+    }
+
+    const first: i64 = __json_read_byte(input, pos)
+
+    // Top-level scalar
+    if first != 123 {
+        if first != 91 {
+            if first == 34 {
+                const str_end: i64 = op_skip_string(input, pos, input_len)
+                const str_start: i64 = pos + 1
+                const str_len: i64 = str_end - pos - 2
+                __json_push_string(pool, ctx, depth_ptr, str_start, str_len, 0)
+            } else {
+                const sc_end: i64 = op_find_scalar_end(input, pos, input_len)
+                __json_parse_scalar_fast(input, pool, pos, sc_end)
+            }
+            __json_pool_set_root(pool, 0)
+            return pool
+        }
+    }
+
+    // Top-level container
+    if first == 123 {
+        __json_open_container(pool, ctx, depth_ptr, OP_T_OBJECT())
+    } else {
+        __json_open_container(pool, ctx, depth_ptr, OP_T_ARRAY())
+    }
+    __json_pool_set_root(pool, 0)
+    pos = pos + 1
+
+    for pos < input_len {
+        pos = op_skip_ws(input, pos, input_len)
+        if pos >= input_len { break }
+
+        const ch: i64 = __json_read_byte(input, pos)
+
+        if ch == 125 {
+            __json_close_container(pool, ctx, depth_ptr, OP_T_OBJECT())
+            pos = pos + 1
+            pos = op_skip_ws(input, pos, input_len)
+            if pos < input_len {
+                const after: i64 = __json_read_byte(input, pos)
+                if after == 44 { pos = pos + 1 }
+            }
+            continue
+        }
+        if ch == 93 {
+            __json_close_container(pool, ctx, depth_ptr, OP_T_ARRAY())
+            pos = pos + 1
+            pos = op_skip_ws(input, pos, input_len)
+            if pos < input_len {
+                const after: i64 = __json_read_byte(input, pos)
+                if after == 44 { pos = pos + 1 }
+            }
+            continue
+        }
+
+        const depth: i64 = __json_depth_load(depth_ptr)
+        if depth == 0 { break }
+        const parent_depth: i64 = depth - 1
+        const parent_node: i64 = __json_ctx_get_node(ctx, parent_depth)
+        const parent_tag: i64 = __json_pool_get_tag(pool, parent_node)
+        const parent_type: i64 = parent_tag % 256
+
+        if parent_type == OP_T_OBJECT() {
+            if ch == 34 {
+                const key_end: i64 = op_skip_string(input, pos, input_len)
+                const key_start: i64 = pos + 1
+                const key_len: i64 = key_end - pos - 2
+                __json_push_string(pool, ctx, depth_ptr, key_start, key_len, 1)
+                pos = key_end
+                pos = op_skip_ws(input, pos, input_len)
+                if pos < input_len {
+                    const colon: i64 = __json_read_byte(input, pos)
+                    if colon == 58 { pos = pos + 1 }
+                }
+                pos = op_skip_ws(input, pos, input_len)
+                if pos >= input_len { break }
+                const val_ch: i64 = __json_read_byte(input, pos)
+                pos = op_parse_value(input, input_len, pool, ctx, depth_ptr, pos, val_ch)
+                pos = op_skip_ws(input, pos, input_len)
+                if pos < input_len {
+                    const comma: i64 = __json_read_byte(input, pos)
+                    if comma == 44 { pos = pos + 1 }
+                }
+            } else {
+                pos = pos + 1
+            }
+        } else {
+            pos = op_parse_value(input, input_len, pool, ctx, depth_ptr, pos, ch)
+            pos = op_skip_ws(input, pos, input_len)
+            if pos < input_len {
+                const comma: i64 = __json_read_byte(input, pos)
+                if comma == 44 { pos = pos + 1 }
+            }
+        }
+    }
+
+    return pool
+}

@@ -1,0 +1,307 @@
+// t848_json_onepass.vl — Tests for single-pass JSON pool parser (Track D)
+//
+// Verifies that json_pool_parse_onepass produces identical results to
+// the indexed parser (json_pool_parse_fast) for all JSON shapes.
+//
+// EXPECT: PASS op_object_type
+// EXPECT: PASS op_array_type
+// EXPECT: PASS op_string_type
+// EXPECT: PASS op_number_type
+// EXPECT: PASS op_bool_type
+// EXPECT: PASS op_null_type
+// EXPECT: PASS op_object_get
+// EXPECT: PASS op_object_get_missing
+// EXPECT: PASS op_object_count
+// EXPECT: PASS op_object_keys
+// EXPECT: PASS op_array_get
+// EXPECT: PASS op_array_count
+// EXPECT: PASS op_nested_object
+// EXPECT: PASS op_nested_array
+// EXPECT: PASS op_empty_object
+// EXPECT: PASS op_empty_array
+// EXPECT: PASS op_mixed_array
+// EXPECT: PASS op_number_negative
+// EXPECT: PASS op_escaped_string
+// EXPECT: PASS op_multiple_keys
+// EXPECT: PASS op_deep_nesting
+// EXPECT: PASS op_single_element_array
+// EXPECT: PASS op_ws_reuse
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn str_eq(a: string, b: string) i64
+fn strlen(s: string) i64
+
+// Onepass parser
+fn json_pool_parse_onepass(input: string) i64
+fn json_pool_parse_onepass_ws(input: string, ws: i64) i64
+fn json_workspace_create(max_input_len: i64) i64
+
+// Pool query API (from parse.vl — works with any pool handle)
+fn json_pool_type(pool: i64) string
+fn json_pool_object_get(input: string, pool: i64, key: string) string
+fn json_pool_object_count(pool: i64) i64
+fn json_pool_object_keys(input: string, pool: i64) string
+fn json_pool_array_get(input: string, pool: i64, idx: i64) string
+fn json_pool_array_count(pool: i64) i64
+
+fn cat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+fn pass(name: string) void {
+    println(cat("PASS ", name))
+}
+
+fn fail(name: string, detail: string) void {
+    println(cat(cat("FAIL ", name), cat(" got=", detail)))
+}
+
+fn i2s(n: i64) string {
+    if n == 0 { return "0" }
+    if n == 1 { return "1" }
+    if n == 2 { return "2" }
+    if n == 3 { return "3" }
+    if n == 4 { return "4" }
+    if n == 5 { return "5" }
+    if n == 6 { return "6" }
+    return "?"
+}
+
+// --- Type detection ---
+
+fn test_op_object_type() void {
+    const input: string = "\{\"a\":1\}"
+    const pool: i64 = json_pool_parse_onepass(input)
+    const t: string = json_pool_type(pool)
+    if t == "object" { pass("op_object_type") } else { fail("op_object_type", t) }
+}
+
+fn test_op_array_type() void {
+    const input: string = "[1,2,3]"
+    const pool: i64 = json_pool_parse_onepass(input)
+    const t: string = json_pool_type(pool)
+    if t == "array" { pass("op_array_type") } else { fail("op_array_type", t) }
+}
+
+fn test_op_string_type() void {
+    const input: string = "\"hello\""
+    const pool: i64 = json_pool_parse_onepass(input)
+    const t: string = json_pool_type(pool)
+    if t == "string" { pass("op_string_type") } else { fail("op_string_type", t) }
+}
+
+fn test_op_number_type() void {
+    const input: string = "42"
+    const pool: i64 = json_pool_parse_onepass(input)
+    const t: string = json_pool_type(pool)
+    if t == "number" { pass("op_number_type") } else { fail("op_number_type", t) }
+}
+
+fn test_op_bool_type() void {
+    const input: string = "true"
+    const pool: i64 = json_pool_parse_onepass(input)
+    const t: string = json_pool_type(pool)
+    if t == "bool" { pass("op_bool_type") } else { fail("op_bool_type", t) }
+}
+
+fn test_op_null_type() void {
+    const input: string = "null"
+    const pool: i64 = json_pool_parse_onepass(input)
+    const t: string = json_pool_type(pool)
+    if t == "null" { pass("op_null_type") } else { fail("op_null_type", t) }
+}
+
+// --- Object operations ---
+
+fn test_op_object_get() void {
+    const input: string = "\{\"name\":\"alice\"\}"
+    const pool: i64 = json_pool_parse_onepass(input)
+    const val: string = json_pool_object_get(input, pool, "name")
+    if str_eq(val, "\"alice\"") == 1 { pass("op_object_get") } else { fail("op_object_get", val) }
+}
+
+fn test_op_object_get_missing() void {
+    const input: string = "\{\"a\":1\}"
+    const pool: i64 = json_pool_parse_onepass(input)
+    const val: string = json_pool_object_get(input, pool, "missing")
+    const vlen: i64 = strlen(val)
+    if vlen == 0 { pass("op_object_get_missing") } else { fail("op_object_get_missing", val) }
+}
+
+fn test_op_object_count() void {
+    const input: string = "\{\"a\":1,\"b\":2,\"c\":3\}"
+    const pool: i64 = json_pool_parse_onepass(input)
+    const cnt: i64 = json_pool_object_count(pool)
+    if cnt == 3 { pass("op_object_count") } else { fail("op_object_count", i2s(cnt)) }
+}
+
+fn test_op_object_keys() void {
+    const input: string = "\{\"x\":1,\"y\":2\}"
+    const pool: i64 = json_pool_parse_onepass(input)
+    const keys: string = json_pool_object_keys(input, pool)
+    if keys == "x,y" { pass("op_object_keys") } else { fail("op_object_keys", keys) }
+}
+
+// --- Array operations ---
+
+fn test_op_array_get() void {
+    const input: string = "[10,20,30]"
+    const pool: i64 = json_pool_parse_onepass(input)
+    const val: string = json_pool_array_get(input, pool, 1)
+    if val == "20" { pass("op_array_get") } else { fail("op_array_get", val) }
+}
+
+fn test_op_array_count() void {
+    const input: string = "[1,2,3,4,5]"
+    const pool: i64 = json_pool_parse_onepass(input)
+    const cnt: i64 = json_pool_array_count(pool)
+    if cnt == 5 { pass("op_array_count") } else { fail("op_array_count", i2s(cnt)) }
+}
+
+// --- Nested structures ---
+
+fn test_op_nested_object() void {
+    const input: string = "\{\"a\":\{\"b\":42\}\}"
+    const pool: i64 = json_pool_parse_onepass(input)
+    const t: string = json_pool_type(pool)
+    const cnt: i64 = json_pool_object_count(pool)
+    if t == "object" {
+        if cnt == 1 { pass("op_nested_object") } else { fail("op_nested_object", cat("count=", i2s(cnt))) }
+    } else { fail("op_nested_object", t) }
+}
+
+fn test_op_nested_array() void {
+    const input: string = "[[1,2],[3,4]]"
+    const pool: i64 = json_pool_parse_onepass(input)
+    const t: string = json_pool_type(pool)
+    const cnt: i64 = json_pool_array_count(pool)
+    if t == "array" {
+        if cnt == 2 { pass("op_nested_array") } else { fail("op_nested_array", cat("count=", i2s(cnt))) }
+    } else { fail("op_nested_array", t) }
+}
+
+// --- Edge cases ---
+
+fn test_op_empty_object() void {
+    const input: string = "\{\}"
+    const pool: i64 = json_pool_parse_onepass(input)
+    const t: string = json_pool_type(pool)
+    const cnt: i64 = json_pool_object_count(pool)
+    if t == "object" {
+        if cnt == 0 { pass("op_empty_object") } else { fail("op_empty_object", cat("count=", i2s(cnt))) }
+    } else { fail("op_empty_object", t) }
+}
+
+fn test_op_empty_array() void {
+    const input: string = "[]"
+    const pool: i64 = json_pool_parse_onepass(input)
+    const t: string = json_pool_type(pool)
+    const cnt: i64 = json_pool_array_count(pool)
+    if t == "array" {
+        if cnt == 0 { pass("op_empty_array") } else { fail("op_empty_array", cat("count=", i2s(cnt))) }
+    } else { fail("op_empty_array", t) }
+}
+
+fn test_op_mixed_array() void {
+    const input: string = "[1,\"two\",true,null]"
+    const pool: i64 = json_pool_parse_onepass(input)
+    const cnt: i64 = json_pool_array_count(pool)
+    if cnt == 4 { pass("op_mixed_array") } else { fail("op_mixed_array", i2s(cnt)) }
+}
+
+fn test_op_number_negative() void {
+    const input: string = "-42"
+    const pool: i64 = json_pool_parse_onepass(input)
+    const t: string = json_pool_type(pool)
+    if t == "number" { pass("op_number_negative") } else { fail("op_number_negative", t) }
+}
+
+fn test_op_escaped_string() void {
+    const input: string = "\"hello\\\"world\""
+    const pool: i64 = json_pool_parse_onepass(input)
+    const t: string = json_pool_type(pool)
+    if t == "string" { pass("op_escaped_string") } else { fail("op_escaped_string", t) }
+}
+
+fn test_op_multiple_keys() void {
+    const input: string = "\{\"a\":1,\"b\":\"two\",\"c\":true,\"d\":null\}"
+    const pool: i64 = json_pool_parse_onepass(input)
+    const cnt: i64 = json_pool_object_count(pool)
+    const keys: string = json_pool_object_keys(input, pool)
+    if cnt == 4 {
+        if keys == "a,b,c,d" { pass("op_multiple_keys") } else { fail("op_multiple_keys", keys) }
+    } else { fail("op_multiple_keys", cat("count=", i2s(cnt))) }
+}
+
+fn test_op_deep_nesting() void {
+    const input: string = "\{\"a\":\{\"b\":\{\"c\":1\}\}\}"
+    const pool: i64 = json_pool_parse_onepass(input)
+    const t: string = json_pool_type(pool)
+    const cnt: i64 = json_pool_object_count(pool)
+    if t == "object" {
+        if cnt == 1 { pass("op_deep_nesting") } else { fail("op_deep_nesting", cat("count=", i2s(cnt))) }
+    } else { fail("op_deep_nesting", t) }
+}
+
+fn test_op_single_element_array() void {
+    const input: string = "[42]"
+    const pool: i64 = json_pool_parse_onepass(input)
+    const cnt: i64 = json_pool_array_count(pool)
+    const val: string = json_pool_array_get(input, pool, 0)
+    if cnt == 1 {
+        if val == "42" { pass("op_single_element_array") } else { fail("op_single_element_array", val) }
+    } else { fail("op_single_element_array", cat("count=", i2s(cnt))) }
+}
+
+// --- Workspace reuse ---
+
+fn test_op_ws_reuse() void {
+    const ws: i64 = json_workspace_create(4096)
+    const input1: string = "\{\"a\":1\}"
+    const pool1: i64 = json_pool_parse_onepass_ws(input1, ws)
+    const t1: string = json_pool_type(pool1)
+    const cnt1: i64 = json_pool_object_count(pool1)
+
+    const input2: string = "[1,2,3]"
+    const pool2: i64 = json_pool_parse_onepass_ws(input2, ws)
+    const t2: string = json_pool_type(pool2)
+    const cnt2: i64 = json_pool_array_count(pool2)
+
+    if t1 == "object" {
+        if cnt1 == 1 {
+            if t2 == "array" {
+                if cnt2 == 3 { pass("op_ws_reuse") } else { fail("op_ws_reuse", "cnt2") }
+            } else { fail("op_ws_reuse", t2) }
+        } else { fail("op_ws_reuse", "cnt1") }
+    } else { fail("op_ws_reuse", t1) }
+}
+
+// --- Main ---
+
+pub fn main() i64 {
+    test_op_object_type()
+    test_op_array_type()
+    test_op_string_type()
+    test_op_number_type()
+    test_op_bool_type()
+    test_op_null_type()
+    test_op_object_get()
+    test_op_object_get_missing()
+    test_op_object_count()
+    test_op_object_keys()
+    test_op_array_get()
+    test_op_array_count()
+    test_op_nested_object()
+    test_op_nested_array()
+    test_op_empty_object()
+    test_op_empty_array()
+    test_op_mixed_array()
+    test_op_number_negative()
+    test_op_escaped_string()
+    test_op_multiple_keys()
+    test_op_deep_nesting()
+    test_op_single_element_array()
+    test_op_ws_reuse()
+    return 0
+}

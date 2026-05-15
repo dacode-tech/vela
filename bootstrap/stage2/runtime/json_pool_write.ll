@@ -406,6 +406,18 @@ done:
 }
 
 ; =====================================================================
+; D1: Direct byte read — avoids __tui_str_byte indirection
+; =====================================================================
+
+; Read one byte from input at position pos, return as i64.
+define i64 @__json_read_byte(ptr %input, i64 %pos) {
+  %ptr = getelementptr i8, ptr %input, i64 %pos
+  %byte = load i8, ptr %ptr
+  %result = zext i8 %byte to i64
+  ret i64 %result
+}
+
+; =====================================================================
 ; Y4: Fast-path scalar parsing — eliminate per-byte function call overhead
 ; =====================================================================
 
