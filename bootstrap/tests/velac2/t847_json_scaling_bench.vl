@@ -16,6 +16,8 @@ fn json_pool_parse(input: string) i64
 fn json_pool_parse_fast(input: string) i64
 fn json_workspace_create(max_input_len: i64) i64
 fn json_pool_parse_ws(input: string, ws: i64) i64
+fn json_pool_parse_onepass(input: string) i64
+fn json_pool_parse_onepass_ws(input: string, ws: i64) i64
 fn json_pool_object_count(pool: i64) i64
 fn json_pool_array_count(pool: i64) i64
 fn json_pool_type(pool: i64) string
@@ -154,6 +156,34 @@ fn bench_scalar(input: string, iters: i64) i64 {
     return end - start
 }
 
+fn bench_onepass(input: string, iters: i64) i64 {
+    const start: i64 = __vela_clock_ns()
+    var i: i64 = 0
+    var sink: i64 = 0
+    for i < iters {
+        const pool: i64 = json_pool_parse_onepass(input)
+        sink = sink + json_pool_array_count(pool)
+        i = i + 1
+    }
+    const end: i64 = __vela_clock_ns()
+    if sink < 0 { println("unreachable") }
+    return end - start
+}
+
+fn bench_onepass_ws(input: string, ws: i64, iters: i64) i64 {
+    const start: i64 = __vela_clock_ns()
+    var i: i64 = 0
+    var sink: i64 = 0
+    for i < iters {
+        const pool: i64 = json_pool_parse_onepass_ws(input, ws)
+        sink = sink + json_pool_array_count(pool)
+        i = i + 1
+    }
+    const end: i64 = __vela_clock_ns()
+    if sink < 0 { println("unreachable") }
+    return end - start
+}
+
 // Phase profiling: SIMD scan only (no pool build)
 fn bench_scan_only(input: string, iters: i64) i64 {
     const start: i64 = __vela_clock_ns()
@@ -270,6 +300,20 @@ fn main() i32 {
     report("scl/2KB ", len2k, i2k, bench_scalar(p2k, i2k))
     report("scl/10KB", len10k, i10k, bench_scalar(p10k, i10k))
     report("scl/50KB", len50k, i50k, bench_scalar(p50k, i50k))
+    println("")
+
+    // === Onepass parser (single-pass, SIMD ws+string skip) ===
+    println("--- ONEPASS (single-pass, SIMD ws+str) ---")
+    report("op/2KB  ", len2k, i2k, bench_onepass(p2k, i2k))
+    report("op/10KB ", len10k, i10k, bench_onepass(p10k, i10k))
+    report("op/50KB ", len50k, i50k, bench_onepass(p50k, i50k))
+    println("")
+
+    println("--- ONEPASS+WS (cached workspace) ---")
+    const ws2: i64 = json_workspace_create(60000)
+    report("opws/2KB ", len2k, i2k, bench_onepass_ws(p2k, ws2, i2k))
+    report("opws/10KB", len10k, i10k, bench_onepass_ws(p10k, ws2, i10k))
+    report("opws/50KB", len50k, i50k, bench_onepass_ws(p50k, ws2, i50k))
     println("")
 
     // === Phase profiling: scan vs build ===

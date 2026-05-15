@@ -28,6 +28,8 @@ fn json_pool_parse(input: string) i64
 fn json_pool_parse_fast(input: string) i64
 fn json_workspace_create(max_input_len: i64) i64
 fn json_pool_parse_ws(input: string, ws: i64) i64
+fn json_pool_parse_onepass(input: string) i64
+fn json_pool_parse_onepass_ws(input: string, ws: i64) i64
 fn json_pool_object_get(input: string, pool: i64, key: string) string
 fn json_pool_object_count(pool: i64) i64
 fn json_pool_array_count(pool: i64) i64
@@ -294,6 +296,36 @@ fn bench_scalar_parse(input: string, iters: i64) i64 {
     return end - start
 }
 
+// --- Onepass parser benchmarks (single-pass, SIMD ws+string skip) ---
+
+fn bench_onepass_parse(input: string, iters: i64) i64 {
+    const start: i64 = __vela_clock_ns()
+    var i: i64 = 0
+    var sink: i64 = 0
+    for i < iters {
+        const pool: i64 = json_pool_parse_onepass(input)
+        sink = sink + json_pool_object_count(pool)
+        i = i + 1
+    }
+    const end: i64 = __vela_clock_ns()
+    if sink < 0 { println("unreachable") }
+    return end - start
+}
+
+fn bench_onepass_ws(input: string, ws: i64, iters: i64) i64 {
+    const start: i64 = __vela_clock_ns()
+    var i: i64 = 0
+    var sink: i64 = 0
+    for i < iters {
+        const pool: i64 = json_pool_parse_onepass_ws(input, ws)
+        sink = sink + json_pool_object_count(pool)
+        i = i + 1
+    }
+    const end: i64 = __vela_clock_ns()
+    if sink < 0 { println("unreachable") }
+    return end - start
+}
+
 fn bench_indexed_object_get(input: string, key: string, iters: i64) i64 {
     const pool: i64 = json_pool_parse_fast(input)
     const start: i64 = __vela_clock_ns()
@@ -438,6 +470,23 @@ fn main() i32 {
     report("scalar/medium  ", strlen(medium), m_iters, bench_scalar_parse(medium, m_iters))
     report("scalar/large   ", strlen(large), l_iters, bench_scalar_parse(large, l_iters))
     report("scalar/xlarge  ", strlen(xlarge), xl_iters, bench_scalar_parse(xlarge, xl_iters))
+    println("")
+
+    // --- Onepass parser (single-pass, SIMD ws+string skip) ---
+    println("--- ONEPASS parse (single-pass, SIMD ws+str) ---")
+    report("onepass/small  ", strlen(small), s_iters, bench_onepass_parse(small, s_iters))
+    report("onepass/medium ", strlen(medium), m_iters, bench_onepass_parse(medium, m_iters))
+    report("onepass/large  ", strlen(large), l_iters, bench_onepass_parse(large, l_iters))
+    report("onepass/xlarge ", strlen(xlarge), xl_iters, bench_onepass_parse(xlarge, xl_iters))
+    println("")
+
+    // --- Onepass + workspace (cached allocation) ---
+    const ws2: i64 = json_workspace_create(3000)
+    println("--- ONEPASS+WS parse (cached workspace) ---")
+    report("onepass_ws/sml ", strlen(small), s_iters, bench_onepass_ws(small, ws2, s_iters))
+    report("onepass_ws/med ", strlen(medium), m_iters, bench_onepass_ws(medium, ws2, m_iters))
+    report("onepass_ws/lrg ", strlen(large), l_iters, bench_onepass_ws(large, ws2, l_iters))
+    report("onepass_ws/xl  ", strlen(xlarge), xl_iters, bench_onepass_ws(xlarge, ws2, xl_iters))
     println("")
 
     println("--- indexed_pool_object_get (pre-parsed, lookup only) ---")
