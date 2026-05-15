@@ -55,42 +55,6 @@ fn OP_NODE_SIZE() i64 { return 16 }
 fn OP_STACK_MAX() i64 { return 256 }
 
 // =====================================================================
-// Byte classification helpers (inline-friendly, no .ll needed)
-// =====================================================================
-
-fn op_is_ws(ch: i64) bool {
-    if ch == 32 { return true }
-    if ch == 9 { return true }
-    if ch == 10 { return true }
-    if ch == 13 { return true }
-    return false
-}
-
-fn op_is_digit(ch: i64) bool {
-    if ch >= 48 {
-        if ch <= 57 { return true }
-    }
-    return false
-}
-
-// =====================================================================
-// Whitespace skip — SIMD-accelerated (D2)
-// =====================================================================
-
-fn op_skip_ws(input: string, pos: i64, len: i64) i64 {
-    return __json_skip_ws(input, pos, len)
-}
-
-// =====================================================================
-// String scan — SIMD-accelerated (D3)
-// Returns position AFTER the closing quote.
-// =====================================================================
-
-fn op_skip_string(input: string, pos: i64, len: i64) i64 {
-    return __json_skip_string(input, pos, len)
-}
-
-// =====================================================================
 // Scalar value scan — find end of a number/bool/null token.
 // Returns position of first non-scalar byte (ws, comma, bracket, etc.)
 // =====================================================================
@@ -102,7 +66,10 @@ fn op_find_scalar_end(input: string, pos: i64, len: i64) i64 {
         if ch == 44 { return p }
         if ch == 125 { return p }
         if ch == 93 { return p }
-        if op_is_ws(ch) { return p }
+        if ch == 32 { return p }
+        if ch == 9 { return p }
+        if ch == 10 { return p }
+        if ch == 13 { return p }
         p = p + 1
     }
     return p
@@ -133,7 +100,7 @@ pub fn json_pool_parse_onepass(input: string) i64 {
     __json_depth_store(depth_ptr, 0)
 
     // Skip leading whitespace
-    var pos: i64 = op_skip_ws(input, 0, input_len)
+    var pos: i64 = __json_skip_ws(input, 0, input_len)
     if pos >= input_len {
         // Empty input → push null
         __json_pool_push(pool, OP_T_NULL(), 0)
@@ -148,7 +115,7 @@ pub fn json_pool_parse_onepass(input: string) i64 {
         if first != 91 {
             if first == 34 {
                 // Top-level string
-                const str_end: i64 = op_skip_string(input, pos, input_len)
+                const str_end: i64 = __json_skip_string(input, pos, input_len)
                 const str_start: i64 = pos + 1
                 const str_len: i64 = str_end - pos - 2
                 __json_push_string(pool, ctx, depth_ptr, str_start, str_len, 0)
@@ -175,7 +142,7 @@ pub fn json_pool_parse_onepass(input: string) i64 {
     // We determine this from the container type at current depth
 
     for pos < input_len {
-        pos = op_skip_ws(input, pos, input_len)
+        pos = __json_skip_ws(input, pos, input_len)
         if pos >= input_len { break }
 
         const ch: i64 = __json_read_byte(input, pos)
@@ -186,7 +153,7 @@ pub fn json_pool_parse_onepass(input: string) i64 {
             __json_close_container(pool, ctx, depth_ptr, OP_T_OBJECT())
             pos = pos + 1
             // After closing, skip comma if present
-            pos = op_skip_ws(input, pos, input_len)
+            pos = __json_skip_ws(input, pos, input_len)
             if pos < input_len {
                 const after: i64 = __json_read_byte(input, pos)
                 if after == 44 { pos = pos + 1 }
@@ -198,7 +165,7 @@ pub fn json_pool_parse_onepass(input: string) i64 {
             __json_close_container(pool, ctx, depth_ptr, OP_T_ARRAY())
             pos = pos + 1
             // After closing, skip comma if present
-            pos = op_skip_ws(input, pos, input_len)
+            pos = __json_skip_ws(input, pos, input_len)
             if pos < input_len {
                 const after: i64 = __json_read_byte(input, pos)
                 if after == 44 { pos = pos + 1 }
@@ -218,21 +185,21 @@ pub fn json_pool_parse_onepass(input: string) i64 {
             // Object context: expect "key": value
             if ch == 34 {
                 // Parse key string
-                const key_end: i64 = op_skip_string(input, pos, input_len)
+                const key_end: i64 = __json_skip_string(input, pos, input_len)
                 const key_start: i64 = pos + 1
                 const key_len: i64 = key_end - pos - 2
                 __json_push_string(pool, ctx, depth_ptr, key_start, key_len, 1)
                 pos = key_end
 
                 // Skip whitespace and colon
-                pos = op_skip_ws(input, pos, input_len)
+                pos = __json_skip_ws(input, pos, input_len)
                 if pos < input_len {
                     const colon: i64 = __json_read_byte(input, pos)
                     if colon == 58 { pos = pos + 1 }
                 }
 
                 // Skip whitespace before value
-                pos = op_skip_ws(input, pos, input_len)
+                pos = __json_skip_ws(input, pos, input_len)
                 if pos >= input_len { break }
 
                 // Parse value
@@ -240,7 +207,7 @@ pub fn json_pool_parse_onepass(input: string) i64 {
                 pos = op_parse_value(input, input_len, pool, ctx, depth_ptr, pos, val_ch)
 
                 // Skip comma
-                pos = op_skip_ws(input, pos, input_len)
+                pos = __json_skip_ws(input, pos, input_len)
                 if pos < input_len {
                     const comma: i64 = __json_read_byte(input, pos)
                     if comma == 44 { pos = pos + 1 }
@@ -254,7 +221,7 @@ pub fn json_pool_parse_onepass(input: string) i64 {
             pos = op_parse_value(input, input_len, pool, ctx, depth_ptr, pos, ch)
 
             // Skip comma
-            pos = op_skip_ws(input, pos, input_len)
+            pos = __json_skip_ws(input, pos, input_len)
             if pos < input_len {
                 const comma: i64 = __json_read_byte(input, pos)
                 if comma == 44 { pos = pos + 1 }
@@ -287,7 +254,7 @@ fn op_parse_value(input: string, len: i64, pool: i64, ctx: i64, depth_ptr: i64, 
     }
     if ch == 34 {
         // '"' — string value
-        const str_end: i64 = op_skip_string(input, pos, len)
+        const str_end: i64 = __json_skip_string(input, pos, len)
         const str_start: i64 = pos + 1
         const str_len: i64 = str_end - pos - 2
         __json_push_string(pool, ctx, depth_ptr, str_start, str_len, 0)
@@ -330,7 +297,7 @@ pub fn json_pool_parse_onepass_ws(input: string, ws: i64) i64 {
     __json_depth_store(depth_ptr, 0)
 
     // Skip leading whitespace
-    var pos: i64 = op_skip_ws(input, 0, input_len)
+    var pos: i64 = __json_skip_ws(input, 0, input_len)
     if pos >= input_len {
         __json_pool_push(pool, OP_T_NULL(), 0)
         __json_pool_set_root(pool, 0)
@@ -343,7 +310,7 @@ pub fn json_pool_parse_onepass_ws(input: string, ws: i64) i64 {
     if first != 123 {
         if first != 91 {
             if first == 34 {
-                const str_end: i64 = op_skip_string(input, pos, input_len)
+                const str_end: i64 = __json_skip_string(input, pos, input_len)
                 const str_start: i64 = pos + 1
                 const str_len: i64 = str_end - pos - 2
                 __json_push_string(pool, ctx, depth_ptr, str_start, str_len, 0)
@@ -366,7 +333,7 @@ pub fn json_pool_parse_onepass_ws(input: string, ws: i64) i64 {
     pos = pos + 1
 
     for pos < input_len {
-        pos = op_skip_ws(input, pos, input_len)
+        pos = __json_skip_ws(input, pos, input_len)
         if pos >= input_len { break }
 
         const ch: i64 = __json_read_byte(input, pos)
@@ -374,7 +341,7 @@ pub fn json_pool_parse_onepass_ws(input: string, ws: i64) i64 {
         if ch == 125 {
             __json_close_container(pool, ctx, depth_ptr, OP_T_OBJECT())
             pos = pos + 1
-            pos = op_skip_ws(input, pos, input_len)
+            pos = __json_skip_ws(input, pos, input_len)
             if pos < input_len {
                 const after: i64 = __json_read_byte(input, pos)
                 if after == 44 { pos = pos + 1 }
@@ -384,7 +351,7 @@ pub fn json_pool_parse_onepass_ws(input: string, ws: i64) i64 {
         if ch == 93 {
             __json_close_container(pool, ctx, depth_ptr, OP_T_ARRAY())
             pos = pos + 1
-            pos = op_skip_ws(input, pos, input_len)
+            pos = __json_skip_ws(input, pos, input_len)
             if pos < input_len {
                 const after: i64 = __json_read_byte(input, pos)
                 if after == 44 { pos = pos + 1 }
@@ -401,21 +368,21 @@ pub fn json_pool_parse_onepass_ws(input: string, ws: i64) i64 {
 
         if parent_type == OP_T_OBJECT() {
             if ch == 34 {
-                const key_end: i64 = op_skip_string(input, pos, input_len)
+                const key_end: i64 = __json_skip_string(input, pos, input_len)
                 const key_start: i64 = pos + 1
                 const key_len: i64 = key_end - pos - 2
                 __json_push_string(pool, ctx, depth_ptr, key_start, key_len, 1)
                 pos = key_end
-                pos = op_skip_ws(input, pos, input_len)
+                pos = __json_skip_ws(input, pos, input_len)
                 if pos < input_len {
                     const colon: i64 = __json_read_byte(input, pos)
                     if colon == 58 { pos = pos + 1 }
                 }
-                pos = op_skip_ws(input, pos, input_len)
+                pos = __json_skip_ws(input, pos, input_len)
                 if pos >= input_len { break }
                 const val_ch: i64 = __json_read_byte(input, pos)
                 pos = op_parse_value(input, input_len, pool, ctx, depth_ptr, pos, val_ch)
-                pos = op_skip_ws(input, pos, input_len)
+                pos = __json_skip_ws(input, pos, input_len)
                 if pos < input_len {
                     const comma: i64 = __json_read_byte(input, pos)
                     if comma == 44 { pos = pos + 1 }
@@ -425,7 +392,7 @@ pub fn json_pool_parse_onepass_ws(input: string, ws: i64) i64 {
             }
         } else {
             pos = op_parse_value(input, input_len, pool, ctx, depth_ptr, pos, ch)
-            pos = op_skip_ws(input, pos, input_len)
+            pos = __json_skip_ws(input, pos, input_len)
             if pos < input_len {
                 const comma: i64 = __json_read_byte(input, pos)
                 if comma == 44 { pos = pos + 1 }
