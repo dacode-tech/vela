@@ -10,6 +10,8 @@
 ;
 ; velac2 ABI: all parameters and return values are i64.
 
+declare i64 @llvm.cttz.i64(i64, i1 immarg)
+
 ; =====================================================================
 ; Pool operations
 ; =====================================================================
@@ -415,6 +417,181 @@ define i64 @__json_read_byte(ptr %input, i64 %pos) {
   %byte = load i8, ptr %ptr
   %result = zext i8 %byte to i64
   ret i64 %result
+}
+
+; =====================================================================
+; D2: SIMD whitespace skip — skip ws in 16-byte chunks
+; =====================================================================
+
+; Skip whitespace starting at pos, return position of first non-ws byte.
+; Uses SIMD for 16-byte chunks; falls back to scalar for tail.
+; Whitespace: space(32), tab(9), newline(10), cr(13).
+define i64 @__json_skip_ws(ptr %input, i64 %pos, i64 %len) {
+entry:
+  ; Need at least 16 bytes remaining for SIMD
+  %avail = sub i64 %len, %pos
+  %can_simd = icmp uge i64 %avail, 16
+  br i1 %can_simd, label %simd_loop, label %scalar_loop
+
+simd_loop:
+  %sp = phi i64 [ %pos, %entry ], [ %sp_next, %simd_continue ]
+  %addr = getelementptr i8, ptr %input, i64 %sp
+  %vec = load <16 x i8>, ptr %addr, align 1
+
+  ; Compare against each whitespace byte
+  %cmp_sp  = icmp eq <16 x i8> %vec, splat(i8 32)
+  %cmp_tab = icmp eq <16 x i8> %vec, splat(i8 9)
+  %cmp_nl  = icmp eq <16 x i8> %vec, splat(i8 10)
+  %cmp_cr  = icmp eq <16 x i8> %vec, splat(i8 13)
+
+  ; OR: any byte that IS whitespace
+  %ws1 = or <16 x i1> %cmp_sp, %cmp_tab
+  %ws2 = or <16 x i1> %ws1, %cmp_nl
+  %ws_mask = or <16 x i1> %ws2, %cmp_cr
+
+  ; Invert: non-ws positions have bit set
+  %non_ws = xor <16 x i1> %ws_mask, splat(i1 true)
+  %bits = bitcast <16 x i1> %non_ws to i16
+  %bits64 = zext i16 %bits to i64
+
+  ; If any non-ws found, compute offset
+  %has_nonws = icmp ne i64 %bits64, 0
+  br i1 %has_nonws, label %found_simd, label %simd_continue
+
+found_simd:
+  %tz = call i64 @llvm.cttz.i64(i64 %bits64, i1 true)
+  %result_simd = add i64 %sp, %tz
+  ret i64 %result_simd
+
+simd_continue:
+  %sp_next = add i64 %sp, 16
+  %rem = sub i64 %len, %sp_next
+  %still_simd = icmp uge i64 %rem, 16
+  br i1 %still_simd, label %simd_loop, label %scalar_loop
+
+scalar_loop:
+  %p = phi i64 [ %pos, %entry ], [ %sp_next, %simd_continue ], [ %p_next, %scalar_cont ]
+  %done = icmp uge i64 %p, %len
+  br i1 %done, label %ret_end, label %scalar_check
+
+scalar_check:
+  %bptr = getelementptr i8, ptr %input, i64 %p
+  %byte = load i8, ptr %bptr
+  %b32 = zext i8 %byte to i64
+  %is_sp = icmp eq i64 %b32, 32
+  %is_tab = icmp eq i64 %b32, 9
+  %is_nl = icmp eq i64 %b32, 10
+  %is_cr = icmp eq i64 %b32, 13
+  %ws_a = or i1 %is_sp, %is_tab
+  %ws_b = or i1 %ws_a, %is_nl
+  %is_ws = or i1 %ws_b, %is_cr
+  br i1 %is_ws, label %scalar_cont, label %ret_pos
+
+scalar_cont:
+  %p_next = add i64 %p, 1
+  br label %scalar_loop
+
+ret_pos:
+  ret i64 %p
+
+ret_end:
+  ret i64 %len
+}
+
+; =====================================================================
+; D3: SIMD string skip — scan for closing quote in 16-byte chunks
+; =====================================================================
+
+; Skip a string starting at pos (pos = position of opening '"').
+; Returns position AFTER the closing quote.
+; Handles backslash escapes: \X skips 2 bytes.
+define i64 @__json_skip_string(ptr %input, i64 %pos, i64 %len) {
+entry:
+  ; Start scanning after the opening quote
+  %start = add i64 %pos, 1
+  br label %dispatch
+
+dispatch:
+  %cur = phi i64 [ %start, %entry ], [ %after_esc, %do_escape ], [ %sc_after_esc, %sc_escape ]
+  ; Guard: if escape advanced past end, return len
+  %oob = icmp uge i64 %cur, %len
+  br i1 %oob, label %ret_end, label %dispatch_ok
+
+dispatch_ok:
+  %avail = sub i64 %len, %cur
+  %can_simd = icmp uge i64 %avail, 16
+  br i1 %can_simd, label %simd_loop, label %scalar_loop
+
+simd_loop:
+  %sp = phi i64 [ %cur, %dispatch_ok ], [ %sp_next, %simd_advance ]
+  %addr = getelementptr i8, ptr %input, i64 %sp
+  %vec = load <16 x i8>, ptr %addr, align 1
+
+  ; Compare against quote(34) and backslash(92)
+  %cmp_quote = icmp eq <16 x i8> %vec, splat(i8 34)
+  %cmp_bs    = icmp eq <16 x i8> %vec, splat(i8 92)
+  %special = or <16 x i1> %cmp_quote, %cmp_bs
+  %bits = bitcast <16 x i1> %special to i16
+  %bits64 = zext i16 %bits to i64
+
+  %has_special = icmp ne i64 %bits64, 0
+  br i1 %has_special, label %check_special, label %simd_advance
+
+simd_advance:
+  %sp_next = add i64 %sp, 16
+  %rem = sub i64 %len, %sp_next
+  %still_simd = icmp uge i64 %rem, 16
+  br i1 %still_simd, label %simd_loop, label %scalar_tail
+
+scalar_tail:
+  br label %scalar_loop
+
+check_special:
+  %tz = call i64 @llvm.cttz.i64(i64 %bits64, i1 true)
+  %hit_pos = add i64 %sp, %tz
+  %hit_ptr = getelementptr i8, ptr %input, i64 %hit_pos
+  %hit_byte = load i8, ptr %hit_ptr
+  %is_quote = icmp eq i8 %hit_byte, 34
+  br i1 %is_quote, label %ret_quote, label %do_escape
+
+ret_quote:
+  %rq = add i64 %hit_pos, 1
+  ret i64 %rq
+
+do_escape:
+  ; Skip backslash + escaped char, re-enter dispatch
+  %after_esc = add i64 %hit_pos, 2
+  br label %dispatch
+
+scalar_loop:
+  %p = phi i64 [ %cur, %dispatch_ok ], [ %sp_next, %scalar_tail ], [ %p_next, %sc_cont ]
+  %pdone = icmp uge i64 %p, %len
+  br i1 %pdone, label %ret_end, label %sc_check
+
+sc_check:
+  %bp = getelementptr i8, ptr %input, i64 %p
+  %ch = load i8, ptr %bp
+  %isq = icmp eq i8 %ch, 34
+  br i1 %isq, label %sc_found, label %sc_bs
+
+sc_bs:
+  %is_bs = icmp eq i8 %ch, 92
+  br i1 %is_bs, label %sc_escape, label %sc_cont
+
+sc_escape:
+  %sc_after_esc = add i64 %p, 2
+  br label %dispatch
+
+sc_cont:
+  %p_next = add i64 %p, 1
+  br label %scalar_loop
+
+sc_found:
+  %rf = add i64 %p, 1
+  ret i64 %rf
+
+ret_end:
+  ret i64 %len
 }
 
 ; =====================================================================

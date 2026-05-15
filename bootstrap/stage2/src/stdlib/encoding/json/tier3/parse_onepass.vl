@@ -14,6 +14,12 @@ fn strlen(s: string) u64
 // Direct byte read (json_pool_write.ll — D1)
 fn __json_read_byte(input: string, pos: i64) i64
 
+// SIMD whitespace skip (json_pool_write.ll — D2)
+fn __json_skip_ws(input: string, pos: i64, len: i64) i64
+
+// SIMD string skip (json_pool_write.ll — D3)
+fn __json_skip_string(input: string, pos: i64, len: i64) i64
+
 // Pool operations (json_pool_write.ll — Y1)
 fn __json_pool_push(pool_base: i64, tag: i64, payload: i64) i64
 fn __json_pool_init(pool_base: i64, capacity: i64, input_len: i64) void
@@ -68,38 +74,20 @@ fn op_is_digit(ch: i64) bool {
 }
 
 // =====================================================================
-// Whitespace skip — per-byte for D1, replaced by SIMD in D2
+// Whitespace skip — SIMD-accelerated (D2)
 // =====================================================================
 
 fn op_skip_ws(input: string, pos: i64, len: i64) i64 {
-    var p: i64 = pos
-    for p < len {
-        const ch: i64 = __json_read_byte(input, p)
-        if not op_is_ws(ch) { return p }
-        p = p + 1
-    }
-    return p
+    return __json_skip_ws(input, pos, len)
 }
 
 // =====================================================================
-// String scan — find closing quote, handling backslash escapes.
+// String scan — SIMD-accelerated (D3)
 // Returns position AFTER the closing quote.
 // =====================================================================
 
 fn op_skip_string(input: string, pos: i64, len: i64) i64 {
-    // pos points at opening '"'; scan from pos+1
-    var p: i64 = pos + 1
-    for p < len {
-        const ch: i64 = __json_read_byte(input, p)
-        if ch == 34 { return p + 1 }
-        if ch == 92 {
-            // Backslash escape — skip next byte
-            p = p + 2
-            continue
-        }
-        p = p + 1
-    }
-    return p
+    return __json_skip_string(input, pos, len)
 }
 
 // =====================================================================
