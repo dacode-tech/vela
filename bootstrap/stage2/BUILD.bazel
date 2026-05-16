@@ -662,6 +662,20 @@ llc_object(
     visibility = ["//bootstrap:__subpackages__"],
 )
 
+# Profile accumulator: deduplicates stack traces, builds ProfileData (DEC-054, P1-B)
+vela_library(
+    name = "prof_accum_ll",
+    srcs = ["src/stdlib/prof_accum.vl"],
+    compiler = ":velac2_frozen",
+)
+
+llc_object(
+    name = "s2rt_prof_accum",
+    src = ":prof_accum_ll",
+    extra_flags = ["-relocation-model=pic"],
+    visibility = ["//bootstrap:__subpackages__"],
+)
+
 # FFI bridge for JSON benchmark: wraps cJSON + yyjson C libraries (B4)
 genrule(
     name = "s2rt_json_ffi_bridge",
@@ -806,6 +820,7 @@ filegroup(
         ":s2rt_bench_clock",
         ":s2rt_prof_unwind",
         ":s2rt_prof_cpu",
+        ":s2rt_prof_accum",
         # DEC-039 pf-4d-A: isolated_dispatch_shims removed here.
         # stage2_lib now provides the real velac2-compiled
         # __vela_isolated_dispatch_call / register_module symbols;
@@ -849,6 +864,7 @@ filegroup(
         ":s2rt_bench_clock",
         ":s2rt_prof_unwind",
         ":s2rt_prof_cpu",
+        ":s2rt_prof_accum",
         # DEC-039 pf-4d-A: shim KEPT here because tests using this
         # filegroup don't link stage2_lib (e.g. t630/t632 — codegen
         # smoke tests that declare @isolated foreign blocks but never
@@ -894,6 +910,7 @@ filegroup(
         ":s2rt_bench_clock",
         ":s2rt_prof_unwind",
         ":s2rt_prof_cpu",
+        ":s2rt_prof_accum",
         ":s2rt_isolated_dispatch_shims",
         ":s2rt_isolated_worker_main_shim",
     ],

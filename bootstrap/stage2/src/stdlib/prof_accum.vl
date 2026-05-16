@@ -1,0 +1,328 @@
+// prof_accum.vl — CPU profile accumulator (DEC-054, P1-B)
+//
+// Reads raw samples from the P1-A ring buffer, deduplicates identical
+// stack traces via hash map, resolves addresses to symbol names, and
+// returns aggregated ProfileData suitable for pprof export (P1-C).
+//
+// Data layout (all in page-allocated i64 buffers):
+//
+// ProfileData header (at prof_data base):
+//   [0] num_unique_stacks   — number of unique stack traces
+//   [1] total_samples       — total sample count
+//   [2] stacks_buf          — ptr to StackEntry array
+//   [3] strings_buf         — ptr to string table buffer
+//   [4] num_strings         — number of strings in table
+//
+// StackEntry (each entry is 34 i64 values at stacks_buf + entry_idx*34):
+//   [0]    count             — number of times this stack was seen
+//   [1]    depth             — number of frames
+//   [2..33] addrs[0..31]    — return addresses (up to 32 frames)
+//
+// String table (at strings_buf, each entry is 2 i64):
+//   [i*2]   = raw address
+//   [i*2+1] = resolved Vela string ptr for that address
+
+fn __vela_prof_cpu_sample_count() i64
+fn __vela_prof_cpu_read_sample(idx: i64, buf: i64) i64
+fn __vela_prof_resolve_addr(addr: i64) string
+fn __vela_page_alloc(size: i64) i64
+fn __tui_buf_store(buf: i64, offset: i64, val: i64) void
+fn __tui_buf_load(buf: i64, offset: i64) i64
+fn __vela_i64_to_string(n: i64) string
+fn __vela_string_concat(a: string, b: string) string
+fn println(s: string) void
+fn strlen(s: string) u64
+
+// __tui_buf_load/store use BYTE offsets. These wrappers use i64 SLOT indices.
+fn i64_load(buf: i64, idx: i64) i64 {
+    return __tui_buf_load(buf, idx * 8)
+}
+
+fn i64_store(buf: i64, idx: i64, val: i64) void {
+    __tui_buf_store(buf, idx * 8, val)
+}
+
+// FNV-1a hash of a stack trace (depth addresses)
+fn stack_hash(buf: i64, depth: i64) i64 {
+    var h: i64 = -3750763034362895579  // 0xCBF29CE484222325 (FNV offset basis)
+    var i: i64 = 0
+    for i < depth {
+        const addr: i64 = i64_load(buf, i)
+        // XOR each byte of the address then multiply by FNV prime
+        h = h ^ addr
+        h = h * 1099511628211
+        i = i + 1
+    }
+    return h
+}
+
+// Compare two stack traces for equality
+fn stacks_equal(buf_a: i64, buf_b: i64, depth: i64) i64 {
+    var i: i64 = 0
+    for i < depth {
+        const a: i64 = i64_load(buf_a, i)
+        const b: i64 = i64_load(buf_b, i)
+        if a != b {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+// Hash map for stack deduplication.
+// Open-addressing with linear probing.
+// Layout: map_buf has capacity slots, each slot is 2 i64:
+//   [slot*2 + 0] = stack_entry_index (0 = empty, 1-based index)
+//   [slot*2 + 1] = hash value
+fn map_find_or_insert(
+    map_buf: i64,
+    map_cap: i64,
+    stacks_buf: i64,
+    hash: i64,
+    sample_buf: i64,
+    sample_depth: i64
+) i64 {
+    const mask: i64 = map_cap - 1
+    var slot: i64 = hash & mask
+    var i: i64 = 0
+    for i < map_cap {
+        const entry_idx: i64 = i64_load(map_buf, slot * 2)
+        if entry_idx == 0 {
+            // Empty slot — not found
+            return 0 - 1  // -1 signals "not found, insert here"
+        }
+        const slot_hash: i64 = i64_load(map_buf, slot * 2 + 1)
+        if slot_hash == hash {
+            // Hash match — compare stacks
+            const real_idx: i64 = entry_idx - 1
+            const entry_base: i64 = real_idx * 34
+            const entry_depth: i64 = i64_load(stacks_buf, entry_base + 1)
+            if entry_depth == sample_depth {
+                // Compare frame addresses (entry addrs start at offset 2)
+                const entry_addrs: i64 = stacks_buf + (entry_base + 2) * 8
+                const eq: i64 = stacks_equal(entry_addrs, sample_buf, sample_depth)
+                if eq == 1 {
+                    return real_idx
+                }
+            }
+        }
+        slot = (slot + 1) & mask
+        i = i + 1
+    }
+    return 0 - 1
+}
+
+fn map_insert(map_buf: i64, map_cap: i64, hash: i64, entry_idx_1based: i64) void {
+    const mask: i64 = map_cap - 1
+    var slot: i64 = hash & mask
+    var i: i64 = 0
+    for i < map_cap {
+        const existing: i64 = i64_load(map_buf, slot * 2)
+        if existing == 0 {
+            i64_store(map_buf, slot * 2, entry_idx_1based)
+            i64_store(map_buf, slot * 2 + 1, hash)
+            return
+        }
+        slot = (slot + 1) & mask
+        i = i + 1
+    }
+}
+
+// Build aggregated profile from raw ring buffer samples.
+// Returns base pointer to ProfileData header.
+pub fn prof_cpu_snapshot() i64 {
+    const total: i64 = __vela_prof_cpu_sample_count()
+    if total == 0 {
+        // Return empty profile
+        const hdr: i64 = __vela_page_alloc(40)
+        i64_store(hdr, 0, 0)  // num_unique
+        i64_store(hdr, 1, 0)  // total_samples
+        i64_store(hdr, 2, 0)  // stacks_buf
+        i64_store(hdr, 3, 0)  // strings_buf
+        i64_store(hdr, 4, 0)  // num_strings
+        return hdr
+    }
+
+    // Cap samples to ring size for processing
+    var max_samples: i64 = total
+    if max_samples > 4096 {
+        max_samples = 4096
+    }
+
+    // Allocate hash map: power-of-2 capacity >= 4 * max_samples (25% load factor max)
+    var map_cap: i64 = 1024
+    for map_cap < max_samples * 4 {
+        map_cap = map_cap * 2
+    }
+    const map_buf: i64 = __vela_page_alloc(map_cap * 2 * 8)
+
+    // Allocate stacks buffer: worst case = max_samples unique stacks * 34 i64
+    var max_unique: i64 = max_samples
+    if max_unique > 4096 {
+        max_unique = 4096
+    }
+    const stacks_buf: i64 = __vela_page_alloc(max_unique * 34 * 8)
+
+    // Temp buffer for reading one sample (32 frames)
+    const sample_buf: i64 = __vela_page_alloc(256)
+
+    var num_unique: i64 = 0
+    var processed: i64 = 0
+    var idx: i64 = 0
+
+    // Only process the most recent ring_size samples if total > 4096
+    var start_idx: i64 = 0
+    if total > 4096 {
+        start_idx = total - 4096
+    }
+    idx = start_idx
+
+    for idx < total {
+        const depth: i64 = __vela_prof_cpu_read_sample(idx, sample_buf)
+        if depth > 0 {
+            const h: i64 = stack_hash(sample_buf, depth)
+            const found: i64 = map_find_or_insert(
+                map_buf, map_cap, stacks_buf, h, sample_buf, depth
+            )
+            if found >= 0 {
+                // Existing entry — increment count
+                const entry_base: i64 = found * 34
+                const old_count: i64 = i64_load(stacks_buf, entry_base)
+                i64_store(stacks_buf, entry_base, old_count + 1)
+            } else {
+                // New unique stack — add entry
+                if num_unique < max_unique {
+                    const entry_base: i64 = num_unique * 34
+                    i64_store(stacks_buf, entry_base, 1)      // count = 1
+                    i64_store(stacks_buf, entry_base + 1, depth)
+                    // Copy frame addresses
+                    var f: i64 = 0
+                    for f < depth {
+                        const addr: i64 = i64_load(sample_buf, f)
+                        i64_store(stacks_buf, entry_base + 2 + f, addr)
+                        f = f + 1
+                    }
+                    // Insert into map (1-based index)
+                    map_insert(map_buf, map_cap, h, num_unique + 1)
+                    num_unique = num_unique + 1
+                }
+            }
+            processed = processed + 1
+        }
+        idx = idx + 1
+    }
+
+    // Build ProfileData header
+    const hdr: i64 = __vela_page_alloc(40)
+    i64_store(hdr, 0, num_unique)
+    i64_store(hdr, 1, processed)
+    i64_store(hdr, 2, stacks_buf)
+    i64_store(hdr, 3, 0)  // strings_buf filled by resolve
+    i64_store(hdr, 4, 0)  // num_strings
+    return hdr
+}
+
+// Resolve all addresses in the profile to symbol names.
+// Populates the strings_buf in the ProfileData header.
+// Returns the number of unique locations resolved.
+pub fn prof_cpu_resolve(profile: i64) i64 {
+    const num_unique: i64 = i64_load(profile, 0)
+    const stacks_buf: i64 = i64_load(profile, 2)
+    if num_unique == 0 {
+        return 0
+    }
+
+    // Collect all unique addresses across all stacks
+    // Worst case: num_unique * 32 addresses, but typically much less
+    var max_addrs: i64 = num_unique * 32
+    if max_addrs > 16384 {
+        max_addrs = 16384
+    }
+
+    // Allocate address dedup map and resolved strings buffer
+    var addr_cap: i64 = 1024
+    for addr_cap < max_addrs * 4 {
+        addr_cap = addr_cap * 2
+    }
+    // addr_map: [slot*2] = address, [slot*2+1] = string_index (1-based)
+    const addr_map: i64 = __vela_page_alloc(addr_cap * 2 * 8)
+    // strings_buf: [i*2] = address, [i*2+1] = resolved name (Vela string ptr)
+    const strings_buf: i64 = __vela_page_alloc(max_addrs * 2 * 8)
+    var num_strings: i64 = 0
+
+    var si: i64 = 0
+    for si < num_unique {
+        const entry_base: i64 = si * 34
+        const depth: i64 = i64_load(stacks_buf, entry_base + 1)
+        var fi: i64 = 0
+        for fi < depth {
+            const addr: i64 = i64_load(stacks_buf, entry_base + 2 + fi)
+            // Look up in addr_map
+            const mask: i64 = addr_cap - 1
+            var slot: i64 = addr & mask
+            var found: i64 = 0
+            var probe: i64 = 0
+            for probe < addr_cap {
+                const existing: i64 = i64_load(addr_map, slot * 2)
+                if existing == 0 {
+                    // Not found — resolve and insert
+                    if num_strings < max_addrs {
+                        const name: string = __vela_prof_resolve_addr(addr)
+                        i64_store(strings_buf, num_strings * 2, addr)
+                        i64_store(strings_buf, num_strings * 2 + 1, name)
+                        // Map addr → string index (1-based)
+                        i64_store(addr_map, slot * 2, addr)
+                        i64_store(addr_map, slot * 2 + 1, num_strings + 1)
+                        num_strings = num_strings + 1
+                    }
+                    found = 1
+                    probe = addr_cap  // break
+                } else {
+                    if existing == addr {
+                        found = 1
+                        probe = addr_cap  // break
+                    } else {
+                        slot = (slot + 1) & mask
+                    }
+                }
+                probe = probe + 1
+            }
+            fi = fi + 1
+        }
+        si = si + 1
+    }
+
+    i64_store(profile, 3, strings_buf)
+    i64_store(profile, 4, num_strings)
+    return num_strings
+}
+
+// Debug helper: print profile summary
+pub fn prof_cpu_print_summary(profile: i64) void {
+    const num_unique: i64 = i64_load(profile, 0)
+    const total: i64 = i64_load(profile, 1)
+    const stacks_buf: i64 = i64_load(profile, 2)
+
+    println(__vela_string_concat("unique stacks: ", __vela_i64_to_string(num_unique)))
+    println(__vela_string_concat("total samples: ", __vela_i64_to_string(total)))
+
+    // Print top stacks (up to 10)
+    var i: i64 = 0
+    var limit: i64 = num_unique
+    if limit > 10 {
+        limit = 10
+    }
+    for i < limit {
+        const entry_base: i64 = i * 34
+        const count: i64 = i64_load(stacks_buf, entry_base)
+        const depth: i64 = i64_load(stacks_buf, entry_base + 1)
+        const top_addr: i64 = i64_load(stacks_buf, entry_base + 2)
+        const name: string = __vela_prof_resolve_addr(top_addr)
+        println(__vela_string_concat(
+            __vela_string_concat(__vela_i64_to_string(count), "x "),
+            name
+        ))
+        i = i + 1
+    }
+}
