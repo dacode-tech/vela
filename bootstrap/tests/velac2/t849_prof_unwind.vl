@@ -1,0 +1,107 @@
+// t849_prof_unwind.vl — Test stack unwinding and symbol resolution (DEC-054, P0)
+//
+// Verifies that __vela_prof_capture_stack captures a valid call stack
+// and __vela_prof_resolve_addr resolves addresses to function names.
+
+fn __vela_page_alloc(size: i64) i64
+fn __vela_prof_capture_stack(buf: i64, max_depth: i64) i64
+fn __vela_prof_resolve_addr(addr: i64) string
+fn __tui_buf_load(buf: i64, offset: i64) i64
+fn strlen(s: string) u64
+fn println(s: string) void
+fn __vela_i64_to_string(n: i64) string
+fn __vela_string_concat(a: string, b: string) string
+
+fn cat3(a: string, b: string, c: string) string {
+    return __vela_string_concat(__vela_string_concat(a, b), c)
+}
+
+fn i2s(n: i64) string {
+    return __vela_i64_to_string(n)
+}
+
+// EXPECT: depth>0: true
+// EXPECT: depth<=max: true
+// EXPECT: addr[0]!=0: true
+// EXPECT: resolve_ok: true
+// EXPECT: name_nonempty: true
+// EXPECT: nested_depth>=basic_depth: true
+// EXPECT: limit_respected: true
+
+fn helper_level3(buf: i64, max_depth: i64) i64 {
+    return __vela_prof_capture_stack(buf, max_depth)
+}
+
+fn helper_level2(buf: i64, max_depth: i64) i64 {
+    return helper_level3(buf, max_depth)
+}
+
+fn helper_level1(buf: i64, max_depth: i64) i64 {
+    return helper_level2(buf, max_depth)
+}
+
+fn main() i32 {
+    // Allocate buffer for stack trace (max 64 frames × 8 bytes = 512)
+    const buf: i64 = __vela_page_alloc(512)
+
+    // Test 1: Basic stack capture from main
+    const depth: i64 = __vela_prof_capture_stack(buf, 64)
+    if depth > 0 {
+        println("depth>0: true")
+    } else {
+        println(cat3("depth>0: false (depth=", i2s(depth), ")"))
+    }
+    if depth <= 64 {
+        println("depth<=max: true")
+    } else {
+        println("depth<=max: false")
+    }
+
+    // Test 2: First address should be non-zero
+    const addr0: i64 = __tui_buf_load(buf, 0)
+    if addr0 != 0 {
+        println("addr[0]!=0: true")
+    } else {
+        println("addr[0]!=0: false")
+    }
+
+    // Test 3: Resolve first address to function name
+    const name: string = __vela_prof_resolve_addr(addr0)
+    const name_len: u64 = strlen(name)
+    if name_len > 0 {
+        println("resolve_ok: true")
+    } else {
+        println("resolve_ok: false")
+    }
+
+    // Test 3b: Resolved name should be a real symbol (non-empty, reasonable length)
+    if name_len > 0 {
+        if name_len < 256 {
+            println("name_nonempty: true")
+        } else {
+            println("name_nonempty: false")
+        }
+    } else {
+        println("name_nonempty: false")
+    }
+
+    // Test 4: Deeper nesting should produce more frames
+    const buf2: i64 = __vela_page_alloc(512)
+    const nested_depth: i64 = helper_level1(buf2, 64)
+    if nested_depth >= depth {
+        println("nested_depth>=basic_depth: true")
+    } else {
+        println(cat3("nested_depth>=basic_depth: false (nested=", i2s(nested_depth), ")"))
+    }
+
+    // Test 5: Max depth limit is respected
+    const buf3: i64 = __vela_page_alloc(512)
+    const limited: i64 = helper_level1(buf3, 2)
+    if limited <= 2 {
+        println("limit_respected: true")
+    } else {
+        println(cat3("limit_respected: false (got=", i2s(limited), ")"))
+    }
+
+    return 0
+}
