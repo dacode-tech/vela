@@ -1,0 +1,265 @@
+// prof_alloc.vl — Arena/allocation profiler (DEC-054, P2-A/B/C)
+//
+// Reads raw allocation samples from P2-A ring buffer, deduplicates by
+// stack trace, aggregates object counts and byte totals, resolves
+// addresses to function names, and exports to pprof format.
+//
+// AllocProfileData header (5 i64 slots at base):
+//   [0] num_unique_stacks
+//   [1] total_samples
+//   [2] stacks_buf        — ptr to AllocStackEntry array
+//   [3] strings_buf       — ptr to string table (addr→name pairs)
+//   [4] num_strings
+//
+// AllocStackEntry (35 i64 values at stacks_buf + entry_idx * 35):
+//   [0]    count           — number of allocations with this stack
+//   [1]    total_bytes     — sum of allocation sizes for this stack
+//   [2]    depth           — number of frames
+//   [3..34] addrs[0..31]  — return addresses
+
+fn __vela_prof_alloc_sample_count() i64
+fn __vela_prof_alloc_read_sample(idx: i64, buf: i64) i64
+fn __vela_prof_alloc_total_bytes() i64
+fn __vela_prof_resolve_addr(addr: i64) string
+fn __vela_page_alloc(size: i64) i64
+fn __tui_buf_store(buf: i64, offset: i64, val: i64) void
+fn __tui_buf_load(buf: i64, offset: i64) i64
+fn __vela_i64_to_string(n: i64) string
+fn __vela_string_concat(a: string, b: string) string
+fn println(s: string) void
+fn strlen(s: string) u64
+
+fn i64_load(buf: i64, idx: i64) i64 {
+    return __tui_buf_load(buf, idx * 8)
+}
+
+fn i64_store(buf: i64, idx: i64, val: i64) void {
+    __tui_buf_store(buf, idx * 8, val)
+}
+
+// Hash a stack trace starting at buf[offset] for `depth` elements.
+fn hash_stack(buf: i64, offset: i64, depth: i64) i64 {
+    var h: i64 = 14695981039346656037
+    var i: i64 = 0
+    for i < depth {
+        const addr: i64 = i64_load(buf, offset + i)
+        h = h ^ addr
+        h = h * 1099511628211
+        i = i + 1
+    }
+    if h < 0 { h = 0 - h }
+    return h
+}
+
+fn stacks_match(a_buf: i64, a_off: i64, b_buf: i64, b_off: i64, depth: i64) i64 {
+    var i: i64 = 0
+    for i < depth {
+        if i64_load(a_buf, a_off + i) != i64_load(b_buf, b_off + i) {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+// Build aggregated alloc profile from raw ring buffer samples.
+// Returns base pointer to AllocProfileData header.
+pub fn prof_alloc_snapshot() i64 {
+    const total: i64 = __vela_prof_alloc_sample_count()
+    if total == 0 {
+        const hdr: i64 = __vela_page_alloc(40)
+        i64_store(hdr, 0, 0)
+        i64_store(hdr, 1, 0)
+        i64_store(hdr, 2, 0)
+        i64_store(hdr, 3, 0)
+        i64_store(hdr, 4, 0)
+        return hdr
+    }
+
+    // Cap iteration to ring buffer capacity to avoid re-reading overwritten slots
+    var iter_count: i64 = total
+    if iter_count > 8192 { iter_count = 8192 }
+
+    // Hash map for dedup: capacity must be power of 2
+    var map_cap: i64 = 4096
+    if iter_count > 2048 { map_cap = 16384 }
+
+    // map: [hash_slot * 2] = stack_index (1-based), [hash_slot * 2 + 1] = hash
+    const map_buf: i64 = __vela_page_alloc(map_cap * 16)
+
+    // stacks: max unique = min(iter_count, map_cap/2)
+    var max_unique: i64 = iter_count
+    if max_unique > map_cap / 2 { max_unique = map_cap / 2 }
+    const stacks_buf: i64 = __vela_page_alloc(max_unique * 35 * 8)
+
+    // Temp buffer for reading one sample: [size, addr0..addr31] = 33 i64
+    const tmp: i64 = __vela_page_alloc(33 * 8)
+
+    var num_unique: i64 = 0
+    // Start from the oldest valid sample when ring has wrapped
+    var si: i64 = 0
+    if total > 8192 { si = total - 8192 }
+    const si_end: i64 = total
+    const mask: i64 = map_cap - 1
+
+    for si < si_end {
+        const depth: i64 = __vela_prof_alloc_read_sample(si, tmp)
+        if depth > 0 {
+            const alloc_size: i64 = i64_load(tmp, 0)
+            // Hash addresses only (tmp[1..depth]), not alloc_size at tmp[0]
+            const h: i64 = hash_stack(tmp, 1, depth)
+            var slot: i64 = h & mask
+            var found: i64 = 0
+            var probe: i64 = 0
+
+            for probe < map_cap {
+                const existing_idx: i64 = i64_load(map_buf, slot * 2)
+                if existing_idx == 0 {
+                    // Empty slot — new unique stack
+                    if num_unique < max_unique {
+                        const base: i64 = num_unique * 35
+                        i64_store(stacks_buf, base, 1)
+                        i64_store(stacks_buf, base + 1, alloc_size)
+                        i64_store(stacks_buf, base + 2, depth)
+                        var fi: i64 = 0
+                        for fi < depth {
+                            i64_store(stacks_buf, base + 3 + fi, i64_load(tmp, 1 + fi))
+                            fi = fi + 1
+                        }
+                        i64_store(map_buf, slot * 2, num_unique + 1)
+                        i64_store(map_buf, slot * 2 + 1, h)
+                        num_unique = num_unique + 1
+                    }
+                    found = 1
+                    probe = map_cap
+                } else {
+                    // Check if same stack
+                    const stored_h: i64 = i64_load(map_buf, slot * 2 + 1)
+                    if stored_h == h {
+                        const idx: i64 = existing_idx - 1
+                        const base: i64 = idx * 35
+                        const stored_depth: i64 = i64_load(stacks_buf, base + 2)
+                        if stored_depth == depth {
+                            // Compare addresses (stacks_buf offset base+3, tmp offset 1)
+                            if stacks_match(stacks_buf, base + 3, tmp, 1, depth) == 1 {
+                                // Match — increment count and bytes
+                                const old_count: i64 = i64_load(stacks_buf, base)
+                                i64_store(stacks_buf, base, old_count + 1)
+                                const old_bytes: i64 = i64_load(stacks_buf, base + 1)
+                                i64_store(stacks_buf, base + 1, old_bytes + alloc_size)
+                                found = 1
+                                probe = map_cap
+                            }
+                        }
+                    }
+                    if found == 0 {
+                        slot = (slot + 1) & mask
+                    }
+                }
+                probe = probe + 1
+            }
+        }
+        si = si + 1
+    }
+
+    const hdr: i64 = __vela_page_alloc(40)
+    i64_store(hdr, 0, num_unique)
+    i64_store(hdr, 1, total)
+    i64_store(hdr, 2, stacks_buf)
+    i64_store(hdr, 3, 0)
+    i64_store(hdr, 4, 0)
+    return hdr
+}
+
+// Resolve all addresses to symbol names.
+pub fn prof_alloc_resolve(profile: i64) i64 {
+    const num_unique: i64 = i64_load(profile, 0)
+    const stacks_buf: i64 = i64_load(profile, 2)
+    if num_unique == 0 { return 0 }
+
+    var max_addrs: i64 = num_unique * 32
+    if max_addrs > 16384 { max_addrs = 16384 }
+
+    const strings_buf: i64 = __vela_page_alloc(max_addrs * 16)
+    // addr_cap must be power of 2 for hash masking
+    var addr_cap: i64 = 256
+    for addr_cap < max_addrs * 4 {
+        addr_cap = addr_cap * 2
+    }
+    const addr_map: i64 = __vela_page_alloc(addr_cap * 16)
+    var num_strings: i64 = 0
+
+    var si: i64 = 0
+    for si < num_unique {
+        const base: i64 = si * 35
+        const depth: i64 = i64_load(stacks_buf, base + 2)
+        var fi: i64 = 0
+        for fi < depth {
+            const addr: i64 = i64_load(stacks_buf, base + 3 + fi)
+            const amask: i64 = addr_cap - 1
+            var aslot: i64 = addr & amask
+            var afound: i64 = 0
+            var aprobe: i64 = 0
+            for aprobe < addr_cap {
+                const existing: i64 = i64_load(addr_map, aslot * 2)
+                if existing == 0 {
+                    if num_strings < max_addrs {
+                        const name: string = __vela_prof_resolve_addr(addr)
+                        i64_store(strings_buf, num_strings * 2, addr)
+                        i64_store(strings_buf, num_strings * 2 + 1, name)
+                        i64_store(addr_map, aslot * 2, addr)
+                        i64_store(addr_map, aslot * 2 + 1, num_strings + 1)
+                        num_strings = num_strings + 1
+                    }
+                    afound = 1
+                    aprobe = addr_cap
+                } else {
+                    if existing == addr {
+                        afound = 1
+                        aprobe = addr_cap
+                    } else {
+                        aslot = (aslot + 1) & amask
+                    }
+                }
+                aprobe = aprobe + 1
+            }
+            fi = fi + 1
+        }
+        si = si + 1
+    }
+
+    i64_store(profile, 3, strings_buf)
+    i64_store(profile, 4, num_strings)
+    return num_strings
+}
+
+// Print allocation profile summary.
+pub fn prof_alloc_print_summary(profile: i64) void {
+    const num_unique: i64 = i64_load(profile, 0)
+    const total: i64 = i64_load(profile, 1)
+    const stacks_buf: i64 = i64_load(profile, 2)
+
+    println(__vela_string_concat("alloc unique stacks: ", __vela_i64_to_string(num_unique)))
+    println(__vela_string_concat("alloc total samples: ", __vela_i64_to_string(total)))
+    println(__vela_string_concat("alloc total bytes: ", __vela_i64_to_string(__vela_prof_alloc_total_bytes())))
+
+    var i: i64 = 0
+    var limit: i64 = num_unique
+    if limit > 10 { limit = 10 }
+    for i < limit {
+        const base: i64 = i * 35
+        const count: i64 = i64_load(stacks_buf, base)
+        const bytes: i64 = i64_load(stacks_buf, base + 1)
+        const depth: i64 = i64_load(stacks_buf, base + 2)
+        const top_addr: i64 = i64_load(stacks_buf, base + 3)
+        const name: string = __vela_prof_resolve_addr(top_addr)
+        println(__vela_string_concat(
+            __vela_string_concat(__vela_i64_to_string(count), "x "),
+            __vela_string_concat(
+                __vela_string_concat(__vela_i64_to_string(bytes), "B "),
+                name
+            )
+        ))
+        i = i + 1
+    }
+}

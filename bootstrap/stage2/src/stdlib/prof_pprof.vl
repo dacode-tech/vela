@@ -390,3 +390,134 @@ pub fn prof_write_pprof(profile: i64, path: string, hz: i64) i64 {
     fs_close(fd)
     return written
 }
+
+// ---------------------------------------------------------------------------
+// Allocation profile pprof writer (DEC-054, P2-C)
+// ---------------------------------------------------------------------------
+
+// Write AllocProfileData as pprof protobuf.
+// AllocStackEntry layout: [count, total_bytes, depth, addr0..addr31] = 35 i64.
+// Returns bytes written on success, -1 on error, 0 for empty profile.
+pub fn prof_write_alloc_pprof(profile: i64, path: string) i64 {
+    const num_unique: i64 = i64_load(profile, 0)
+    const stacks_buf: i64 = i64_load(profile, 2)
+    const strings_buf: i64 = i64_load(profile, 3)
+    const num_strings: i64 = i64_load(profile, 4)
+
+    if num_unique == 0 { return 0 }
+
+    // Build addr → location_id hash map
+    var addr_cap: i64 = 256
+    for addr_cap < num_strings * 4 {
+        addr_cap = addr_cap * 2
+    }
+    const addr_map: i64 = __vela_page_alloc(addr_cap * 16)
+    var fi: i64 = 0
+    for fi < num_strings {
+        const addr: i64 = i64_load(strings_buf, fi * 2)
+        const loc_id: i64 = fi + 1
+        const mask: i64 = addr_cap - 1
+        var slot: i64 = addr & mask
+        var placed: i64 = 0
+        for placed == 0 {
+            if i64_load(addr_map, slot * 2) == 0 {
+                i64_store(addr_map, slot * 2, addr)
+                i64_store(addr_map, slot * 2 + 1, loc_id)
+                placed = 1
+            } else {
+                slot = (slot + 1) & mask
+            }
+        }
+        fi = fi + 1
+    }
+
+    const w: i64 = bw_create(262144)
+    const tmp: i64 = bw_create(1024)
+
+    // Field 1: sample_type (2 ValueTypes)
+    // String indices: 0="" 1="alloc_objects" 2="count" 3="alloc_space" 4="bytes"
+    bw_reset(tmp)
+    bw_uint(tmp, 1, 1)  // type = "alloc_objects"
+    bw_uint(tmp, 2, 2)  // unit = "count"
+    bw_submsg(w, 1, tmp)
+
+    bw_reset(tmp)
+    bw_uint(tmp, 1, 3)  // type = "alloc_space"
+    bw_uint(tmp, 2, 4)  // unit = "bytes"
+    bw_submsg(w, 1, tmp)
+
+    // Field 2: samples
+    var si: i64 = 0
+    for si < num_unique {
+        const base: i64 = si * 35
+        const count: i64 = i64_load(stacks_buf, base)
+        const total_bytes: i64 = i64_load(stacks_buf, base + 1)
+        const depth: i64 = i64_load(stacks_buf, base + 2)
+
+        bw_reset(tmp)
+        // field 1: location_id (repeated)
+        var di: i64 = 0
+        for di < depth {
+            const addr: i64 = i64_load(stacks_buf, base + 3 + di)
+            const lid: i64 = addr_lookup(addr_map, addr_cap, addr)
+            if lid > 0 { bw_uint(tmp, 1, lid) }
+            di = di + 1
+        }
+        // field 2: value [count, total_bytes]
+        bw_uint(tmp, 2, count)
+        bw_uint(tmp, 2, total_bytes)
+        bw_submsg(w, 2, tmp)
+        si = si + 1
+    }
+
+    // Field 4: locations
+    const line_tmp: i64 = bw_create(64)
+    fi = 0
+    for fi < num_strings {
+        const loc_id: i64 = fi + 1
+        bw_reset(tmp)
+        bw_uint(tmp, 1, loc_id)       // id
+        // line: function_id = loc_id
+        bw_reset(line_tmp)
+        bw_uint(line_tmp, 1, loc_id)   // function_id
+        bw_submsg(tmp, 4, line_tmp)
+        bw_submsg(w, 4, tmp)
+        fi = fi + 1
+    }
+
+    // Field 5: functions
+    fi = 0
+    for fi < num_strings {
+        const name_idx: i64 = fi + 5   // string table offset
+        bw_reset(tmp)
+        bw_uint(tmp, 1, fi + 1)        // id
+        bw_uint(tmp, 2, name_idx)       // name
+        bw_uint(tmp, 3, name_idx)       // system_name
+        bw_submsg(w, 5, tmp)
+        fi = fi + 1
+    }
+
+    // Field 6: string_table
+    bw_str_field(w, 6, "")               // 0: required empty
+    bw_str_field(w, 6, "alloc_objects")  // 1
+    bw_str_field(w, 6, "count")          // 2
+    bw_str_field(w, 6, "alloc_space")    // 3
+    bw_str_field(w, 6, "bytes")          // 4
+
+    fi = 0
+    for fi < num_strings {
+        const resolve_addr: i64 = i64_load(strings_buf, fi * 2)
+        const name: string = __vela_prof_resolve_addr(resolve_addr)
+        bw_str_field(w, 6, name)
+        fi = fi + 1
+    }
+
+    // No period/period_type for allocation profiles
+
+    if bw_overflow(w) != 0 { return 0 - 1 }
+    const fd: i64 = fs_open_write(path, 420)
+    if fd < 0 { return 0 - 1 }
+    const written: i64 = fs_write(fd, bw_buf(w), bw_pos(w))
+    fs_close(fd)
+    return written
+}
