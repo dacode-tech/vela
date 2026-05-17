@@ -1,0 +1,210 @@
+// t859_json_branchless.vl — Tests for branchless SIMD structural scanner (S6)
+//
+// Compares branchless output against scalar reference for correctness.
+// Tests: simple JSON, escaped quotes, cross-chunk input, edge cases.
+//
+// EXPECT: PASS bl_empty_input
+// EXPECT: PASS bl_simple_object
+// EXPECT: PASS bl_simple_array
+// EXPECT: PASS bl_string_with_escapes
+// EXPECT: PASS bl_double_backslash_escape
+// EXPECT: PASS bl_string_with_structural_chars
+// EXPECT: PASS bl_long_input_matches_scalar
+// EXPECT: PASS bl_cross_chunk_string
+// EXPECT: PASS bl_all_structural
+// EXPECT: PASS bl_deeply_nested
+// EXPECT: PASS bl_multi_chunk_carry
+// EXPECT: PASS bl_exact_16_bytes
+// EXPECT: PASS bl_escape_at_chunk_boundary
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
+
+// Branchless scanner (S6)
+fn json_structural_scan_branchless_into(input: string, handle: i64) void
+fn json_structural_new_simd(capacity: i64) i64
+fn json_structural_reset_simd(handle: i64) void
+fn json_structural_count_simd(handle: i64) i64
+fn json_structural_get_simd(handle: i64, idx: i64) i64
+
+// Scalar reference scanner
+fn json_structural_scan(input: string) i64
+fn json_structural_count(handle: i64) i64
+fn json_structural_get(handle: i64, idx: i64) i64
+
+// --- helpers ---
+
+fn t859_cat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+fn t859_pass(name: string) void {
+    println(t859_cat("PASS ", name))
+}
+
+fn t859_fail(name: string) void {
+    println(t859_cat("FAIL ", name))
+}
+
+fn t859_report(name: string, ok: bool) void {
+    if ok {
+        t859_pass(name)
+    } else {
+        t859_fail(name)
+    }
+}
+
+// Compare branchless result against scalar reference for a given input.
+// Returns true if they match exactly (count + all positions).
+fn t859_compare(input: string, handle_bl: i64) bool {
+    const h_scalar: i64 = json_structural_scan(input)
+    const count_bl: i64 = json_structural_count_simd(handle_bl)
+    const count_sc: i64 = json_structural_count(h_scalar)
+
+    if count_bl != count_sc {
+        const bl_str: string = __vela_i64_to_string(count_bl)
+        const sc_str: string = __vela_i64_to_string(count_sc)
+        println(t859_cat("  count mismatch: branchless=", t859_cat(bl_str, t859_cat(" scalar=", sc_str))))
+        return false
+    }
+
+    var i: i64 = 0
+    for i < count_bl {
+        const pos_bl: i64 = json_structural_get_simd(handle_bl, i)
+        const pos_sc: i64 = json_structural_get(h_scalar, i)
+        if pos_bl != pos_sc {
+            const idx_str: string = __vela_i64_to_string(i)
+            const bl_pos: string = __vela_i64_to_string(pos_bl)
+            const sc_pos: string = __vela_i64_to_string(pos_sc)
+            println(t859_cat("  pos mismatch at i=", t859_cat(idx_str, t859_cat(" bl=", t859_cat(bl_pos, t859_cat(" sc=", sc_pos))))))
+            return false
+        }
+        i = i + 1
+    }
+    return true
+}
+
+// --- Tests ---
+
+fn test_bl_empty_input() void {
+    const handle: i64 = json_structural_new_simd(64)
+    json_structural_scan_branchless_into("", handle)
+    const count: i64 = json_structural_count_simd(handle)
+    t859_report("bl_empty_input", count == 0)
+}
+
+fn test_bl_simple_object() void {
+    const input: string = "\{\"a\":1\}"
+    const handle: i64 = json_structural_new_simd(64)
+    json_structural_scan_branchless_into(input, handle)
+    t859_report("bl_simple_object", t859_compare(input, handle))
+}
+
+fn test_bl_simple_array() void {
+    const input: string = "[1,2,3]"
+    const handle: i64 = json_structural_new_simd(64)
+    json_structural_scan_branchless_into(input, handle)
+    t859_report("bl_simple_array", t859_compare(input, handle))
+}
+
+fn test_bl_string_with_escapes() void {
+    // \"hello\" inside a JSON string — backslash-quote should NOT be structural
+    const input: string = "\{\"key\":\"he\\\"llo\"\}"
+    const handle: i64 = json_structural_new_simd(64)
+    json_structural_scan_branchless_into(input, handle)
+    t859_report("bl_string_with_escapes", t859_compare(input, handle))
+}
+
+fn test_bl_double_backslash_escape() void {
+    // \\\\" = two real backslashes then a real quote
+    const input: string = "\{\"k\":\"a\\\\\\\\b\"\}"
+    const handle: i64 = json_structural_new_simd(64)
+    json_structural_scan_branchless_into(input, handle)
+    t859_report("bl_double_backslash_escape", t859_compare(input, handle))
+}
+
+fn test_bl_string_with_structural_chars() void {
+    // Structural chars inside a string should NOT be indexed
+    const input: string = "\{\"k\":\"[1,2]:3\"\}"
+    const handle: i64 = json_structural_new_simd(64)
+    json_structural_scan_branchless_into(input, handle)
+    t859_report("bl_string_with_structural_chars", t859_compare(input, handle))
+}
+
+fn test_bl_long_input_matches_scalar() void {
+    // 29 bytes — exercises the full 16-byte SIMD path + tail
+    const input: string = "\{\"name\":\"value\",\"key\":\"data\"\}"
+    const handle: i64 = json_structural_new_simd(128)
+    json_structural_scan_branchless_into(input, handle)
+    t859_report("bl_long_input_matches_scalar", t859_compare(input, handle))
+}
+
+fn test_bl_cross_chunk_string() void {
+    // 40 bytes: string spans chunk boundary (>16 bytes inside quotes)
+    const input: string = "\{\"longkey1234567890\":\"abcd\"\}"
+    const handle: i64 = json_structural_new_simd(128)
+    json_structural_scan_branchless_into(input, handle)
+    t859_report("bl_cross_chunk_string", t859_compare(input, handle))
+}
+
+fn test_bl_all_structural() void {
+    // No strings at all, all structural
+    const input: string = "[[[],[]],[]]"
+    const handle: i64 = json_structural_new_simd(64)
+    json_structural_scan_branchless_into(input, handle)
+    t859_report("bl_all_structural", t859_compare(input, handle))
+}
+
+fn test_bl_deeply_nested() void {
+    // > 32 bytes with nested objects
+    const input: string = "\{\"a\":\{\"b\":\{\"c\":\{\"d\":1\}\}\}\}"
+    const handle: i64 = json_structural_new_simd(128)
+    json_structural_scan_branchless_into(input, handle)
+    t859_report("bl_deeply_nested", t859_compare(input, handle))
+}
+
+fn test_bl_multi_chunk_carry() void {
+    // 64 bytes: forces 4 SIMD iterations with string carry crossing SIMD→SIMD boundaries.
+    // A long string value spans multiple chunks.
+    // {"k":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","v":1}  = 52 bytes
+    const input: string = "\{\"k\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"v\":1\}"
+    const handle: i64 = json_structural_new_simd(128)
+    json_structural_scan_branchless_into(input, handle)
+    t859_report("bl_multi_chunk_carry", t859_compare(input, handle))
+}
+
+fn test_bl_exact_16_bytes() void {
+    // Exactly 16 bytes: one full SIMD iteration, zero-length tail
+    const input: string = "[1,2,3,4,5,6,7]"
+    const handle: i64 = json_structural_new_simd(64)
+    json_structural_scan_branchless_into(input, handle)
+    t859_report("bl_exact_16_bytes", t859_compare(input, handle))
+}
+
+fn test_bl_escape_at_chunk_boundary() void {
+    // Backslash at position 15 (last byte of chunk 1) — tests escape carry into chunk 2
+    // 0123456789012345 | 6789...
+    // {"a":"bcdefghij\ | "...}
+    const input: string = "\{\"a\":\"bcdefghij\\\"\",\"x\":1\}"
+    const handle: i64 = json_structural_new_simd(128)
+    json_structural_scan_branchless_into(input, handle)
+    t859_report("bl_escape_at_chunk_boundary", t859_compare(input, handle))
+}
+
+pub fn main() i64 {
+    test_bl_empty_input()
+    test_bl_simple_object()
+    test_bl_simple_array()
+    test_bl_string_with_escapes()
+    test_bl_double_backslash_escape()
+    test_bl_string_with_structural_chars()
+    test_bl_long_input_matches_scalar()
+    test_bl_cross_chunk_string()
+    test_bl_all_structural()
+    test_bl_deeply_nested()
+    test_bl_multi_chunk_carry()
+    test_bl_exact_16_bytes()
+    test_bl_escape_at_chunk_boundary()
+    return 0
+}

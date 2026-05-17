@@ -1,6 +1,7 @@
-// stdlib/encoding/json/tier2/structural_simd.vl — SIMD-accelerated structural indexer (S5)
-// Processes 16 bytes at a time using LLVM vector instructions via simd_json_scan.ll,
-// with scalar fallback for the tail. Same handle format as structural.vl.
+// stdlib/encoding/json/tier2/structural_simd.vl — SIMD-accelerated structural indexer (S5/S6)
+// S5: Per-bit branchy processing via simd_json_scan.ll
+// S6: Branchless processing via simd_json_branchless.ll (simdjson technique)
+// Same handle format as structural.vl.
 
 fn __vela_page_alloc(size: i64) i64
 fn __tui_buf_store(buf: i64, offset: i64, value: i64) void
@@ -8,10 +9,16 @@ fn __tui_buf_load(buf: i64, offset: i64) i64
 fn __tui_str_byte(s: string, idx: i64) i64
 fn strlen(s: string) u64
 
-// SIMD runtime shims (from simd_intrinsics.ll and simd_json_scan.ll)
+// S5 SIMD runtime shims (from simd_intrinsics.ll and simd_json_scan.ll)
 fn __simd_json_scan_chunk(data: string, offset: i64) i64
 fn __simd_cttz(val: u64) u64
 fn __simd_clear_lowest_bit(val: u64) u64
+
+// S6 branchless runtime shims (from simd_json_branchless.ll)
+fn __simd_json_classify(base: string, offset: i64) i64
+fn __simd_json_find_escaped(bs_mask: i64, prev_carry: i64) i64
+fn __simd_prefix_xor_16(val: i64) i64
+fn __simd_json_write_positions(handle: i64, base_offset: i64, mask: i64) i64
 
 // From structural.vl
 fn json_is_structural_char(ch: i64) bool
@@ -158,6 +165,118 @@ pub fn json_structural_scan_simd_into(input: string, handle: i64) void {
         if ch == 92 {
             if in_string {
                 escaped = true
+                offset = offset + 1
+                continue
+            }
+        }
+
+        if ch == 34 {
+            json_simd_append(handle, offset)
+            if in_string {
+                in_string = false
+            } else {
+                in_string = true
+            }
+            offset = offset + 1
+            continue
+        }
+
+        if in_string {
+            offset = offset + 1
+            continue
+        }
+
+        if json_is_structural_char(ch) {
+            json_simd_append(handle, offset)
+        }
+
+        offset = offset + 1
+    }
+}
+
+// ==========================================================================
+// S6: Branchless structural scanner (simdjson technique)
+// ==========================================================================
+// Eliminates per-bit branching by computing escape/string state as bitmasks:
+//   1. Classify chunk → separate structural/quote/backslash masks (no byte re-read)
+//   2. Escape detection via subtraction trick (no per-backslash branching)
+//   3. In-string state via prefix XOR (no per-quote toggling)
+//   4. Batch position extraction (single count update per chunk)
+
+// json_structural_scan_branchless_into -- branchless scan into pre-allocated handle.
+// Caller must ensure handle has capacity >= input length.
+// Handle must be initialized with count=0 at offset 0.
+pub fn json_structural_scan_branchless_into(input: string, handle: i64) void {
+    const len_u64: u64 = strlen(input)
+    const len: i64 = len_u64
+
+    var offset: i64 = 0
+    var esc_carry: i64 = 0   // escape carry: 1 if byte 0 of next chunk is escaped
+    var str_carry: i64 = 0   // in-string carry: 0 or 65535 (simdjson prev_in_string)
+
+    // SIMD main loop: 16 bytes per iteration, fully branchless per-chunk
+    for offset + 16 <= len {
+        // Step 1: Classify — one SIMD load, three separate masks
+        const classified: i64 = __simd_json_classify(input, offset)
+        const structural: i64 = classified & 65535
+        const quote: i64 = (classified >> 16) & 65535
+        const backslash: i64 = (classified >> 32) & 65535
+
+        // Step 2: Escape detection (simdjson subtraction trick)
+        const esc_result: i64 = __simd_json_find_escaped(backslash, esc_carry)
+        const escaped: i64 = esc_result & 65535
+        esc_carry = (esc_result >> 16) & 1
+
+        // Step 3: Real (unescaped) quotes
+        const not_escaped: i64 = (escaped ^ 65535) & 65535
+        const real_quotes: i64 = quote & not_escaped
+
+        // Step 4: In-string state via prefix XOR
+        const prefix: i64 = __simd_prefix_xor_16(real_quotes)
+        const in_string: i64 = (prefix ^ str_carry) & 65535
+
+        // Update string carry for next chunk (simdjson: arithmetic right shift of bit 15)
+        const bit15: i64 = (in_string >> 15) & 1
+        if bit15 != 0 {
+            str_carry = 65535
+        } else {
+            str_carry = 0
+        }
+
+        // Step 5: Output mask = real quotes + structurals outside strings
+        const not_in_string: i64 = (in_string ^ 65535) & 65535
+        const output_mask: i64 = real_quotes | (structural & not_in_string)
+
+        // Step 6: Batch extract positions (single count update)
+        if output_mask != 0 {
+            __simd_json_write_positions(handle, offset, output_mask)
+        }
+
+        offset = offset + 16
+    }
+
+    // Scalar tail: remaining < 16 bytes
+    var in_string: bool = false
+    if str_carry != 0 {
+        in_string = true
+    }
+    var tail_escaped: bool = false
+    if esc_carry != 0 {
+        tail_escaped = true
+    }
+
+    for offset < len {
+        const ch: i64 = __tui_str_byte(input, offset)
+
+        if tail_escaped {
+            tail_escaped = false
+            offset = offset + 1
+            continue
+        }
+
+        if ch == 92 {
+            if in_string {
+                tail_escaped = true
                 offset = offset + 1
                 continue
             }
