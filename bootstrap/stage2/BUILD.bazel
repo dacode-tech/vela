@@ -193,6 +193,7 @@ _SRC_ONLY_EXCLUDES = [
     "src/stdlib/prof_pprof.vl",
     "src/stdlib/prof_cli.vl",
     "src/stdlib/prof_alloc.vl",
+    "src/stdlib/prof_effects.vl",
 ]
 
 # Combined source: src/ (minus overrides, excludes, json tiers) + bridge/ + selected tier
@@ -301,7 +302,7 @@ vela_library(
         # stage2_test_runtime_objs for tests that don't link stage2_lib
         # (t630/t632 declare @isolated foreign blocks but don't call them
         # at runtime; the no-op shim suffices).
-        exclude = ["src/main.vl", "src/stdlib/tui/backend_ncurses.vl", "src/stdlib/tui/backend_ansi.vl", "src/stdlib/tui/buffer.vl", "src/stdlib/tui/menu.vl", "src/stdlib/tui/dialog.vl", "src/stdlib/tui/app.vl", "src/stdlib/tui/menuconfig.vl", "src/stdlib/prof_accum.vl", "src/stdlib/prof_pprof.vl", "src/stdlib/prof_cli.vl", "src/stdlib/prof_alloc.vl"] + _JSON_TIER_EXCLUDE,
+        exclude = ["src/main.vl", "src/stdlib/tui/backend_ncurses.vl", "src/stdlib/tui/backend_ansi.vl", "src/stdlib/tui/buffer.vl", "src/stdlib/tui/menu.vl", "src/stdlib/tui/dialog.vl", "src/stdlib/tui/app.vl", "src/stdlib/tui/menuconfig.vl", "src/stdlib/prof_accum.vl", "src/stdlib/prof_pprof.vl", "src/stdlib/prof_cli.vl", "src/stdlib/prof_alloc.vl", "src/stdlib/prof_effects.vl"] + _JSON_TIER_EXCLUDE,
     ) + ["src/main.vl"] + _JSON_TIER_SRCS,
     # P-LIVE-050 Phase 5d.4: emit_meta=True turns on the two-pass
     # cross-module .vlmeta pipeline. Pass 1 emits each src's .vlmeta;
@@ -334,7 +335,7 @@ vela_library(
     name = "compiler_ll_json_tier2",
     srcs = glob(
         ["src/**/*.vl"],
-        exclude = ["src/main.vl", "src/stdlib/tui/backend_ncurses.vl", "src/stdlib/tui/backend_ansi.vl", "src/stdlib/tui/buffer.vl", "src/stdlib/tui/menu.vl", "src/stdlib/tui/dialog.vl", "src/stdlib/tui/app.vl", "src/stdlib/tui/menuconfig.vl", "src/stdlib/prof_accum.vl", "src/stdlib/prof_pprof.vl", "src/stdlib/prof_cli.vl", "src/stdlib/prof_alloc.vl"] + _JSON_TIER_EXCLUDE,
+        exclude = ["src/main.vl", "src/stdlib/tui/backend_ncurses.vl", "src/stdlib/tui/backend_ansi.vl", "src/stdlib/tui/buffer.vl", "src/stdlib/tui/menu.vl", "src/stdlib/tui/dialog.vl", "src/stdlib/tui/app.vl", "src/stdlib/tui/menuconfig.vl", "src/stdlib/prof_accum.vl", "src/stdlib/prof_pprof.vl", "src/stdlib/prof_cli.vl", "src/stdlib/prof_alloc.vl", "src/stdlib/prof_effects.vl"] + _JSON_TIER_EXCLUDE,
     ) + ["src/main.vl"] + glob(["src/stdlib/encoding/json/tier2/**/*.vl"]),
     emit_meta = True,
     runtime_meta = [":runtime_header_metas"],
@@ -345,7 +346,7 @@ vela_library(
     name = "compiler_ll_json_tier3",
     srcs = glob(
         ["src/**/*.vl"],
-        exclude = ["src/main.vl", "src/stdlib/tui/backend_ncurses.vl", "src/stdlib/tui/backend_ansi.vl", "src/stdlib/tui/buffer.vl", "src/stdlib/tui/menu.vl", "src/stdlib/tui/dialog.vl", "src/stdlib/tui/app.vl", "src/stdlib/tui/menuconfig.vl", "src/stdlib/prof_accum.vl", "src/stdlib/prof_pprof.vl", "src/stdlib/prof_cli.vl", "src/stdlib/prof_alloc.vl"] + _JSON_TIER_EXCLUDE,
+        exclude = ["src/main.vl", "src/stdlib/tui/backend_ncurses.vl", "src/stdlib/tui/backend_ansi.vl", "src/stdlib/tui/buffer.vl", "src/stdlib/tui/menu.vl", "src/stdlib/tui/dialog.vl", "src/stdlib/tui/app.vl", "src/stdlib/tui/menuconfig.vl", "src/stdlib/prof_accum.vl", "src/stdlib/prof_pprof.vl", "src/stdlib/prof_cli.vl", "src/stdlib/prof_alloc.vl", "src/stdlib/prof_effects.vl"] + _JSON_TIER_EXCLUDE,
     ) + ["src/main.vl"] + glob(["src/stdlib/encoding/json/tier3/**/*.vl"]) + [
         "src/stdlib/encoding/json/tier2/structural.vl",
         "src/stdlib/encoding/json/tier2/structural_simd.vl",
@@ -737,6 +738,20 @@ llc_object(
     visibility = ["//bootstrap:__subpackages__"],
 )
 
+# P3: Effect-aware profiling
+vela_library(
+    name = "prof_effects_ll",
+    srcs = ["src/stdlib/prof_effects.vl"],
+    compiler = ":velac2_frozen",
+)
+
+llc_object(
+    name = "s2rt_prof_effects_vl",
+    src = ":prof_effects_ll",
+    extra_flags = ["-relocation-model=pic"],
+    visibility = ["//bootstrap:__subpackages__"],
+)
+
 # FFI bridge for JSON benchmark: wraps cJSON + yyjson C libraries (B4)
 genrule(
     name = "s2rt_json_ffi_bridge",
@@ -886,6 +901,7 @@ filegroup(
         ":s2rt_prof_cli",
         ":s2rt_prof_alloc",
         ":s2rt_prof_alloc_vl",
+        ":s2rt_prof_effects_vl",
         # DEC-039 pf-4d-A: isolated_dispatch_shims removed here.
         # stage2_lib now provides the real velac2-compiled
         # __vela_isolated_dispatch_call / register_module symbols;
@@ -934,6 +950,7 @@ filegroup(
         ":s2rt_prof_cli",
         ":s2rt_prof_alloc",
         ":s2rt_prof_alloc_vl",
+        ":s2rt_prof_effects_vl",
         # DEC-039 pf-4d-A: shim KEPT here because tests using this
         # filegroup don't link stage2_lib (e.g. t630/t632 — codegen
         # smoke tests that declare @isolated foreign blocks but never
@@ -984,6 +1001,7 @@ filegroup(
         ":s2rt_prof_cli",
         ":s2rt_prof_alloc",
         ":s2rt_prof_alloc_vl",
+        ":s2rt_prof_effects_vl",
         ":s2rt_isolated_dispatch_shims",
         ":s2rt_isolated_worker_main_shim",
     ],
@@ -1093,7 +1111,7 @@ vela_library(
     name = "selfcompile_ll",
     srcs = glob(
         ["src/**/*.vl"],
-        exclude = ["src/main.vl", "src/stdlib/prof_accum.vl", "src/stdlib/prof_pprof.vl", "src/stdlib/prof_cli.vl", "src/stdlib/prof_alloc.vl"] + _JSON_TIER_EXCLUDE,
+        exclude = ["src/main.vl", "src/stdlib/prof_accum.vl", "src/stdlib/prof_pprof.vl", "src/stdlib/prof_cli.vl", "src/stdlib/prof_alloc.vl", "src/stdlib/prof_effects.vl"] + _JSON_TIER_EXCLUDE,
     ) + ["src/main.vl"] + _JSON_TIER_SRCS,
     compiler = ":velac2",
     # P-LIVE-050 Phase 5: single-file fatality is now on by default in
@@ -1148,7 +1166,7 @@ vela_library(
     name = "v3_ll",
     srcs = glob(
         ["src/**/*.vl"],
-        exclude = ["src/main.vl", "src/stdlib/prof_accum.vl", "src/stdlib/prof_pprof.vl", "src/stdlib/prof_cli.vl", "src/stdlib/prof_alloc.vl"] + _JSON_TIER_EXCLUDE,
+        exclude = ["src/main.vl", "src/stdlib/prof_accum.vl", "src/stdlib/prof_pprof.vl", "src/stdlib/prof_cli.vl", "src/stdlib/prof_alloc.vl", "src/stdlib/prof_effects.vl"] + _JSON_TIER_EXCLUDE,
     ) + ["src/main.vl"] + _JSON_TIER_SRCS,
     compiler = ":velac2_self",
     tags = ["manual"],

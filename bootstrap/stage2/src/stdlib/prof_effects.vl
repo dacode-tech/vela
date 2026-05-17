@@ -1,0 +1,251 @@
+// prof_effects.vl — Effect-aware profiling (DEC-054, P3)
+//
+// Classifies profiled stack frames by Vela effect categories:
+//   0 = pure, 1 = io, 2 = alloc, 3 = blocking, 4 = ffi
+//
+// Uses name-based heuristic classification of resolved symbol names.
+// When full effect annotations are available (DEC-011), this will use
+// compile-time metadata instead.
+//
+// EffectProfile header (7 i64 slots at base):
+//   [0] total_analyzed   — total sample count processed
+//   [1] pure_count       — samples classified as pure
+//   [2] io_count         — samples classified as io
+//   [3] alloc_count      — samples classified as alloc
+//   [4] blocking_count   — samples classified as blocking
+//   [5] ffi_count        — samples classified as ffi
+//   [6] num_stacks       — number of unique stacks annotated
+
+fn __vela_page_alloc(size: i64) i64
+fn __tui_buf_store(buf: i64, offset: i64, val: i64) void
+fn __tui_buf_load(buf: i64, offset: i64) i64
+fn __libc_strlen(s: string) i64
+fn byte_at(s: string, i: i64) i64
+fn __vela_i64_to_string(n: i64) string
+fn __vela_string_concat(a: string, b: string) string
+fn println(s: string) void
+
+fn i64_load(buf: i64, idx: i64) i64 {
+    return __tui_buf_load(buf, idx * 8)
+}
+
+fn i64_store(buf: i64, idx: i64, val: i64) void {
+    __tui_buf_store(buf, idx * 8, val)
+}
+
+// ---------------------------------------------------------------------------
+// String helpers
+// ---------------------------------------------------------------------------
+
+fn starts_with(s: string, prefix: string) i64 {
+    const slen: i64 = __libc_strlen(s)
+    const plen: i64 = __libc_strlen(prefix)
+    if plen > slen { return 0 }
+    var i: i64 = 0
+    for i < plen {
+        if byte_at(s, i) != byte_at(prefix, i) { return 0 }
+        i = i + 1
+    }
+    return 1
+}
+
+fn contains_sub(s: string, sub: string) i64 {
+    const slen: i64 = __libc_strlen(s)
+    const sublen: i64 = __libc_strlen(sub)
+    if sublen > slen { return 0 }
+    const limit: i64 = slen - sublen + 1
+    var i: i64 = 0
+    for i < limit {
+        var j: i64 = 0
+        var ok: i64 = 1
+        for j < sublen {
+            if byte_at(s, i + j) != byte_at(sub, j) {
+                ok = 0
+                j = sublen
+            }
+            j = j + 1
+        }
+        if ok == 1 { return 1 }
+        i = i + 1
+    }
+    return 0
+}
+
+// ---------------------------------------------------------------------------
+// Effect classification
+// ---------------------------------------------------------------------------
+
+// Classify a function name into an effect category.
+// Returns: 0=pure, 1=io, 2=alloc, 3=blocking, 4=ffi.
+// Strips leading underscore (macOS dladdr adds one).
+pub fn prof_classify_effect(name: string) i64 {
+    const raw_len: i64 = __libc_strlen(name)
+    if raw_len == 0 { return 0 }
+
+    // Strip one leading underscore (macOS linker convention)
+    var off: i64 = 0
+    if byte_at(name, 0) == 95 { off = 1 }
+
+    // Work with offset-adjusted name for prefix checks
+    // io: fs_*, println, net_*, sock_*
+    if off == 0 {
+        if starts_with(name, "fs_") == 1 { return 1 }
+        if starts_with(name, "println") == 1 { return 1 }
+        if starts_with(name, "net_") == 1 { return 1 }
+        if starts_with(name, "sock_") == 1 { return 1 }
+    } else {
+        // macOS: _fs_*, _println, _net_*, _sock_*
+        if raw_len > 1 {
+            if byte_at(name, 1) == 102 {
+                if starts_with(name, "_fs_") == 1 { return 1 }
+            }
+            if byte_at(name, 1) == 112 {
+                if starts_with(name, "_println") == 1 { return 1 }
+            }
+            if byte_at(name, 1) == 110 {
+                if starts_with(name, "_net_") == 1 { return 1 }
+            }
+            if byte_at(name, 1) == 115 {
+                if starts_with(name, "_sock_") == 1 { return 1 }
+            }
+        }
+    }
+
+    // ffi: __libc_*, ffi_*, or macOS ___libc_*, _ffi_*
+    // Prefix checks before substring matches so ffi_arena_* → ffi, not alloc
+    if starts_with(name, "__libc_") == 1 { return 4 }
+    if starts_with(name, "___libc_") == 1 { return 4 }
+    if starts_with(name, "ffi_") == 1 { return 4 }
+    if starts_with(name, "_ffi_") == 1 { return 4 }
+
+    // alloc: *alloc*, *arena*, mmap
+    if contains_sub(name, "alloc") == 1 { return 2 }
+    if contains_sub(name, "arena") == 1 { return 2 }
+    if starts_with(name, "mmap") == 1 { return 2 }
+    if starts_with(name, "_mmap") == 1 { return 2 }
+
+    // blocking: *sleep*, *mutex*
+    if contains_sub(name, "sleep") == 1 { return 3 }
+    if contains_sub(name, "mutex") == 1 { return 3 }
+
+    return 0
+}
+
+// Return human-readable effect name.
+pub fn prof_effect_name(effect: i64) string {
+    if effect == 1 { return "io" }
+    if effect == 2 { return "alloc" }
+    if effect == 3 { return "blocking" }
+    if effect == 4 { return "ffi" }
+    return "pure"
+}
+
+// ---------------------------------------------------------------------------
+// Effect annotation of a CPU profile
+// ---------------------------------------------------------------------------
+
+// Annotate a CPU profile with effect classifications.
+// `profile` is a ProfileData from prof_cpu_snapshot() + prof_cpu_resolve().
+// Returns ptr to EffectProfile header.
+//
+// Strategy: for each unique stack, walk outermost→innermost and use the
+// first non-pure frame's effect as the stack's dominant effect. This gives
+// the high-level activity (e.g. "io" not "ffi" when fs_open calls __libc_open).
+pub fn prof_effect_annotate(profile: i64) i64 {
+    const num_unique: i64 = i64_load(profile, 0)
+    const total: i64 = i64_load(profile, 1)
+    const stacks_buf: i64 = i64_load(profile, 2)
+    const strings_buf: i64 = i64_load(profile, 3)
+    const num_strings: i64 = i64_load(profile, 4)
+
+    // Allocate effect profile: 7 header slots
+    const eff: i64 = __vela_page_alloc(7 * 8)
+    i64_store(eff, 0, total)
+    i64_store(eff, 1, 0)
+    i64_store(eff, 2, 0)
+    i64_store(eff, 3, 0)
+    i64_store(eff, 4, 0)
+    i64_store(eff, 5, 0)
+    i64_store(eff, 6, num_unique)
+
+    if num_unique == 0 { return eff }
+
+    // Build addr → name lookup (linear scan, good enough for profiler)
+    // strings_buf: [i*2] = addr, [i*2+1] = name_ptr
+    var si: i64 = 0
+    for si < num_unique {
+        const base: i64 = si * 34
+        const count: i64 = i64_load(stacks_buf, base)
+        const depth: i64 = i64_load(stacks_buf, base + 1)
+
+        // Walk outermost (depth-1) → innermost (0) for dominant effect
+        var dominant: i64 = 0
+        var fi: i64 = depth - 1
+        for fi >= 0 {
+            const addr: i64 = i64_load(stacks_buf, base + 2 + fi)
+            const resolved: string = lookup_name(strings_buf, num_strings, addr)
+            const eff_id: i64 = prof_classify_effect(resolved)
+            if eff_id != 0 {
+                dominant = eff_id
+                fi = 0 - 1
+            }
+            fi = fi - 1
+        }
+
+        // Accumulate counts by effect
+        const slot: i64 = dominant + 1
+        const old: i64 = i64_load(eff, slot)
+        i64_store(eff, slot, old + count)
+
+        si = si + 1
+    }
+
+    return eff
+}
+
+// Linear scan to find name for an address in strings_buf.
+fn lookup_name(strings_buf: i64, num_strings: i64, addr: i64) string {
+    var i: i64 = 0
+    for i < num_strings {
+        if i64_load(strings_buf, i * 2) == addr {
+            return i64_load(strings_buf, i * 2 + 1)
+        }
+        i = i + 1
+    }
+    return ""
+}
+
+// ---------------------------------------------------------------------------
+// Summary output
+// ---------------------------------------------------------------------------
+
+fn cat2(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+fn i2s(n: i64) string {
+    return __vela_i64_to_string(n)
+}
+
+fn pct(part: i64, total: i64) string {
+    if total == 0 { return "0" }
+    const p: i64 = part * 100 / total
+    return i2s(p)
+}
+
+// Print effect breakdown summary.
+pub fn prof_effect_print_summary(eff: i64) void {
+    const total: i64 = i64_load(eff, 0)
+    const pure_n: i64 = i64_load(eff, 1)
+    const io_n: i64 = i64_load(eff, 2)
+    const alloc_n: i64 = i64_load(eff, 3)
+    const block_n: i64 = i64_load(eff, 4)
+    const ffi_n: i64 = i64_load(eff, 5)
+
+    println(cat2("effect breakdown (", cat2(i2s(total), " samples):")))
+    println(cat2("  pure:     ", cat2(i2s(pure_n), cat2(" (", cat2(pct(pure_n, total), "%)")))))
+    println(cat2("  io:       ", cat2(i2s(io_n), cat2(" (", cat2(pct(io_n, total), "%)")))))
+    println(cat2("  alloc:    ", cat2(i2s(alloc_n), cat2(" (", cat2(pct(alloc_n, total), "%)")))))
+    println(cat2("  blocking: ", cat2(i2s(block_n), cat2(" (", cat2(pct(block_n, total), "%)")))))
+    println(cat2("  ffi:      ", cat2(i2s(ffi_n), cat2(" (", cat2(pct(ffi_n, total), "%)")))))
+}

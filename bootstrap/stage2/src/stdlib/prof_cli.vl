@@ -38,23 +38,29 @@ fn prof_alloc_resolve(profile: i64) i64
 fn prof_write_pprof(profile: i64, path: string, hz: i64) i64
 fn prof_write_alloc_pprof(profile: i64, path: string) i64
 
+// From prof_effects.vl (P3)
+fn prof_effect_annotate(profile: i64) i64
+fn prof_effect_print_summary(eff: i64) void
+
 // ---------------------------------------------------------------------------
-// Module state: 4 i64 slots
+// Module state: 5 i64 slots
 //   [0] = CPU active flag (1 = profiling in progress)
 //   [1] = CPU hz value
 //   [2] = alloc active flag
 //   [3] = alloc rate value
+//   [4] = effect breakdown flag (1 = print effect breakdown)
 // Paths are re-read from env in finish() to avoid string↔i64 issues.
 // ---------------------------------------------------------------------------
 var _state: i64 = 0
 
 fn cli_state() i64 {
     if _state == 0 {
-        _state = __vela_page_alloc(32)
+        _state = __vela_page_alloc(40)
         __tui_buf_store(_state, 0, 0)
         __tui_buf_store(_state, 8, 0)
         __tui_buf_store(_state, 16, 0)
         __tui_buf_store(_state, 24, 0)
+        __tui_buf_store(_state, 32, 0)
     }
     return _state
 }
@@ -124,6 +130,11 @@ pub fn prof_cli_init() void {
         cli_set(3, rate)
         __vela_prof_alloc_start(rate)
     }
+
+    // Effect breakdown (works with CPU profiling)
+    const eff_str: string = read_env_str("VELA_PROF_EFFECTS")
+    const eff_len: i64 = __libc_strlen(eff_str)
+    if eff_len > 0 { cli_set(4, 1) }
 }
 
 // Finish all active profiling, write output files.
@@ -147,6 +158,12 @@ pub fn prof_cli_finish() i64 {
             } else {
                 prof_cpu_resolve(profile)
                 cpu_result = prof_write_pprof(profile, path, hz)
+                // Effect breakdown (P3)
+                if cli_get(4) == 1 {
+                    const eff: i64 = prof_effect_annotate(profile)
+                    prof_effect_print_summary(eff)
+                    cli_set(4, 0)
+                }
             }
         }
         cli_set(0, 0)

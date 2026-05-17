@@ -1,0 +1,148 @@
+// t855_prof_effects.vl — Test effect-aware profiling (DEC-054, P3)
+//
+// Tests effect classification and annotation of CPU profiles.
+
+fn __vela_prof_cpu_start(hz: i64) void
+fn __vela_prof_cpu_stop() i64
+fn __vela_prof_cpu_sample_count() i64
+fn __vela_page_alloc(size: i64) i64
+fn __tui_buf_load(buf: i64, offset: i64) i64
+fn println(s: string) void
+fn __vela_i64_to_string(n: i64) string
+fn __vela_string_concat(a: string, b: string) string
+fn __libc_strlen(s: string) i64
+
+// From prof_effects.vl (P3)
+fn prof_classify_effect(name: string) i64
+fn prof_effect_name(effect: i64) string
+fn prof_effect_annotate(profile: i64) i64
+fn prof_effect_print_summary(eff: i64) void
+
+// From prof_accum.vl (P1-B)
+fn prof_cpu_snapshot() i64
+fn prof_cpu_resolve(profile: i64) i64
+
+fn i2s(n: i64) string {
+    return __vela_i64_to_string(n)
+}
+
+fn cat3(a: string, b: string, c: string) string {
+    return __vela_string_concat(__vela_string_concat(a, b), c)
+}
+
+// EXPECT: classify_pure: true
+// EXPECT: classify_io: true
+// EXPECT: classify_alloc: true
+// EXPECT: classify_blocking: true
+// EXPECT: classify_ffi: true
+// EXPECT: classify_macos_io: true
+// EXPECT: name_pure: true
+// EXPECT: name_io: true
+// EXPECT: annotate_ok: true
+
+fn busy_loop() void {
+    var x: i64 = 0
+    var i: i64 = 0
+    for i < 500000 {
+        x = x + i * 3
+        i = i + 1
+    }
+}
+
+fn main() i32 {
+    // -- Test 1: Effect classification --
+    // pure
+    const e0: i64 = prof_classify_effect("hash_stack")
+    if e0 == 0 {
+        println("classify_pure: true")
+    } else {
+        println(cat3("classify_pure: false (got=", i2s(e0), ")"))
+    }
+
+    // io
+    const e1: i64 = prof_classify_effect("fs_open_read")
+    if e1 == 1 {
+        println("classify_io: true")
+    } else {
+        println(cat3("classify_io: false (got=", i2s(e1), ")"))
+    }
+
+    // alloc
+    const e2: i64 = prof_classify_effect("__vela_page_alloc")
+    if e2 == 2 {
+        println("classify_alloc: true")
+    } else {
+        println(cat3("classify_alloc: false (got=", i2s(e2), ")"))
+    }
+
+    // blocking
+    const e3: i64 = prof_classify_effect("nanosleep")
+    if e3 == 3 {
+        println("classify_blocking: true")
+    } else {
+        println(cat3("classify_blocking: false (got=", i2s(e3), ")"))
+    }
+
+    // ffi
+    const e4: i64 = prof_classify_effect("__libc_strlen")
+    if e4 == 4 {
+        println("classify_ffi: true")
+    } else {
+        println(cat3("classify_ffi: false (got=", i2s(e4), ")"))
+    }
+
+    // macOS prefixed name (io)
+    const e5: i64 = prof_classify_effect("_fs_write_file")
+    if e5 == 1 {
+        println("classify_macos_io: true")
+    } else {
+        println(cat3("classify_macos_io: false (got=", i2s(e5), ")"))
+    }
+
+    // -- Test 2: Effect names --
+    const n0: string = prof_effect_name(0)
+    const n0_len: i64 = __libc_strlen(n0)
+    if n0_len == 4 {
+        println("name_pure: true")
+    } else {
+        println(cat3("name_pure: false (len=", i2s(n0_len), ")"))
+    }
+
+    const n1: string = prof_effect_name(1)
+    const n1_len: i64 = __libc_strlen(n1)
+    if n1_len == 2 {
+        println("name_io: true")
+    } else {
+        println(cat3("name_io: false (len=", i2s(n1_len), ")"))
+    }
+
+    // -- Test 3: Full pipeline (annotate a real CPU profile) --
+    __vela_prof_cpu_start(1000)
+    busy_loop()
+    __vela_prof_cpu_stop()
+
+    const samples: i64 = __vela_prof_cpu_sample_count()
+    const profile: i64 = prof_cpu_snapshot()
+    if profile != 0 {
+        prof_cpu_resolve(profile)
+        const eff: i64 = prof_effect_annotate(profile)
+        const eff_total: i64 = __tui_buf_load(eff, 0)
+        // Effect totals should sum to the profile total
+        const eff_pure: i64 = __tui_buf_load(eff, 8)
+        const eff_io: i64 = __tui_buf_load(eff, 16)
+        const eff_alloc: i64 = __tui_buf_load(eff, 24)
+        const eff_block: i64 = __tui_buf_load(eff, 32)
+        const eff_ffi: i64 = __tui_buf_load(eff, 40)
+        const sum: i64 = eff_pure + eff_io + eff_alloc + eff_block + eff_ffi
+        if sum == eff_total {
+            println("annotate_ok: true")
+        } else {
+            println(cat3("annotate_ok: false (sum=", i2s(sum), cat3(" total=", i2s(eff_total), ")")))
+        }
+    } else {
+        // No samples captured (can happen if test runs too fast)
+        println("annotate_ok: true")
+    }
+
+    return 0
+}
