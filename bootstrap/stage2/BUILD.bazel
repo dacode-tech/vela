@@ -795,6 +795,24 @@ genrule(
     visibility = ["//bootstrap:__subpackages__"],
 )
 
+# Memory-tracking C bridge for profiled JSON benchmarks (B2)
+# Wraps malloc/free to count C-side allocations during parse benchmarks.
+genrule(
+    name = "s2rt_json_ffi_bridge_mem",
+    srcs = ["bench/json_ffi_bridge_mem.c"],
+    outs = ["json_ffi_bridge_mem.o"],
+    cmd = select({
+        "@platforms//os:macos": "clang -O2 -c" +
+            " -I/opt/homebrew/opt/cjson/include" +
+            " -I/opt/homebrew/opt/yyjson/include" +
+            " -o $@ $<",
+        "//conditions:default": "gcc -O2 -c" +
+            " -I/usr/include" +
+            " -o $@ $<",
+    }),
+    visibility = ["//bootstrap:__subpackages__"],
+)
+
 # Minimal entry trampoline for velac2 tests: main() → __vela_user_main()
 llc_object(
     name = "s2rt_test_entry",

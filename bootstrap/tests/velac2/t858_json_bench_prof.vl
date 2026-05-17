@@ -1,0 +1,345 @@
+// t858_json_bench_prof.vl — Profiled JSON benchmark: Vela vs C with CPU/memory metrics
+//
+// Extends t842 FFI benchmark with:
+//   - Vela CPU profiler integration (pprof output via VELA_CPU_PROFILE)
+//   - Vela alloc profiler (via VELA_ALLOC_PROFILE)
+//   - Effect breakdown (via VELA_PROF_EFFECTS)
+//   - C-side malloc tracking (total allocated, peak live, alloc count)
+//   - Peak RSS measurement via getrusage
+//
+// PREREQUISITES (manual — not in default suite):
+//   brew install cjson yyjson
+//   git clone https://github.com/simdjson/simdjson 3py/simdjson
+//
+// Run with profiling:
+//   VELA_CPU_PROFILE=tmp/bench_cpu.pb.gz VELA_ALLOC_PROFILE=tmp/bench_alloc.pb.gz \
+//   VELA_PROF_EFFECTS=1 bazel run //bootstrap/tests:t858_json_bench_prof
+//
+// Output is machine-parseable: lines starting with "METRIC:" can be extracted
+// by the comparison script (scripts/bench/json_prof_compare.sh).
+//
+// EXPECT: exit:0
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: i64) string
+fn __vela_clock_ns() i64
+fn strlen(s: string) u64
+
+// Profiler CLI (P1-D)
+fn prof_cli_init() void
+fn prof_cli_finish() i64
+
+// Vela JSON — scalar
+fn json_structural_scan(input: string) i64
+fn json_structural_count(handle: i64) i64
+
+// Vela JSON — SIMD
+fn json_structural_scan_simd(input: string) i64
+fn json_structural_count_simd(handle: i64) i64
+
+// C FFI — timing-only (from json_ffi_bridge.c)
+fn bench_ffi_cjson_parse(data: string, len: i64, iters: i64) i64
+fn bench_ffi_yyjson_parse(data: string, len: i64, iters: i64) i64
+fn bench_ffi_simdjson_parse(data: string, len: i64, iters: i64) i64
+
+// C FFI — memory-tracked (from json_ffi_bridge_mem.c)
+fn bench_ffi_cjson_parse_mem(data: string, len: i64, iters: i64) i64
+fn bench_ffi_yyjson_parse_mem(data: string, len: i64, iters: i64) i64
+fn bridge_alloc_reset() void
+fn bridge_alloc_stat(index: i64) i64
+fn bridge_get_rusage_maxrss() i64
+
+// --- helpers ---
+
+fn cat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+fn cat3(a: string, b: string, c: string) string {
+    return cat(cat(a, b), c)
+}
+
+fn cat4(a: string, b: string, c: string, d: string) string {
+    return cat(cat(a, b), cat(c, d))
+}
+
+fn i2s(n: i64) string {
+    return __vela_i64_to_string(n)
+}
+
+// --- payloads (same as t842) ---
+
+fn small_payload() string {
+    return "\{\"name\":\"Alice\",\"age\":30,\"active\":true,\"city\":\"Paris\",\"team\":\"core\"}"
+}
+
+fn medium_payload() string {
+    return cat4(
+        "\{\"name\":\"config-service\",\"version\":7,\"active\":true,\"region\":\"us-east-1\",\"ports\":[8080,8081,8082,8083],",
+        "\"owners\":[\"ops\",\"dev\",\"qa\",\"sec\"],\"features\":\{\"auth\":true,\"cache\":true,\"metrics\":true,\"audit\":false},",
+        "\"tags\":\{\"env\":\"prod\",\"tier\":\"gold\",\"dc\":\"dc1\"},\"limits\":\{\"rps\":1000,\"burst\":50,\"timeout\":30},",
+        "\"deps\":[\"redis\",\"postgres\",\"kafka\",\"zk\",\"consul\",\"vault\"],\"updated\":\"2025-01-15T09:30:00Z\"}"
+    )
+}
+
+fn large_payload() string {
+    return cat4(
+        cat4(
+            "\{\"org\":\"acme\",\"project\":\"atlas\",\"build\":12345,\"git\":\{\"branch\":\"main\",\"sha\":\"abc123def456\",\"dirty\":false},",
+            "\"pipeline\":\{\"name\":\"ci-cd\",\"stage\":\"deploy\",\"step\":8,\"total\":12,\"parallel\":4},",
+            "\"artifacts\":[\{\"name\":\"app.tar.gz\",\"size\":52428800,\"sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"},",
+            "\{\"name\":\"db-migrate.sql\",\"size\":1024,\"sha256\":\"d7a8fbb307d7809469ca9abcb0082e4f8d5651e46d3cdb762d02d0bf37c9e592\"}],"
+        ),
+        cat4(
+            "\"env\":\{\"AWS_REGION\":\"us-west-2\",\"CLUSTER\":\"prod-1\",\"NODE_COUNT\":48,\"CPU_LIMIT\":\"4000m\",\"MEM_LIMIT\":\"8Gi\"},",
+            "\"metrics\":\{\"build_time_ms\":45200,\"test_count\":3847,\"test_pass\":3845,\"test_fail\":0,\"test_skip\":2,\"coverage\":87.3},",
+            "\"notify\":[\{\"type\":\"slack\",\"channel\":\"#deploys\",\"on\":\"always\"},\{\"type\":\"email\",\"to\":\"ops@acme.com\",\"on\":\"failure\"}],",
+            "\"approvals\":[\{\"user\":\"alice\",\"ts\":\"2025-01-15T09:25:00Z\"},\{\"user\":\"bob\",\"ts\":\"2025-01-15T09:28:00Z\"}],"
+        ),
+        cat4(
+            "\"rollback\":\{\"enabled\":true,\"strategy\":\"canary\",\"threshold\":0.01,\"window_sec\":300},",
+            "\"secrets\":[\"db_password\",\"api_key\",\"tls_cert\",\"signing_key\"],",
+            "\"labels\":\{\"team\":\"platform\",\"cost-center\":\"eng-42\",\"compliance\":\"soc2\",\"pci\":false},",
+            "\"history\":[\{\"v\":12344,\"status\":\"success\",\"ts\":\"2025-01-14T22:00:00Z\"},"
+        ),
+        cat3(
+            "\{\"v\":12343,\"status\":\"success\",\"ts\":\"2025-01-14T18:00:00Z\"},",
+            "\{\"v\":12342,\"status\":\"failed\",\"ts\":\"2025-01-14T14:00:00Z\",\"reason\":\"timeout\"}],",
+            "\"ttl\":3600,\"debug\":false,\"format\":\"json\"}"
+        )
+    )
+}
+
+// --- benchmark engines ---
+
+fn bench_vela_scalar(input: string, iters: i64) i64 {
+    const start: i64 = __vela_clock_ns()
+    var i: i64 = 0
+    var sink: i64 = 0
+    for i < iters {
+        const handle: i64 = json_structural_scan(input)
+        sink = sink + json_structural_count(handle)
+        i = i + 1
+    }
+    const end: i64 = __vela_clock_ns()
+    if sink < 0 { println("unreachable") }
+    return end - start
+}
+
+fn bench_vela_simd(input: string, iters: i64) i64 {
+    const start: i64 = __vela_clock_ns()
+    var i: i64 = 0
+    var sink: i64 = 0
+    for i < iters {
+        const handle: i64 = json_structural_scan_simd(input)
+        sink = sink + json_structural_count_simd(handle)
+        i = i + 1
+    }
+    const end: i64 = __vela_clock_ns()
+    if sink < 0 { println("unreachable") }
+    return end - start
+}
+
+// --- reporting ---
+
+fn report_timing(label: string, len: i64, iters: i64, elapsed_ns: i64) void {
+    var ns_per_iter: i64 = 0
+    if iters > 0 {
+        ns_per_iter = elapsed_ns / iters
+    }
+    var throughput_mb: i64 = 0
+    if elapsed_ns > 0 {
+        throughput_mb = (len * iters * 1000) / elapsed_ns
+    }
+    // Machine-parseable metric line
+    println(cat4(
+        cat3("METRIC:timing:", label, ":"),
+        cat3("size=", i2s(len), ":"),
+        cat3("iters=", i2s(iters), ":"),
+        cat4("total_ms=", i2s(elapsed_ns / 1000000),
+             ":mean_ns=", cat3(i2s(ns_per_iter), ":throughput_mb=", i2s(throughput_mb)))
+    ))
+}
+
+fn report_mem_c(label: string, iters: i64) void {
+    const total_alloc: i64 = bridge_alloc_stat(0)
+    const peak_live: i64 = bridge_alloc_stat(2)
+    const alloc_count: i64 = bridge_alloc_stat(3)
+    var per_iter_bytes: i64 = 0
+    if iters > 0 {
+        per_iter_bytes = total_alloc / iters
+    }
+    println(cat4(
+        cat3("METRIC:mem:", label, ":"),
+        cat3("total_alloc=", i2s(total_alloc), ":"),
+        cat3("peak_live=", i2s(peak_live), ":"),
+        cat3("alloc_count=", i2s(alloc_count), cat3(":per_iter=", i2s(per_iter_bytes), ""))
+    ))
+}
+
+fn report_rss(label: string) void {
+    const rss: i64 = bridge_get_rusage_maxrss()
+    println(cat3("METRIC:rss:", label, cat3(":peak_bytes=", i2s(rss), "")))
+}
+
+fn report_speedup(label: string, base_ns: i64, test_ns: i64) void {
+    if test_ns > 0 {
+        const pct: i64 = (base_ns * 100) / test_ns
+        const whole: i64 = pct / 100
+        const frac: i64 = pct % 100
+        // Zero-pad fractional part: 1.05x not 1.5x
+        var frac_s: string = i2s(frac)
+        if frac < 10 {
+            frac_s = cat("0", frac_s)
+        }
+        println(cat4("METRIC:speedup:", label, ":",
+            cat3(i2s(whole), ".", frac_s)))
+    }
+}
+
+// --- warmup ---
+
+fn warmup(input: string, len: i64, n: i64) void {
+    var i: i64 = 0
+    for i < n {
+        const h: i64 = json_structural_scan(input)
+        const h2: i64 = json_structural_scan_simd(input)
+        const c: i64 = bench_ffi_cjson_parse(input, len, 1)
+        const y: i64 = bench_ffi_yyjson_parse(input, len, 1)
+        const s: i64 = bench_ffi_simdjson_parse(input, len, 1)
+        i = i + 1
+    }
+}
+
+// --- main ---
+
+fn main() i32 {
+    // Initialize profiler (CPU + alloc + effects if env vars set)
+    prof_cli_init()
+
+    const small: string = small_payload()
+    const medium: string = medium_payload()
+    const large: string = large_payload()
+    const len_s: i64 = strlen(small)
+    const len_m: i64 = strlen(medium)
+    const len_l: i64 = strlen(large)
+
+    println("=== JSON Profiled Benchmark: Vela vs C ===")
+    println(cat3("small=", i2s(len_s), "B"))
+    println(cat3("medium=", i2s(len_m), "B"))
+    println(cat3("large=", i2s(len_l), "B"))
+    println("")
+
+    // Record baseline RSS
+    report_rss("baseline")
+
+    // Warmup
+    warmup(small, len_s, 50)
+    warmup(medium, len_m, 20)
+    warmup(large, len_l, 10)
+
+    const iters_s: i64 = 20000
+    const iters_m: i64 = 5000
+    const iters_l: i64 = 1000
+
+    // =========================================================================
+    // Large payload (most interesting for profiling)
+    // =========================================================================
+    println("--- Large Payload ---")
+
+    // Vela scalar
+    const vs_l: i64 = bench_vela_scalar(large, iters_l)
+    report_timing("vela_scalar", len_l, iters_l, vs_l)
+
+    // Vela SIMD
+    const vi_l: i64 = bench_vela_simd(large, iters_l)
+    report_timing("vela_simd", len_l, iters_l, vi_l)
+
+    // cJSON (memory-tracked)
+    bridge_alloc_reset()
+    const cj_l: i64 = bench_ffi_cjson_parse_mem(large, len_l, iters_l)
+    report_timing("cjson", len_l, iters_l, cj_l)
+    report_mem_c("cjson_large", iters_l)
+
+    // yyjson (memory-tracked)
+    bridge_alloc_reset()
+    const yj_l: i64 = bench_ffi_yyjson_parse_mem(large, len_l, iters_l)
+    report_timing("yyjson", len_l, iters_l, yj_l)
+    report_mem_c("yyjson_large", iters_l)
+
+    // simdjson
+    const sj_l: i64 = bench_ffi_simdjson_parse(large, len_l, iters_l)
+    report_timing("simdjson", len_l, iters_l, sj_l)
+
+    println("")
+
+    // =========================================================================
+    // Medium payload
+    // =========================================================================
+    println("--- Medium Payload ---")
+
+    const vs_m: i64 = bench_vela_scalar(medium, iters_m)
+    report_timing("vela_scalar", len_m, iters_m, vs_m)
+
+    const vi_m: i64 = bench_vela_simd(medium, iters_m)
+    report_timing("vela_simd", len_m, iters_m, vi_m)
+
+    bridge_alloc_reset()
+    const cj_m: i64 = bench_ffi_cjson_parse_mem(medium, len_m, iters_m)
+    report_timing("cjson", len_m, iters_m, cj_m)
+    report_mem_c("cjson_medium", iters_m)
+
+    bridge_alloc_reset()
+    const yj_m: i64 = bench_ffi_yyjson_parse_mem(medium, len_m, iters_m)
+    report_timing("yyjson", len_m, iters_m, yj_m)
+    report_mem_c("yyjson_medium", iters_m)
+
+    const sj_m: i64 = bench_ffi_simdjson_parse(medium, len_m, iters_m)
+    report_timing("simdjson", len_m, iters_m, sj_m)
+
+    println("")
+
+    // =========================================================================
+    // Small payload
+    // =========================================================================
+    println("--- Small Payload ---")
+
+    const vs_s: i64 = bench_vela_scalar(small, iters_s)
+    report_timing("vela_scalar", len_s, iters_s, vs_s)
+
+    const vi_s: i64 = bench_vela_simd(small, iters_s)
+    report_timing("vela_simd", len_s, iters_s, vi_s)
+
+    bridge_alloc_reset()
+    const cj_s: i64 = bench_ffi_cjson_parse_mem(small, len_s, iters_s)
+    report_timing("cjson", len_s, iters_s, cj_s)
+    report_mem_c("cjson_small", iters_s)
+
+    bridge_alloc_reset()
+    const yj_s: i64 = bench_ffi_yyjson_parse_mem(small, len_s, iters_s)
+    report_timing("yyjson", len_s, iters_s, yj_s)
+    report_mem_c("yyjson_small", iters_s)
+
+    const sj_s: i64 = bench_ffi_simdjson_parse(small, len_s, iters_s)
+    report_timing("simdjson", len_s, iters_s, sj_s)
+
+    println("")
+
+    // =========================================================================
+    // Speedup summary (vs vela_scalar on large payload)
+    // =========================================================================
+    println("=== Speedup vs vela_scalar (large) ===")
+    report_speedup("vela_simd", vs_l, vi_l)
+    report_speedup("cjson", vs_l, cj_l)
+    report_speedup("yyjson", vs_l, yj_l)
+    report_speedup("simdjson", vs_l, sj_l)
+
+    println("")
+    report_rss("final")
+
+    // Finalize profiler (writes pprof files + effect breakdown)
+    prof_cli_finish()
+
+    return 0
+}
