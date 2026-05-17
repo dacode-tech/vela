@@ -1,0 +1,133 @@
+// prof_cli.vl — CPU profiling CLI convenience layer (DEC-054, P1-D)
+//
+// Provides automatic profiling driven by environment variables:
+//
+//   VELA_CPU_PROFILE=<path>  — enable CPU profiling, write pprof to <path>
+//   VELA_CPU_PROFILE_HZ=<n>  — sampling frequency in Hz (default: 100)
+//
+// Usage in main():
+//   prof_cli_init()
+//   ... program logic ...
+//   prof_cli_finish()
+//
+// If VELA_CPU_PROFILE is unset or empty, both functions are no-ops.
+
+fn __vela_prof_cpu_start(hz: i64) void
+fn __vela_prof_cpu_stop() i64
+fn getenv(name: string) i64
+fn fs_cstr_to_string(addr: i64) string
+fn __libc_strlen(s: string) i64
+fn __vela_page_alloc(size: i64) i64
+fn __tui_buf_store(buf: i64, offset: i64, val: i64) void
+fn __tui_buf_load(buf: i64, offset: i64) i64
+fn byte_at(s: string, i: i64) i64
+
+// From prof_accum.vl (P1-B)
+fn prof_cpu_snapshot() i64
+fn prof_cpu_resolve(profile: i64) i64
+
+// From prof_pprof.vl (P1-C)
+fn prof_write_pprof(profile: i64, path: string, hz: i64) i64
+
+// ---------------------------------------------------------------------------
+// Module state: 2 i64 slots
+//   [0] = active flag (1 = profiling in progress)
+//   [1] = hz value
+// The output path is re-read from VELA_CPU_PROFILE in finish() to avoid
+// string↔i64 round-trip issues.
+// ---------------------------------------------------------------------------
+var _state: i64 = 0
+
+fn cli_state() i64 {
+    if _state == 0 {
+        _state = __vela_page_alloc(16)
+        __tui_buf_store(_state, 0, 0)
+        __tui_buf_store(_state, 8, 0)
+    }
+    return _state
+}
+
+fn cli_get(idx: i64) i64 {
+    return __tui_buf_load(cli_state(), idx * 8)
+}
+
+fn cli_set(idx: i64, val: i64) void {
+    __tui_buf_store(cli_state(), idx * 8, val)
+}
+
+// Parse a decimal string to i64. Returns 0 on empty/invalid.
+fn parse_hz(s: string) i64 {
+    const slen: i64 = __libc_strlen(s)
+    if slen == 0 { return 0 }
+    var result: i64 = 0
+    var i: i64 = 0
+    for i < slen {
+        const c: i64 = byte_at(s, i)
+        if c < 48 { return 0 }
+        if c > 57 { return 0 }
+        result = result * 10 + (c - 48)
+        i = i + 1
+    }
+    return result
+}
+
+fn read_env_hz() i64 {
+    const hz_ptr: i64 = getenv("VELA_CPU_PROFILE_HZ")
+    if hz_ptr == 0 { return 100 }
+    const hz_str: string = fs_cstr_to_string(hz_ptr)
+    const parsed: i64 = parse_hz(hz_str)
+    if parsed > 0 { return parsed }
+    return 100
+}
+
+fn read_env_path() string {
+    const ptr: i64 = getenv("VELA_CPU_PROFILE")
+    if ptr == 0 { return "" }
+    return fs_cstr_to_string(ptr)
+}
+
+// ---------------------------------------------------------------------------
+// Public API
+// ---------------------------------------------------------------------------
+
+// Initialize profiling if VELA_CPU_PROFILE is set.
+// Call at the start of main().
+pub fn prof_cli_init() void {
+    const path: string = read_env_path()
+    const plen: i64 = __libc_strlen(path)
+    if plen == 0 { return }
+
+    const hz: i64 = read_env_hz()
+
+    cli_set(0, 1)
+    cli_set(1, hz)
+    __vela_prof_cpu_start(hz)
+}
+
+// Finish profiling: stop sampling, aggregate, resolve, write pprof.
+// Call at the end of main(). No-op if profiling was not started.
+// Returns bytes written on success, -1 on error, 0 if not active.
+pub fn prof_cli_finish() i64 {
+    if cli_get(0) != 1 { return 0 }
+
+    __vela_prof_cpu_stop()
+
+    const hz: i64 = cli_get(1)
+    const path: string = read_env_path()
+    const plen: i64 = __libc_strlen(path)
+    if plen == 0 {
+        cli_set(0, 0)
+        return 0 - 1
+    }
+
+    const profile: i64 = prof_cpu_snapshot()
+    if profile == 0 {
+        cli_set(0, 0)
+        return 0 - 1
+    }
+    prof_cpu_resolve(profile)
+    const written: i64 = prof_write_pprof(profile, path, hz)
+
+    cli_set(0, 0)
+    return written
+}
