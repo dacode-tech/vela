@@ -59,16 +59,17 @@ fn json_structural_append(handle: i64, pos: i64) void {
     __tui_buf_store(handle, 0, count + 1)
 }
 
-// json_structural_scan -- scan input string, find all structural character
-// positions, return a handle to the positions buffer.
-pub fn json_structural_scan(input: string) i64 {
+// json_structural_reset -- reset the count to 0 for buffer reuse.
+// Avoids re-allocation when scanning multiple inputs of similar size.
+pub fn json_structural_reset(handle: i64) void {
+    __tui_buf_store(handle, 0, 0)
+}
+
+// json_structural_scan_into -- scan input into a pre-allocated handle buffer.
+// Caller must ensure handle has capacity >= input length.
+// Handle count must be reset to 0 before calling (use json_structural_reset).
+pub fn json_structural_scan_into(input: string, handle: i64) void {
     const len: i64 = strlen(input)
-    // Allocate with default capacity (4096) or input length, whichever is larger
-    var cap: i64 = 4096
-    if len > cap {
-        cap = len
-    }
-    const handle: i64 = json_structural_new(cap)
 
     var i: i64 = 0
     var in_string: bool = false
@@ -113,7 +114,20 @@ pub fn json_structural_scan(input: string) i64 {
 
         i = i + 1
     }
+}
 
+// json_structural_scan -- scan input string, find all structural character
+// positions, return a handle to the positions buffer.
+// NOTE: Allocates a fresh buffer each call. For hot loops, prefer
+// json_structural_new + json_structural_reset + json_structural_scan_into.
+pub fn json_structural_scan(input: string) i64 {
+    const len: i64 = strlen(input)
+    var cap: i64 = 4096
+    if len > cap {
+        cap = len
+    }
+    const handle: i64 = json_structural_new(cap)
+    json_structural_scan_into(input, handle)
     return handle
 }
 

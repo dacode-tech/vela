@@ -28,6 +28,11 @@ pub fn json_structural_new_simd(capacity: i64) i64 {
     return handle
 }
 
+// json_structural_reset_simd -- reset the count to 0 for buffer reuse.
+pub fn json_structural_reset_simd(handle: i64) void {
+    __tui_buf_store(handle, 0, 0)
+}
+
 // json_structural_count_simd -- return the number of structural positions found.
 pub fn json_structural_count_simd(handle: i64) i64 {
     return __tui_buf_load(handle, 0)
@@ -56,6 +61,8 @@ fn json_simd_append(handle: i64, pos: i64) void {
 // json_structural_scan_simd -- SIMD-accelerated structural scan.
 // Processes 16 bytes per iteration in the main loop, then falls back
 // to scalar for the remaining tail bytes.
+// NOTE: Allocates a fresh buffer each call. For hot loops, prefer
+// json_structural_new_simd + json_structural_reset_simd + json_structural_scan_simd_into.
 pub fn json_structural_scan_simd(input: string) i64 {
     const len_u64: u64 = strlen(input)
     const len: i64 = len_u64
