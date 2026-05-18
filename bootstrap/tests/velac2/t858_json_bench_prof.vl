@@ -25,6 +25,7 @@ fn __vela_string_concat(a: string, b: string) string
 fn __vela_i64_to_string(v: i64) string
 fn __vela_clock_ns() i64
 fn strlen(s: string) u64
+fn fmt_repeat(s: string, n: i64) string
 
 // Profiler CLI (P1-D)
 fn prof_cli_init() void
@@ -46,6 +47,9 @@ fn json_structural_scan_simd_into(input: string, handle: i64) void
 
 // Vela JSON — branchless SIMD (S6)
 fn json_structural_scan_branchless_into(input: string, handle: i64) void
+
+// Vela JSON — 2x-unrolled branchless (S6b)
+fn json_structural_scan_branchless2x_into(input: string, handle: i64) void
 
 // C FFI — timing-only (from json_ffi_bridge.c)
 fn bench_ffi_cjson_parse(data: string, len: i64, iters: i64) i64
@@ -120,6 +124,32 @@ fn large_payload() string {
     )
 }
 
+// Generate ~100KB JSON payload: array of repeated objects
+fn huge_payload() string {
+    // Each element is ~90 bytes: {"id":0,"name":"item","value":12345,"active":true,"tags":["a","b"]}
+    const elem: string = "\{\"id\":0,\"name\":\"item\",\"value\":12345,\"active\":true,\"tags\":[\"a\",\"b\"]\},"
+    // Repeat ~1100 times = ~99KB + array brackets
+    const body: string = fmt_repeat(elem, 1100)
+    // Remove trailing comma by wrapping: "[" + body[:-1] would be ideal,
+    // but we can just add a final element without comma
+    const last: string = "\{\"id\":1100,\"name\":\"final\",\"value\":99999,\"active\":false,\"tags\":[\"z\"]}"
+    return cat3("[", body, cat(last, "]"))
+}
+
+// Generate ~500KB JSON payload: array of repeated objects
+fn mega_payload() string {
+    // Build ~64KB chunk, then concat 8 times = ~512KB
+    const elem: string = "\{\"id\":0,\"name\":\"item-name\",\"value\":12345678,\"active\":true,\"tags\":[\"a\",\"b\"],\"m\":\{\"x\":1\}\},"
+    // Each element is ~92 bytes, repeat 700 times ≈ 64KB
+    const chunk: string = fmt_repeat(elem, 700)
+    // Concat 8 chunks ≈ 512KB
+    const half: string = cat(chunk, chunk)
+    const quarter: string = cat(half, half)
+    const body: string = cat(quarter, quarter)
+    const last: string = "\{\"id\":5600,\"name\":\"final\",\"value\":0,\"active\":false,\"tags\":[],\"m\":\{\"x\":0\}\}"
+    return cat3("[", body, cat(last, "]"))
+}
+
 // --- benchmark engines ---
 
 fn bench_vela_scalar(input: string, iters: i64) i64 {
@@ -177,6 +207,27 @@ fn bench_vela_branchless(input: string, iters: i64) i64 {
     for i < iters {
         json_structural_reset_simd(handle)
         json_structural_scan_branchless_into(input, handle)
+        sink = sink + json_structural_count_simd(handle)
+        i = i + 1
+    }
+    const end: i64 = __vela_clock_ns()
+    if sink < 0 { println("unreachable") }
+    return end - start
+}
+
+fn bench_vela_branchless2x(input: string, iters: i64) i64 {
+    // Allocate once, reuse across iterations (2x-unrolled branchless S6b)
+    const len: i64 = strlen(input)
+    var cap: i64 = 4096
+    if len > cap { cap = len }
+    const handle: i64 = json_structural_new_simd(cap)
+
+    const start: i64 = __vela_clock_ns()
+    var i: i64 = 0
+    var sink: i64 = 0
+    for i < iters {
+        json_structural_reset_simd(handle)
+        json_structural_scan_branchless2x_into(input, handle)
         sink = sink + json_structural_count_simd(handle)
         i = i + 1
     }
@@ -304,6 +355,10 @@ fn main() i32 {
     const vb_l: i64 = bench_vela_branchless(large, iters_l)
     report_timing("vela_branchless", len_l, iters_l, vb_l)
 
+    // Vela 2x-unrolled branchless (S6b)
+    const v2_l: i64 = bench_vela_branchless2x(large, iters_l)
+    report_timing("vela_bl2x", len_l, iters_l, v2_l)
+
     // cJSON (memory-tracked)
     bridge_alloc_reset()
     const cj_l: i64 = bench_ffi_cjson_parse_mem(large, len_l, iters_l)
@@ -336,6 +391,9 @@ fn main() i32 {
     const vb_m: i64 = bench_vela_branchless(medium, iters_m)
     report_timing("vela_branchless", len_m, iters_m, vb_m)
 
+    const v2_m: i64 = bench_vela_branchless2x(medium, iters_m)
+    report_timing("vela_bl2x", len_m, iters_m, v2_m)
+
     bridge_alloc_reset()
     const cj_m: i64 = bench_ffi_cjson_parse_mem(medium, len_m, iters_m)
     report_timing("cjson", len_m, iters_m, cj_m)
@@ -365,6 +423,9 @@ fn main() i32 {
     const vb_s: i64 = bench_vela_branchless(small, iters_s)
     report_timing("vela_branchless", len_s, iters_s, vb_s)
 
+    const v2_s: i64 = bench_vela_branchless2x(small, iters_s)
+    report_timing("vela_bl2x", len_s, iters_s, v2_s)
+
     bridge_alloc_reset()
     const cj_s: i64 = bench_ffi_cjson_parse_mem(small, len_s, iters_s)
     report_timing("cjson", len_s, iters_s, cj_s)
@@ -381,6 +442,56 @@ fn main() i32 {
     println("")
 
     // =========================================================================
+    // Huge payload (~100KB)
+    // =========================================================================
+    println("--- Huge Payload (~100KB) ---")
+    const huge: string = huge_payload()
+    const len_h: i64 = strlen(huge)
+    println(cat3("huge=", i2s(len_h), "B"))
+    const iters_h: i64 = 100
+
+    const vb_h: i64 = bench_vela_branchless(huge, iters_h)
+    report_timing("vela_branchless", len_h, iters_h, vb_h)
+
+    const v2_h: i64 = bench_vela_branchless2x(huge, iters_h)
+    report_timing("vela_bl2x", len_h, iters_h, v2_h)
+
+    bridge_alloc_reset()
+    const yj_h: i64 = bench_ffi_yyjson_parse_mem(huge, len_h, iters_h)
+    report_timing("yyjson", len_h, iters_h, yj_h)
+    report_mem_c("yyjson_huge", iters_h)
+
+    const sj_h: i64 = bench_ffi_simdjson_parse(huge, len_h, iters_h)
+    report_timing("simdjson", len_h, iters_h, sj_h)
+
+    println("")
+
+    // =========================================================================
+    // Mega payload (~1MB)
+    // =========================================================================
+    println("--- Mega Payload (~1MB) ---")
+    const mega: string = mega_payload()
+    const len_mega: i64 = strlen(mega)
+    println(cat3("mega=", i2s(len_mega), "B"))
+    const iters_mega: i64 = 10
+
+    const vb_mega: i64 = bench_vela_branchless(mega, iters_mega)
+    report_timing("vela_branchless", len_mega, iters_mega, vb_mega)
+
+    const v2_mega: i64 = bench_vela_branchless2x(mega, iters_mega)
+    report_timing("vela_bl2x", len_mega, iters_mega, v2_mega)
+
+    bridge_alloc_reset()
+    const yj_mega: i64 = bench_ffi_yyjson_parse_mem(mega, len_mega, iters_mega)
+    report_timing("yyjson", len_mega, iters_mega, yj_mega)
+    report_mem_c("yyjson_mega", iters_mega)
+
+    const sj_mega: i64 = bench_ffi_simdjson_parse(mega, len_mega, iters_mega)
+    report_timing("simdjson", len_mega, iters_mega, sj_mega)
+
+    println("")
+
+    // =========================================================================
     // Speedup summary (vs vela_scalar on large payload)
     // Note: Vela uses buffer-reuse API (alloc once, reset+scan per iter).
     // C libs use their standard per-call API (alloc+free per iter).
@@ -389,6 +500,7 @@ fn main() i32 {
     println("=== Speedup vs vela_scalar (large, buffer-reuse) ===")
     report_speedup("vela_simd", vs_l, vi_l)
     report_speedup("vela_branchless", vs_l, vb_l)
+    report_speedup("vela_bl2x", vs_l, v2_l)
     report_speedup("cjson", vs_l, cj_l)
     report_speedup("yyjson", vs_l, yj_l)
     report_speedup("simdjson", vs_l, sj_l)

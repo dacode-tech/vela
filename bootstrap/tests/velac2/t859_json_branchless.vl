@@ -16,6 +16,9 @@
 // EXPECT: PASS bl_multi_chunk_carry
 // EXPECT: PASS bl_exact_16_bytes
 // EXPECT: PASS bl_escape_at_chunk_boundary
+// EXPECT: PASS bl2x_multi_chunk
+// EXPECT: PASS bl2x_large_string
+// EXPECT: PASS bl2x_exact_32_bytes
 
 fn println(s: string) void
 fn __vela_string_concat(a: string, b: string) string
@@ -23,6 +26,7 @@ fn __vela_i64_to_string(n: i64) string
 
 // Branchless scanner (S6)
 fn json_structural_scan_branchless_into(input: string, handle: i64) void
+fn json_structural_scan_branchless2x_into(input: string, handle: i64) void
 fn json_structural_new_simd(capacity: i64) i64
 fn json_structural_reset_simd(handle: i64) void
 fn json_structural_count_simd(handle: i64) i64
@@ -192,6 +196,56 @@ fn test_bl_escape_at_chunk_boundary() void {
     t859_report("bl_escape_at_chunk_boundary", t859_compare(input, handle))
 }
 
+// --- 2x-unrolled tests ---
+
+fn t859_compare_2x(input: string, handle_bl: i64) bool {
+    const h_scalar: i64 = json_structural_scan(input)
+    const count_bl: i64 = json_structural_count_simd(handle_bl)
+    const count_sc: i64 = json_structural_count(h_scalar)
+
+    if count_bl != count_sc {
+        const bl_str: string = __vela_i64_to_string(count_bl)
+        const sc_str: string = __vela_i64_to_string(count_sc)
+        println(t859_cat("  2x count mismatch: bl=", t859_cat(bl_str, t859_cat(" sc=", sc_str))))
+        return false
+    }
+
+    var i: i64 = 0
+    for i < count_bl {
+        const pos_bl: i64 = json_structural_get_simd(handle_bl, i)
+        const pos_sc: i64 = json_structural_get(h_scalar, i)
+        if pos_bl != pos_sc {
+            return false
+        }
+        i = i + 1
+    }
+    return true
+}
+
+fn test_bl2x_multi_chunk() void {
+    // 52 bytes: exercises 2x-unrolled main loop (32B iteration) + remainder
+    const input: string = "\{\"k\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"v\":1\}"
+    const handle: i64 = json_structural_new_simd(128)
+    json_structural_scan_branchless2x_into(input, handle)
+    t859_report("bl2x_multi_chunk", t859_compare_2x(input, handle))
+}
+
+fn test_bl2x_large_string() void {
+    // 64+ bytes with nested objects spanning multiple 32-byte blocks
+    const input: string = "\{\"a\":\{\"b\":\{\"c\":\{\"d\":\{\"e\":\{\"f\":\{\"g\":\"hello-world\"\}\}\}\}\}\}\}"
+    const handle: i64 = json_structural_new_simd(256)
+    json_structural_scan_branchless2x_into(input, handle)
+    t859_report("bl2x_large_string", t859_compare_2x(input, handle))
+}
+
+fn test_bl2x_exact_32_bytes() void {
+    // Exactly 32 bytes: one full 2x iteration, zero tail
+    const input: string = "[1,2,3,4,5,6,7,8,9,10,1,2,3,4,5]"
+    const handle: i64 = json_structural_new_simd(64)
+    json_structural_scan_branchless2x_into(input, handle)
+    t859_report("bl2x_exact_32_bytes", t859_compare_2x(input, handle))
+}
+
 pub fn main() i64 {
     test_bl_empty_input()
     test_bl_simple_object()
@@ -206,5 +260,8 @@ pub fn main() i64 {
     test_bl_multi_chunk_carry()
     test_bl_exact_16_bytes()
     test_bl_escape_at_chunk_boundary()
+    test_bl2x_multi_chunk()
+    test_bl2x_large_string()
+    test_bl2x_exact_32_bytes()
     return 0
 }

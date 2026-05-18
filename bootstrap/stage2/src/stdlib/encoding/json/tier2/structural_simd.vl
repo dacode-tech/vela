@@ -19,6 +19,7 @@ fn __simd_json_classify(base: string, offset: i64) i64
 fn __simd_json_find_escaped(bs_mask: i64, prev_carry: i64) i64
 fn __simd_prefix_xor_16(val: i64) i64
 fn __simd_json_write_positions(handle: i64, base_offset: i64, mask: i64) i64
+fn __simd_json_write_positions_32(handle: i64, base_offset: i64, mask: i64) i64
 
 // From structural.vl
 fn json_is_structural_char(ch: i64) bool
@@ -252,6 +253,145 @@ pub fn json_structural_scan_branchless_into(input: string, handle: i64) void {
             __simd_json_write_positions(handle, offset, output_mask)
         }
 
+        offset = offset + 16
+    }
+
+    // Scalar tail: remaining < 16 bytes
+    var in_string: bool = false
+    if str_carry != 0 {
+        in_string = true
+    }
+    var tail_escaped: bool = false
+    if esc_carry != 0 {
+        tail_escaped = true
+    }
+
+    for offset < len {
+        const ch: i64 = __tui_str_byte(input, offset)
+
+        if tail_escaped {
+            tail_escaped = false
+            offset = offset + 1
+            continue
+        }
+
+        if ch == 92 {
+            if in_string {
+                tail_escaped = true
+                offset = offset + 1
+                continue
+            }
+        }
+
+        if ch == 34 {
+            json_simd_append(handle, offset)
+            if in_string {
+                in_string = false
+            } else {
+                in_string = true
+            }
+            offset = offset + 1
+            continue
+        }
+
+        if in_string {
+            offset = offset + 1
+            continue
+        }
+
+        if json_is_structural_char(ch) {
+            json_simd_append(handle, offset)
+        }
+
+        offset = offset + 1
+    }
+}
+
+// ==========================================================================
+// S6b: 2x-unrolled branchless scanner (32 bytes per iteration)
+// ==========================================================================
+// Same algorithm as S6 but processes two 16-byte chunks per loop iteration.
+// Benefits: halved loop overhead, CPU can pipeline two SIMD loads,
+// combined 32-bit output mask reduces batch-extract entry cost.
+
+// Helper: process one 16-byte chunk, return packed result.
+// Returns: output_mask in bits[0:15], esc_carry in bit 16, str_carry in bits[32:47].
+fn json_branchless_chunk(input: string, offset: i64, esc_carry: i64, str_carry: i64) i64 {
+    const classified: i64 = __simd_json_classify(input, offset)
+    const structural: i64 = classified & 65535
+    const quote: i64 = (classified >> 16) & 65535
+    const backslash: i64 = (classified >> 32) & 65535
+
+    const esc_result: i64 = __simd_json_find_escaped(backslash, esc_carry)
+    const escaped: i64 = esc_result & 65535
+    const new_esc_carry: i64 = (esc_result >> 16) & 1
+
+    const not_escaped: i64 = (escaped ^ 65535) & 65535
+    const real_quotes: i64 = quote & not_escaped
+
+    const prefix: i64 = __simd_prefix_xor_16(real_quotes)
+    const in_string: i64 = (prefix ^ str_carry) & 65535
+
+    const bit15: i64 = (in_string >> 15) & 1
+    var new_str_carry: i64 = 0
+    if bit15 != 0 {
+        new_str_carry = 65535
+    }
+
+    const not_in_string: i64 = (in_string ^ 65535) & 65535
+    const output_mask: i64 = real_quotes | (structural & not_in_string)
+
+    // Pack: output[0:15] | esc_carry[16] | str_carry[32:47]
+    const packed_esc: i64 = new_esc_carry << 16
+    const packed_str: i64 = (new_str_carry & 65535) << 32
+    return output_mask | packed_esc | packed_str
+}
+
+// json_structural_scan_branchless2x_into -- 2x-unrolled branchless scan.
+// Processes 32 bytes (two 16-byte chunks) per main loop iteration.
+// Falls back to single-chunk then scalar for remainder.
+pub fn json_structural_scan_branchless2x_into(input: string, handle: i64) void {
+    const len_u64: u64 = strlen(input)
+    const len: i64 = len_u64
+
+    var offset: i64 = 0
+    var esc_carry: i64 = 0
+    var str_carry: i64 = 0
+
+    // 2x-unrolled main loop: 32 bytes per iteration
+    for offset + 32 <= len {
+        // Chunk A (offset + 0)
+        const ra: i64 = json_branchless_chunk(input, offset, esc_carry, str_carry)
+        const mask_a: i64 = ra & 65535
+        const esc_a: i64 = (ra >> 16) & 1
+        const str_a: i64 = (ra >> 32) & 65535
+
+        // Chunk B (offset + 16)
+        const off_b: i64 = offset + 16
+        const rb: i64 = json_branchless_chunk(input, off_b, esc_a, str_a)
+        const mask_b: i64 = rb & 65535
+        esc_carry = (rb >> 16) & 1
+        str_carry = (rb >> 32) & 65535
+
+        // Combine into 32-bit mask: A in bits[0:15], B in bits[16:31]
+        const combined: i64 = mask_a | (mask_b << 16)
+        if combined != 0 {
+            __simd_json_write_positions_32(handle, offset, combined)
+        }
+
+        offset = offset + 32
+    }
+
+    // Single remaining 16-byte chunk (if 16 <= remaining < 32)
+    if offset + 16 <= len {
+        const r: i64 = json_branchless_chunk(input, offset, esc_carry, str_carry)
+        const mask: i64 = r & 65535
+        esc_carry = (r >> 16) & 1
+        str_carry = (r >> 32) & 65535
+
+        if mask != 0 {
+            __simd_json_write_positions(handle, offset, mask)
+        }
         offset = offset + 16
     }
 

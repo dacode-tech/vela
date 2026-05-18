@@ -188,3 +188,44 @@ done:
   store i64 %final_count, ptr %handle, align 8
   ret i64 %final_written
 }
+
+; --- 32-bit Batch Position Extraction ---
+; Same as write_positions but accepts a 32-bit mask (for 2x unrolled chunks).
+; Positions 0-15 come from base_offset, positions 16-31 from base_offset+16.
+define i64 @__simd_json_write_positions_32(i64 %handle_raw, i64 %base_offset, i64 %mask_raw) {
+entry:
+  %handle = inttoptr i64 %handle_raw to ptr
+  %mask_init = and i64 %mask_raw, 4294967295  ; 0xFFFFFFFF
+
+  %count_init = load i64, ptr %handle, align 8
+
+  %empty = icmp eq i64 %mask_init, 0
+  br i1 %empty, label %done, label %loop
+
+loop:
+  %mask = phi i64 [%mask_init, %entry], [%mask_next, %loop]
+  %count = phi i64 [%count_init, %entry], [%count_inc, %loop]
+  %written = phi i64 [0, %entry], [%written_inc, %loop]
+
+  %bit_pos = call i64 @llvm.cttz.i64(i64 %mask, i1 true)
+  %abs_pos = add i64 %base_offset, %bit_pos
+
+  %slot = add i64 %count, 1
+  %slot_ptr = getelementptr i64, ptr %handle, i64 %slot
+  store i64 %abs_pos, ptr %slot_ptr, align 8
+
+  %mask_m1 = sub i64 %mask, 1
+  %mask_next = and i64 %mask, %mask_m1
+  %count_inc = add i64 %count, 1
+  %written_inc = add i64 %written, 1
+
+  %more = icmp ne i64 %mask_next, 0
+  br i1 %more, label %loop, label %done
+
+done:
+  %final_count = phi i64 [%count_init, %entry], [%count_inc, %loop]
+  %final_written = phi i64 [0, %entry], [%written_inc, %loop]
+
+  store i64 %final_count, ptr %handle, align 8
+  ret i64 %final_written
+}
