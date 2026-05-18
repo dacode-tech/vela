@@ -39,17 +39,21 @@ impl Parser {
         if str_eq(name, "must_use") == false {
             if str_eq(name, "deprecated") == false {
                 if str_eq(name, "inline") == false {
-                    if str_eq(name, "naked") == false {
-                        if str_eq(name, "entry") == false {
-                            if str_eq(name, "link_section") == false {
-                                if str_eq(name, "trust") == false {
-                                    if str_eq(name, "interrupt") == false {
-                                        if str_eq(name, "stackless") == false {
-                                            if str_eq(name, "registers") == false {
-                                                if str_eq(name, "sandbox") == false {
-                                                    if str_eq(name, "isolated") == false {
-                                                        if str_eq(name, "capabilities") == false {
-                                                            self.error(at_pos, "unknown annotation")
+                    if str_eq(name, "always_inline") == false {
+                        if str_eq(name, "noinline") == false {
+                            if str_eq(name, "naked") == false {
+                                if str_eq(name, "entry") == false {
+                                    if str_eq(name, "link_section") == false {
+                                        if str_eq(name, "trust") == false {
+                                            if str_eq(name, "interrupt") == false {
+                                                if str_eq(name, "stackless") == false {
+                                                    if str_eq(name, "registers") == false {
+                                                        if str_eq(name, "sandbox") == false {
+                                                            if str_eq(name, "isolated") == false {
+                                                                if str_eq(name, "capabilities") == false {
+                                                                    self.error(at_pos, "unknown annotation")
+                                                                }
+                                                            }
                                                         }
                                                     }
                                                 }

@@ -1126,6 +1126,21 @@ vela_archive(
     visibility = ["//bootstrap:__subpackages__"],
 )
 
+# Optimized tier3 with whole-program optimization (cross-module inlining)
+vela_archive(
+    name = "stage2_lib_json_tier3_opt",
+    srcs = [":injected_ll_json_tier3"],
+    exclude = [
+        "src_main",
+        "stdlib0_",
+        "stage2_runtime",
+        "isolated_dispatch",
+        "isolated_worker",
+    ],
+    optimize = True,
+    visibility = ["//bootstrap:__subpackages__"],
+)
+
 # ============================================================
 # Self-compile validation: velac2 compiles its own .vl → .ll → .o
 # Proves velac2 can parse/codegen all its own sources and LLC

@@ -111,6 +111,8 @@ llvm_paths_target(
     llvm_config = "{llvm_config}",
     lld = "{lld}",
     ar = "{ar}",
+    llvm_link = "{llvm_link}",
+    opt = "{opt}",
     libdir = "{libdir}",
     includedir = "{includedir}",
     version = "{version}",
@@ -124,6 +126,8 @@ llvm_paths_target(
         llvm_config = bin_dir + "/llvm-config",
         lld = effective_lld,
         ar = bin_dir + "/llvm-ar",
+        llvm_link = bin_dir + "/llvm-link",
+        opt = bin_dir + "/opt",
         libdir = libdir,
         includedir = includedir,
         target_triple = target_triple,
@@ -138,6 +142,8 @@ LLVM_LLC = "{llc}"
 LLVM_CLANG = "{clang}"
 LLVM_LLD = "{lld}"
 LLVM_AR = "{ar}"
+LLVM_LINK = "{llvm_link}"
+LLVM_OPT = "{opt}"
 LLVM_LIBDIR = "{libdir}"
 LLVM_INCLUDEDIR = "{includedir}"
 """.format(
@@ -147,6 +153,8 @@ LLVM_INCLUDEDIR = "{includedir}"
         clang = bin_dir + "/clang",
         lld = effective_lld,
         ar = bin_dir + "/llvm-ar",
+        llvm_link = bin_dir + "/llvm-link",
+        opt = bin_dir + "/opt",
         libdir = libdir,
         includedir = includedir,
     ))

@@ -74,6 +74,9 @@ fn vela_fn_add_naked(llvm_ctx: u64, fn_val: u64) void
 fn vela_fn_add_stackless(llvm_ctx: u64, fn_val: u64) void
 fn vela_fn_add_entry_attrs(llvm_ctx: u64, fn_val: u64) void
 fn vela_fn_add_isr_attrs(llvm_ctx: u64, fn_val: u64) void
+fn vela_fn_add_inline_hint(llvm_ctx: u64, fn_val: u64) void
+fn vela_fn_add_alwaysinline(llvm_ctx: u64, fn_val: u64) void
+fn vela_fn_add_noinline(llvm_ctx: u64, fn_val: u64) void
 fn vela_fn_set_section(fn_val: u64, section_name: string) void
 fn __vela_substr_after(s: string, offset: u64) string
 fn stackless_pre_stack_get() i64
@@ -759,8 +762,17 @@ fn apply_fn_annotations(ctx: &mut CodegenCtx, fn_val: u64, d: &FnDecl) void {
             if strlen(section) > 0 {
                 vela_fn_set_section(fn_val, section)
             }
+        } else if __decl_str_eq(ann, "inline") {
+            // @inline: hint to LLVM inliner to prefer inlining this function
+            vela_fn_add_inline_hint(ctx.llvm_ctx, fn_val)
+        } else if __decl_str_eq(ann, "always_inline") {
+            // @always_inline: force LLVM to inline at every call site
+            vela_fn_add_alwaysinline(ctx.llvm_ctx, fn_val)
+        } else if __decl_str_eq(ann, "noinline") {
+            // @noinline: prevent inlining regardless of optimization level
+            vela_fn_add_noinline(ctx.llvm_ctx, fn_val)
         }
-        // @trust, @registers, @must_use, @deprecated, @inline — no codegen effect (checker/optimizer concern)
+        // @trust, @registers, @must_use, @deprecated — no codegen effect (checker concern)
     }
 }
 

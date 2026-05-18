@@ -276,6 +276,48 @@ entry:
   ret void
 }
 
+; vela_fn_add_inline_hint — Add "inlinehint" attribute for @inline functions.
+; Tells LLVM's inliner to prefer inlining this function when possible.
+define void @vela_fn_add_inline_hint(i64 %llvm_ctx, i64 %fn_val) {
+entry:
+  %ctx = inttoptr i64 %llvm_ctx to ptr
+  %fn = inttoptr i64 %fn_val to ptr
+
+  %hint_kind = call i32 @LLVMGetEnumAttributeKindForName(ptr @.str.inlinehint, i64 10)
+  %hint_attr = call ptr @LLVMCreateEnumAttribute(ptr %ctx, i32 %hint_kind, i64 0)
+  call void @LLVMAddAttributeAtIndex(ptr %fn, i32 -1, ptr %hint_attr)
+
+  ret void
+}
+
+; vela_fn_add_alwaysinline — Add "alwaysinline" attribute for @always_inline functions.
+; Forces LLVM to inline this function at every call site.
+define void @vela_fn_add_alwaysinline(i64 %llvm_ctx, i64 %fn_val) {
+entry:
+  %ctx = inttoptr i64 %llvm_ctx to ptr
+  %fn = inttoptr i64 %fn_val to ptr
+
+  %ai_kind = call i32 @LLVMGetEnumAttributeKindForName(ptr @.str.alwaysinline, i64 12)
+  %ai_attr = call ptr @LLVMCreateEnumAttribute(ptr %ctx, i32 %ai_kind, i64 0)
+  call void @LLVMAddAttributeAtIndex(ptr %fn, i32 -1, ptr %ai_attr)
+
+  ret void
+}
+
+; vela_fn_add_noinline — Add "noinline" attribute for @noinline functions.
+; Prevents LLVM from inlining this function regardless of optimization level.
+define void @vela_fn_add_noinline(i64 %llvm_ctx, i64 %fn_val) {
+entry:
+  %ctx = inttoptr i64 %llvm_ctx to ptr
+  %fn = inttoptr i64 %fn_val to ptr
+
+  %nil_kind = call i32 @LLVMGetEnumAttributeKindForName(ptr @.str.noinline, i64 8)
+  %nil_attr = call ptr @LLVMCreateEnumAttribute(ptr %ctx, i32 %nil_kind, i64 0)
+  call void @LLVMAddAttributeAtIndex(ptr %fn, i32 -1, ptr %nil_attr)
+
+  ret void
+}
+
 ; vela_fn_set_section — Set the section attribute on a function.
 ; Args: fn_val (LLVMValueRef as i64), section_name (vela string as i64)
 define void @vela_fn_set_section(i64 %fn_val, i64 %section_name) {
@@ -352,6 +394,8 @@ entry:
 @.str.noreturn = private unnamed_addr constant [9 x i8] c"noreturn\00"
 @.str.nounwind = private unnamed_addr constant [9 x i8] c"nounwind\00"
 @.str.noinline = private unnamed_addr constant [9 x i8] c"noinline\00"
+@.str.inlinehint = private unnamed_addr constant [11 x i8] c"inlinehint\00"
+@.str.alwaysinline = private unnamed_addr constant [13 x i8] c"alwaysinline\00"
 @.str.empty = private unnamed_addr constant [1 x i8] c"\00"
 
 ; ============================================================

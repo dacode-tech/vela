@@ -681,17 +681,81 @@ def _vela_archive_impl(ctx):
     for src in ctx.attr.srcs:
         ll_files.extend(src[DefaultInfo].files.to_list())
 
-    obj_files = []
-    triple_flag = ("-mtriple=" + llvm.target_triple + " ") if llvm.target_triple else ""
+    # Filter excluded files
+    filtered_ll = []
     for ll in ll_files:
         skip = False
         for pattern in ctx.attr.exclude:
             if pattern in ll.short_path:
                 skip = True
                 break
-        if skip:
-            continue
+        if not skip:
+            filtered_ll.append(ll)
 
+    triple_flag = ("-mtriple=" + llvm.target_triple + " ") if llvm.target_triple else ""
+
+    # Whole-program optimization path: llvm-link → opt → llc → archive
+    if ctx.attr.optimize and llvm.llvm_link and llvm.opt:
+        if not filtered_ll:
+            fail("vela_archive %s: no .ll files remain after exclusion" % ctx.attr.name)
+
+        merged_ll = ctx.actions.declare_file(ctx.attr.name + "_merged.ll")
+        ctx.actions.run_shell(
+            command = "{llvm_link} -S {inputs} -o {out}".format(
+                llvm_link = llvm.llvm_link,
+                inputs = " ".join([ll.path for ll in filtered_ll]),
+                out = merged_ll.path,
+            ),
+            inputs = filtered_ll,
+            outputs = [merged_ll],
+            mnemonic = "LlvmLink",
+            progress_message = "Linking %d modules for %s" % (len(filtered_ll), ctx.attr.name),
+        )
+
+        opt_ll = ctx.actions.declare_file(ctx.attr.name + "_opt.ll")
+        ctx.actions.run_shell(
+            command = "{opt} -O2 -S {input} -o {out}".format(
+                opt = llvm.opt,
+                input = merged_ll.path,
+                out = opt_ll.path,
+            ),
+            inputs = [merged_ll],
+            outputs = [opt_ll],
+            mnemonic = "LlvmOpt",
+            progress_message = "Optimizing (O2 + inlining) %s" % ctx.attr.name,
+        )
+
+        obj = ctx.actions.declare_file(ctx.attr.name + "_opt.o")
+        ctx.actions.run_shell(
+            command = COMPILE_MEMLIMIT + LLC_TIMEOUT + "{llc} -filetype=obj -O2 {triple}-o {out} {input}".format(
+                llc = llvm.llc,
+                triple = triple_flag,
+                out = obj.path,
+                input = opt_ll.path,
+            ),
+            inputs = [opt_ll],
+            outputs = [obj],
+            mnemonic = "LlcOptObj",
+            progress_message = "LLC (optimized) %s" % ctx.attr.name,
+        )
+
+        output = ctx.actions.declare_file(ctx.attr.name + ".a")
+        ctx.actions.run_shell(
+            command = "{ar} rcs {out} {obj}".format(
+                ar = llvm.ar,
+                out = output.path,
+                obj = obj.path,
+            ),
+            inputs = [obj],
+            outputs = [output],
+            mnemonic = "VelaArchiveOpt",
+            progress_message = "Archiving (optimized) %s" % output.short_path,
+        )
+        return [DefaultInfo(files = depset([output]))]
+
+    # Per-file compilation path (default)
+    obj_files = []
+    for ll in filtered_ll:
         safe_name = ll.short_path.replace("/", "_").replace(".ll", ".o")
         obj = ctx.actions.declare_file(ctx.attr.name + "_obj/" + safe_name)
         ctx.actions.run_shell(
@@ -733,6 +797,10 @@ vela_archive = rule(
         "exclude": attr.string_list(
             default = [],
             doc = "Patterns to exclude from archive (matched against short_path)",
+        ),
+        "optimize": attr.bool(
+            default = False,
+            doc = "Enable whole-program optimization (llvm-link + opt -O2 + inlining)",
         ),
     },
     toolchains = ["//bazel/toolchains/llvm:toolchain_type"],
