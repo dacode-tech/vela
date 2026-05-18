@@ -1,0 +1,45 @@
+// t712_riscv_proper_width.vl — RISC-V 64: verify A2-A4 proper-width types
+//
+// Exercises: typed variables, pointer flow, typed function params.
+// 64-bit native — should match host codegen behavior exactly.
+// NOTE: Uses addition only (no mul) — generic-rv64 may lack M extension.
+// NOTE: A1 (struct layout) cannot be tested on bare-metal (no malloc for literals).
+//
+// EXPECT: typed-ok
+// EXPECT: ptr-ok
+// EXPECT: call-ok
+// EXPECT: PASS
+
+fn add_i64(a: i64, b: i64) i64 {
+    return a + b
+}
+
+fn add_i32(a: i32, b: i32) i32 {
+    return a + b
+}
+
+fn main() void {
+    // A2: typed allocas — var mutation
+    var x: i64 = 3
+    var y: i64 = 4
+    x = x + y
+    y = x + x + x + x + x + x
+    if y == 42 {
+        println("typed-ok")
+    }
+
+    // A3: ptr flow — string variable passed to function (exercises ptr alloca)
+    const msg = "ptr-ok"
+    println(msg)
+
+    // Multi-width typed function calls
+    const a = add_i32(20, 22)
+    const b = add_i64(100, 200)
+    if a == 42 {
+        if b == 300 {
+            println("call-ok")
+        }
+    }
+
+    println("PASS")
+}

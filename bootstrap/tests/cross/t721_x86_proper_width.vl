@@ -1,0 +1,40 @@
+// t721_x86_proper_width.vl — x86-64: verify A2-A4 proper-width types
+//
+// Exercises: typed allocas, ptr flow, function calls with typed params.
+// 64-bit native — ensures TBAA + proper-width don't break x86 codegen.
+// NOTE: A1 (struct layout) cannot be tested on bare-metal (no malloc for literals).
+//
+// EXPECT: var-ok
+// EXPECT: call-ok
+// EXPECT: ptr-ok
+// EXPECT: PASS
+
+fn add_i64(a: i64, b: i64) i64 {
+    return a + b
+}
+
+fn mul_i64(a: i64, b: i64) i64 {
+    return a * b
+}
+
+fn main() void {
+    // A2: typed allocas with mutable variables
+    var a: i64 = 10
+    var b: i64 = 20
+    a = add_i64(a, b)
+    if a == 30 {
+        println("var-ok")
+    }
+
+    // Typed function call chain
+    const x = mul_i64(6, 7)
+    if x == 42 {
+        println("call-ok")
+    }
+
+    // A3: ptr flow — string through println
+    const msg = "ptr-ok"
+    println(msg)
+
+    println("PASS")
+}

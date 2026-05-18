@@ -1,0 +1,46 @@
+// t741_arm32_proper_width.vl — ARM32: verify A2-A4 proper-width types
+//
+// Exercises: i32 typed variables, i64 widening, ptr flow on 32-bit target.
+// 32-bit native word — validates proper width narrowing and widening.
+// NOTE: A1 (struct layout) cannot be tested on bare-metal (no malloc for literals).
+//
+// EXPECT: arith-ok
+// EXPECT: var-ok
+// EXPECT: wide-ok
+// EXPECT: ptr-ok
+// EXPECT: PASS
+
+fn mul32(a: i32, b: i32) i32 {
+    return a * b
+}
+
+fn add64(a: i64, b: i64) i64 {
+    return a + b
+}
+
+fn main() void {
+    // i32 arithmetic on native 32-bit
+    const product = mul32(6, 7)
+    if product == 42 {
+        println("arith-ok")
+    }
+
+    // A2: typed var mutations
+    var x: i32 = 10
+    x = mul32(x, 2)
+    if x == 20 {
+        println("var-ok")
+    }
+
+    // i64 widening on 32-bit target (uses add64)
+    const wide = add64(1000, 2000)
+    if wide == 3000 {
+        println("wide-ok")
+    }
+
+    // A3: ptr flow — string variable through println
+    const msg = "ptr-ok"
+    println(msg)
+
+    println("PASS")
+}

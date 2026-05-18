@@ -1,0 +1,39 @@
+// t706_avr_proper_width.vl — AVR: verify A2-A4 proper-width type emission
+//
+// Exercises: typed allocas, ptr direct flow (via println), multi-width params.
+// All values must compute correctly on 16-bit native word size.
+// NOTE: A1 (struct layout) cannot be tested on bare-metal (no malloc for literals).
+//
+// EXPECT: typed-ok
+// EXPECT: ptr-ok
+// EXPECT: multi-ok
+// EXPECT: PASS
+
+fn add_i32(a: i32, b: i32) i32 {
+    return a + b
+}
+
+fn add_ref(a: i64, b: i64) i64 {
+    return a + b
+}
+
+fn main() void {
+    // A2: typed allocas — i32 variables on 16-bit target
+    var x: i32 = 30
+    x = add_i32(x, 12)
+    if x == 42 {
+        println("typed-ok")
+    }
+
+    // A3: ptr flow — string through function call (exercises ptr alloca + load)
+    const msg = "ptr-ok"
+    println(msg)
+
+    // Multi-width: i64 on 16-bit target (requires widening)
+    const big = add_ref(100, 200)
+    if big == 300 {
+        println("multi-ok")
+    }
+
+    println("PASS")
+}

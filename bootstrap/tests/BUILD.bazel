@@ -4793,6 +4793,17 @@ vela_qemu_test(
 )
 
 vela_qemu_test(
+    name = "t706_avr_proper_width",
+    size = "small",
+    src = "cross/t706_avr_proper_width.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    target = "avr",
+    runtime = ["//bootstrap/stage2:avr_crt0"],
+    linker_script = "//bootstrap/stage2:avr_atmega2560_ld",
+    tags = ["cross", "avr", "qemu", "proper-width"],
+)
+
+vela_qemu_test(
     name = "t710_riscv_hello",
     size = "small",
     src = "cross/t710_riscv_hello.vl",
@@ -4815,6 +4826,37 @@ vela_qemu_test(
 )
 
 vela_qemu_test(
+    name = "t712_riscv_proper_width",
+    size = "small",
+    src = "cross/t712_riscv_proper_width.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    target = "riscv64",
+    runtime = ["//bootstrap/stage2:riscv64_crt0"],
+    linker_script = "//bootstrap/stage2:riscv64_virt_ld",
+    tags = ["cross", "riscv64", "qemu", "proper-width"],
+)
+
+vela_qemu_test(
+    name = "t720_x86_hello",
+    size = "small",
+    src = "cross/t720_x86_hello.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    target = "x86_64",
+    runtime = ["//bootstrap/stage2:x86_64_crt0"],
+    tags = ["cross", "x86_64", "qemu"],
+)
+
+vela_qemu_test(
+    name = "t721_x86_proper_width",
+    size = "small",
+    src = "cross/t721_x86_proper_width.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    target = "x86_64",
+    runtime = ["//bootstrap/stage2:x86_64_crt0"],
+    tags = ["cross", "x86_64", "qemu", "proper-width"],
+)
+
+vela_qemu_test(
     name = "t730_aarch64_hello",
     size = "small",
     src = "cross/t730_aarch64_hello.vl",
@@ -4823,6 +4865,17 @@ vela_qemu_test(
     runtime = ["//bootstrap/stage2:aarch64_crt0"],
     linker_script = "//bootstrap/stage2:aarch64_virt_ld",
     tags = ["cross", "aarch64", "qemu"],
+)
+
+vela_qemu_test(
+    name = "t731_aarch64_proper_width",
+    size = "small",
+    src = "cross/t731_aarch64_proper_width.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    target = "aarch64",
+    runtime = ["//bootstrap/stage2:aarch64_crt0"],
+    linker_script = "//bootstrap/stage2:aarch64_virt_ld",
+    tags = ["cross", "aarch64", "qemu", "proper-width"],
 )
 
 vela_qemu_test(
@@ -4837,13 +4890,14 @@ vela_qemu_test(
 )
 
 vela_qemu_test(
-    name = "t720_x86_hello",
+    name = "t741_arm32_proper_width",
     size = "small",
-    src = "cross/t720_x86_hello.vl",
+    src = "cross/t741_arm32_proper_width.vl",
     compiler = "//bootstrap/stage2:velac2",
-    target = "x86_64",
-    runtime = ["//bootstrap/stage2:x86_64_crt0"],
-    tags = ["cross", "x86_64", "qemu"],
+    target = "arm32",
+    runtime = ["//bootstrap/stage2:arm32_crt0"],
+    linker_script = "//bootstrap/stage2:arm32_virt_ld",
+    tags = ["cross", "arm32", "qemu", "proper-width"],
 )
 
 test_suite(
@@ -4856,11 +4910,16 @@ test_suite(
         ":t703_avr_control_flow",
         ":t704_avr_typed_abi",
         ":t705_avr_link_smoke",
+        ":t706_avr_proper_width",
         ":t710_riscv_hello",
         ":t711_riscv_stackless",
+        ":t712_riscv_proper_width",
         ":t720_x86_hello",
+        ":t721_x86_proper_width",
         ":t730_aarch64_hello",
+        ":t731_aarch64_proper_width",
         ":t740_arm32_hello",
+        ":t741_arm32_proper_width",
     ],
 )
 

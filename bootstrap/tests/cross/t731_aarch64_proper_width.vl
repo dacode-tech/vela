@@ -1,0 +1,40 @@
+// t731_aarch64_proper_width.vl — AArch64: verify A2-A4 proper-width types
+//
+// Exercises: typed variables, ptr flow, multi-arg function calls.
+// 64-bit native — validates proper-width codegen on ARM64 bare-metal.
+// NOTE: A1 (struct layout) cannot be tested on bare-metal (no malloc for literals).
+//
+// EXPECT: var-ok
+// EXPECT: call-ok
+// EXPECT: ptr-ok
+// EXPECT: PASS
+
+fn add3(a: i64, b: i64, c: i64) i64 {
+    return a + b + c
+}
+
+fn square(n: i64) i64 {
+    return n * n
+}
+
+fn main() void {
+    // A2: typed mutable variables
+    var x: i64 = 7
+    var y: i64 = 6
+    x = x * y
+    if x == 42 {
+        println("var-ok")
+    }
+
+    // Multi-arg function call
+    const total = add3(10, 20, 12)
+    if total == 42 {
+        println("call-ok")
+    }
+
+    // A3: ptr direct flow — string var through println
+    const msg = "ptr-ok"
+    println(msg)
+
+    println("PASS")
+}
