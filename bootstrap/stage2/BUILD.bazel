@@ -350,6 +350,7 @@ vela_library(
     ) + ["src/main.vl"] + glob(["src/stdlib/encoding/json/tier3/**/*.vl"]) + [
         "src/stdlib/encoding/json/tier2/structural.vl",
         "src/stdlib/encoding/json/tier2/structural_simd.vl",
+        "src/stdlib/encoding/json/tier2/structural_pool.vl",
     ],
     emit_meta = True,
     runtime_meta = [":runtime_header_metas"],
@@ -616,6 +617,7 @@ llc_object(
     "simd_json_branchless.ll",
     "simd_feature_gate.ll",
     "json_pool_write.ll",
+    "json_pool.ll",
 ]]
 
 # Platform-specific fs_helpers (struct stat / dirent layout, errno location)
@@ -913,6 +915,7 @@ filegroup(
         ":s2rt_simd_json_branchless",
         ":s2rt_simd_feature_gate",
         ":s2rt_json_pool_write",
+        ":s2rt_json_pool",
         ":s2rt_bench_clock",
         ":s2rt_prof_unwind",
         ":s2rt_prof_cpu",
@@ -963,6 +966,7 @@ filegroup(
         ":s2rt_simd_json_branchless",
         ":s2rt_simd_feature_gate",
         ":s2rt_json_pool_write",
+        ":s2rt_json_pool",
         ":s2rt_bench_clock",
         ":s2rt_prof_unwind",
         ":s2rt_prof_cpu",
@@ -1015,6 +1019,7 @@ filegroup(
         ":s2rt_simd_json_branchless",
         ":s2rt_simd_feature_gate",
         ":s2rt_json_pool_write",
+        ":s2rt_json_pool",
         ":s2rt_bench_clock",
         ":s2rt_prof_unwind",
         ":s2rt_prof_cpu",

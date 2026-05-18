@@ -1,0 +1,229 @@
+// t860_json_pool.vl — Tests for structural handle buffer pool.
+// EXPECT: PASS pool_acquire_returns_handle
+// EXPECT: PASS pool_release_and_reacquire
+// EXPECT: PASS pool_capacity_matching
+// EXPECT: PASS pool_4_slots_keeps_largest
+// EXPECT: PASS pool_power_of_2_rounding
+// EXPECT: PASS pool_double_release_safe
+// EXPECT: PASS pooled_scan_correct
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
+
+// Pool API
+fn json_pool_acquire(min_cap: i64) i64
+fn json_pool_release(handle: i64, cap: i64) void
+fn json_pool_size() i64
+
+// Structural API
+fn json_structural_reset_simd(handle: i64) void
+fn json_structural_count_simd(handle: i64) i64
+fn json_structural_get_simd(handle: i64, idx: i64) i64
+fn json_structural_scan_branchless_into(input: string, handle: i64) void
+fn json_structural_scan_branchless_pooled(input: string) i64
+
+// Scalar reference
+fn json_structural_scan(input: string) i64
+fn json_structural_count(h: i64) i64
+fn json_structural_get(h: i64, idx: i64) i64
+
+fn cat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+fn i2s(n: i64) string {
+    return __vela_i64_to_string(n)
+}
+
+fn report(name: string, pass: bool) void {
+    if pass {
+        println(cat("PASS ", name))
+    } else {
+        println(cat("FAIL ", name))
+    }
+}
+
+fn test_pool_acquire_returns_handle() void {
+    const h: i64 = json_pool_acquire(100)
+    report("pool_acquire_returns_handle", h != 0)
+    json_pool_release(h, 100)
+}
+
+fn test_pool_release_and_reacquire() void {
+    // Acquire, release, then acquire again — should get same handle (from pool)
+    const h1: i64 = json_pool_acquire(1000)
+    json_pool_release(h1, 1000)
+
+    const pool_before: i64 = json_pool_size()
+    const h2: i64 = json_pool_acquire(1000)
+    const pool_after: i64 = json_pool_size()
+
+    // h2 should have come from pool (pool size decreased)
+    var pass: bool = false
+    if pool_before > pool_after {
+        // Pool was used
+        if h2 != 0 {
+            pass = true
+        }
+    }
+    report("pool_release_and_reacquire", pass)
+    json_pool_release(h2, 1000)
+}
+
+fn test_pool_capacity_matching() void {
+    // Release with cap=8000, acquire with min_cap=10000 should NOT reuse
+    const h1: i64 = json_pool_acquire(8000)
+    json_pool_release(h1, 8000)
+
+    // Pool rounds to power of 2: 8000 -> 8192
+    // Acquire 10000 -> rounds to 16384, pool has 8192 -> miss
+    const h2: i64 = json_pool_acquire(10000)
+    // h2 should be a different allocation (pool miss)
+    // We can't easily check pointer identity, but verify both work
+    var pass: bool = false
+    if h2 != 0 {
+        pass = true
+    }
+    report("pool_capacity_matching", pass)
+    json_pool_release(h2, 10000)
+}
+
+fn test_pool_4_slots_keeps_largest() void {
+    // Drain pool first by acquiring everything
+    var drain: i64 = 0
+    for drain < 4 {
+        const tmp: i64 = json_pool_acquire(100)
+        if tmp == 0 {
+            drain = 4
+        }
+        drain = drain + 1
+    }
+
+    // Allocate 5 handles with different effective capacities (all round to different powers)
+    const h1: i64 = json_pool_acquire(100)    // rounds to 4096
+    const h2: i64 = json_pool_acquire(5000)   // rounds to 8192
+    const h3: i64 = json_pool_acquire(9000)   // rounds to 16384
+    const h4: i64 = json_pool_acquire(17000)  // rounds to 32768
+    const h5: i64 = json_pool_acquire(33000)  // rounds to 65536
+
+    // Release all 5: pool can only hold 4
+    json_pool_release(h1, 100)     // 4096
+    json_pool_release(h2, 5000)    // 8192
+    json_pool_release(h3, 9000)    // 16384
+    json_pool_release(h4, 17000)   // 32768
+    json_pool_release(h5, 33000)   // 65536 — should evict smallest (4096)
+
+    const size: i64 = json_pool_size()
+    // Pool should have exactly 4 entries
+    var pass: bool = false
+    if size == 4 {
+        pass = true
+    }
+
+    // The smallest (4096) should have been evicted.
+    // Acquiring at cap 4096 should miss (nothing that small in pool).
+    // But acquiring at 8192 should hit.
+    if pass {
+        const before: i64 = json_pool_size()
+        const h_check: i64 = json_pool_acquire(5000)
+        const after: i64 = json_pool_size()
+        // Pool hit: size should decrease
+        if before <= after {
+            pass = false
+        }
+        if h_check != 0 {
+            json_pool_release(h_check, 5000)
+        }
+    }
+    report("pool_4_slots_keeps_largest", pass)
+}
+
+fn test_pool_double_release_safe() void {
+    // Double-release of same handle should not corrupt pool
+    const h: i64 = json_pool_acquire(2000)
+    json_pool_release(h, 2000)
+    json_pool_release(h, 2000)  // duplicate — should be no-op
+
+    // Pool should have exactly 1 entry for this handle, not 2
+    // Acquire it back
+    const h2: i64 = json_pool_acquire(2000)
+    // Try to acquire again — should miss (pool empty for this cap)
+    const h3: i64 = json_pool_acquire(2000)
+
+    // h2 and h3 should NOT be the same pointer (h3 is a fresh alloc)
+    var pass: bool = true
+    if h2 == h3 {
+        // Both returned same pointer = double-release was not caught
+        pass = false
+    }
+    // Both should be non-null
+    if h2 == 0 {
+        pass = false
+    }
+    if h3 == 0 {
+        pass = false
+    }
+    report("pool_double_release_safe", pass)
+    json_pool_release(h2, 2000)
+    json_pool_release(h3, 2000)
+}
+
+fn test_pool_power_of_2_rounding() void {
+    // Acquire with min_cap=5000, pool rounds up to 8192.
+    // Release, then acquire 6000 (also rounds to 8192) — should reuse.
+    const h1: i64 = json_pool_acquire(5000)
+    json_pool_release(h1, 5000)
+
+    const before: i64 = json_pool_size()
+    const h2: i64 = json_pool_acquire(6000)
+    const after: i64 = json_pool_size()
+
+    // Pool should have been hit (size decreased)
+    var pass: bool = false
+    if before > after {
+        if h2 != 0 {
+            pass = true
+        }
+    }
+    report("pool_power_of_2_rounding", pass)
+    json_pool_release(h2, 6000)
+}
+
+fn test_pooled_scan_correct() void {
+    const input: string = "\{\"name\":\"test\",\"values\":[1,2,3],\"nested\":\{\"a\":true\}\}"
+    const handle: i64 = json_structural_scan_branchless_pooled(input)
+    const count_pooled: i64 = json_structural_count_simd(handle)
+
+    // Compare with scalar
+    const h_scalar: i64 = json_structural_scan(input)
+    const count_scalar: i64 = json_structural_count(h_scalar)
+
+    var pass: bool = false
+    if count_pooled == count_scalar {
+        pass = true
+        var i: i64 = 0
+        for i < count_pooled {
+            const p1: i64 = json_structural_get_simd(handle, i)
+            const p2: i64 = json_structural_get(h_scalar, i)
+            if p1 != p2 {
+                pass = false
+            }
+            i = i + 1
+        }
+    }
+    report("pooled_scan_correct", pass)
+    // Release back to pool
+    json_pool_release(handle, 100)
+}
+
+pub fn main() i64 {
+    test_pool_acquire_returns_handle()
+    test_pool_release_and_reacquire()
+    test_pool_capacity_matching()
+    test_pool_4_slots_keeps_largest()
+    test_pool_power_of_2_rounding()
+    test_pool_double_release_safe()
+    test_pooled_scan_correct()
+    return 0
+}

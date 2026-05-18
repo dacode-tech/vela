@@ -51,6 +51,10 @@ fn json_structural_scan_branchless_into(input: string, handle: i64) void
 // Vela JSON — 2x-unrolled branchless (S6b)
 fn json_structural_scan_branchless2x_into(input: string, handle: i64) void
 
+// Vela JSON — pooled handle API
+fn json_pool_acquire(min_cap: i64) i64
+fn json_pool_release(handle: i64, cap: i64) void
+
 // C FFI — timing-only (from json_ffi_bridge.c)
 fn bench_ffi_cjson_parse(data: string, len: i64, iters: i64) i64
 fn bench_ffi_yyjson_parse(data: string, len: i64, iters: i64) i64
@@ -236,6 +240,24 @@ fn bench_vela_branchless2x(input: string, iters: i64) i64 {
     return end - start
 }
 
+fn bench_vela_pooled(input: string, iters: i64) i64 {
+    // Pool-based: acquire/scan/release per iteration (simulates real API usage)
+    const len: i64 = strlen(input)
+    const start: i64 = __vela_clock_ns()
+    var i: i64 = 0
+    var sink: i64 = 0
+    for i < iters {
+        const handle: i64 = json_pool_acquire(len)
+        json_structural_scan_branchless_into(input, handle)
+        sink = sink + json_structural_count_simd(handle)
+        json_pool_release(handle, len)
+        i = i + 1
+    }
+    const end: i64 = __vela_clock_ns()
+    if sink < 0 { println("unreachable") }
+    return end - start
+}
+
 // --- reporting ---
 
 fn report_timing(label: string, len: i64, iters: i64, elapsed_ns: i64) void {
@@ -359,6 +381,10 @@ fn main() i32 {
     const v2_l: i64 = bench_vela_branchless2x(large, iters_l)
     report_timing("vela_bl2x", len_l, iters_l, v2_l)
 
+    // Vela pooled branchless (acquire/scan/release per iter)
+    const vp_l: i64 = bench_vela_pooled(large, iters_l)
+    report_timing("vela_pooled", len_l, iters_l, vp_l)
+
     // cJSON (memory-tracked)
     bridge_alloc_reset()
     const cj_l: i64 = bench_ffi_cjson_parse_mem(large, len_l, iters_l)
@@ -394,6 +420,9 @@ fn main() i32 {
     const v2_m: i64 = bench_vela_branchless2x(medium, iters_m)
     report_timing("vela_bl2x", len_m, iters_m, v2_m)
 
+    const vp_m: i64 = bench_vela_pooled(medium, iters_m)
+    report_timing("vela_pooled", len_m, iters_m, vp_m)
+
     bridge_alloc_reset()
     const cj_m: i64 = bench_ffi_cjson_parse_mem(medium, len_m, iters_m)
     report_timing("cjson", len_m, iters_m, cj_m)
@@ -426,6 +455,9 @@ fn main() i32 {
     const v2_s: i64 = bench_vela_branchless2x(small, iters_s)
     report_timing("vela_bl2x", len_s, iters_s, v2_s)
 
+    const vp_s: i64 = bench_vela_pooled(small, iters_s)
+    report_timing("vela_pooled", len_s, iters_s, vp_s)
+
     bridge_alloc_reset()
     const cj_s: i64 = bench_ffi_cjson_parse_mem(small, len_s, iters_s)
     report_timing("cjson", len_s, iters_s, cj_s)
@@ -456,6 +488,9 @@ fn main() i32 {
     const v2_h: i64 = bench_vela_branchless2x(huge, iters_h)
     report_timing("vela_bl2x", len_h, iters_h, v2_h)
 
+    const vp_h: i64 = bench_vela_pooled(huge, iters_h)
+    report_timing("vela_pooled", len_h, iters_h, vp_h)
+
     bridge_alloc_reset()
     const yj_h: i64 = bench_ffi_yyjson_parse_mem(huge, len_h, iters_h)
     report_timing("yyjson", len_h, iters_h, yj_h)
@@ -481,6 +516,9 @@ fn main() i32 {
     const v2_mega: i64 = bench_vela_branchless2x(mega, iters_mega)
     report_timing("vela_bl2x", len_mega, iters_mega, v2_mega)
 
+    const vp_mega: i64 = bench_vela_pooled(mega, iters_mega)
+    report_timing("vela_pooled", len_mega, iters_mega, vp_mega)
+
     bridge_alloc_reset()
     const yj_mega: i64 = bench_ffi_yyjson_parse_mem(mega, len_mega, iters_mega)
     report_timing("yyjson", len_mega, iters_mega, yj_mega)
@@ -501,6 +539,7 @@ fn main() i32 {
     report_speedup("vela_simd", vs_l, vi_l)
     report_speedup("vela_branchless", vs_l, vb_l)
     report_speedup("vela_bl2x", vs_l, v2_l)
+    report_speedup("vela_pooled", vs_l, vp_l)
     report_speedup("cjson", vs_l, cj_l)
     report_speedup("yyjson", vs_l, yj_l)
     report_speedup("simdjson", vs_l, sj_l)

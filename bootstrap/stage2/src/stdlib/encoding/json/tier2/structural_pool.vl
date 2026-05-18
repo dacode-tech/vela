@@ -1,0 +1,81 @@
+// stdlib/encoding/json/tier2/structural_pool.vl — Pooled handle allocation.
+// Eliminates mmap syscall overhead for repeated JSON parses by reusing
+// structural position buffers from a 4-slot global pool.
+//
+// Usage:
+//   const handle: i64 = json_pool_acquire(input_len)
+//   json_structural_scan_branchless_into(input, handle)
+//   // ... use handle ...
+//   json_pool_release(handle, cap)
+//
+// For benchmarks/hot loops that control their own buffer lifecycle,
+// the manual new/reset/scan_into pattern is still available.
+
+fn __vela_page_alloc(size: i64) i64
+fn __tui_buf_store(buf: i64, offset: i64, value: i64) void
+
+// Pool runtime (from json_pool.ll)
+fn __json_pool_acquire(min_cap: i64) i64
+fn __json_pool_release(handle: i64, cap: i64) void
+fn __json_pool_size() i64
+
+// json_pool_acquire -- get a structural handle with at least min_cap positions.
+// Returns a handle with count already reset to 0.
+// Tries the pool first; allocates fresh only on pool miss.
+pub fn json_pool_acquire(min_cap: i64) i64 {
+    var cap: i64 = min_cap
+    if cap < 4096 {
+        cap = 4096
+    }
+
+    // Round up to next power of 2 for better pool reuse
+    var rounded: i64 = 4096
+    for rounded < cap {
+        rounded = rounded * 2
+    }
+    cap = rounded
+
+    const pooled: i64 = __json_pool_acquire(cap)
+    if pooled != 0 {
+        return pooled
+    }
+
+    // Pool miss: allocate fresh
+    const size: i64 = (cap + 1) * 8
+    const handle: i64 = __vela_page_alloc(size)
+    __tui_buf_store(handle, 0, 0)
+    return handle
+}
+
+// json_pool_release -- return a handle to the pool for later reuse.
+// The capacity must match what was used to acquire/allocate the handle.
+pub fn json_pool_release(handle: i64, cap: i64) void {
+    if handle == 0 {
+        return
+    }
+    // Round to same power of 2 as acquire uses
+    var rounded: i64 = 4096
+    for rounded < cap {
+        rounded = rounded * 2
+    }
+    __json_pool_release(handle, rounded)
+}
+
+// json_pool_size -- return number of handles currently in the pool.
+pub fn json_pool_size() i64 {
+    return __json_pool_size()
+}
+
+// json_structural_scan_branchless_pooled -- high-level pooled branchless scan.
+// Acquires a handle from pool, scans, returns the handle.
+// Caller must call json_pool_release(handle, len) when done.
+fn json_structural_scan_branchless_into(input: string, handle: i64) void
+fn strlen(s: string) u64
+
+pub fn json_structural_scan_branchless_pooled(input: string) i64 {
+    const len_u64: u64 = strlen(input)
+    const len: i64 = len_u64
+    const handle: i64 = json_pool_acquire(len)
+    json_structural_scan_branchless_into(input, handle)
+    return handle
+}
