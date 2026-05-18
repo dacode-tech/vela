@@ -10,14 +10,15 @@ fn __tui_buf_load(buf: i64, offset: i64) i64
 fn __tui_str_byte(s: string, idx: i64) i64
 fn strlen(s: string) u64
 
-// Handle layout:
-//   offset 0:  count (number of structural positions found)
-//   offset 8:  pos[0]
-//   offset 16: pos[1]
-//   ...
-//   pos[i] at offset (i+1)*8
+// i32 compact position accessors (from json_pool_write.ll)
+fn __json_si_get_pos(handle: i64, idx: i64) i64
+fn __json_si_append_pos(handle: i64, pos: i64) void
 
-// Default capacity: 4096 positions = (4096+1)*8 = 32776 bytes
+// Handle layout (i32 compact positions):
+//   offset 0:  count (i64, 8 bytes)
+//   offset 8 + i*4: pos[i] (i32, 4 bytes each)
+
+// Default capacity: 4096 positions = 8 + 4096*4 = 16392 bytes
 
 // --- ASCII constants ---
 // 34  = "
@@ -32,7 +33,7 @@ fn strlen(s: string) u64
 // json_structural_new -- allocate a positions buffer with given capacity.
 // Returns a handle (pointer to the buffer).
 pub fn json_structural_new(capacity: i64) i64 {
-    const size: i64 = (capacity + 1) * 8
+    const size: i64 = 8 + (capacity * 4)
     const handle: i64 = __vela_page_alloc(size)
     __tui_buf_store(handle, 0, 0)
     return handle
@@ -53,10 +54,7 @@ pub fn json_is_structural_char(ch: i64) bool {
 // json_structural_append -- append a position to the handle buffer.
 // Internal helper.
 fn json_structural_append(handle: i64, pos: i64) void {
-    const count: i64 = __tui_buf_load(handle, 0)
-    const offset: i64 = (count + 1) * 8
-    __tui_buf_store(handle, offset, pos)
-    __tui_buf_store(handle, 0, count + 1)
+    __json_si_append_pos(handle, pos)
 }
 
 // json_structural_reset -- reset the count to 0 for buffer reuse.
@@ -122,6 +120,13 @@ pub fn json_structural_scan_into(input: string, handle: i64) void {
 // json_structural_new + json_structural_reset + json_structural_scan_into.
 pub fn json_structural_scan(input: string) i64 {
     const len: i64 = strlen(input)
+
+    // Guard: i32 positions overflow above 2GB input
+    if len > 2147483647 {
+        const empty: i64 = json_structural_new(64)
+        return empty
+    }
+
     var cap: i64 = 4096
     if len > cap {
         cap = len
@@ -138,8 +143,7 @@ pub fn json_structural_count(handle: i64) i64 {
 
 // json_structural_get -- return the byte position at the given index.
 pub fn json_structural_get(handle: i64, idx: i64) i64 {
-    const offset: i64 = (idx + 1) * 8
-    return __tui_buf_load(handle, offset)
+    return __json_si_get_pos(handle, idx)
 }
 
 // json_structural_char_at -- return the byte value at the structural position.

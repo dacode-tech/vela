@@ -9,6 +9,10 @@ fn __tui_buf_load(buf: i64, offset: i64) i64
 fn __tui_str_byte(s: string, idx: i64) i64
 fn strlen(s: string) u64
 
+// i32 compact position accessors (from json_pool_write.ll)
+fn __json_si_get_pos(handle: i64, idx: i64) i64
+fn __json_si_append_pos(handle: i64, pos: i64) void
+
 // S5 SIMD runtime shims (from simd_intrinsics.ll and simd_json_scan.ll)
 fn __simd_json_scan_chunk(data: string, offset: i64) i64
 fn __simd_cttz(val: u64) u64
@@ -24,13 +28,13 @@ fn __simd_json_write_positions_32(handle: i64, base_offset: i64, mask: i64) i64
 // From structural.vl
 fn json_is_structural_char(ch: i64) bool
 
-// --- Handle layout (same as structural.vl) ---
-//   offset 0:  count (number of structural positions found)
-//   offset 8*(i+1): pos[i]
+// --- Handle layout (compact i32 positions) ---
+//   offset 0:  count (i64, 8 bytes)
+//   offset 8 + i*4: pos[i] (i32, 4 bytes each)
 
 // json_structural_new_simd -- allocate a positions buffer.
 pub fn json_structural_new_simd(capacity: i64) i64 {
-    const size: i64 = (capacity + 1) * 8
+    const size: i64 = 8 + (capacity * 4)
     const handle: i64 = __vela_page_alloc(size)
     __tui_buf_store(handle, 0, 0)
     return handle
@@ -47,23 +51,20 @@ pub fn json_structural_count_simd(handle: i64) i64 {
 }
 
 // json_structural_get_simd -- return the byte position at the given index.
+// Reads i32 at byte offset 8 + idx*4, zero-extends to i64.
 pub fn json_structural_get_simd(handle: i64, idx: i64) i64 {
-    const offset: i64 = (idx + 1) * 8
-    return __tui_buf_load(handle, offset)
+    return __json_si_get_pos(handle, idx)
 }
 
 // json_structural_char_at_simd -- return the byte value at the structural position.
 pub fn json_structural_char_at_simd(input: string, handle: i64, idx: i64) i64 {
-    const pos: i64 = json_structural_get_simd(handle, idx)
+    const pos: i64 = __json_si_get_pos(handle, idx)
     return __tui_str_byte(input, pos)
 }
 
-// json_simd_append -- append a position to the handle buffer.
+// json_simd_append -- append a position to the handle buffer (i32 compact).
 fn json_simd_append(handle: i64, pos: i64) void {
-    const count: i64 = __tui_buf_load(handle, 0)
-    const off: i64 = (count + 1) * 8
-    __tui_buf_store(handle, off, pos)
-    __tui_buf_store(handle, 0, count + 1)
+    __json_si_append_pos(handle, pos)
 }
 
 // json_structural_scan_simd -- SIMD-accelerated structural scan.
@@ -74,6 +75,12 @@ fn json_simd_append(handle: i64, pos: i64) void {
 pub fn json_structural_scan_simd(input: string) i64 {
     const len_u64: u64 = strlen(input)
     const len: i64 = len_u64
+
+    // Guard: i32 positions overflow above 2GB input
+    if len > 2147483647 {
+        const empty: i64 = json_structural_new_simd(64)
+        return empty
+    }
 
     var cap: i64 = 4096
     if len > cap {

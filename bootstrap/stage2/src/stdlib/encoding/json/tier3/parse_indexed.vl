@@ -456,9 +456,14 @@ pub fn json_pool_parse_fast(input: string) i64 {
     const len_u: u64 = strlen(input)
     const input_len: i64 = len_u
 
-    // Phase 1: Allocate positions buffer and scan
+    // Guard: i32 positions overflow above 2GB input
+    if input_len > 2147483647 {
+        return 0
+    }
+
+    // Phase 1: Allocate positions buffer (i32 compact: 8 + cap*4) and scan
     const si_cap: i64 = input_len + 1
-    const si_size: i64 = (si_cap + 1) * 8
+    const si_size: i64 = 8 + (si_cap * 4)
     const si_handle: i64 = __vela_page_alloc(si_size)
 
     // Initialize structural handle (count = 0)
@@ -644,13 +649,19 @@ pub fn json_pool_parse_fast(input: string) i64 {
 fn WS_HEADER() i64 { return 48 }
 
 pub fn json_workspace_create(max_input_len: i64) i64 {
-    // Positions buffer: worst case = input_len (every byte could be structural)
-    const si_cap: i64 = max_input_len + 1
-    const si_size: i64 = (si_cap + 1) * 8
+    // Guard: i32 positions overflow above 2GB
+    var max_len: i64 = max_input_len
+    if max_len > 2147483647 {
+        max_len = 2147483647
+    }
+
+    // Positions buffer: i32 compact (8 header + cap*4 body)
+    const si_cap: i64 = max_len + 1
+    const si_size: i64 = 8 + (si_cap * 4)
 
     // DOM pool: heuristic cap = len/2 (worst case: [0,0,0,...] = 2 bytes/node)
     // Covers all valid JSON while saving ~50% vs old len+2 allocation.
-    var pool_cap: i64 = (max_input_len / 2) + 64
+    var pool_cap: i64 = (max_len / 2) + 64
     if pool_cap < 64 { pool_cap = 64 }
     const pool_size: i64 = IDX_POOL_HEADER() + (pool_cap * IDX_NODE_SIZE())
 
@@ -667,7 +678,7 @@ pub fn json_workspace_create(max_input_len: i64) i64 {
     const ctx: i64 = pool + pool_size
     const depth_ptr: i64 = ctx + ctx_size
 
-    __tui_buf_store(ws, 0, max_input_len)
+    __tui_buf_store(ws, 0, max_len)
     __tui_buf_store(ws, 8, si_handle)
     __tui_buf_store(ws, 16, pool)
     __tui_buf_store(ws, 24, ctx)

@@ -248,8 +248,8 @@ fn main() i32 {
     const ws: i64 = json_workspace_create(len_g)
     report_rss("after_ws_create")
 
-    // Compute workspace memory usage (new: pool uses len/2 heuristic)
-    const si_size: i64 = (len_g + 2) * 8
+    // Compute workspace memory usage (i32 compact positions + len/2 DOM)
+    const si_size: i64 = 8 + ((len_g + 1) * 4)
     const pool_size: i64 = 32 + (((len_g / 2) + 64) * 16)
     const ctx_size: i64 = 256 * 24
     const ws_total: i64 = 48 + si_size + pool_size + ctx_size + 8

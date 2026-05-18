@@ -150,7 +150,7 @@ entry:
   %handle = inttoptr i64 %handle_raw to ptr
   %mask_init = and i64 %mask_raw, 65535
 
-  ; Load current count from handle[0]
+  ; Load current count from handle[0] (i64 at byte 0)
   %count_init = load i64, ptr %handle, align 8
 
   ; Early exit if mask is empty
@@ -166,10 +166,12 @@ loop:
   %bit_pos = call i64 @llvm.cttz.i64(i64 %mask, i1 true)
   %abs_pos = add i64 %base_offset, %bit_pos
 
-  ; Write to handle[(count + 1)]
-  %slot = add i64 %count, 1
-  %slot_ptr = getelementptr i64, ptr %handle, i64 %slot
-  store i64 %abs_pos, ptr %slot_ptr, align 8
+  ; Write i32 position at byte offset 8 + count*4
+  %byte_off = mul i64 %count, 4
+  %byte_off8 = add i64 %byte_off, 8
+  %slot_ptr = getelementptr i8, ptr %handle, i64 %byte_off8
+  %pos32 = trunc i64 %abs_pos to i32
+  store i32 %pos32, ptr %slot_ptr, align 4
 
   ; Clear lowest set bit: mask & (mask - 1)
   %mask_m1 = sub i64 %mask, 1
@@ -210,9 +212,12 @@ loop:
   %bit_pos = call i64 @llvm.cttz.i64(i64 %mask, i1 true)
   %abs_pos = add i64 %base_offset, %bit_pos
 
-  %slot = add i64 %count, 1
-  %slot_ptr = getelementptr i64, ptr %handle, i64 %slot
-  store i64 %abs_pos, ptr %slot_ptr, align 8
+  ; Write i32 position at byte offset 8 + count*4
+  %byte_off = mul i64 %count, 4
+  %byte_off8 = add i64 %byte_off, 8
+  %slot_ptr = getelementptr i8, ptr %handle, i64 %byte_off8
+  %pos32 = trunc i64 %abs_pos to i32
+  store i32 %pos32, ptr %slot_ptr, align 4
 
   %mask_m1 = sub i64 %mask, 1
   %mask_next = and i64 %mask, %mask_m1

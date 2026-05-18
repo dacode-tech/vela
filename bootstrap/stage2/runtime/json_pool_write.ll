@@ -233,34 +233,52 @@ define void @__json_depth_store(i64 %depth_ptr_base, i64 %val) {
 ; Y2: Combined operations — eliminate multiple calls per loop iteration
 ; =====================================================================
 
-; Get structural position at index si.
-; Handle layout: [count at offset 0, pos[0] at offset 8, pos[1] at offset 16, ...]
-; So pos[si] is at offset (si+1)*8.
+; Get structural position at index si (i32 compact layout).
+; Handle layout: [count(i64) at offset 0 | pos[0](i32) at offset 8 | pos[1](i32) at offset 12 | ...]
+; So pos[si] is at byte offset 8 + si*4, stored as i32, zero-extended to i64.
 define i64 @__json_si_get_pos(i64 %si_handle, i64 %si) {
   %ptr = inttoptr i64 %si_handle to ptr
-  %idx_plus1 = add i64 %si, 1
-  %off = mul i64 %idx_plus1, 8
+  ; i32 positions stored at byte offset 8 + si*4
+  %off_base = mul i64 %si, 4
+  %off = add i64 %off_base, 8
   %pos_ptr = getelementptr i8, ptr %ptr, i64 %off
-  %pos = load i64, ptr %pos_ptr
+  %pos32 = load i32, ptr %pos_ptr, align 4
+  %pos = zext i32 %pos32 to i64
   ret i64 %pos
 }
 
 ; Get the byte from input at structural position si.
-; Combines: pos = handle[(si+1)*8]; byte = input[pos]
+; Combines: pos = handle[8+si*4] (i32); byte = input[pos]
 ; Replaces: json_structural_get_simd(handle, si) + __tui_str_byte(input, pos)
 define i64 @__json_si_get_byte(i64 %si_handle, i64 %si, ptr %input) {
-  ; Load position from structural handle
+  ; Load i32 position from structural handle
   %h_ptr = inttoptr i64 %si_handle to ptr
-  %idx_plus1 = add i64 %si, 1
-  %off = mul i64 %idx_plus1, 8
+  %off_base = mul i64 %si, 4
+  %off = add i64 %off_base, 8
   %pos_ptr = getelementptr i8, ptr %h_ptr, i64 %off
-  %pos = load i64, ptr %pos_ptr
+  %pos32 = load i32, ptr %pos_ptr, align 4
+  %pos = zext i32 %pos32 to i64
 
   ; Load byte from input at that position
   %byte_ptr = getelementptr i8, ptr %input, i64 %pos
   %byte = load i8, ptr %byte_ptr
   %result = zext i8 %byte to i64
   ret i64 %result
+}
+
+; Append a position to the structural handle (i32 compact layout).
+; Loads count from handle[0], stores i32 pos at handle[8+count*4], increments count.
+define void @__json_si_append_pos(i64 %handle_raw, i64 %pos) {
+  %ptr = inttoptr i64 %handle_raw to ptr
+  %count = load i64, ptr %ptr, align 8
+  %byte_off = mul i64 %count, 4
+  %byte_off8 = add i64 %byte_off, 8
+  %slot_ptr = getelementptr i8, ptr %ptr, i64 %byte_off8
+  %pos32 = trunc i64 %pos to i32
+  store i32 %pos32, ptr %slot_ptr, align 4
+  %new_count = add i64 %count, 1
+  store i64 %new_count, ptr %ptr, align 8
+  ret void
 }
 
 ; Open a container (object or array): push placeholder node, get next count, push ctx.
