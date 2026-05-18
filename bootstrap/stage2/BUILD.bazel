@@ -137,6 +137,9 @@ _SRC_ONLY_EXCLUDES = [
     "src/codegen/target_init.vl",
     "src/codegen/test_gen.vl",
     "src/codegen/typed_abi.vl",
+    # A4: tbaa.vl calls is_ptr_type (from typed_abi.vl) and vela_tbaa_*
+    # shims; bridge/codegen lacks the TBAA init call so no point including.
+    "src/codegen/tbaa.vl",
     # p3-split-codegen: extracted from src/codegen/codegen.vl. Uses
     # CodegenCtx fields (target_flags, test_mode) absent from
     # bridge/codegen.vl, which already inlines these helpers and the
@@ -396,6 +399,7 @@ filegroup(
         "runtime/token_list_shims.ll",
         "runtime/llvm_shims.ll",
         "runtime/debug_shims.ll",
+        "runtime/tbaa_shims.ll",
         "runtime/target_helper.ll",
         "runtime/fmt_helpers.ll",
         "runtime/async/atomic_shims.ll",
@@ -602,6 +606,7 @@ llc_object(
     "llvm_shims.ll",
     "debug_shims.ll",
     "debug_stubs.ll",
+    "tbaa_shims.ll",
     "inline_test_stubs.ll",
     "fmt_helpers.ll",
     "link_shims.ll",
@@ -899,6 +904,7 @@ filegroup(
         ":s2rt_llvm_shims",
         ":s2rt_debug_shims",
         ":s2rt_debug_stubs",
+        ":s2rt_tbaa_shims",
         ":s2rt_fmt_helpers",
         ":s2rt_link_shims",
         ":s2rt_ffi_shims",
@@ -948,6 +954,7 @@ filegroup(
         ":s2rt_llvm_shims",
         ":s2rt_debug_shims",
         ":s2rt_debug_stubs",
+        ":s2rt_tbaa_shims",
         ":s2rt_fmt_helpers",
         ":s2rt_link_shims",
         ":s2rt_inline_test_stubs",
@@ -1001,6 +1008,7 @@ filegroup(
         ":s2rt_llvm_shims",
         ":s2rt_debug_shims",
         ":s2rt_debug_stubs",
+        ":s2rt_tbaa_shims",
         ":s2rt_fmt_helpers",
         ":s2rt_link_shims",
         ":s2rt_inline_test_stubs",
@@ -1045,6 +1053,7 @@ filegroup(
         ":s2rt_llvm_shims",
         ":s2rt_debug_shims",
         # NOTE: no s2rt_debug_stubs — real LLVM libs provide these symbols
+        ":s2rt_tbaa_shims",
         ":s2rt_fmt_helpers",
         ":s2rt_link_shims",
         ":s2rt_inline_test_stubs",

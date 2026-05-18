@@ -106,6 +106,10 @@ fn is_ptr_type(name: string) bool
 fn abi_set_fn_ret(name: string) void
 fn abi_get_fn_ret() string
 fn typed_result_to_i64(builder: u64, val: u64, type_name: string, ty_native: u64, ty_ptr: u64, target_bits: u64) u64
+
+// TBAA metadata (from codegen/tbaa.vl)
+fn tbaa_tag_load_i64(instr: u64) void
+fn tbaa_tag_load_ptr(instr: u64) void
 fn i64_to_typed_arg(builder: u64, val: u64, type_name: string, ty_i1: u64, ty_i8: u64, ty_i16: u64, ty_i32: u64, ty_i64: u64, ty_f64: u64, ty_ptr: u64, target_bits: u64) u64
 fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
 fn digit_str(n: u64) string
@@ -231,10 +235,14 @@ pub fn codegen_ident(ctx: &mut CodegenCtx, e: &IdentExpr) u64 {
                 // No ptrtoint shuttle — consumers handle ptr values natively.
                 const sym_type = lookup_sym_type(ctx, e.name)
                 if is_ptr_type(sym_type) {
-                    return LLVMBuildLoad2(ctx.builder, ctx.ty_ptr, val, e.name)
+                    const ld = LLVMBuildLoad2(ctx.builder, ctx.ty_ptr, val, e.name)
+                    tbaa_tag_load_ptr(ld)
+                    return ld
                 }
             }
-            return LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), val, e.name)
+            const ld = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), val, e.name)
+            tbaa_tag_load_i64(ld)
+            return ld
         }
         return val
     }

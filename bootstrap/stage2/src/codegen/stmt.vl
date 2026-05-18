@@ -104,6 +104,10 @@ fn infer_index_elem_type(ctx: &CodegenCtx, ie: &IndexExpr) string
 // A2: ptr-type classification (from typed_abi.vl)
 fn is_ptr_type(name: string) bool
 
+// A4: TBAA metadata (from codegen/tbaa.vl)
+fn tbaa_tag_store_i64(instr: u64) void
+fn tbaa_tag_store_ptr(instr: u64) void
+
 // ============================================================
 // codegen_stmt — main dispatch
 // ============================================================
@@ -228,13 +232,16 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
                     // A3: if value is already ptr (from typed call or load), store directly.
                     // Otherwise inttoptr (for legacy i64 pipeline values).
                     if LLVMTypeOf(init_val) == ctx.ty_ptr {
-                        LLVMBuildStore(ctx.builder, init_val, alloca)
+                        const st = LLVMBuildStore(ctx.builder, init_val, alloca)
+                        tbaa_tag_store_ptr(st)
                     } else {
                         const as_ptr = LLVMBuildIntToPtr(ctx.builder, init_val, ctx.ty_ptr, "v.ptr")
-                        LLVMBuildStore(ctx.builder, as_ptr, alloca)
+                        const st = LLVMBuildStore(ctx.builder, as_ptr, alloca)
+                        tbaa_tag_store_ptr(st)
                     }
                 } else {
-                    LLVMBuildStore(ctx.builder, init_val, alloca)
+                    const st = LLVMBuildStore(ctx.builder, init_val, alloca)
+                    tbaa_tag_store_i64(st)
                 }
             } else {
                 if is_struct_alloca {
@@ -473,15 +480,18 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
                         const assign_type = lookup_sym_type(ctx, id.name)
                         if is_ptr_type(assign_type) {
                             if LLVMTypeOf(effective_rhs) == ctx.ty_ptr {
-                                LLVMBuildStore(ctx.builder, effective_rhs, ptr)
+                                const st = LLVMBuildStore(ctx.builder, effective_rhs, ptr)
+                                tbaa_tag_store_ptr(st)
                             } else {
                                 const as_ptr = LLVMBuildIntToPtr(ctx.builder, effective_rhs, ctx.ty_ptr, "a.ptr")
-                                LLVMBuildStore(ctx.builder, as_ptr, ptr)
+                                const st = LLVMBuildStore(ctx.builder, as_ptr, ptr)
+                                tbaa_tag_store_ptr(st)
                             }
                             return 0
                         }
                     }
-                    LLVMBuildStore(ctx.builder, effective_rhs, ptr)
+                    const st = LLVMBuildStore(ctx.builder, effective_rhs, ptr)
+                    tbaa_tag_store_i64(st)
                 }
             } else {
                 ctx.error("undefined variable in assignment: (variable not found)")

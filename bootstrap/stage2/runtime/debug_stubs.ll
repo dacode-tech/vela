@@ -182,3 +182,23 @@ define i32 @LLVMGetTargetFromTriple(ptr %triple, ptr %target, ptr %err) {
 define void @LLVMDisposeMessage(ptr %msg) {
     ret void
 }
+
+; ============================================================
+; Stubs for tbaa_shims.ll (LLVM Metadata API)
+; ============================================================
+
+define ptr @LLVMMDStringInContext(ptr %ctx, ptr %str, i32 %len) {
+    ret ptr null
+}
+
+define ptr @LLVMMDNodeInContext(ptr %ctx, ptr %vals, i32 %count) {
+    ret ptr null
+}
+
+define i32 @LLVMGetMDKindIDInContext(ptr %ctx, ptr %name, i32 %len) {
+    ret i32 0
+}
+
+define void @LLVMSetMetadata(ptr %val, i32 %kind, ptr %node) {
+    ret void
+}

@@ -1,0 +1,112 @@
+// codegen/tbaa.vl — TBAA (Type-Based Alias Analysis) metadata for LLVM
+//
+// Task: A4 (proper-width type emission roadmap)
+// Purpose: Attaches !tbaa metadata to Load/Store instructions so LLVM can
+//          determine that accesses of different types cannot alias.
+//
+// Tree: root → omnipotent_char → {vela_i64, vela_f64, vela_ptr}
+// Effect: i64 loads can't alias ptr stores, f64 can't alias i64, etc.
+//         Same-type accesses conservatively MAY alias.
+//
+// Usage:
+//   tbaa_init(ctx.llvm_ctx)             — call once during CodegenCtx::new
+//   tbaa_tag_load_i64(load_instr)       — after LLVMBuildLoad2 for int vars
+//   tbaa_tag_store_i64(store_instr)     — after LLVMBuildStore for int vars
+//   tbaa_tag_load_ptr(load_instr)       — after LLVMBuildLoad2 for ptr vars
+//   tbaa_tag_store_ptr(store_instr)     — after LLVMBuildStore for ptr vars
+//   tbaa_tag_load_f64(load_instr)       — after LLVMBuildLoad2 for float vars
+//   tbaa_tag_store_f64(store_instr)     — after LLVMBuildStore for float vars
+
+fn println(s: string) void
+
+// Link-time resolved from tbaa_shims.ll
+fn vela_tbaa_init(ctx: u64) void
+fn vela_tbaa_tag_i64(instr: u64) void
+fn vela_tbaa_tag_f64(instr: u64) void
+fn vela_tbaa_tag_ptr(instr: u64) void
+
+// From typed_abi.vl
+fn is_ptr_type(name: string) bool
+
+// Helpers for type classification
+fn strlen(s: string) u64
+fn byte_at(s: string, idx: u64) u64
+fn str_eq(a: string, b: string) bool
+
+fn __tbaa_str_eq(a: string, b: string) bool {
+    return str_eq(a, b) != 0
+}
+
+// ============================================================
+// Public API
+// ============================================================
+
+/// Initialize TBAA metadata tree. Call once per CodegenCtx.
+pub fn tbaa_init(llvm_ctx: u64) void {
+    vela_tbaa_init(llvm_ctx)
+}
+
+/// Tag a load instruction with i64 (integer) TBAA metadata.
+pub fn tbaa_tag_load_i64(instr: u64) void {
+    if instr != 0 { vela_tbaa_tag_i64(instr) }
+}
+
+/// Tag a store instruction with i64 (integer) TBAA metadata.
+pub fn tbaa_tag_store_i64(instr: u64) void {
+    if instr != 0 { vela_tbaa_tag_i64(instr) }
+}
+
+/// Tag a load instruction with ptr (pointer/heap) TBAA metadata.
+pub fn tbaa_tag_load_ptr(instr: u64) void {
+    if instr != 0 { vela_tbaa_tag_ptr(instr) }
+}
+
+/// Tag a store instruction with ptr (pointer/heap) TBAA metadata.
+pub fn tbaa_tag_store_ptr(instr: u64) void {
+    if instr != 0 { vela_tbaa_tag_ptr(instr) }
+}
+
+/// Tag a load instruction with f64 (float) TBAA metadata.
+pub fn tbaa_tag_load_f64(instr: u64) void {
+    if instr != 0 { vela_tbaa_tag_f64(instr) }
+}
+
+/// Tag a store instruction with f64 (float) TBAA metadata.
+pub fn tbaa_tag_store_f64(instr: u64) void {
+    if instr != 0 { vela_tbaa_tag_f64(instr) }
+}
+
+/// Determine the TBAA category for a Vela type name and tag accordingly.
+/// Returns: 0=i64, 1=f64, 2=ptr (for caller's convenience)
+pub fn tbaa_classify_type(type_name: string) u64 {
+    if __tbaa_str_eq(type_name, "f64") { return 1 }
+    if __tbaa_str_eq(type_name, "f32") { return 1 }
+    if is_ptr_type(type_name) { return 2 }
+    return 0
+}
+
+/// Tag a load instruction based on the Vela type of the variable.
+pub fn tbaa_tag_load(instr: u64, type_name: string) void {
+    if instr == 0 { return }
+    const cat = tbaa_classify_type(type_name)
+    if cat == 1 {
+        vela_tbaa_tag_f64(instr)
+    } else if cat == 2 {
+        vela_tbaa_tag_ptr(instr)
+    } else {
+        vela_tbaa_tag_i64(instr)
+    }
+}
+
+/// Tag a store instruction based on the Vela type of the variable.
+pub fn tbaa_tag_store(instr: u64, type_name: string) void {
+    if instr == 0 { return }
+    const cat = tbaa_classify_type(type_name)
+    if cat == 1 {
+        vela_tbaa_tag_f64(instr)
+    } else if cat == 2 {
+        vela_tbaa_tag_ptr(instr)
+    } else {
+        vela_tbaa_tag_i64(instr)
+    }
+}
