@@ -66,6 +66,7 @@ fn LLVMAppendBasicBlockInContext(ctx: u64, fn_val: u64, name: string) u64
 fn LLVMPositionBuilderAtEnd(b: u64, block: u64) void
 fn LLVMBuildIntToPtr(b: u64, val: u64, ty: u64, name: string) u64
 fn LLVMBuildTrunc(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMTypeOf(val: u64) u64
 fn vela_make_struct_type_i64(ctx: u64, count: u64) u64
 fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string) u64
 fn vela_str_concat3(a: string, b: string, c: string) string
@@ -99,6 +100,9 @@ fn set_sym_list_elem_type(ctx: &mut CodegenCtx, name: string, elem_type: string)
 // H-S2-005 Layer 2: list[i] element-type recovery for var x = list[i].
 // Defined in codegen/expr.vl.
 fn infer_index_elem_type(ctx: &CodegenCtx, ie: &IndexExpr) string
+
+// A2: ptr-type classification (from typed_abi.vl)
+fn is_ptr_type(name: string) bool
 
 // ============================================================
 // codegen_stmt — main dispatch
@@ -204,23 +208,34 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
         type_name = extract_type_annotation(&s.type_expr)
     }
 
-    // Allocate stack space — ptr for registered struct/enum types in typed ABI, i64 otherwise
+    // Allocate stack space — ptr for all pointer types in typed ABI, native word otherwise
     var alloca: u64 = 0
-    if abi_is_typed() != 0 and (ctx.lookup_struct_llvm_type(type_name) != 0 or ctx.lookup_enum_llvm_type(type_name) != 0 or type_name == "string") {
+    if abi_is_typed() != 0 and is_ptr_type(type_name) {
         alloca = LLVMBuildAlloca(ctx.builder, ctx.ty_ptr, s.name)
     } else {
         alloca = LLVMBuildAlloca(ctx.builder, codegen_target_ty_size(ctx), s.name)
     }
 
     // Determine appropriate zero value for the alloca type
-    const is_struct_alloca = abi_is_typed() != 0 and (ctx.lookup_struct_llvm_type(type_name) != 0 or ctx.lookup_enum_llvm_type(type_name) != 0 or type_name == "string")
+    const is_struct_alloca = abi_is_typed() != 0 and is_ptr_type(type_name)
 
     // If there's an initializer, store it
     match s.value {
         Option.Some(init_expr) => {
             const init_val = codegen_expr(ctx, &init_expr)
             if init_val != 0 {
-                LLVMBuildStore(ctx.builder, init_val, alloca)
+                if is_struct_alloca {
+                    // A3: if value is already ptr (from typed call or load), store directly.
+                    // Otherwise inttoptr (for legacy i64 pipeline values).
+                    if LLVMTypeOf(init_val) == ctx.ty_ptr {
+                        LLVMBuildStore(ctx.builder, init_val, alloca)
+                    } else {
+                        const as_ptr = LLVMBuildIntToPtr(ctx.builder, init_val, ctx.ty_ptr, "v.ptr")
+                        LLVMBuildStore(ctx.builder, as_ptr, alloca)
+                    }
+                } else {
+                    LLVMBuildStore(ctx.builder, init_val, alloca)
+                }
             } else {
                 if is_struct_alloca {
                     LLVMBuildStore(ctx.builder, LLVMConstNull(ctx.ty_ptr), alloca)
@@ -452,6 +467,20 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
                     effective_rhs = apply_compound_op(ctx, s.op, cur, rhs)
                 }
                 if effective_rhs != 0 {
+                    // A3: for ptr-typed allocas, store directly if value is ptr,
+                    // otherwise inttoptr
+                    if abi_is_typed() != 0 {
+                        const assign_type = lookup_sym_type(ctx, id.name)
+                        if is_ptr_type(assign_type) {
+                            if LLVMTypeOf(effective_rhs) == ctx.ty_ptr {
+                                LLVMBuildStore(ctx.builder, effective_rhs, ptr)
+                            } else {
+                                const as_ptr = LLVMBuildIntToPtr(ctx.builder, effective_rhs, ctx.ty_ptr, "a.ptr")
+                                LLVMBuildStore(ctx.builder, as_ptr, ptr)
+                            }
+                            return 0
+                        }
+                    }
                     LLVMBuildStore(ctx.builder, effective_rhs, ptr)
                 }
             } else {

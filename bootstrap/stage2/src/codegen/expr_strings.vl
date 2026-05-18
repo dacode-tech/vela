@@ -89,6 +89,7 @@ fn vela_fn_type_get_param_type(fn_ty: u64, idx: u64) u64
 
 // Typed ABI helpers (from typed_abi.vl and abi_flags.ll)
 fn abi_is_typed() u64
+fn is_ptr_type(name: string) bool
 fn abi_set_fn_ret(name: string) void
 fn abi_get_fn_ret() string
 fn typed_result_to_i64(builder: u64, val: u64, type_name: string, ty_native: u64, ty_ptr: u64, target_bits: u64) u64
@@ -574,7 +575,7 @@ fn interp_eval_expr(ctx: &mut CodegenCtx, expr_text: string) u64 {
     if val != 0 {
         if sym_needs_load(ctx, expr_text) {
             const sym_type = lookup_sym_type(ctx, expr_text)
-            if abi_is_typed() != 0 and __expr_str_eq(sym_type, "string") {
+            if abi_is_typed() != 0 and is_ptr_type(sym_type) {
                 const loaded = LLVMBuildLoad2(ctx.builder, ctx.ty_ptr, val, expr_text)
                 return interp_to_string(ctx, loaded, sym_type)
             }
@@ -608,7 +609,7 @@ fn interp_eval_field(ctx: &mut CodegenCtx, var_name: string, field_name: string)
     }
     var recv = lookup_sym(ctx, var_name)
     if recv != 0 and sym_needs_load(ctx, var_name) {
-        if abi_is_typed() != 0 and (ctx.lookup_struct_llvm_type(var_type) != 0 or __expr_str_eq(var_type, "string")) {
+        if abi_is_typed() != 0 and is_ptr_type(var_type) {
             recv = LLVMBuildLoad2(ctx.builder, ctx.ty_ptr, recv, var_name)
         } else {
             recv = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), recv, var_name)

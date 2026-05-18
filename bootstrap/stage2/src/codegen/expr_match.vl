@@ -183,7 +183,13 @@ pub fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
             // small integer tags (constant i64 0/1/...) rather than heap pointers.
             // If subject is 0, dereferencing it as a pointer would crash.
             // Branch: if null → mask to get tag; else → GEP to read tag byte.
-            const zero_val = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
+            // A3: compare with null if subject is ptr, i64 0 otherwise
+            var zero_val: u64 = 0
+            if LLVMTypeOf(subject) == ctx.ty_ptr {
+                zero_val = LLVMConstNull(ctx.ty_ptr)
+            } else {
+                zero_val = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
+            }
             const is_null = LLVMBuildICmp(b, 32, subject, zero_val, "is.null")
             const gep_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "tag.gep")
             const null_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "tag.null")
@@ -192,7 +198,12 @@ pub fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
 
             // GEP path: subject is a valid heap pointer
             LLVMPositionBuilderAtEnd(b, gep_bb)
-            const subject_ptr = LLVMBuildIntToPtr(b, subject, ctx.ty_ptr, "subj.ptr")
+            var subject_ptr: u64 = 0
+            if LLVMTypeOf(subject) == ctx.ty_ptr {
+                subject_ptr = subject
+            } else {
+                subject_ptr = LLVMBuildIntToPtr(b, subject, ctx.ty_ptr, "subj.ptr")
+            }
             const tag_gep = vela_build_struct_gep(b, enum_ty, subject_ptr, 0, "tag.ptr")
             const tag_i8 = LLVMBuildLoad2(b, ctx.ty_i8, tag_gep, "tag.i8")
             const tag_from_gep = LLVMBuildZExt(b, tag_i8, codegen_target_ty_size(ctx), "tag.ext")
@@ -201,7 +212,14 @@ pub fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
             // Null path: subject is a small integer tag
             LLVMPositionBuilderAtEnd(b, null_bb)
             const mask_val = LLVMConstInt(codegen_target_ty_size(ctx), 255, 0)
-            const tag_from_mask = LLVMBuildAnd(b, subject, mask_val, "tag.mask")
+            // A3: if subject is ptr, convert to int for masking
+            var subject_int: u64 = 0
+            if LLVMTypeOf(subject) == ctx.ty_ptr {
+                subject_int = LLVMBuildPtrToInt(b, subject, codegen_target_ty_size(ctx), "subj.int")
+            } else {
+                subject_int = subject
+            }
+            const tag_from_mask = LLVMBuildAnd(b, subject_int, mask_val, "tag.mask")
             LLVMBuildBr(b, done_bb)
 
             // Merge with phi

@@ -140,9 +140,10 @@ pub fn typed_result_to_i64(builder: u64, val: u64, type_name: string, ty_native:
     if __typed_str_eq(type_name, "void") or __typed_str_eq(type_name, "") {
         return LLVMConstInt(ty_native, 0, 0)
     }
-    // ptr types (string, struct, collection): ptrtoint to native
+    // A3: ptr types (string, struct, collection) — keep as ptr, skip ptrtoint.
+    // Consumers that need i64 will convert; most just pass to another call.
     if is_ptr_type(type_name) {
-        return LLVMBuildPtrToInt(builder, val, ty_native, "r.nat")
+        return val
     }
     // Narrow ints, f64, i64: use standard conversion
     return typed_param_to_i64(builder, val, type_name, ty_native, ty_ptr, target_bits)
@@ -196,15 +197,16 @@ pub fn i64_to_typed_arg(builder: u64, val: u64, type_name: string, ty_i1: u64, t
     if __typed_str_eq(type_name, "f64") {
         return LLVMBuildBitCast(builder, val, ty_f64, "a.f64")
     }
-    // Ptr types (string, struct, collection, ref): inttoptr
+    // Ptr types (string, struct, collection, ref): pass directly if already ptr, else inttoptr
     if is_ptr_type(type_name) {
+        if LLVMTypeOf(val) == ty_ptr { return val }
         return LLVMBuildIntToPtr(builder, val, ty_ptr, "a.ptr")
     }
     return val
 }
 
 // Check if a Vela type name maps to ptr in LLVM.
-fn is_ptr_type(name: string) bool {
+pub fn is_ptr_type(name: string) bool {
     if __typed_str_eq(name, "string") { return true }
     if __typed_str_eq(name, "Option") { return true }
     if __typed_str_eq(name, "Result") { return true }

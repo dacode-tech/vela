@@ -69,6 +69,7 @@ fn LLVMConstStringInContext(ctx: u64, s: string, len: u64, no_null: u64) u64
 fn LLVMArrayType2(elem: u64, count: u64) u64
 fn LLVMBuildPtrToInt(b: u64, val: u64, ty: u64, name: string) u64
 fn LLVMBuildIntToPtr(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMConstNull(ty: u64) u64
 fn LLVMBuildBitCast(b: u64, val: u64, ty: u64, name: string) u64
 fn LLVMBuildZExt(b: u64, val: u64, ty: u64, name: string) u64
 fn LLVMBuildSExt(b: u64, val: u64, ty: u64, name: string) u64
@@ -101,6 +102,7 @@ fn vela_fn_type_get_param_type(fn_ty: u64, idx: u64) u64
 
 // Typed ABI helpers (from typed_abi.vl and abi_flags.ll)
 fn abi_is_typed() u64
+fn is_ptr_type(name: string) bool
 fn abi_set_fn_ret(name: string) void
 fn abi_get_fn_ret() string
 fn typed_result_to_i64(builder: u64, val: u64, type_name: string, ty_native: u64, ty_ptr: u64, target_bits: u64) u64
@@ -121,6 +123,23 @@ fn lookup_sym_type(ctx: &CodegenCtx, name: string) string
 
 pub fn __expr_str_eq(a: string, b: string) bool {
     return str_eq(a, b) != 0
+}
+
+// A3: Normalize ICmp operands — if types differ (ptr vs int), convert ptr→int.
+// Returns the normalized lhs value.
+fn icmp_ensure_lhs_int(ctx: &mut CodegenCtx, lhs: u64) u64 {
+    if LLVMTypeOf(lhs) == ctx.ty_ptr {
+        return LLVMBuildPtrToInt(ctx.builder, lhs, codegen_target_ty_size(ctx), "cmp.l")
+    }
+    return lhs
+}
+
+// Returns the normalized rhs value.
+fn icmp_ensure_rhs_int(ctx: &mut CodegenCtx, rhs: u64) u64 {
+    if LLVMTypeOf(rhs) == ctx.ty_ptr {
+        return LLVMBuildPtrToInt(ctx.builder, rhs, codegen_target_ty_size(ctx), "cmp.r")
+    }
+    return rhs
 }
 
 // Integer compare predicates
@@ -208,13 +227,11 @@ pub fn codegen_ident(ctx: &mut CodegenCtx, e: &IdentExpr) u64 {
         // If symbol is an alloca (var binding), load the stored value
         if sym_needs_load(ctx, e.name) {
             if abi_is_typed() != 0 {
-                // Typed ABI: load as ptr for registered struct/enum/string types
-                // (alloca was created with ptr type). Then ptrtoint to preserve
-                // the i64 internal pipeline contract.
+                // A3: for ptr-typed vars, load as ptr and return directly.
+                // No ptrtoint shuttle — consumers handle ptr values natively.
                 const sym_type = lookup_sym_type(ctx, e.name)
-                if ctx.lookup_struct_llvm_type(sym_type) != 0 or ctx.lookup_enum_llvm_type(sym_type) != 0 or __expr_str_eq(sym_type, "string") {
-                    const loaded = LLVMBuildLoad2(ctx.builder, ctx.ty_ptr, val, e.name)
-                    return LLVMBuildPtrToInt(ctx.builder, loaded, codegen_target_ty_size(ctx), "v.i64")
+                if is_ptr_type(sym_type) {
+                    return LLVMBuildLoad2(ctx.builder, ctx.ty_ptr, val, e.name)
                 }
             }
             return LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), val, e.name)
@@ -503,11 +520,11 @@ fn codegen_binary(ctx: &mut CodegenCtx, e: &BinaryExpr) u64 {
             return LLVMBuildSDiv(b, lhs, rhs, "div")
         }
         TokenKind.Percent => { return LLVMBuildSRem(b, lhs, rhs, "rem") }
-        TokenKind.Amp => { return LLVMBuildAnd(b, lhs, rhs, "and") }
-        TokenKind.Pipe => { return LLVMBuildOr(b, lhs, rhs, "or") }
-        TokenKind.Caret => { return LLVMBuildXor(b, lhs, rhs, "xor") }
-        TokenKind.Shl => { return LLVMBuildShl(b, lhs, rhs, "shl") }
-        TokenKind.Shr => { return LLVMBuildAShr(b, lhs, rhs, "shr") }
+        TokenKind.Amp => { return LLVMBuildAnd(b, icmp_ensure_lhs_int(ctx, lhs), icmp_ensure_rhs_int(ctx, rhs), "and") }
+        TokenKind.Pipe => { return LLVMBuildOr(b, icmp_ensure_lhs_int(ctx, lhs), icmp_ensure_rhs_int(ctx, rhs), "or") }
+        TokenKind.Caret => { return LLVMBuildXor(b, icmp_ensure_lhs_int(ctx, lhs), icmp_ensure_rhs_int(ctx, rhs), "xor") }
+        TokenKind.Shl => { return LLVMBuildShl(b, icmp_ensure_lhs_int(ctx, lhs), icmp_ensure_rhs_int(ctx, rhs), "shl") }
+        TokenKind.Shr => { return LLVMBuildAShr(b, icmp_ensure_lhs_int(ctx, lhs), icmp_ensure_rhs_int(ctx, rhs), "shr") }
         TokenKind.Eq => {
             // String-aware equality: use str_eq for string operands
             if expr_is_string(ctx, &e.left) {
@@ -543,7 +560,10 @@ fn codegen_binary(ctx: &mut CodegenCtx, e: &BinaryExpr) u64 {
             if expr_is_float(ctx, &e.left) or expr_is_float(ctx, &e.right) {
                 return float_cmp(ctx, lhs, rhs, 1)
             }
-            const cmp = LLVMBuildICmp(b, 32, lhs, rhs, "eq")
+            // A3: normalize ptr vs int operands for comparison
+            const eq_l = icmp_ensure_lhs_int(ctx, lhs)
+            const eq_r = icmp_ensure_rhs_int(ctx, rhs)
+            const cmp = LLVMBuildICmp(b, 32, eq_l, eq_r, "eq")
             return LLVMBuildZExt(b, cmp, codegen_target_ty_size(ctx), "eq.i64")
         }
         TokenKind.NotEq => {
@@ -593,35 +613,37 @@ fn codegen_binary(ctx: &mut CodegenCtx, e: &BinaryExpr) u64 {
             if expr_is_float(ctx, &e.left) or expr_is_float(ctx, &e.right) {
                 return float_cmp(ctx, lhs, rhs, 6)
             }
-            const cmp = LLVMBuildICmp(b, 33, lhs, rhs, "ne")
+            const ne_l = icmp_ensure_lhs_int(ctx, lhs)
+            const ne_r = icmp_ensure_rhs_int(ctx, rhs)
+            const cmp = LLVMBuildICmp(b, 33, ne_l, ne_r, "ne")
             return LLVMBuildZExt(b, cmp, codegen_target_ty_size(ctx), "ne.i64")
         }
         TokenKind.Lt => {
             if expr_is_float(ctx, &e.left) or expr_is_float(ctx, &e.right) {
                 return float_cmp(ctx, lhs, rhs, 4)
             }
-            const cmp = LLVMBuildICmp(b, 40, lhs, rhs, "lt")
+            const cmp = LLVMBuildICmp(b, 40, icmp_ensure_lhs_int(ctx, lhs), icmp_ensure_rhs_int(ctx, rhs), "lt")
             return LLVMBuildZExt(b, cmp, codegen_target_ty_size(ctx), "lt.i64")
         }
         TokenKind.LtEq => {
             if expr_is_float(ctx, &e.left) or expr_is_float(ctx, &e.right) {
                 return float_cmp(ctx, lhs, rhs, 5)
             }
-            const cmp = LLVMBuildICmp(b, 41, lhs, rhs, "le")
+            const cmp = LLVMBuildICmp(b, 41, icmp_ensure_lhs_int(ctx, lhs), icmp_ensure_rhs_int(ctx, rhs), "le")
             return LLVMBuildZExt(b, cmp, codegen_target_ty_size(ctx), "le.i64")
         }
         TokenKind.Gt => {
             if expr_is_float(ctx, &e.left) or expr_is_float(ctx, &e.right) {
                 return float_cmp(ctx, lhs, rhs, 2)
             }
-            const cmp = LLVMBuildICmp(b, 38, lhs, rhs, "gt")
+            const cmp = LLVMBuildICmp(b, 38, icmp_ensure_lhs_int(ctx, lhs), icmp_ensure_rhs_int(ctx, rhs), "gt")
             return LLVMBuildZExt(b, cmp, codegen_target_ty_size(ctx), "gt.i64")
         }
         TokenKind.GtEq => {
             if expr_is_float(ctx, &e.left) or expr_is_float(ctx, &e.right) {
                 return float_cmp(ctx, lhs, rhs, 3)
             }
-            const cmp = LLVMBuildICmp(b, 39, lhs, rhs, "ge")
+            const cmp = LLVMBuildICmp(b, 39, icmp_ensure_lhs_int(ctx, lhs), icmp_ensure_rhs_int(ctx, rhs), "ge")
             return LLVMBuildZExt(b, cmp, codegen_target_ty_size(ctx), "ge.i64")
         }
         _ => {

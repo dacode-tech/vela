@@ -1,0 +1,77 @@
+// t922_ptr_allocas.vl — Verify A2: proper-width ptr allocas for all pointer types.
+//
+// Tests that var declarations for struct, string, and reassignment
+// all work correctly with ptr-typed allocas.
+
+struct Point {
+    x: i32
+    y: i32
+}
+
+fn make_point(x: i32, y: i32) Point {
+    Point { x: x, y: y }
+}
+
+fn point_x(p: Point) i32 {
+    p.x
+}
+
+fn point_y(p: Point) i32 {
+    p.y
+}
+
+fn test_var_struct() bool {
+    var p = make_point(10, 20)
+    const x1 = point_x(p)
+    // Reassign the var (tests store-to-ptr-alloca path)
+    p = make_point(30, 40)
+    const x2 = point_x(p)
+    // x1=10, x2=30, sum=40
+    x1 + x2 == 40
+}
+
+fn test_var_string() bool {
+    var s = "hello"
+    const len1 = strlen(s)
+    s = "world!"
+    const len2 = strlen(s)
+    // len1=5, len2=6, sum=11
+    len1 + len2 == 11
+}
+
+fn test_var_string_param(initial: string) bool {
+    var s = initial
+    const len1 = strlen(s)
+    s = "replaced"
+    const len2 = strlen(s)
+    // len1=3, len2=8, sum=11
+    len1 + len2 == 11
+}
+
+fn test_var_no_init() bool {
+    var p: Point
+    p = make_point(7, 8)
+    // x=7, y=8, sum=15
+    point_x(p) + point_y(p) == 15
+}
+
+pub fn main() i32 {
+    if test_var_struct() {
+        println("struct_ok")
+    }
+    if test_var_string() {
+        println("string_ok")
+    }
+    if test_var_string_param("abc") {
+        println("param_ok")
+    }
+    if test_var_no_init() {
+        println("noinit_ok")
+    }
+    0
+}
+
+// EXPECT: struct_ok
+// EXPECT: string_ok
+// EXPECT: param_ok
+// EXPECT: noinit_ok

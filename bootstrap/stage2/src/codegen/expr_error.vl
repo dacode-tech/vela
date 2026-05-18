@@ -44,6 +44,8 @@ fn LLVMGetBasicBlockTerminator(bb: u64) u64
 fn LLVMBuildGlobalStringPtr(b: u64, s: string, n: string) u64
 fn LLVMGlobalGetValueType(val: u64) u64
 fn LLVMGetReturnType(fn_ty: u64) u64
+fn LLVMTypeOf(val: u64) u64
+fn LLVMConstNull(ty: u64) u64
 fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string) u64
 fn vela_str_concat3(a: string, b: string, c: string) string
 fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
@@ -74,7 +76,13 @@ pub fn codegen_propagate(ctx: &mut CodegenCtx, e: &PropagateExpr) u64 {
         if enum_ty == 0 { enum_ty = ctx.lookup_enum_llvm_type("Option") }
         if enum_ty != 0 {
             // Null guard: defensive check for raw integer enum values
-            const null_zero = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
+            // A3: compare with null if val is ptr, i64 0 otherwise
+            var null_zero: u64 = 0
+            if LLVMTypeOf(val) == ctx.ty_ptr {
+                null_zero = LLVMConstNull(ctx.ty_ptr)
+            } else {
+                null_zero = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
+            }
             const is_null = LLVMBuildICmp(b, 32, val, null_zero, "prop.is.null")
             const gep_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "prop.tag.gep")
             const null_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "prop.tag.null")
@@ -83,7 +91,12 @@ pub fn codegen_propagate(ctx: &mut CodegenCtx, e: &PropagateExpr) u64 {
 
             // GEP path: valid heap pointer
             LLVMPositionBuilderAtEnd(b, gep_bb)
-            const val_ptr = LLVMBuildIntToPtr(b, val, ctx.ty_ptr, "prop.ptr")
+            var val_ptr: u64 = 0
+            if LLVMTypeOf(val) == ctx.ty_ptr {
+                val_ptr = val
+            } else {
+                val_ptr = LLVMBuildIntToPtr(b, val, ctx.ty_ptr, "prop.ptr")
+            }
             const tag_gep = vela_build_struct_gep(b, enum_ty, val_ptr, 0, "prop.tag.ptr")
             const tag_i8 = LLVMBuildLoad2(b, ctx.ty_i8, tag_gep, "prop.tag.i8")
             const tag_from_gep = LLVMBuildZExt(b, tag_i8, codegen_target_ty_size(ctx), "prop.tag.ext")
@@ -92,14 +105,27 @@ pub fn codegen_propagate(ctx: &mut CodegenCtx, e: &PropagateExpr) u64 {
             // Null path: small integer tag
             LLVMPositionBuilderAtEnd(b, null_bb)
             const prop_mask = LLVMConstInt(codegen_target_ty_size(ctx), 255, 0)
-            const tag_from_mask = LLVMBuildAnd(b, val, prop_mask, "prop.tag.mask")
+            // A3: ptrtoint if val is ptr for masking
+            var prop_val_int: u64 = 0
+            if LLVMTypeOf(val) == ctx.ty_ptr {
+                prop_val_int = LLVMBuildPtrToInt(b, val, codegen_target_ty_size(ctx), "prop.val.int")
+            } else {
+                prop_val_int = val
+            }
+            const tag_from_mask = LLVMBuildAnd(b, prop_val_int, prop_mask, "prop.tag.mask")
             LLVMBuildBr(b, tag_done_bb)
 
             // Merge
             LLVMPositionBuilderAtEnd(b, tag_done_bb)
             const ptag = LLVMBuildPhi(b, codegen_target_ty_size(ctx), "prop.tag")
             vela_phi_add_incoming2(ptag, tag_from_gep, gep_bb, tag_from_mask, null_bb)
-            const val_ptr2 = LLVMBuildIntToPtr(b, val, ctx.ty_ptr, "prop.ptr2")
+            // A3: skip inttoptr if val is already ptr
+            var val_ptr2: u64 = 0
+            if LLVMTypeOf(val) == ctx.ty_ptr {
+                val_ptr2 = val
+            } else {
+                val_ptr2 = LLVMBuildIntToPtr(b, val, ctx.ty_ptr, "prop.ptr2")
+            }
 
             const zero = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
             const cmp = LLVMBuildICmp(b, 32, ptag, zero, "prop.is_ok")
@@ -154,7 +180,13 @@ pub fn codegen_fallback(ctx: &mut CodegenCtx, e: &FallbackExpr) u64 {
         if enum_ty == 0 { enum_ty = ctx.lookup_enum_llvm_type("Option") }
         if enum_ty != 0 {
             // Null guard: defensive check for raw integer enum values
-            const null_zero = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
+            // A3: compare with null if val is ptr, i64 0 otherwise
+            var null_zero: u64 = 0
+            if LLVMTypeOf(val) == ctx.ty_ptr {
+                null_zero = LLVMConstNull(ctx.ty_ptr)
+            } else {
+                null_zero = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
+            }
             const is_null = LLVMBuildICmp(b, 32, val, null_zero, "fb.is.null")
             const gep_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "fb.tag.gep")
             const null_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "fb.tag.null")
@@ -163,7 +195,12 @@ pub fn codegen_fallback(ctx: &mut CodegenCtx, e: &FallbackExpr) u64 {
 
             // GEP path: valid heap pointer
             LLVMPositionBuilderAtEnd(b, gep_bb)
-            const val_ptr = LLVMBuildIntToPtr(b, val, ctx.ty_ptr, "fb.ptr")
+            var val_ptr: u64 = 0
+            if LLVMTypeOf(val) == ctx.ty_ptr {
+                val_ptr = val
+            } else {
+                val_ptr = LLVMBuildIntToPtr(b, val, ctx.ty_ptr, "fb.ptr")
+            }
             const tag_gep = vela_build_struct_gep(b, enum_ty, val_ptr, 0, "fb.tag.ptr")
             const tag_i8 = LLVMBuildLoad2(b, ctx.ty_i8, tag_gep, "fb.tag.i8")
             const tag_from_gep = LLVMBuildZExt(b, tag_i8, codegen_target_ty_size(ctx), "fb.tag.ext")
@@ -172,14 +209,26 @@ pub fn codegen_fallback(ctx: &mut CodegenCtx, e: &FallbackExpr) u64 {
             // Null path: small integer tag
             LLVMPositionBuilderAtEnd(b, null_bb)
             const fb_mask_val = LLVMConstInt(codegen_target_ty_size(ctx), 255, 0)
-            const tag_from_mask = LLVMBuildAnd(b, val, fb_mask_val, "fb.tag.mask")
+            // A3: ptrtoint if val is ptr for masking
+            var val_int: u64 = 0
+            if LLVMTypeOf(val) == ctx.ty_ptr {
+                val_int = LLVMBuildPtrToInt(b, val, codegen_target_ty_size(ctx), "fb.val.int")
+            } else {
+                val_int = val
+            }
+            const tag_from_mask = LLVMBuildAnd(b, val_int, fb_mask_val, "fb.tag.mask")
             LLVMBuildBr(b, tag_done_bb)
 
             // Merge
             LLVMPositionBuilderAtEnd(b, tag_done_bb)
             const ftag = LLVMBuildPhi(b, codegen_target_ty_size(ctx), "fb.tag")
             vela_phi_add_incoming2(ftag, tag_from_gep, gep_bb, tag_from_mask, null_bb)
-            const val_ptr2 = LLVMBuildIntToPtr(b, val, ctx.ty_ptr, "fb.ptr2")
+            var val_ptr2: u64 = 0
+            if LLVMTypeOf(val) == ctx.ty_ptr {
+                val_ptr2 = val
+            } else {
+                val_ptr2 = LLVMBuildIntToPtr(b, val, ctx.ty_ptr, "fb.ptr2")
+            }
 
             const zero = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
             const cmp = LLVMBuildICmp(b, 32, ftag, zero, "fb.is_ok")
