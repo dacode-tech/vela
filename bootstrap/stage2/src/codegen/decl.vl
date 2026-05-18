@@ -481,7 +481,7 @@ pub fn resolve_param_type_name(te: &TypeExpr) string {
 // Ref types (&T, &mut T) always become ptr.
 // Generic types (List<T>, Map<K,V>) are heap pointers → ptr.
 // Named types use resolve_vela_to_llvm_type.
-fn resolve_type_expr_to_llvm(ctx: &CodegenCtx, te: &TypeExpr) u64 {
+pub fn resolve_type_expr_to_llvm(ctx: &CodegenCtx, te: &TypeExpr) u64 {
     match te {
         TypeExpr.Ref(r) => { return ctx.ty_ptr }
         TypeExpr.Generic(g) => { return ctx.ty_ptr }

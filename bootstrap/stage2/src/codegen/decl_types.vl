@@ -44,7 +44,13 @@ fn LLVMBuildLoad2(b: u64, ty: u64, ptr: u64, name: string) u64
 fn LLVMBuildStore(b: u64, val: u64, ptr: u64) u64
 fn LLVMBuildMalloc(b: u64, ty: u64, name: string) u64
 fn vela_make_struct_type_i64(llvm_ctx: u64, count: u64) u64
+fn vela_make_struct_type_typed(llvm_ctx: u64, types_list: u64, packed: u64) u64
 fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string) u64
+
+// Width conversion (for typed struct field getters/setters)
+fn LLVMBuildZExt(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildSExt(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildTrunc(b: u64, val: u64, ty: u64, name: string) u64
 
 // P-LIVE-050 Phase 4: list-elem helpers live in codegen/list_elem_types.vl.
 fn extract_list_elem_type_from_te(te: &TypeExpr) string
@@ -53,6 +59,9 @@ fn set_struct_field_list_elem_type(ctx: &mut CodegenCtx, type_name: string, fiel
 // Typed ABI shims (s217-fn-sigs)
 fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
 fn vela_make_named_struct_typed(ctx: u64, name: string, types_list: u64, packed: u64) u64
+
+// Type resolution (from decl.vl)
+fn resolve_type_expr_to_llvm(ctx: &CodegenCtx, te: &TypeExpr) u64
 
 // Typed ABI conversion helpers (from typed_abi.vl)
 fn typed_param_to_i64(builder: u64, val: u64, type_name: string, ty_native: u64, ty_ptr: u64, target_bits: u64) u64
@@ -80,6 +89,47 @@ fn vela_di_set_subprogram(func: u64, sp: u64) u64
 fn codegen_target_ty_size(ctx: &CodegenCtx) u64
 
 // ============================================================
+// Struct field type resolution for typed struct layouts (A1)
+// ============================================================
+
+// Resolve a field type name to its LLVM type for struct layout.
+// Pointer-typed fields (string, &T, structs, lists) → ty_ptr.
+// All other fields → native word (i64 on 64-bit, i32 on 32-bit).
+// Phase 1: conservative — only ptr vs native distinction to avoid layout
+// breakage on 64-bit (ptr and native word are same physical size).
+// Phase 2 will add narrow types (i32, i8, etc.) with full width conversion.
+fn resolve_field_llvm_type(ctx: &CodegenCtx, type_name: string) u64 {
+    if type_name == "string" { return ctx.ty_ptr }
+    if type_name == "Option" or type_name == "Result" { return ctx.ty_ptr }
+    if type_name == "List" or type_name == "Map" { return ctx.ty_ptr }
+    // References (&T, &mut T) are always pointers
+    if strlen(type_name) > 0 {
+        if byte_at(type_name, 0) == 38 { return ctx.ty_ptr }
+    }
+    // PascalCase names = struct/enum types → heap pointer
+    if strlen(type_name) > 0 {
+        const first = byte_at(type_name, 0)
+        if first >= 65 and first <= 90 { return ctx.ty_ptr }
+    }
+    // All scalars (bool, i8, i16, i32, i64, f32, f64) → native word
+    return codegen_target_ty_size(ctx)
+}
+
+// Check if a field type name is signed (for sext on load).
+fn is_signed_field_type(type_name: string) bool {
+    if type_name == "i8" { return true }
+    if type_name == "i16" { return true }
+    if type_name == "i32" { return true }
+    if type_name == "i64" { return true }
+    return false
+}
+
+// Check if a field LLVM type is pointer-typed.
+fn is_field_ptr_type(ctx: &CodegenCtx, llvm_ty: u64) bool {
+    return llvm_ty == ctx.ty_ptr
+}
+
+// ============================================================
 // Struct declarations
 // ============================================================
 
@@ -101,17 +151,30 @@ pub fn codegen_struct_decl(ctx: &mut CodegenCtx, d: &StructDecl) void {
 
     // Generate field accessor functions for cross-module linking.
     if field_count > 0 {
-        const struct_ty = vela_make_struct_type_i64(ctx.llvm_ctx, field_count)
+        var struct_ty: u64 = 0
 
         if abi_is_typed() != 0 {
-            // Typed ABI: cache struct type, emit typed getters/setters
+            // A1: Build struct type with proper field types.
+            var field_types = List<u64>.new()
+            for fi in 0..field_count {
+                const fte = FieldDecl.__field_get_type_expr(d.fields[fi])
+                const ftype_name = resolve_param_type_name(&fte)
+                field_types.push(resolve_field_llvm_type(ctx, ftype_name))
+            }
+            const packed_flag: u64 = if d.packed { 1 } else { 0 }
+            struct_ty = vela_make_struct_type_typed(ctx.llvm_ctx, field_types, packed_flag)
             ctx.register_struct_llvm_type(d.name, struct_ty)
+
             for fi in 0..field_count {
                 const fname = FieldDecl.__field_get_name(d.fields[fi])
-                emit_field_getter_typed(ctx, d.name, fname, fi, struct_ty)
-                emit_field_setter_typed(ctx, d.name, fname, fi, struct_ty)
+                const fte = FieldDecl.__field_get_type_expr(d.fields[fi])
+                const ftype_name = resolve_param_type_name(&fte)
+                const field_llvm_ty = resolve_field_llvm_type(ctx, ftype_name)
+                emit_field_getter_typed(ctx, d.name, fname, fi, struct_ty, field_llvm_ty, ftype_name)
+                emit_field_setter_typed(ctx, d.name, fname, fi, struct_ty, field_llvm_ty, ftype_name)
             }
         } else {
+            struct_ty = vela_make_struct_type_i64(ctx.llvm_ctx, field_count)
             for fi in 0..field_count {
                 const fname = FieldDecl.__field_get_name(d.fields[fi])
                 emit_field_getter(ctx, d.name, fname, fi, struct_ty)
@@ -150,29 +213,25 @@ pub fn emit_field_getter(ctx: &mut CodegenCtx, sname: string, fname: string, idx
     if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }
 }
 
-// Generate @Struct.__field_get_field(ptr %self) → i64  (typed ABI)
-pub fn emit_field_getter_typed(ctx: &mut CodegenCtx, sname: string, fname: string, idx: u64, sty: u64) void {
+// Generate @Struct.__field_get_field(ptr %self) → native  (typed ABI with proper field types)
+// Loads the field at its actual LLVM type, then converts to native word for callers.
+pub fn emit_field_getter_typed(ctx: &mut CodegenCtx, sname: string, fname: string, idx: u64, sty: u64, field_ty: u64, field_type_name: string) void {
     const getter_name = vela_str_concat3(sname, ".__field_get_", fname)
     const existing = LLVMGetNamedFunction(ctx.module, getter_name)
     if existing != 0 {
-        // Only skip if function already has a body (is defined, not just declared).
-        // A declaration with wrong types (e.g. i64 param from inject.bzl) needs
-        // its body added. We use the existing fn_val as-is; the param may be i64,
-        // so inttoptr if needed.
         if LLVMCountBasicBlocks(existing) != 0 { return }
         const bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, existing, "entry")
         const prev_bb = LLVMGetInsertBlock(ctx.builder)
         LLVMPositionBuilderAtEnd(ctx.builder, bb)
         const self_raw = LLVMGetParam(existing, 0)
-        // Existing declaration might have i64 param — inttoptr to ptr for GEP
         const self_ptr = LLVMBuildIntToPtr(ctx.builder, self_raw, ctx.ty_ptr, "s.ptr")
         const gep = vela_build_struct_gep(ctx.builder, sty, self_ptr, idx, "f.ptr")
-        const val = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), gep, fname)
-        LLVMBuildRet(ctx.builder, val)
+        const raw = LLVMBuildLoad2(ctx.builder, field_ty, gep, fname)
+        const result = field_load_to_native(ctx, raw, field_ty, field_type_name)
+        LLVMBuildRet(ctx.builder, result)
         if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }
         return
     }
-    // No existing function — create fresh with typed signature (ptr param)
     const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), ctx.ty_ptr, 1, 0)
     const fn_val = LLVMAddFunction(ctx.module, getter_name, fn_ty)
     LLVMSetLinkage(fn_val, 10)
@@ -180,10 +239,10 @@ pub fn emit_field_getter_typed(ctx: &mut CodegenCtx, sname: string, fname: strin
     const prev_bb = LLVMGetInsertBlock(ctx.builder)
     LLVMPositionBuilderAtEnd(ctx.builder, bb)
     const self_val = LLVMGetParam(fn_val, 0)
-    // self is already ptr — no inttoptr needed
     const gep = vela_build_struct_gep(ctx.builder, sty, self_val, idx, "f.ptr")
-    const val = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), gep, fname)
-    LLVMBuildRet(ctx.builder, val)
+    const raw = LLVMBuildLoad2(ctx.builder, field_ty, gep, fname)
+    const result = field_load_to_native(ctx, raw, field_ty, field_type_name)
+    LLVMBuildRet(ctx.builder, result)
     if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }
 }
 
@@ -202,19 +261,18 @@ pub fn emit_field_setter(ctx: &mut CodegenCtx, sname: string, fname: string, idx
     const ptr = LLVMBuildIntToPtr(ctx.builder, self_val, ctx.ty_ptr, "s.ptr")
     const gep = vela_build_struct_gep(ctx.builder, sty, ptr, idx, "f.ptr")
     LLVMBuildStore(ctx.builder, new_val, gep)
-    // velac1 ABI: all functions return i64, even setters
     const zero = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
     LLVMBuildRet(ctx.builder, zero)
     if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }
 }
 
-// Generate @Struct.__field_set_field(ptr %self, i64 %val) → i64  (typed ABI)
-pub fn emit_field_setter_typed(ctx: &mut CodegenCtx, sname: string, fname: string, idx: u64, sty: u64) void {
+// Generate @Struct.__field_set_field(ptr %self, native %val) → native  (typed ABI with proper types)
+// Converts native word value to the field's actual type, then stores.
+pub fn emit_field_setter_typed(ctx: &mut CodegenCtx, sname: string, fname: string, idx: u64, sty: u64, field_ty: u64, field_type_name: string) void {
     const setter_name = vela_str_concat3(sname, ".__field_set_", fname)
     const existing = LLVMGetNamedFunction(ctx.module, setter_name)
     if existing != 0 {
         if LLVMCountBasicBlocks(existing) != 0 { return }
-        // Existing declaration with possibly wrong types — add body with inttoptr
         const bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, existing, "entry")
         const prev_bb = LLVMGetInsertBlock(ctx.builder)
         LLVMPositionBuilderAtEnd(ctx.builder, bb)
@@ -222,13 +280,13 @@ pub fn emit_field_setter_typed(ctx: &mut CodegenCtx, sname: string, fname: strin
         const new_val = LLVMGetParam(existing, 1)
         const self_ptr = LLVMBuildIntToPtr(ctx.builder, self_raw, ctx.ty_ptr, "s.ptr")
         const gep = vela_build_struct_gep(ctx.builder, sty, self_ptr, idx, "f.ptr")
-        LLVMBuildStore(ctx.builder, new_val, gep)
+        const store_val = native_to_field_store(ctx, new_val, field_ty, field_type_name)
+        LLVMBuildStore(ctx.builder, store_val, gep)
         const zero = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
         LLVMBuildRet(ctx.builder, zero)
         if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }
         return
     }
-    // Build typed fn: i64 (ptr, i64) — two different param types
     var param_types = List<u64>.new()
     param_types.push(ctx.ty_ptr)
     param_types.push(codegen_target_ty_size(ctx))
@@ -241,10 +299,39 @@ pub fn emit_field_setter_typed(ctx: &mut CodegenCtx, sname: string, fname: strin
     const self_val = LLVMGetParam(fn_val, 0)
     const new_val = LLVMGetParam(fn_val, 1)
     const gep = vela_build_struct_gep(ctx.builder, sty, self_val, idx, "f.ptr")
-    LLVMBuildStore(ctx.builder, new_val, gep)
+    const store_val = native_to_field_store(ctx, new_val, field_ty, field_type_name)
+    LLVMBuildStore(ctx.builder, store_val, gep)
     const zero = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
     LLVMBuildRet(ctx.builder, zero)
     if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }
+}
+
+// Convert a loaded field value (at field's LLVM type) to native word.
+// Phase 1: only ptr → ptrtoint conversion needed; native-word fields are identity.
+fn field_load_to_native(ctx: &CodegenCtx, val: u64, field_ty: u64, type_name: string) u64 {
+    const native_ty = codegen_target_ty_size(ctx)
+    // Same type as native → return as-is
+    if field_ty == native_ty { return val }
+    // Pointer field → ptrtoint to native
+    if field_ty == ctx.ty_ptr {
+        return LLVMBuildPtrToInt(ctx.builder, val, native_ty, "f.nat")
+    }
+    // Fallback: return as-is (shouldn't happen in Phase 1)
+    return val
+}
+
+// Convert a native word value to the field's LLVM type for storage.
+// Phase 1: only inttoptr for ptr fields; native-word fields are identity.
+fn native_to_field_store(ctx: &CodegenCtx, val: u64, field_ty: u64, type_name: string) u64 {
+    const native_ty = codegen_target_ty_size(ctx)
+    // Same type as native → store as-is
+    if field_ty == native_ty { return val }
+    // Pointer field → inttoptr
+    if field_ty == ctx.ty_ptr {
+        return LLVMBuildIntToPtr(ctx.builder, val, ctx.ty_ptr, "f.ptr")
+    }
+    // Fallback: return as-is
+    return val
 }
 
 // ============================================================

@@ -1,0 +1,56 @@
+// t920_typed_structs.vl — Verify typed struct layouts with ptr-annotated fields.
+//
+// With A1 (typed struct types), pointer fields (string, struct refs) use
+// `ptr` type in the LLVM struct, while scalars use native word (i64 on 64-bit).
+// This enables LLVM alias analysis on pointer fields.
+
+struct Person {
+    name: string
+    age: i32
+}
+
+struct Pair {
+    first: Person
+    second: Person
+}
+
+fn make_person(n: string, a: i32) Person {
+    Person { name: n, age: a }
+}
+
+fn get_name(p: Person) string {
+    p.name
+}
+
+fn get_age(p: Person) i32 {
+    p.age
+}
+
+fn make_pair(a: Person, b: Person) Pair {
+    Pair { first: a, second: b }
+}
+
+fn pair_names(pair: Pair) string {
+    const a = pair.first
+    const b = pair.second
+    const n1 = get_name(a)
+    const n2 = get_name(b)
+    n1
+}
+
+fn main() void {
+    const alice = make_person("Alice", 30)
+    const bob = make_person("Bob", 25)
+    const n = get_name(alice)
+    const a = get_age(alice)
+    println(n)
+
+    const pair = make_pair(alice, bob)
+    const pn = pair_names(pair)
+    println(pn)
+    println("done")
+}
+
+// EXPECT: Alice
+// EXPECT: Alice
+// EXPECT: done

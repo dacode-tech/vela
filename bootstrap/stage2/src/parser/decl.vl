@@ -110,8 +110,20 @@ impl Parser {
         if self.check(TokenKind.KwFn) {
             return Decl.Fn(self.parse_fn_decl(is_pub, effect))
         } else if self.check(TokenKind.KwStruct) {
-            if has_annotations { self.warn_unsupported_annotations("struct") }
-            return Decl.Struct(self.parse_struct_decl(is_pub))
+            // Check for @packed annotation
+            var is_packed = false
+            if has_annotations {
+                var ai: u64 = 0
+                const ann_count = self.pending_annotations.len()
+                for ai < ann_count {
+                    if str_eq(self.pending_annotations[ai], "packed") == 1 {
+                        is_packed = true
+                    }
+                    ai += 1
+                }
+                self.pending_annotations = List<string>.new()
+            }
+            return Decl.Struct(self.parse_struct_decl(is_pub, is_packed))
         } else if self.check(TokenKind.KwEnum) {
             if has_annotations { self.warn_unsupported_annotations("enum") }
             return Decl.Enum(self.parse_enum_decl(is_pub))
@@ -273,7 +285,7 @@ impl Parser {
         }
     }
 
-    fn parse_struct_decl(self: &mut Parser, is_pub: bool) StructDecl {
+    fn parse_struct_decl(self: &mut Parser, is_pub: bool, packed: bool) StructDecl {
         const struct_pos = self.expect_pos(TokenKind.KwStruct)
         var name = "<error>"
         if self.check(TokenKind.Ident) {
@@ -380,6 +392,7 @@ impl Parser {
             fields: fields,
             methods: methods,
             embeds: embeds,
+            packed: packed,
         }
     }
 

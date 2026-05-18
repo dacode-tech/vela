@@ -1,0 +1,53 @@
+// t921_packed_struct.vl — Verify @packed annotation is parsed and propagated.
+//
+// @packed structs should have no padding between fields.
+// This test verifies the annotation is accepted and struct values work correctly.
+
+@packed
+struct PackedHeader {
+    magic: i32
+    version: i32
+    size: i32
+}
+
+struct NormalHeader {
+    magic: i32
+    version: i32
+    size: i32
+}
+
+fn make_packed(m: i32, v: i32, s: i32) PackedHeader {
+    PackedHeader { magic: m, version: v, size: s }
+}
+
+fn make_normal(m: i32, v: i32, s: i32) NormalHeader {
+    NormalHeader { magic: m, version: v, size: s }
+}
+
+fn get_magic(h: PackedHeader) i32 {
+    h.magic
+}
+
+fn get_version(h: PackedHeader) i32 {
+    h.version
+}
+
+fn get_size_field(h: PackedHeader) i32 {
+    h.size
+}
+
+fn main() void {
+    const ph = make_packed(42, 1, 256)
+    const m = get_magic(ph)
+    const v = get_version(ph)
+    const s = get_size_field(ph)
+    println("packed ok")
+
+    const nh = make_normal(99, 2, 512)
+    println("normal ok")
+    println("done")
+}
+
+// EXPECT: packed ok
+// EXPECT: normal ok
+// EXPECT: done

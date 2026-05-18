@@ -51,7 +51,9 @@ impl Parser {
                                                         if str_eq(name, "sandbox") == false {
                                                             if str_eq(name, "isolated") == false {
                                                                 if str_eq(name, "capabilities") == false {
-                                                                    self.error(at_pos, "unknown annotation")
+                                                                    if str_eq(name, "packed") == false {
+                                                                        self.error(at_pos, "unknown annotation")
+                                                                    }
                                                                 }
                                                             }
                                                         }

@@ -545,8 +545,15 @@ pub fn codegen_struct_lit(ctx: &mut CodegenCtx, e: &StructLitExpr) u64 {
         field_count = init_count
     }
 
-    // Create LLVM struct type: { i64, i64, ..., i64 }
-    const struct_ty = vela_make_struct_type_i64(ctx.llvm_ctx, field_count)
+    // Use registered struct type if available (A1: typed struct layouts),
+    // otherwise fall back to homogeneous i64 struct.
+    var struct_ty: u64 = 0
+    if abi_is_typed() != 0 {
+        struct_ty = ctx.lookup_struct_llvm_type(sname)
+    }
+    if struct_ty == 0 {
+        struct_ty = vela_make_struct_type_i64(ctx.llvm_ctx, field_count)
+    }
 
     // Allocate struct on HEAP via LLVMBuildMalloc.
     // Stack alloca creates dangling pointers when struct escapes the function.

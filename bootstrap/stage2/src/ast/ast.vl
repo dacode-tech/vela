@@ -159,6 +159,7 @@ pub struct StructDecl {
     fields: List<FieldDecl>
     methods: List<FnDecl>
     embeds: List<TypeExpr>
+    packed: bool
 }
 
 pub struct FieldDecl {
