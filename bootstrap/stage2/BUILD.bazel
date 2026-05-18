@@ -988,6 +988,50 @@ filegroup(
     visibility = ["//bootstrap:__subpackages__"],
 )
 
+# Variant of stage2_test_runtime_objs for tests using stage2_lib_json_tier3_opt.
+# Excludes runtime .o files that are already merged into the optimized archive
+# (tui_buffer_helpers, simd_intrinsics, simd_json_scan, simd_json_branchless, json_pool_write).
+filegroup(
+    name = "stage2_test_runtime_objs_opt",
+    srcs = [":s2rt_" + mod.replace("/", "_") for mod in _STAGE2_RUNTIME_NOENTRY] + [
+        ":s2rt_runtime_platform",
+        ":s2rt_token_list_shims",
+        ":s2rt_async_atomic_shims",
+        ":s2rt_async_thread_shims",
+        ":s2rt_llvm_shims",
+        ":s2rt_debug_shims",
+        ":s2rt_debug_stubs",
+        ":s2rt_fmt_helpers",
+        ":s2rt_link_shims",
+        ":s2rt_inline_test_stubs",
+        ":s2rt_test_entry",
+        ":s2rt_test_assert",
+        ":s2rt_ffi_shims",
+        ":s2rt_security_shims",
+        ":s2rt_process_ffi_shims",
+        ":s2rt_marshal_shims",
+        ":s2rt_fs_helpers",
+        ":s2rt_fs_helpers_platform",
+        ":s2rt_net_helpers",
+        # NOT included: tui_buffer_helpers, simd_intrinsics, simd_json_scan,
+        # simd_json_branchless, json_pool_write — merged into optimized archive
+        ":s2rt_simd_feature_gate",
+        ":s2rt_json_pool",
+        ":s2rt_bench_clock",
+        ":s2rt_prof_unwind",
+        ":s2rt_prof_cpu",
+        ":s2rt_prof_accum",
+        ":s2rt_prof_pprof",
+        ":s2rt_prof_cli",
+        ":s2rt_prof_alloc",
+        ":s2rt_prof_alloc_vl",
+        ":s2rt_prof_effects_vl",
+        ":s2rt_isolated_dispatch_shims",
+        ":s2rt_isolated_worker_main_shim",
+    ],
+    visibility = ["//bootstrap:__subpackages__"],
+)
+
 # Variant of stage2_test_runtime_objs for tests that link real LLVM libraries.
 # Excludes debug_stubs (null-returning LLVM C API stubs) so the real libLLVM
 # symbols are used at runtime.
@@ -1127,9 +1171,18 @@ vela_archive(
 )
 
 # Optimized tier3 with whole-program optimization (cross-module inlining)
+# Includes runtime .ll helpers so LLVM can inline trivial functions
+# (simd intrinsics, buffer ops, json pool writes) across module boundaries.
 vela_archive(
     name = "stage2_lib_json_tier3_opt",
-    srcs = [":injected_ll_json_tier3"],
+    srcs = [
+        ":injected_ll_json_tier3",
+        ":simd_intrinsics_ll",
+        ":json_pool_write_ll",
+        "runtime/tui_buffer_helpers.ll",
+        "runtime/simd_json_scan.ll",
+        "runtime/simd_json_branchless.ll",
+    ],
     exclude = [
         "src_main",
         "stdlib0_",

@@ -792,6 +792,7 @@ vela_archive = rule(
     attrs = {
         "srcs": attr.label_list(
             mandatory = True,
+            allow_files = [".ll"],
             doc = ".ll file targets to compile and archive",
         ),
         "exclude": attr.string_list(

@@ -1676,7 +1676,7 @@ vela_test(
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib_json_tier3_opt",
-        "//bootstrap/stage2:stage2_test_runtime_objs",
+        "//bootstrap/stage2:stage2_test_runtime_objs_opt",
         "//bootstrap/stage2:s2rt_json_ffi_bridge",
         "//bootstrap/stage2:s2rt_json_ffi_bridge_mem",
         "//bootstrap/stage2:s2rt_json_ffi_bridge_simdjson",
