@@ -456,41 +456,39 @@ pub fn json_pool_parse_fast(input: string) i64 {
     const len_u: u64 = strlen(input)
     const input_len: i64 = len_u
 
-    // Compute workspace sizes
+    // Phase 1: Allocate positions buffer and scan
     const si_cap: i64 = input_len + 1
     const si_size: i64 = (si_cap + 1) * 8
+    const si_handle: i64 = __vela_page_alloc(si_size)
 
-    var pool_cap: i64 = si_cap + 1
+    // Initialize structural handle (count = 0)
+    __tui_buf_store(si_handle, 0, 0)
+
+    // Run SIMD structural scan
+    json_structural_scan_simd_into(input, si_handle)
+    const si_count: i64 = json_structural_count_simd(si_handle)
+
+    // Phase 2: Allocate DOM pool sized to actual structural count
+    var pool_cap: i64 = si_count + 1
     if pool_cap < 64 { pool_cap = 64 }
     const pool_size: i64 = IDX_POOL_HEADER() + (pool_cap * IDX_NODE_SIZE())
 
     const ctx_size: i64 = IDX_STACK_MAX() * 24
     const depth_size: i64 = 8
 
-    // Single allocation for everything
-    const total: i64 = si_size + pool_size + ctx_size + depth_size
-    const workspace: i64 = __vela_page_alloc(total)
+    const dom_total: i64 = pool_size + ctx_size + depth_size
+    const dom_workspace: i64 = __vela_page_alloc(dom_total)
 
-    // Carve out regions
-    const si_handle: i64 = workspace
-    const pool: i64 = workspace + si_size
+    // Carve out regions from DOM workspace
+    const pool: i64 = dom_workspace
     const ctx: i64 = pool + pool_size
     const depth_ptr: i64 = ctx + ctx_size
-
-    // Initialize structural handle (count = 0)
-    __tui_buf_store(si_handle, 0, 0)
-
-    // Run SIMD structural scan into our buffer
-    json_structural_scan_simd_into(input, si_handle)
 
     // Initialize pool header via direct-memory
     __json_pool_init(pool, pool_cap, input_len)
 
     // Initialize depth
     __json_depth_store(depth_ptr, 0)
-
-    // Build pool from structural index
-    const si_count: i64 = json_structural_count_simd(si_handle)
 
     // Empty input or no structural chars → top-level scalar
     if si_count == 0 {
@@ -646,10 +644,13 @@ pub fn json_pool_parse_fast(input: string) i64 {
 fn WS_HEADER() i64 { return 48 }
 
 pub fn json_workspace_create(max_input_len: i64) i64 {
+    // Positions buffer: worst case = input_len (every byte could be structural)
     const si_cap: i64 = max_input_len + 1
     const si_size: i64 = (si_cap + 1) * 8
 
-    var pool_cap: i64 = si_cap + 1
+    // DOM pool: heuristic cap = len/2 (worst case: [0,0,0,...] = 2 bytes/node)
+    // Covers all valid JSON while saving ~50% vs old len+2 allocation.
+    var pool_cap: i64 = (max_input_len / 2) + 64
     if pool_cap < 64 { pool_cap = 64 }
     const pool_size: i64 = IDX_POOL_HEADER() + (pool_cap * IDX_NODE_SIZE())
 

@@ -248,9 +248,9 @@ fn main() i32 {
     const ws: i64 = json_workspace_create(len_g)
     report_rss("after_ws_create")
 
-    // Compute workspace memory usage
+    // Compute workspace memory usage (new: pool uses len/2 heuristic)
     const si_size: i64 = (len_g + 2) * 8
-    const pool_size: i64 = 32 + ((len_g + 2) * 16)
+    const pool_size: i64 = 32 + (((len_g / 2) + 64) * 16)
     const ctx_size: i64 = 256 * 24
     const ws_total: i64 = 48 + si_size + pool_size + ctx_size + 8
     report_mem_vela("workspace", ws_total, len_g)
@@ -310,9 +310,9 @@ fn main() i32 {
     }
 
     println("")
-    println("NOTE: Vela over-allocates workspace (positions_cap = input_len).")
-    println("      Optimization: use structural_density heuristic (cap = len/4).")
-    println("      yyjson uses val_count ≈ len/3 heuristic for node pool.")
+    println("NOTE: Positions buffer still at input_len (worst-case safe).")
+    println("      DOM pool uses len/2 heuristic (safe for all valid JSON).")
+    println("      Remaining gap: function call overhead in DOM building (no inlining).")
     println("")
 
     report_rss("final")
