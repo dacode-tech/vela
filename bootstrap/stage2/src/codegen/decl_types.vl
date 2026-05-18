@@ -60,6 +60,10 @@ fn set_struct_field_list_elem_type(ctx: &mut CodegenCtx, type_name: string, fiel
 fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
 fn vela_make_named_struct_typed(ctx: u64, name: string, types_list: u64, packed: u64) u64
 
+// DEC-042: Endianness byte-swap helpers (from endian.vl)
+fn endian_swap_on_load(ctx: &mut CodegenCtx, val: u64, sname: string, field_ty: u64) u64
+fn endian_swap_on_store(ctx: &mut CodegenCtx, val: u64, sname: string, field_ty: u64) u64
+
 // Type resolution (from decl.vl)
 fn resolve_type_expr_to_llvm(ctx: &CodegenCtx, te: &TypeExpr) u64
 
@@ -137,6 +141,18 @@ pub fn codegen_struct_decl(ctx: &mut CodegenCtx, d: &StructDecl) void {
     // Register struct field layout for field access codegen.
     const field_count = List.len(d.fields)
     ctx.register_struct_count(d.name, field_count)
+
+    // DEC-042: Register layout annotations
+    if d.endianness != 0 {
+        ctx.register_struct_endianness(d.name, d.endianness)
+    }
+    if d.alignment != 0 {
+        ctx.register_struct_alignment(d.name, d.alignment)
+    }
+    if d.size_assert != 0 {
+        ctx.register_struct_size_assert(d.name, d.size_assert)
+    }
+
     for fi in 0..field_count {
         const fname = FieldDecl.__field_get_name(d.fields[fi])
         const fte = FieldDecl.__field_get_type_expr(d.fields[fi])
@@ -208,7 +224,8 @@ pub fn emit_field_getter(ctx: &mut CodegenCtx, sname: string, fname: string, idx
     const self_val = LLVMGetParam(fn_val, 0)
     const ptr = LLVMBuildIntToPtr(ctx.builder, self_val, ctx.ty_ptr, "s.ptr")
     const gep = vela_build_struct_gep(ctx.builder, sty, ptr, idx, "f.ptr")
-    const val = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), gep, fname)
+    const raw = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), gep, fname)
+    const val = endian_swap_on_load(ctx, raw, sname, codegen_target_ty_size(ctx))
     LLVMBuildRet(ctx.builder, val)
     if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }
 }
@@ -227,7 +244,8 @@ pub fn emit_field_getter_typed(ctx: &mut CodegenCtx, sname: string, fname: strin
         const self_ptr = LLVMBuildIntToPtr(ctx.builder, self_raw, ctx.ty_ptr, "s.ptr")
         const gep = vela_build_struct_gep(ctx.builder, sty, self_ptr, idx, "f.ptr")
         const raw = LLVMBuildLoad2(ctx.builder, field_ty, gep, fname)
-        const result = field_load_to_native(ctx, raw, field_ty, field_type_name)
+        const swapped = endian_swap_on_load(ctx, raw, sname, field_ty)
+        const result = field_load_to_native(ctx, swapped, field_ty, field_type_name)
         LLVMBuildRet(ctx.builder, result)
         if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }
         return
@@ -241,7 +259,8 @@ pub fn emit_field_getter_typed(ctx: &mut CodegenCtx, sname: string, fname: strin
     const self_val = LLVMGetParam(fn_val, 0)
     const gep = vela_build_struct_gep(ctx.builder, sty, self_val, idx, "f.ptr")
     const raw = LLVMBuildLoad2(ctx.builder, field_ty, gep, fname)
-    const result = field_load_to_native(ctx, raw, field_ty, field_type_name)
+    const swapped = endian_swap_on_load(ctx, raw, sname, field_ty)
+    const result = field_load_to_native(ctx, swapped, field_ty, field_type_name)
     LLVMBuildRet(ctx.builder, result)
     if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }
 }
@@ -260,7 +279,8 @@ pub fn emit_field_setter(ctx: &mut CodegenCtx, sname: string, fname: string, idx
     const new_val = LLVMGetParam(fn_val, 1)
     const ptr = LLVMBuildIntToPtr(ctx.builder, self_val, ctx.ty_ptr, "s.ptr")
     const gep = vela_build_struct_gep(ctx.builder, sty, ptr, idx, "f.ptr")
-    LLVMBuildStore(ctx.builder, new_val, gep)
+    const swapped = endian_swap_on_store(ctx, new_val, sname, codegen_target_ty_size(ctx))
+    LLVMBuildStore(ctx.builder, swapped, gep)
     const zero = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
     LLVMBuildRet(ctx.builder, zero)
     if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }
@@ -281,7 +301,8 @@ pub fn emit_field_setter_typed(ctx: &mut CodegenCtx, sname: string, fname: strin
         const self_ptr = LLVMBuildIntToPtr(ctx.builder, self_raw, ctx.ty_ptr, "s.ptr")
         const gep = vela_build_struct_gep(ctx.builder, sty, self_ptr, idx, "f.ptr")
         const store_val = native_to_field_store(ctx, new_val, field_ty, field_type_name)
-        LLVMBuildStore(ctx.builder, store_val, gep)
+        const store_swapped = endian_swap_on_store(ctx, store_val, sname, field_ty)
+        LLVMBuildStore(ctx.builder, store_swapped, gep)
         const zero = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
         LLVMBuildRet(ctx.builder, zero)
         if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }
@@ -300,7 +321,8 @@ pub fn emit_field_setter_typed(ctx: &mut CodegenCtx, sname: string, fname: strin
     const new_val = LLVMGetParam(fn_val, 1)
     const gep = vela_build_struct_gep(ctx.builder, sty, self_val, idx, "f.ptr")
     const store_val = native_to_field_store(ctx, new_val, field_ty, field_type_name)
-    LLVMBuildStore(ctx.builder, store_val, gep)
+    const store_swapped = endian_swap_on_store(ctx, store_val, sname, field_ty)
+    LLVMBuildStore(ctx.builder, store_swapped, gep)
     const zero = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
     LLVMBuildRet(ctx.builder, zero)
     if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }

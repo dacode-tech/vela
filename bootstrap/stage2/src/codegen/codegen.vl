@@ -191,6 +191,14 @@ pub struct CodegenCtx {
     struct_llvm_names: List<string>
     struct_llvm_types: List<u64>
 
+    // DEC-042: Struct layout annotations (parallel to struct_count_names)
+    struct_endian_names: List<string>
+    struct_endian_values: List<i64>
+    struct_align_names: List<string>
+    struct_align_values: List<i64>
+    struct_size_names: List<string>
+    struct_size_values: List<i64>
+
     // Cached LLVM enum types for typed ABI (parallel lists)
     enum_llvm_names: List<string>
     enum_llvm_types: List<u64>
@@ -337,6 +345,12 @@ pub struct CodegenCtx {
             struct_count_values: List<u64>.new(),
             struct_llvm_names: List<string>.new(),
             struct_llvm_types: List<u64>.new(),
+            struct_endian_names: List<string>.new(),
+            struct_endian_values: List<i64>.new(),
+            struct_align_names: List<string>.new(),
+            struct_align_values: List<i64>.new(),
+            struct_size_names: List<string>.new(),
+            struct_size_values: List<i64>.new(),
             enum_llvm_names: List<string>.new(),
             enum_llvm_types: List<u64>.new(),
             current_impl_type: "",
@@ -658,6 +672,57 @@ pub struct CodegenCtx {
             }
         }
         return ""
+    }
+
+    // DEC-042: Register struct endianness (0=native, 1=big, 2=little)
+    pub fn register_struct_endianness(self: &mut CodegenCtx, name: string, endian: i64) void {
+        self.struct_endian_names.push(name)
+        self.struct_endian_values.push(endian)
+    }
+
+    pub fn lookup_struct_endianness(self: &CodegenCtx, name: string) i64 {
+        var i = self.struct_endian_names.len()
+        for i > 0 {
+            i = i - 1
+            if self.struct_endian_names[i] == name {
+                return self.struct_endian_values[i]
+            }
+        }
+        return 0
+    }
+
+    // DEC-042: Register struct alignment (0=default, else power of 2)
+    pub fn register_struct_alignment(self: &mut CodegenCtx, name: string, align_val: i64) void {
+        self.struct_align_names.push(name)
+        self.struct_align_values.push(align_val)
+    }
+
+    pub fn lookup_struct_alignment(self: &CodegenCtx, name: string) i64 {
+        var i = self.struct_align_names.len()
+        for i > 0 {
+            i = i - 1
+            if self.struct_align_names[i] == name {
+                return self.struct_align_values[i]
+            }
+        }
+        return 0
+    }
+
+    // DEC-042: Register struct size assertion (0=none, else exact byte count)
+    pub fn register_struct_size_assert(self: &mut CodegenCtx, name: string, size_val: i64) void {
+        self.struct_size_names.push(name)
+        self.struct_size_values.push(size_val)
+    }
+
+    pub fn lookup_struct_size_assert(self: &CodegenCtx, name: string) i64 {
+        var i = self.struct_size_names.len()
+        for i > 0 {
+            i = i - 1
+            if self.struct_size_names[i] == name {
+                return self.struct_size_values[i]
+            }
+        }
+        return 0
     }
 
     // P-LIVE-050 Phase 4 list-element-type registries live in

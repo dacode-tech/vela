@@ -15,6 +15,8 @@ use parser { Parser }
 
 fn str_eq(a: string, b: string) i64
 fn __vela_string_concat(a: string, b: string) string
+fn strlen(s: string) i64
+fn byte_at(s: string, idx: u64) u64
 
 impl Parser {
 
@@ -52,7 +54,17 @@ impl Parser {
                                                             if str_eq(name, "isolated") == false {
                                                                 if str_eq(name, "capabilities") == false {
                                                                     if str_eq(name, "packed") == false {
-                                                                        self.error(at_pos, "unknown annotation")
+                                                                        if str_eq(name, "big") == false {
+                                                                            if str_eq(name, "little") == false {
+                                                                                if str_eq(name, "native") == false {
+                                                                                    if str_eq(name, "align") == false {
+                                                                                        if str_eq(name, "size") == false {
+                                                                                            self.error(at_pos, "unknown annotation")
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                        }
                                                                     }
                                                                 }
                                                             }
@@ -101,6 +113,44 @@ impl Parser {
         }
         if str_eq(name, "capabilities") == 1 {
             return self.parse_capabilities_annotation_args(at_pos)
+        }
+        // @align(N) — DEC-042 struct alignment. Returns "align:N".
+        if str_eq(name, "align") == 1 {
+            if self.check(TokenKind.LParen) {
+                self.advance()
+                if self.check(TokenKind.IntLit) {
+                    const val = self.advance_lexeme()
+                    if self.check(TokenKind.RParen) { self.advance() }
+                    return __vela_string_concat("align:", val)
+                }
+                self.error(self.cur_pos(), "expected integer argument for @align")
+                for not self.check(TokenKind.RParen) and not self.at_end() {
+                    self.advance()
+                }
+                if self.check(TokenKind.RParen) { self.advance() }
+            } else {
+                self.error(at_pos, "@align requires (N) argument")
+            }
+            return name
+        }
+        // @size(N) — DEC-042 size assertion. Returns "size:N".
+        if str_eq(name, "size") == 1 {
+            if self.check(TokenKind.LParen) {
+                self.advance()
+                if self.check(TokenKind.IntLit) {
+                    const val = self.advance_lexeme()
+                    if self.check(TokenKind.RParen) { self.advance() }
+                    return __vela_string_concat("size:", val)
+                }
+                self.error(self.cur_pos(), "expected integer argument for @size")
+                for not self.check(TokenKind.RParen) and not self.at_end() {
+                    self.advance()
+                }
+                if self.check(TokenKind.RParen) { self.advance() }
+            } else {
+                self.error(at_pos, "@size requires (N) argument")
+            }
+            return name
         }
         // Skip optional parenthesized args (future: parse structured args)
         if self.check(TokenKind.LParen) {
@@ -171,5 +221,40 @@ impl Parser {
         }
         self.expect(TokenKind.RParen)
         return FeatureDecl{ pos: pos, name: feat_name, default_val: default_val, description: description, requires: requires }
+    }
+
+    // Check if annotation string starts with a given prefix (e.g. "align:")
+    fn annotation_starts_with(self: &Parser, ann: string, prefix: string) bool {
+        const ann_len = strlen(ann)
+        const prefix_len = strlen(prefix)
+        if ann_len < prefix_len {
+            return false
+        }
+        var i: u64 = 0
+        for i < prefix_len {
+            if byte_at(ann, i) != byte_at(prefix, i) {
+                return false
+            }
+            i += 1
+        }
+        return true
+    }
+
+    // Extract integer value from annotation string after prefix offset.
+    // E.g. extract_annotation_int("align:64", 6) → 64
+    fn extract_annotation_int(self: &Parser, ann: string, offset: i64) i64 {
+        const ann_len = strlen(ann)
+        var result: i64 = 0
+        var i: u64 = offset
+        for i < ann_len {
+            const ch = byte_at(ann, i)
+            if ch >= 48 {
+                if ch <= 57 {
+                    result = result * 10 + (ch - 48)
+                }
+            }
+            i += 1
+        }
+        return result
     }
 }

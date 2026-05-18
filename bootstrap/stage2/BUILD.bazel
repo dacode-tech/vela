@@ -140,6 +140,9 @@ _SRC_ONLY_EXCLUDES = [
     # A4: tbaa.vl calls is_ptr_type (from typed_abi.vl) and vela_tbaa_*
     # shims; bridge/codegen lacks the TBAA init call so no point including.
     "src/codegen/tbaa.vl",
+    # DEC-042: endian.vl emits bswap intrinsics for @big/@little structs;
+    # bridge/codegen doesn't track struct endianness metadata.
+    "src/codegen/endian.vl",
     # p3-split-codegen: extracted from src/codegen/codegen.vl. Uses
     # CodegenCtx fields (target_flags, test_mode) absent from
     # bridge/codegen.vl, which already inlines these helpers and the

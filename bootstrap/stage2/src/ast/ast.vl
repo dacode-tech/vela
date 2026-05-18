@@ -160,6 +160,9 @@ pub struct StructDecl {
     methods: List<FnDecl>
     embeds: List<TypeExpr>
     packed: bool
+    endianness: i64
+    alignment: i64
+    size_assert: i64
 }
 
 pub struct FieldDecl {

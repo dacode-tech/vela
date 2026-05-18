@@ -73,6 +73,8 @@ fn LLVMBuildSExt(b: u64, val: u64, ty: u64, name: string) u64
 fn LLVMBuildTrunc(b: u64, val: u64, ty: u64, name: string) u64
 fn vela_make_struct_type_i64(ctx: u64, count: u64) u64
 fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string) u64
+fn endian_swap_on_load(ctx: &mut CodegenCtx, val: u64, sname: string, field_ty: u64) u64
+fn endian_swap_on_store(ctx: &mut CodegenCtx, val: u64, sname: string, field_ty: u64) u64
 fn vela_str_concat3(a: string, b: string, c: string) string
 fn LLVMBuildGlobalStringPtr(b: u64, s: string, n: string) u64
 fn byte_at(s: string, idx: u64) u64
@@ -290,12 +292,14 @@ pub fn codegen_field(ctx: &mut CodegenCtx, e: &FieldExpr) u64 {
                         }
                         const obj_ptr = LLVMBuildIntToPtr(ctx.builder, obj_val, ctx.ty_ptr, "s.ptr")
                         const gep = vela_build_struct_gep(ctx.builder, sty, obj_ptr, fidx, "field")
-                        return LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), gep, e.field)
+                        const raw = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), gep, e.field)
+                        return endian_swap_on_load(ctx, raw, sym_type, codegen_target_ty_size(ctx))
                     }
                     const struct_ty = vela_make_struct_type_i64(ctx.llvm_ctx, fcount)
                     const ptr_val = LLVMBuildIntToPtr(ctx.builder, obj_val, ctx.ty_ptr, "s.ptr")
                     const gep = vela_build_struct_gep(ctx.builder, struct_ty, ptr_val, fidx, "field")
-                    return LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), gep, e.field)
+                    const raw = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), gep, e.field)
+                    return endian_swap_on_load(ctx, raw, sym_type, codegen_target_ty_size(ctx))
                 }
             }
 
@@ -350,12 +354,14 @@ pub fn codegen_field(ctx: &mut CodegenCtx, e: &FieldExpr) u64 {
                     }
                     const obj_ptr = LLVMBuildIntToPtr(ctx.builder, obj, ctx.ty_ptr, "s.ptr")
                     const gep = vela_build_struct_gep(ctx.builder, sty, obj_ptr, fidx, "field")
-                    return LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), gep, field_name)
+                    const raw = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), gep, field_name)
+                    return endian_swap_on_load(ctx, raw, inner_type, codegen_target_ty_size(ctx))
                 }
                 const struct_ty = vela_make_struct_type_i64(ctx.llvm_ctx, fcount)
                 const ptr_val = LLVMBuildIntToPtr(ctx.builder, obj, ctx.ty_ptr, "s.ptr")
                 const gep = vela_build_struct_gep(ctx.builder, struct_ty, ptr_val, fidx, "field")
-                return LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), gep, field_name)
+                const raw = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), gep, field_name)
+                return endian_swap_on_load(ctx, raw, inner_type, codegen_target_ty_size(ctx))
             }
         }
         // Type known but field not found — try cross-module getter
@@ -573,7 +579,8 @@ pub fn codegen_struct_lit(ctx: &mut CodegenCtx, e: &StructLitExpr) u64 {
         if idx != (0 - 1) {
             const gep = vela_build_struct_gep(ctx.builder, struct_ty, alloca, idx, "field")
             if fval != 0 {
-                LLVMBuildStore(ctx.builder, fval, gep)
+                const swapped = endian_swap_on_store(ctx, fval, sname, codegen_target_ty_size(ctx))
+                LLVMBuildStore(ctx.builder, swapped, gep)
             } else {
                 LLVMBuildStore(ctx.builder, LLVMConstInt(codegen_target_ty_size(ctx), 0, 0), gep)
             }

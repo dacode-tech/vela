@@ -69,6 +69,8 @@ fn LLVMBuildTrunc(b: u64, val: u64, ty: u64, name: string) u64
 fn LLVMTypeOf(val: u64) u64
 fn vela_make_struct_type_i64(ctx: u64, count: u64) u64
 fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string) u64
+fn endian_swap_on_load(ctx: &mut CodegenCtx, val: u64, sname: string, field_ty: u64) u64
+fn endian_swap_on_store(ctx: &mut CodegenCtx, val: u64, sname: string, field_ty: u64) u64
 fn vela_str_concat3(a: string, b: string, c: string) string
 fn vela_make_fn_type_i64(ret: u64, elem: u64, count: u64, vararg: u64) u64
 fn vela_build_call(builder: u64, fn_ty: u64, callee: u64, args_list: u64, name: string) u64
@@ -372,11 +374,13 @@ fn codegen_field_store_at(ctx: &mut CodegenCtx, recv_val: u64, struct_type: stri
         const gep = vela_build_struct_gep(ctx.builder, struct_ty, ptr_val, fidx, "field")
         var store_val = rhs
         if is_compound_assign(op) != 0 {
-            const cur = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), gep, "fcur")
+            const cur_raw = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), gep, "fcur")
+            const cur = endian_swap_on_load(ctx, cur_raw, struct_type, codegen_target_ty_size(ctx))
             store_val = apply_compound_op(ctx, op, cur, rhs)
         }
         if store_val != 0 {
-            LLVMBuildStore(ctx.builder, store_val, gep)
+            const swapped = endian_swap_on_store(ctx, store_val, struct_type, codegen_target_ty_size(ctx))
+            LLVMBuildStore(ctx.builder, swapped, gep)
         }
         return 1
     }

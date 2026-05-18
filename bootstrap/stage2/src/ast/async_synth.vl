@@ -69,6 +69,10 @@ fn build_frame_struct(fn_name: string, fd: &FnDecl, await_count: i64,
         fields: fields,
         methods: List<FnDecl>.new(),
         embeds: List<TypeExpr>.new(),
+        packed: false,
+        endianness: 0,
+        alignment: 0,
+        size_assert: 0,
     })
 }
 

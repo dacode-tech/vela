@@ -110,8 +110,11 @@ impl Parser {
         if self.check(TokenKind.KwFn) {
             return Decl.Fn(self.parse_fn_decl(is_pub, effect))
         } else if self.check(TokenKind.KwStruct) {
-            // Check for @packed annotation
+            // Check for struct layout annotations: @packed, @big, @little, @align(N), @size(N)
             var is_packed = false
+            var endianness: i64 = 0
+            var alignment: i64 = 0
+            var size_assert: i64 = 0
             if has_annotations {
                 var ai: u64 = 0
                 const ann_count = self.pending_annotations.len()
@@ -119,11 +122,26 @@ impl Parser {
                     if str_eq(self.pending_annotations[ai], "packed") == 1 {
                         is_packed = true
                     }
+                    if str_eq(self.pending_annotations[ai], "big") == 1 {
+                        endianness = 1
+                    }
+                    if str_eq(self.pending_annotations[ai], "little") == 1 {
+                        endianness = 2
+                    }
+                    if str_eq(self.pending_annotations[ai], "native") == 1 {
+                        endianness = 0
+                    }
+                    if self.annotation_starts_with(self.pending_annotations[ai], "align:") {
+                        alignment = self.extract_annotation_int(self.pending_annotations[ai], 6)
+                    }
+                    if self.annotation_starts_with(self.pending_annotations[ai], "size:") {
+                        size_assert = self.extract_annotation_int(self.pending_annotations[ai], 5)
+                    }
                     ai += 1
                 }
                 self.pending_annotations = List<string>.new()
             }
-            return Decl.Struct(self.parse_struct_decl(is_pub, is_packed))
+            return Decl.Struct(self.parse_struct_decl_full(is_pub, is_packed, endianness, alignment, size_assert))
         } else if self.check(TokenKind.KwEnum) {
             if has_annotations { self.warn_unsupported_annotations("enum") }
             return Decl.Enum(self.parse_enum_decl(is_pub))
@@ -286,6 +304,10 @@ impl Parser {
     }
 
     fn parse_struct_decl(self: &mut Parser, is_pub: bool, packed: bool) StructDecl {
+        return self.parse_struct_decl_full(is_pub, packed, 0, 0, 0)
+    }
+
+    fn parse_struct_decl_full(self: &mut Parser, is_pub: bool, packed: bool, endianness: i64, alignment: i64, size_assert: i64) StructDecl {
         const struct_pos = self.expect_pos(TokenKind.KwStruct)
         var name = "<error>"
         if self.check(TokenKind.Ident) {
@@ -393,6 +415,9 @@ impl Parser {
             methods: methods,
             embeds: embeds,
             packed: packed,
+            endianness: endianness,
+            alignment: alignment,
+            size_assert: size_assert,
         }
     }
 

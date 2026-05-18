@@ -1,0 +1,74 @@
+// codegen/endian.vl — DEC-042: Byte-swap codegen for non-native endian structs.
+//
+// Inserts LLVM bswap intrinsics on load/store of multi-byte fields in
+// structs annotated @big or @little. All current targets are LE, so:
+//   @big    → always byte-swap multi-byte integer fields
+//   @little → never swap (matches target)
+//   @native → never swap
+//
+// Public API:
+//   endian_swap_on_load(ctx, val, sname, field_ty) → swapped value or original
+//   endian_swap_on_store(ctx, val, sname, field_ty) → swapped value or original
+
+use codegen { CodegenCtx }
+
+fn LLVMGetNamedFunction(m: u64, name: string) u64
+fn LLVMAddFunction(m: u64, name: string, ty: u64) u64
+fn vela_make_fn_type_typed(ret_ty: u64, param_types: u64, is_vararg: u64) u64
+fn vela_build_call(builder: u64, fn_ty: u64, callee: u64, args_list: u64, name: string) u64
+fn codegen_target_ty_size(ctx: &CodegenCtx) u64
+
+// Emit bswap on load if struct endianness requires it.
+// Returns the (possibly swapped) value.
+pub fn endian_swap_on_load(ctx: &mut CodegenCtx, val: u64, sname: string, field_ty: u64) u64 {
+    const endian = ctx.lookup_struct_endianness(sname)
+    if endian == 0 { return val }
+    if endian == 2 { return val }
+    // endian == 1 (big) on LE target: swap multi-byte fields
+    return emit_bswap(ctx, val, field_ty)
+}
+
+// Emit bswap on store if struct endianness requires it.
+pub fn endian_swap_on_store(ctx: &mut CodegenCtx, val: u64, sname: string, field_ty: u64) u64 {
+    const endian = ctx.lookup_struct_endianness(sname)
+    if endian == 0 { return val }
+    if endian == 2 { return val }
+    return emit_bswap(ctx, val, field_ty)
+}
+
+// Emit an LLVM bswap intrinsic call for the given value type.
+// Only swaps i16, i32, i64. Returns val unchanged for i8/ptr/other.
+fn emit_bswap(ctx: &mut CodegenCtx, val: u64, field_ty: u64) u64 {
+    if field_ty == ctx.ty_i8 { return val }
+    if field_ty == ctx.ty_ptr { return val }
+    if field_ty == ctx.ty_i1 { return val }
+
+    var intrinsic_name = ""
+    if field_ty == ctx.ty_i16 {
+        intrinsic_name = "llvm.bswap.i16"
+    }
+    if field_ty == ctx.ty_i32 {
+        intrinsic_name = "llvm.bswap.i32"
+    }
+    if field_ty == ctx.ty_i64 {
+        intrinsic_name = "llvm.bswap.i64"
+    }
+    if intrinsic_name == "" { return val }
+
+    // Get or declare the intrinsic
+    var fn_val = LLVMGetNamedFunction(ctx.module, intrinsic_name)
+    if fn_val == 0 {
+        var params = List<u64>.new()
+        params.push(field_ty)
+        const fn_ty = vela_make_fn_type_typed(field_ty, params, 0)
+        fn_val = LLVMAddFunction(ctx.module, intrinsic_name, fn_ty)
+    }
+
+    // Build the call using vela_build_call (handles List<u64> → raw ptr)
+    var params = List<u64>.new()
+    params.push(field_ty)
+    const fn_ty = vela_make_fn_type_typed(field_ty, params, 0)
+    var args = List<u64>.new()
+    args.push(val)
+    return vela_build_call(ctx.builder, fn_ty, fn_val, args, "bswap")
+}

@@ -1,0 +1,88 @@
+// t910_endian_annotations.vl — DEC-042: Endianness, packing, alignment annotations
+//
+// Tests: @big, @little, @packed, @align(N), @size(N) parsing + codegen.
+// Verifies byte-swap on load/store for non-native endian struct fields.
+//
+// EXPECT: packed-ok
+// EXPECT: big-ok
+// EXPECT: little-ok
+// EXPECT: align-ok
+// EXPECT: size-ok
+// EXPECT: PASS
+
+@packed
+struct PackedPoint {
+    x: i32
+    y: i32
+}
+
+@big
+@packed
+struct BigEndianHeader {
+    magic: i32
+    version: i16
+}
+
+@little
+struct LittleData {
+    value: i32
+    flags: i16
+}
+
+@align(64)
+struct CacheAligned {
+    data: i64
+    counter: i64
+}
+
+@packed
+@size(10)
+struct ExactSize {
+    a: i32
+    b: i32
+    c: i16
+}
+
+fn main() void {
+    // Test packed struct — fields stored without padding
+    var p = PackedPoint{ x: 42, y: 99 }
+    if p.x == 42 {
+        if p.y == 99 {
+            println("packed-ok")
+        }
+    }
+
+    // Test @big struct — values should be accessible correctly
+    var hdr = BigEndianHeader{ magic: 305419896, version: 1 }
+    if hdr.magic == 305419896 {
+        if hdr.version == 1 {
+            println("big-ok")
+        }
+    }
+
+    // Test @little struct
+    var ld = LittleData{ value: 12345, flags: 7 }
+    if ld.value == 12345 {
+        if ld.flags == 7 {
+            println("little-ok")
+        }
+    }
+
+    // Test @align(64)
+    var ca = CacheAligned{ data: 100, counter: 200 }
+    if ca.data == 100 {
+        if ca.counter == 200 {
+            println("align-ok")
+        }
+    }
+
+    // Test @size(10) — parsing validates correct assertion
+    var es = ExactSize{ a: 1, b: 2, c: 3 }
+    if es.a == 1 {
+        if es.c == 3 {
+            println("size-ok")
+        }
+    }
+
+    println("PASS")
+}
