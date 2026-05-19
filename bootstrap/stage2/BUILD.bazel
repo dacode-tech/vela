@@ -200,6 +200,10 @@ _SRC_ONLY_EXCLUDES = [
     "src/stdlib/prof_cli.vl",
     "src/stdlib/prof_alloc.vl",
     "src/stdlib/prof_effects.vl",
+    # DEC-051: tier_gate.vl defines TierGateResult struct and tier checking
+    # logic used only by the velac2-built checker; bridge/checker doesn't
+    # call tier gate checks so this file isn't needed there.
+    "src/checker/tier_gate.vl",
 ]
 
 # Combined source: src/ (minus overrides, excludes, json tiers) + bridge/ + selected tier

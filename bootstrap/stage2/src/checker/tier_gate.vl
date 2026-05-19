@@ -1,0 +1,330 @@
+// checker/tier_gate.vl — DEC-051: Stdlib tier gating at compile time.
+//
+// Validates that `use std.*` imports are available for the current target.
+// Four tiers by platform dependency:
+//   Tier 0 (Core):     Zero OS deps, all targets (math, string, collections, etc.)
+//   Tier 1 (OS):       Thin syscall layer (file, process, signal, net, thread)
+//   Tier 2 (Services): Built on tier 0+1 (http, json, crypto, async, log)
+//   Tier 3 (FFI):      Explicit opt-in (ffi, jni, vendor)
+//
+// Target profiles restrict max tier and available capabilities.
+// AVR: tier 0 only. Bare-metal: tier 0. WASM: tier 0-2 (subset).
+// Full OS: tier 0-2. FFI always requires explicit opt-in.
+
+fn __vela_string_concat(a: string, b: string) string
+fn str_eq(a: string, b: string) i64
+fn strlen(s: string) i64
+fn byte_at(s: string, idx: u64) u64
+
+// ---------------------------------------------------------------------------
+// Tier check result
+// ---------------------------------------------------------------------------
+
+pub struct TierGateResult {
+    allowed: bool
+    reason: string
+}
+
+// ---------------------------------------------------------------------------
+// Module tier lookup (inlined registry — DEC-051 module list)
+// ---------------------------------------------------------------------------
+
+// Returns the minimum tier required for a module path.
+// 0=core, 1=os, 2=services, 3=ffi, -1=unknown (not gated)
+fn module_tier(path: string) i64 {
+    // Tier 0: Core
+    if str_eq(path, "std.types") == 1 { return 0 }
+    if str_eq(path, "std.math") == 1 { return 0 }
+    if str_eq(path, "std.string") == 1 { return 0 }
+    if str_eq(path, "std.hash") == 1 { return 0 }
+    if str_eq(path, "std.fmt") == 1 { return 0 }
+    if str_eq(path, "std.collections") == 1 { return 0 }
+    if str_eq(path, "std.unicode") == 1 { return 0 }
+    if str_eq(path, "std.arena") == 1 { return 0 }
+    if str_eq(path, "std.encoding") == 1 { return 0 }
+    if str_eq(path, "std.sort") == 1 { return 0 }
+
+    // Tier 1: OS
+    if str_eq(path, "std.os.file") == 1 { return 1 }
+    if str_eq(path, "std.os.process") == 1 { return 1 }
+    if str_eq(path, "std.os.signal") == 1 { return 1 }
+    if str_eq(path, "std.os.env") == 1 { return 1 }
+    if str_eq(path, "std.net") == 1 { return 1 }
+    if str_eq(path, "std.sync.thread") == 1 { return 1 }
+    if str_eq(path, "std.sync.channel") == 1 { return 1 }
+    if str_eq(path, "std.sync.atomic") == 1 { return 1 }
+    if str_eq(path, "std.fs") == 1 { return 1 }
+    if str_eq(path, "std.io") == 1 { return 1 }
+
+    // Tier 2: Services
+    if str_eq(path, "std.http") == 1 { return 2 }
+    if str_eq(path, "std.json") == 1 { return 2 }
+    if str_eq(path, "std.crypto") == 1 { return 2 }
+    if str_eq(path, "std.async") == 1 { return 2 }
+    if str_eq(path, "std.log") == 1 { return 2 }
+    if str_eq(path, "std.testing") == 1 { return 2 }
+    if str_eq(path, "std.compress") == 1 { return 2 }
+
+    // Tier 3: FFI (explicit opt-in)
+    if str_eq(path, "std.ffi") == 1 { return 3 }
+    if str_eq(path, "std.jni") == 1 { return 3 }
+    if str_eq(path, "std.vendor") == 1 { return 3 }
+
+    return 0 - 1
+}
+
+// Returns the tier name for display.
+fn tier_name(tier: i64) string {
+    if tier == 0 { return "core" }
+    if tier == 1 { return "os" }
+    if tier == 2 { return "services" }
+    if tier == 3 { return "ffi" }
+    return "unknown"
+}
+
+// ---------------------------------------------------------------------------
+// Target profile: max tier for a given target name
+// ---------------------------------------------------------------------------
+
+// Returns the maximum allowed tier for the target.
+fn target_max_tier(target: string) i64 {
+    // Full OS targets: tier 0-2
+    if str_eq(target, "linux_x86_64") == 1 { return 2 }
+    if str_eq(target, "linux_arm64") == 1 { return 2 }
+    if str_eq(target, "darwin_arm64") == 1 { return 2 }
+    if str_eq(target, "darwin_x86_64") == 1 { return 2 }
+    // WASM targets: tier 0-2 (subset of caps)
+    if str_eq(target, "wasm_wasi") == 1 { return 2 }
+    if str_eq(target, "wasm_browser") == 1 { return 2 }
+    // Bare-metal: tier 0 only
+    if str_eq(target, "arm64_bare") == 1 { return 0 }
+    if str_eq(target, "arm32_bare") == 1 { return 0 }
+    if str_eq(target, "riscv_bare") == 1 { return 0 }
+    if str_eq(target, "avr") == 1 { return 0 }
+    // Default (native/unknown): tier 2 (assume OS target)
+    if str_eq(target, "") == 1 { return 2 }
+    if str_eq(target, "native") == 1 { return 2 }
+    return 2
+}
+
+// Returns whether the target has FFI enabled (requires explicit opt-in).
+// NOTE: Currently allows FFI on all OS targets by default. A future --allow-ffi
+// flag will make this truly opt-in per DEC-051.
+fn target_ffi_enabled(target: string) bool {
+    // Full OS targets: FFI available (still needs opt-in via flag)
+    if str_eq(target, "linux_x86_64") == 1 { return true }
+    if str_eq(target, "linux_arm64") == 1 { return true }
+    if str_eq(target, "darwin_arm64") == 1 { return true }
+    if str_eq(target, "darwin_x86_64") == 1 { return true }
+    // Everything else: no FFI
+    return false
+}
+
+// ---------------------------------------------------------------------------
+// Public API: check a use-path against target
+// ---------------------------------------------------------------------------
+
+// Check if a module path is allowed for the given target.
+// Returns TierGateResult with allowed=true if ok, or reason string if not.
+pub fn tier_gate_check(module_path: string, target: string) TierGateResult {
+    const tier = module_tier(module_path)
+    // Unknown module: not gated (user-defined or not in registry)
+    if tier < 0 {
+        return TierGateResult{ allowed: true, reason: "" }
+    }
+
+    // FFI tier: check explicit opt-in
+    if tier == 3 {
+        if not target_ffi_enabled(target) {
+            return TierGateResult{
+                allowed: false,
+                reason: __vela_string_concat(
+                    __vela_string_concat("module '", module_path),
+                    __vela_string_concat("' requires FFI (tier 3) which is not available on target '",
+                        __vela_string_concat(target, "'"))
+                ),
+            }
+        }
+        // FFI enabled and explicitly opted-in — allow
+        return TierGateResult{ allowed: true, reason: "" }
+    }
+
+    // Tier check: module tier must not exceed target max tier
+    const max = target_max_tier(target)
+    if tier > max {
+        const tier_str = tier_name(tier)
+        const max_str = tier_name(max)
+        return TierGateResult{
+            allowed: false,
+            reason: __vela_string_concat(
+                __vela_string_concat("module '", module_path),
+                __vela_string_concat(
+                    __vela_string_concat("' requires ", tier_str),
+                    __vela_string_concat(" tier but target '",
+                        __vela_string_concat(target,
+                            __vela_string_concat("' only supports up to ", max_str)
+                        )
+                    )
+                )
+            ),
+        }
+    }
+
+    return TierGateResult{ allowed: true, reason: "" }
+}
+
+// Convert a use-path list to a dotted module path string.
+// E.g., ["std", "net"] -> "std.net"
+pub fn use_path_to_module(path_parts: &List<string>) string {
+    const count = path_parts.len()
+    if count == 0 { return "" }
+    var result: string = path_parts[0]
+    var i: i64 = 1
+    for i < count {
+        result = __vela_string_concat(result, __vela_string_concat(".", path_parts[i]))
+        i = i + 1
+    }
+    return result
+}
+
+// Convert an LLVM target triple to a tier gate target name.
+// E.g., "aarch64-apple-darwin" -> "darwin_arm64",
+//       "avr-atmel-none" -> "avr",
+//       "armv7em-none-eabi" -> "arm32_bare"
+pub fn triple_to_tier_target(triple: string) string {
+    if str_eq(triple, "") == 1 { return "native" }
+    const len = strlen(triple)
+    if len == 0 { return "native" }
+    // AVR
+    if len >= 3 {
+        if byte_at(triple, 0) == 97 {
+            if byte_at(triple, 1) == 118 {
+                if byte_at(triple, 2) == 114 { return "avr" }
+            }
+        }
+    }
+    // WASM
+    if len >= 6 {
+        if byte_at(triple, 0) == 119 {
+            if byte_at(triple, 1) == 97 {
+                if byte_at(triple, 2) == 115 {
+                    if byte_at(triple, 3) == 109 {
+                        // Check for wasi
+                        if str_contains_substr(triple, "wasi") { return "wasm_wasi" }
+                        return "wasm_browser"
+                    }
+                }
+            }
+        }
+    }
+    // Check for bare-metal (-none or -elf ending)
+    const is_bare = str_contains_substr(triple, "-none")
+    const is_elf_bare = str_ends_with_elf(triple)
+    // ARM32 bare
+    if len >= 3 {
+        if byte_at(triple, 0) == 97 {
+            if byte_at(triple, 1) == 114 {
+                if byte_at(triple, 2) == 109 {
+                    if is_bare { return "arm32_bare" }
+                    if is_elf_bare { return "arm32_bare" }
+                }
+            }
+        }
+    }
+    // thumb* (also ARM32)
+    if len >= 5 {
+        if byte_at(triple, 0) == 116 {
+            if byte_at(triple, 1) == 104 {
+                if byte_at(triple, 2) == 117 {
+                    if byte_at(triple, 3) == 109 {
+                        if byte_at(triple, 4) == 98 {
+                            if is_bare { return "arm32_bare" }
+                            if is_elf_bare { return "arm32_bare" }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // RISC-V bare
+    if len >= 6 {
+        if byte_at(triple, 0) == 114 {
+            if byte_at(triple, 1) == 105 {
+                if byte_at(triple, 2) == 115 {
+                    if byte_at(triple, 3) == 99 {
+                        if byte_at(triple, 4) == 118 {
+                            if is_bare { return "riscv_bare" }
+                            if is_elf_bare { return "riscv_bare" }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // AArch64 bare-metal
+    if len >= 7 {
+        if byte_at(triple, 0) == 97 {
+            if byte_at(triple, 1) == 97 {
+                if byte_at(triple, 2) == 114 {
+                    if byte_at(triple, 3) == 99 {
+                        if byte_at(triple, 4) == 104 {
+                            if is_bare { return "arm64_bare" }
+                            if is_elf_bare { return "arm64_bare" }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // OS targets: check for darwin
+    if str_contains_substr(triple, "darwin") {
+        if str_contains_substr(triple, "aarch64") { return "darwin_arm64" }
+        if str_contains_substr(triple, "x86_64") { return "darwin_x86_64" }
+        return "darwin_arm64"
+    }
+    // Linux targets
+    if str_contains_substr(triple, "linux") {
+        if str_contains_substr(triple, "aarch64") { return "linux_arm64" }
+        if str_contains_substr(triple, "x86_64") { return "linux_x86_64" }
+        return "linux_x86_64"
+    }
+    return "native"
+}
+
+// Helper: check if triple contains a substring (byte-scan)
+fn str_contains_substr(haystack: string, needle: string) bool {
+    const hlen = strlen(haystack)
+    const nlen = strlen(needle)
+    if nlen > hlen { return false }
+    if nlen == 0 { return true }
+    var i: i64 = 0
+    const limit = hlen - nlen + 1
+    for i < limit {
+        var j: i64 = 0
+        var found: bool = true
+        for j < nlen {
+            const hi = i + j
+            if byte_at(haystack, hi) != byte_at(needle, j) {
+                found = false
+                j = nlen
+            } else {
+                j = j + 1
+            }
+        }
+        if found { return true }
+        i = i + 1
+    }
+    return false
+}
+
+// Helper: check if string ends with "-elf" (but not linux/darwin/wasi)
+fn str_ends_with_elf(s: string) bool {
+    const len = strlen(s)
+    if len < 4 { return false }
+    const pos = len - 4
+    if byte_at(s, pos) != 45 { return false }
+    if byte_at(s, pos + 1) != 101 { return false }
+    if byte_at(s, pos + 2) != 108 { return false }
+    if byte_at(s, pos + 3) != 102 { return false }
+    return true
+}

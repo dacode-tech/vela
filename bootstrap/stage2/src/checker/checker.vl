@@ -2,6 +2,12 @@
 // Core infrastructure for type checking, name resolution, and semantic analysis.
 
 fn __vela_string_concat(a: string, b: string) string
+fn str_eq(a: string, b: string) i64
+
+// DEC-051: tier gate check (from checker/tier_gate.vl)
+fn tier_gate_check(module_path: string, target: string) TierGateResult
+fn use_path_to_module(path_parts: &List<string>) string
+fn triple_to_tier_target(triple: string) string
 
 use token { Pos, TokenKind }
 use ast {
@@ -119,6 +125,8 @@ pub struct Checker {
     // string ("" / absent => no capabilities). Populated by register_foreign_block.
     capabilities_foreign_fns: Map<string, string>
     in_unsafe_depth: i64
+    // DEC-051: stdlib tier gating — target determines allowed tiers
+    target_name: string
 
     pub fn new() Checker {
         var c = Checker{
@@ -149,9 +157,15 @@ pub struct Checker {
             isolated_foreign_fns: Map<string, string>.new(),
             capabilities_foreign_fns: Map<string, string>.new(),
             in_unsafe_depth: 0,
+            target_name: "",
         }
         c.define_builtins()
         return c
+    }
+
+    // DEC-051: Set the target name for tier gating (converts LLVM triple).
+    pub fn set_target(self: &mut Checker, triple: string) void {
+        self.target_name = triple_to_tier_target(triple)
     }
 
     fn define_builtins(self: &mut Checker) void {
@@ -304,6 +318,19 @@ pub struct Checker {
                 _ => {}
             }
             di1b = di1b + 1
+        }
+
+        // Pass 1c: DEC-051 stdlib tier gating — validate use-decls against target
+        if self.target_name != "" {
+            var di1c: i64 = 0
+            for di1c < decl_count {
+                const decl = decls[di1c]
+                match decl {
+                    Decl.Use(d) => { self.check_use_tier(&d) }
+                    _ => {}
+                }
+                di1c = di1c + 1
+            }
         }
 
         // Pass 2: Check function bodies, impls, test blocks
@@ -607,6 +634,21 @@ pub struct Checker {
         match found {
             Option.Some(v) => { return true }
             Option.None => { return false }
+        }
+    }
+
+    // DEC-051: Validate a use-declaration against the target's stdlib tier.
+    fn check_use_tier(self: &mut Checker, d: &UseDecl) void {
+        const path = UseDecl.__field_get_path(d)
+        const module_path = use_path_to_module(&path)
+        // Only gate std.* imports
+        if path.len() < 2 { return }
+        const first: string = path[0]
+        if str_eq(first, "std") != 1 { return }
+        const result = tier_gate_check(module_path, self.target_name)
+        if not result.allowed {
+            const pos = UseDecl.__field_get_pos(d)
+            self.error(pos, result.reason)
         }
     }
 }

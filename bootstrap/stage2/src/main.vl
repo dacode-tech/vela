@@ -979,6 +979,10 @@ fn main() void {
         eprintln("] type checking...")
         const file = File{ filename: path, decls: decls }
         var chk = Checker.new()
+        // DEC-051: set target for stdlib tier gating (only when --target explicitly set)
+        if opts.target_triple != "" {
+            Checker.set_target(&mut chk, opts.target_triple)
+        }
         Checker.check(&mut chk, &file)
         // Print warnings (non-fatal)
         const warnings = Checker.get_warnings(&chk)

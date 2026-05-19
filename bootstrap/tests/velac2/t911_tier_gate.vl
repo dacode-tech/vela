@@ -1,0 +1,116 @@
+// t911_tier_gate.vl — DEC-051: Stdlib tier gating unit tests.
+// Tests tier_gate_check, use_path_to_module, and triple_to_tier_target.
+// EXPECT:   use_path_to_module: ok
+// EXPECT:   triple_to_tier_target: ok
+// EXPECT:   tier_gating_allowed: ok
+// EXPECT:   tier_gating_denied: ok
+// EXPECT: PASS: t911_tier_gate
+
+fn tier_gate_check(module_path: string, target: string) TierGateResult
+fn use_path_to_module(path_parts: &List<string>) string
+fn triple_to_tier_target(triple: string) string
+fn __vela_string_concat(a: string, b: string) string
+fn str_eq(a: string, b: string) i64
+fn println(s: string) void
+fn __libc_exit(code: i64) void
+
+fn fail(msg: string) void {
+    println(__vela_string_concat("FAIL: ", msg))
+    __libc_exit(1)
+}
+
+fn main() void {
+    test_use_path_to_module()
+    test_triple_mapping()
+    test_tier_gating_allowed()
+    test_tier_gating_denied()
+    println("PASS: t911_tier_gate")
+}
+
+fn test_use_path_to_module() void {
+    var parts = List<string>.new()
+    parts.push("std")
+    parts.push("net")
+    const result = use_path_to_module(&parts)
+    if str_eq(result, "std.net") != 1 { fail("use_path std.net") }
+
+    var parts2 = List<string>.new()
+    parts2.push("std")
+    parts2.push("os")
+    parts2.push("file")
+    const result2 = use_path_to_module(&parts2)
+    if str_eq(result2, "std.os.file") != 1 { fail("use_path std.os.file") }
+
+    var parts3 = List<string>.new()
+    const result3 = use_path_to_module(&parts3)
+    if str_eq(result3, "") != 1 { fail("use_path empty") }
+
+    println("  use_path_to_module: ok")
+}
+
+fn test_triple_mapping() void {
+    const avr = triple_to_tier_target("avr-atmel-none")
+    if str_eq(avr, "avr") != 1 { fail("triple avr") }
+
+    const arm32 = triple_to_tier_target("armv7em-none-eabi")
+    if str_eq(arm32, "arm32_bare") != 1 { fail("triple arm32_bare") }
+
+    const riscv = triple_to_tier_target("riscv32-unknown-elf")
+    if str_eq(riscv, "riscv_bare") != 1 { fail("triple riscv_bare") }
+
+    const wasm = triple_to_tier_target("wasm32-wasi")
+    if str_eq(wasm, "wasm_wasi") != 1 { fail("triple wasm_wasi") }
+
+    const darwin = triple_to_tier_target("aarch64-apple-darwin")
+    if str_eq(darwin, "darwin_arm64") != 1 { fail("triple darwin_arm64") }
+
+    const linux_val = triple_to_tier_target("x86_64-unknown-linux-gnu")
+    if str_eq(linux_val, "linux_x86_64") != 1 { fail("triple linux_x86_64") }
+
+    const empty = triple_to_tier_target("")
+    if str_eq(empty, "native") != 1 { fail("triple empty") }
+
+    println("  triple_to_tier_target: ok")
+}
+
+fn test_tier_gating_allowed() void {
+    const r1 = tier_gate_check("std.math", "avr")
+    if not r1.allowed { fail("math on avr should be allowed") }
+
+    const r2 = tier_gate_check("std.collections", "avr")
+    if not r2.allowed { fail("collections on avr should be allowed") }
+
+    const r3 = tier_gate_check("std.net", "linux_x86_64")
+    if not r3.allowed { fail("net on linux should be allowed") }
+
+    const r4 = tier_gate_check("std.http", "darwin_arm64")
+    if not r4.allowed { fail("http on darwin should be allowed") }
+
+    const r5 = tier_gate_check("my_lib.thing", "avr")
+    if not r5.allowed { fail("unknown module should be allowed") }
+
+    // FFI on OS target with FFI capability
+    const r6 = tier_gate_check("std.ffi", "linux_x86_64")
+    if not r6.allowed { fail("ffi on linux should be allowed") }
+
+    println("  tier_gating_allowed: ok")
+}
+
+fn test_tier_gating_denied() void {
+    const r1 = tier_gate_check("std.net", "avr")
+    if r1.allowed { fail("net on avr should be denied") }
+
+    const r2 = tier_gate_check("std.http", "arm32_bare")
+    if r2.allowed { fail("http on arm32_bare should be denied") }
+
+    const r3 = tier_gate_check("std.ffi", "avr")
+    if r3.allowed { fail("ffi on avr should be denied") }
+
+    const r4 = tier_gate_check("std.ffi", "wasm_wasi")
+    if r4.allowed { fail("ffi on wasm should be denied") }
+
+    const r5 = tier_gate_check("std.fs", "avr")
+    if r5.allowed { fail("fs on avr should be denied") }
+
+    println("  tier_gating_denied: ok")
+}
