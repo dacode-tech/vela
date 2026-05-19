@@ -1,0 +1,78 @@
+// t913_bounds_check.vl — DEC-123 B6: Bounds check codegen configuration test.
+// Verifies bounds check config creation, target-aware mode selection,
+// and elision analysis.
+// EXPECT: === t913_bounds_check ===
+// EXPECT: default mode: always
+// EXPECT: bare metal trap: true
+// EXPECT: arm32 i32 index: true
+// EXPECT: x86_64 i64 index: true
+// EXPECT: elide constant 3<10: true
+// EXPECT: elide constant 10<10: false
+// EXPECT: elide loop 0..8 in [10]: true
+// EXPECT: elide loop 0..12 in [10]: false
+// EXPECT: check cost bare: 2
+// EXPECT: check cost os: 2
+// EXPECT: fail path trap: 4
+// EXPECT: fail path call: 24
+// EXPECT: PASS
+
+fn bounds_config_for_target(target_flags: u64) BoundsCheckConfig
+fn new_bounds_config() BoundsCheckConfig
+fn bounds_mode_name(mode: BoundsCheckMode) string
+fn try_elide_constant(index_const: i64, length_const: i64) ElisionResult
+fn try_elide_loop_bound(loop_start: i64, loop_end: i64, array_length: i64) ElisionResult
+fn estimated_check_cost_cycles(is_bare_metal: i64, use_i32_index: i64, mode_never: i64) i64
+fn estimated_fail_path_bytes(trap_on_fail: i64) i64
+fn __vela_string_concat(a: string, b: string) string
+fn println(s: string) void
+fn __vela_i64_to_string(v: i64) string
+
+fn bool_str(b: bool) string {
+    if b { return "true" }
+    return "false"
+}
+
+fn main() void {
+    println("=== t913_bounds_check ===")
+
+    // Default config
+    const cfg = new_bounds_config()
+    const mode_name: string = bounds_mode_name(cfg.mode)
+    println(__vela_string_concat("default mode: ", mode_name))
+
+    // Bare-metal target (ARM32 bare: flags = 32 + 256 = 288)
+    const bare_cfg = bounds_config_for_target(288)
+    println(__vela_string_concat("bare metal trap: ", bool_str(bare_cfg.trap_on_fail)))
+    println(__vela_string_concat("arm32 i32 index: ", bool_str(bare_cfg.use_i32_index)))
+
+    // x86-64 OS target (flags = 64, no bare bit)
+    const os_cfg = bounds_config_for_target(64)
+    const os_i64: bool = not os_cfg.use_i32_index
+    println(__vela_string_concat("x86_64 i64 index: ", bool_str(os_i64)))
+
+    // Elision: constant
+    const e1 = try_elide_constant(3, 10)
+    println(__vela_string_concat("elide constant 3<10: ", bool_str(e1.can_elide)))
+    const e2 = try_elide_constant(10, 10)
+    println(__vela_string_concat("elide constant 10<10: ", bool_str(e2.can_elide)))
+
+    // Elision: loop bound
+    const e3 = try_elide_loop_bound(0, 8, 10)
+    println(__vela_string_concat("elide loop 0..8 in [10]: ", bool_str(e3.can_elide)))
+    const e4 = try_elide_loop_bound(0, 12, 10)
+    println(__vela_string_concat("elide loop 0..12 in [10]: ", bool_str(e4.can_elide)))
+
+    // Cost estimation (i64 flags: 1=true, 0=false)
+    const bare_cost = estimated_check_cost_cycles(1, 1, 0)
+    println(__vela_string_concat("check cost bare: ", __vela_i64_to_string(bare_cost)))
+    const os_cost = estimated_check_cost_cycles(0, 0, 0)
+    println(__vela_string_concat("check cost os: ", __vela_i64_to_string(os_cost)))
+
+    // Fail path size
+    const trap_bytes = estimated_fail_path_bytes(1)
+    println(__vela_string_concat("fail path trap: ", __vela_i64_to_string(trap_bytes)))
+    const call_bytes = estimated_fail_path_bytes(0)
+    println(__vela_string_concat("fail path call: ", __vela_i64_to_string(call_bytes)))
+
+    println("PASS")
+}

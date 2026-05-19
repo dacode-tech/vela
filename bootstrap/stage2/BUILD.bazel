@@ -204,6 +204,9 @@ _SRC_ONLY_EXCLUDES = [
     # logic used only by the velac2-built checker; bridge/checker doesn't
     # call tier gate checks so this file isn't needed there.
     "src/checker/tier_gate.vl",
+    # DEC-123: bounds_check.vl emits bounds check IR via LLVM C API;
+    # bridge/codegen doesn't have the LLVM Builder calls wired up.
+    "src/codegen/bounds_check.vl",
 ]
 
 # Combined source: src/ (minus overrides, excludes, json tiers) + bridge/ + selected tier
@@ -1392,6 +1395,7 @@ exports_files(
     [
         "src/runtime/alloc/alloc.vl",
         "src/runtime/alloc/multicore.vl",
+        "src/runtime/alloc/arena_ops.vl",
         "src/runtime/ipc/ipc_transport.vl",
         "src/runtime/ipc/ipc_types.vl",
         "src/runtime/platform/bare_metal.vl",

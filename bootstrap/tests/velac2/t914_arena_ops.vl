@@ -1,0 +1,119 @@
+// t914_arena_ops.vl — DEC-124 B7: Arena bump allocator operations test.
+// Verifies bump alloc, alignment, reset, spinlock, and cache maintenance.
+// EXPECT: === t914_arena_ops ===
+// EXPECT: alloc1 ok at 4096
+// EXPECT: alloc2 aligned to 4112
+// EXPECT: alloc oom: out_of_memory
+// EXPECT: alloc non-pow2: alignment_error
+// EXPECT: alloc locked: locked
+// EXPECT: reset cursor: 0
+// EXPECT: post-reset alloc at 4096
+// EXPECT: align_up 1->8: 8
+// EXPECT: align_up 8->8: 8
+// EXPECT: align_up 4097->16: 4112
+// EXPECT: spinlock acquire: true
+// EXPECT: spinlock re-acquire: false
+// EXPECT: spinlock released: true
+// EXPECT: hwsem addr: 1476362260
+// EXPECT: cache lines 128/32: 4
+// EXPECT: cache valid: true
+// EXPECT: cache bad align: false
+// EXPECT: PASS
+
+fn new_arena_header(base: i64, capacity: i64, core_id: i64) ArenaHeader
+fn arena_bump_alloc(header: &mut ArenaHeader, size: i64, align: i64) AllocOutcome
+fn arena_reset(header: &mut ArenaHeader) void
+fn align_up(addr: i64, align: i64) i64
+fn is_aligned(addr: i64, align: i64) bool
+fn new_spinlock() Spinlock
+fn spinlock_is_locked(lock: &Spinlock) bool
+fn spinlock_try_acquire(lock: &mut Spinlock, core_id: i64) bool
+fn spinlock_release(lock: &mut Spinlock) void
+fn new_hw_semaphore(sem_id: i64, base_addr: i64, core_id: i64) HwSemaphore
+fn hwsem_register_addr(sem: &HwSemaphore) i64
+fn new_cache_range(base: i64, size: i64, op: CacheOp) CacheRange
+fn cache_lines_affected(range: CacheRange, line_size: i64) i64
+fn validate_cache_range(range: CacheRange, line_size: i64) string
+fn alloc_result_name(r: AllocResult) string
+fn __vela_string_concat(a: string, b: string) string
+fn println(s: string) void
+fn __vela_i64_to_string(v: i64) string
+
+fn bool_str(b: bool) string {
+    if b { return "true" }
+    return "false"
+}
+
+fn main() void {
+    println("=== t914_arena_ops ===")
+
+    // Basic bump alloc
+    var hdr = new_arena_header(4096, 1024, 0)
+    const r1 = arena_bump_alloc(&mut hdr, 64, 8)
+    const r1_name: string = alloc_result_name(r1.result)
+    println(__vela_string_concat("alloc1 ok at ", __vela_i64_to_string(r1.address)))
+
+    // Alignment: alloc 1 byte then 32 bytes at 16-align
+    var hdr2 = new_arena_header(4096, 1024, 0)
+    arena_bump_alloc(&mut hdr2, 1, 1)
+    const r2 = arena_bump_alloc(&mut hdr2, 32, 16)
+    println(__vela_string_concat("alloc2 aligned to ", __vela_i64_to_string(r2.address)))
+
+    // Out of memory
+    var hdr3 = new_arena_header(4096, 64, 0)
+    const r3 = arena_bump_alloc(&mut hdr3, 128, 8)
+    const r3_name: string = alloc_result_name(r3.result)
+    println(__vela_string_concat("alloc oom: ", r3_name))
+
+    // Non-power-of-2 alignment
+    var hdr3b = new_arena_header(4096, 1024, 0)
+    const r3b = arena_bump_alloc(&mut hdr3b, 64, 3)
+    const r3b_name: string = alloc_result_name(r3b.result)
+    println(__vela_string_concat("alloc non-pow2: ", r3b_name))
+
+    // Locked arena
+    var hdr3c = new_arena_header(4096, 1024, 0)
+    hdr3c.is_locked = true
+    const r3c = arena_bump_alloc(&mut hdr3c, 64, 8)
+    const r3c_name: string = alloc_result_name(r3c.result)
+    println(__vela_string_concat("alloc locked: ", r3c_name))
+
+    // Reset
+    var hdr4 = new_arena_header(4096, 1024, 0)
+    arena_bump_alloc(&mut hdr4, 64, 8)
+    arena_bump_alloc(&mut hdr4, 64, 8)
+    arena_reset(&mut hdr4)
+    println(__vela_string_concat("reset cursor: ", __vela_i64_to_string(hdr4.cursor)))
+    const r4 = arena_bump_alloc(&mut hdr4, 64, 8)
+    println(__vela_string_concat("post-reset alloc at ", __vela_i64_to_string(r4.address)))
+
+    // Alignment helpers
+    println(__vela_string_concat("align_up 1->8: ", __vela_i64_to_string(align_up(1, 8))))
+    println(__vela_string_concat("align_up 8->8: ", __vela_i64_to_string(align_up(8, 8))))
+    println(__vela_string_concat("align_up 4097->16: ", __vela_i64_to_string(align_up(4097, 16))))
+
+    // Spinlock
+    var lock = new_spinlock()
+    const acq1 = spinlock_try_acquire(&mut lock, 0)
+    println(__vela_string_concat("spinlock acquire: ", bool_str(acq1)))
+    const acq2 = spinlock_try_acquire(&mut lock, 1)
+    println(__vela_string_concat("spinlock re-acquire: ", bool_str(acq2)))
+    spinlock_release(&mut lock)
+    const released = not spinlock_is_locked(&lock)
+    println(__vela_string_concat("spinlock released: ", bool_str(released)))
+
+    // HW semaphore
+    const sem = new_hw_semaphore(5, 1476362240, 0)
+    println(__vela_string_concat("hwsem addr: ", __vela_i64_to_string(hwsem_register_addr(&sem))))
+
+    // Cache maintenance
+    const cr = new_cache_range(4096, 128, CacheOp.CacheClean)
+    println(__vela_string_concat("cache lines 128/32: ", __vela_i64_to_string(cache_lines_affected(cr, 32))))
+    const cv: string = validate_cache_range(cr, 32)
+    println(__vela_string_concat("cache valid: ", bool_str(cv == "")))
+    const bad_cr = new_cache_range(4097, 128, CacheOp.CacheClean)
+    const bcv: string = validate_cache_range(bad_cr, 32)
+    println(__vela_string_concat("cache bad align: ", bool_str(bcv == "")))
+
+    println("PASS")
+}

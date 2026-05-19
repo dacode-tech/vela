@@ -1,0 +1,231 @@
+// codegen/bounds_check.vl -- DEC-123 B6: Bounds check IR emission.
+// Emits LLVM IR for runtime bounds checking on array/slice indexing.
+// Integration point: called from codegen when indexing operations detected
+// on bare-metal targets where MMU-less safety (Tier 1) is active.
+//
+// Pattern emitted:
+//   %inbounds = icmp ult i64 %index, %length
+//   br i1 %inbounds, label %ok, label %fail
+//   fail:
+//     call void @__vela_bounds_fail(i64 %index, i64 %length)
+//     unreachable
+//   ok:
+//     ; continue with access
+
+fn LLVMBuildICmp(builder: u64, op: u64, lhs: u64, rhs: u64, name: string) u64
+fn LLVMBuildCondBr(builder: u64, cond: u64, then_bb: u64, else_bb: u64) u64
+fn LLVMBuildBr(builder: u64, dest: u64) u64
+fn LLVMBuildUnreachable(builder: u64) u64
+fn LLVMBuildTrunc(builder: u64, val: u64, dest_ty: u64, name: string) u64
+fn LLVMAppendBasicBlockInContext(ctx: u64, fn_val: u64, name: string) u64
+fn LLVMPositionBuilderAtEnd(builder: u64, bb: u64) void
+fn LLVMGetInsertBlock(builder: u64) u64
+fn LLVMGetBasicBlockParent(bb: u64) u64
+fn LLVMAddFunction(module: u64, name: string, ty: u64) u64
+fn LLVMGetNamedFunction(module: u64, name: string) u64
+fn LLVMVoidTypeInContext(ctx: u64) u64
+fn LLVMInt64TypeInContext(ctx: u64) u64
+fn LLVMInt32TypeInContext(ctx: u64) u64
+fn LLVMInt16TypeInContext(ctx: u64) u64
+fn vela_build_call(builder: u64, fn_ty: u64, callee: u64, args_list: u64, name: string) u64
+fn vela_make_fn_type_i64(ret: u64, elem: u64, count: u64, vararg: u64) u64
+
+// LLVM ICmp predicates
+const ICMP_ULT: u64 = 36
+const ICMP_UGE: u64 = 35
+const ICMP_SLT: u64 = 38
+const ICMP_SGE: u64 = 37
+
+// ---- Bounds Check Configuration ----
+
+pub enum BoundsCheckMode {
+    BoundsAlways         // always emit checks (debug + release)
+    BoundsReleaseElide   // emit in debug, elide in release when provable
+    BoundsNever          // never emit (unsafe, @hint(unchecked))
+}
+
+pub struct BoundsCheckConfig {
+    mode: BoundsCheckMode
+    is_bare_metal: bool
+    trap_on_fail: bool
+    use_i32_index: bool
+}
+
+pub fn new_bounds_config() BoundsCheckConfig {
+    return BoundsCheckConfig{
+        mode: BoundsCheckMode.BoundsAlways,
+        is_bare_metal: false,
+        trap_on_fail: false,
+        use_i32_index: false,
+    }
+}
+
+pub fn bounds_config_for_target(target_flags: u64) BoundsCheckConfig {
+    var cfg = new_bounds_config()
+    const ptr_bits = target_flags & 255
+    const is_bare = (target_flags & 256) != 0
+    cfg.is_bare_metal = is_bare
+    if is_bare {
+        cfg.trap_on_fail = true
+    }
+    if ptr_bits <= 32 {
+        cfg.use_i32_index = true
+    }
+    return cfg
+}
+
+pub fn bounds_check_enabled(config: BoundsCheckConfig) bool {
+    match config.mode {
+        BoundsCheckMode.BoundsNever => { return false }
+        _ => { return true }
+    }
+}
+
+// ---- IR Emission ----
+
+// Emit a bounds check before an array/slice index operation.
+// Returns the basic block where execution continues (the "ok" block).
+// Caller should position builder at the returned block to emit the access.
+pub fn emit_bounds_check(
+    llvm_ctx: u64,
+    builder: u64,
+    module: u64,
+    index_val: u64,
+    length_val: u64,
+    config: BoundsCheckConfig
+) u64 {
+    const current_bb = LLVMGetInsertBlock(builder)
+    const fn_val = LLVMGetBasicBlockParent(current_bb)
+
+    // Create basic blocks for the check
+    const ok_bb = LLVMAppendBasicBlockInContext(llvm_ctx, fn_val, "bounds.ok")
+    const fail_bb = LLVMAppendBasicBlockInContext(llvm_ctx, fn_val, "bounds.fail")
+
+    // Compare: index < length (unsigned)
+    const cmp = LLVMBuildICmp(builder, ICMP_ULT, index_val, length_val, "bounds.cmp")
+    LLVMBuildCondBr(builder, cmp, ok_bb, fail_bb)
+
+    // Emit fail block
+    LLVMPositionBuilderAtEnd(builder, fail_bb)
+    if config.trap_on_fail {
+        // Bare-metal: emit @llvm.trap() then unreachable.
+        // @llvm.trap() guarantees a hardware fault (udf on ARM, ud2 on x86).
+        const void_ty = LLVMVoidTypeInContext(llvm_ctx)
+        const trap_ty = vela_make_fn_type_i64(void_ty, 0, 0, 0)
+        var trap_fn = LLVMGetNamedFunction(module, "llvm.trap")
+        if trap_fn == 0 {
+            trap_fn = LLVMAddFunction(module, "llvm.trap", trap_ty)
+        }
+        var no_args = List<u64>.new()
+        vela_build_call(builder, trap_ty, trap_fn, no_args, "")
+        LLVMBuildUnreachable(builder)
+    } else {
+        // OS targets: call __vela_bounds_fail(index, length)
+        const fail_fn = get_or_declare_bounds_fail(llvm_ctx, module, config)
+        const fn_ty = bounds_fail_type(llvm_ctx, config)
+        var args = List<u64>.new()
+        // Truncate values to i32 if target uses narrow indices
+        if config.use_i32_index {
+            const i32_ty = LLVMInt32TypeInContext(llvm_ctx)
+            args.push(LLVMBuildTrunc(builder, index_val, i32_ty, "idx.trunc"))
+            args.push(LLVMBuildTrunc(builder, length_val, i32_ty, "len.trunc"))
+        } else {
+            args.push(index_val)
+            args.push(length_val)
+        }
+        vela_build_call(builder, fn_ty, fail_fn, args, "")
+        LLVMBuildUnreachable(builder)
+    }
+
+    // Position at ok block for caller to continue
+    LLVMPositionBuilderAtEnd(builder, ok_bb)
+    return ok_bb
+}
+
+// Get or declare __vela_bounds_fail function in the module.
+// NOTE: __vela_bounds_fail is defined in the runtime (.ll shim), not here.
+// This codegen module is called from expr_compound.vl when array/slice indexing
+// is encountered and bounds checking is enabled. Integration wiring pending.
+fn get_or_declare_bounds_fail(llvm_ctx: u64, module: u64, config: BoundsCheckConfig) u64 {
+    const existing = LLVMGetNamedFunction(module, "__vela_bounds_fail")
+    if existing != 0 {
+        return existing
+    }
+    const fn_ty = bounds_fail_type(llvm_ctx, config)
+    return LLVMAddFunction(module, "__vela_bounds_fail", fn_ty)
+}
+
+// Build the function type for __vela_bounds_fail: void(i64, i64) or void(i32, i32)
+fn bounds_fail_type(llvm_ctx: u64, config: BoundsCheckConfig) u64 {
+    const void_ty = LLVMVoidTypeInContext(llvm_ctx)
+    var idx_ty: u64 = LLVMInt64TypeInContext(llvm_ctx)
+    if config.use_i32_index {
+        idx_ty = LLVMInt32TypeInContext(llvm_ctx)
+    }
+    return vela_make_fn_type_i64(void_ty, idx_ty, 2, 0)
+}
+
+// ---- Elision Analysis ----
+// Determines whether a bounds check can be safely elided.
+
+pub struct ElisionResult {
+    can_elide: bool
+    reason: string
+}
+
+pub fn new_elision_result() ElisionResult {
+    return ElisionResult{ can_elide: false, reason: "" }
+}
+
+// Check if index is a constant less than a known constant length.
+pub fn try_elide_constant(index_const: i64, length_const: i64) ElisionResult {
+    if index_const >= 0 {
+        if index_const < length_const {
+            return ElisionResult{ can_elide: true, reason: "constant index within constant bounds" }
+        }
+    }
+    return ElisionResult{ can_elide: false, reason: "cannot prove index < length" }
+}
+
+// Check if loop variable with known bounds can skip the check.
+// If loop iterates from 0..N and array length >= N, all accesses are safe.
+pub fn try_elide_loop_bound(loop_start: i64, loop_end: i64, array_length: i64) ElisionResult {
+    if loop_start >= 0 {
+        if loop_end <= array_length {
+            return ElisionResult{ can_elide: true, reason: "loop bound within array length" }
+        }
+    }
+    return ElisionResult{ can_elide: false, reason: "loop bound may exceed array length" }
+}
+
+// ---- Display ----
+
+pub fn bounds_mode_name(mode: BoundsCheckMode) string {
+    match mode {
+        BoundsCheckMode.BoundsAlways => { return "always" }
+        BoundsCheckMode.BoundsReleaseElide => { return "release_elide" }
+        BoundsCheckMode.BoundsNever => { return "never" }
+    }
+}
+
+// ---- Overhead Estimation ----
+
+// Use i64 flags to avoid cross-module bool parameter passing issues.
+// is_bare_metal: 1=true, 0=false; use_i32_index: same; mode_never: same.
+pub fn estimated_check_cost_cycles(is_bare_metal: i64, use_i32_index: i64, mode_never: i64) i64 {
+    if mode_never != 0 { return 0 }
+    // cmp + branch: ~2 cycles on ARM, ~1 on x86 (predicted)
+    if is_bare_metal != 0 {
+        if use_i32_index != 0 { return 2 }
+        return 3
+    }
+    return 2
+}
+
+pub fn estimated_fail_path_bytes(trap_on_fail: i64) i64 {
+    if trap_on_fail != 0 {
+        return 4
+    }
+    // call + args setup + unreachable
+    return 24
+}

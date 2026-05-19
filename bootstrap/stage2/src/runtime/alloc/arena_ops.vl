@@ -1,0 +1,398 @@
+// runtime/alloc/arena_ops.vl -- DEC-124 B7: Arena bump allocator operations.
+// Provides the operational primitives for multi-core arena allocation:
+//   - Bump allocator (core-local, zero-contention fast path)
+//   - Spinlock acquire/release (software sync)
+//   - Hardware semaphore acquire/release (STM32 HSEM)
+//   - Cache maintenance wrappers (clean/invalidate for DMA)
+//
+// These functions are the runtime side of multicore.vl's configuration.
+// multicore.vl defines WHAT (strategy, policy), arena_ops.vl defines HOW.
+
+fn strlen(s: string) i64
+
+// ---- Arena Header (in-memory layout) ----
+
+pub struct ArenaHeader {
+    base: i64          // start of allocatable region
+    cursor: i64        // current bump pointer (offset from base)
+    capacity: i64      // total bytes available
+    core_id: i64       // owning core (-1 = shared)
+    alloc_count: i64   // number of allocations (for diagnostics)
+    is_locked: bool    // true if arena is currently locked (shared mode)
+}
+
+pub fn new_arena_header(base: i64, capacity: i64, core_id: i64) ArenaHeader {
+    return ArenaHeader{
+        base: base,
+        cursor: 0,
+        capacity: capacity,
+        core_id: core_id,
+        alloc_count: 0,
+        is_locked: false,
+    }
+}
+
+// ---- Bump Allocation ----
+
+pub enum AllocResult {
+    AllocOk
+    AllocOutOfMemory
+    AllocLocked
+    AllocAlignmentError
+}
+
+pub struct AllocOutcome {
+    result: AllocResult
+    address: i64
+    bytes_remaining: i64
+}
+
+pub fn new_alloc_outcome() AllocOutcome {
+    return AllocOutcome{
+        result: AllocResult.AllocOutOfMemory,
+        address: 0,
+        bytes_remaining: 0,
+    }
+}
+
+// Try to bump-allocate `size` bytes with `align` alignment from the arena.
+// Returns the allocated address or an error.
+// Precondition: align must be a power of two (validated).
+pub fn arena_bump_alloc(header: &mut ArenaHeader, size: i64, align: i64) AllocOutcome {
+    if size <= 0 {
+        return AllocOutcome{
+            result: AllocResult.AllocAlignmentError,
+            address: 0,
+            bytes_remaining: header.capacity - header.cursor,
+        }
+    }
+    if align <= 0 {
+        return AllocOutcome{
+            result: AllocResult.AllocAlignmentError,
+            address: 0,
+            bytes_remaining: header.capacity - header.cursor,
+        }
+    }
+    // Validate align is power of two: (align & (align - 1)) must be 0
+    if (align & (align - 1)) != 0 {
+        return AllocOutcome{
+            result: AllocResult.AllocAlignmentError,
+            address: 0,
+            bytes_remaining: header.capacity - header.cursor,
+        }
+    }
+    // Shared arena locked by another core?
+    if header.is_locked {
+        return AllocOutcome{
+            result: AllocResult.AllocLocked,
+            address: 0,
+            bytes_remaining: header.capacity - header.cursor,
+        }
+    }
+    // Align the cursor up
+    const current = header.base + header.cursor
+    const aligned = align_up(current, align)
+    const padding = aligned - current
+    const total_needed = padding + size
+
+    if header.cursor + total_needed > header.capacity {
+        return AllocOutcome{
+            result: AllocResult.AllocOutOfMemory,
+            address: 0,
+            bytes_remaining: header.capacity - header.cursor,
+        }
+    }
+    // Bump forward
+    header.cursor = header.cursor + total_needed
+    header.alloc_count = header.alloc_count + 1
+    return AllocOutcome{
+        result: AllocResult.AllocOk,
+        address: aligned,
+        bytes_remaining: header.capacity - header.cursor,
+    }
+}
+
+// Reset the arena: O(1), invalidates all prior allocations.
+pub fn arena_reset(header: &mut ArenaHeader) void {
+    header.cursor = 0
+    header.alloc_count = 0
+    header.is_locked = false
+}
+
+// ---- Alignment Helpers ----
+
+pub fn align_up(addr: i64, align: i64) i64 {
+    const mask = align - 1
+    return (addr + mask) & (0 - align)
+}
+
+pub fn is_aligned(addr: i64, align: i64) bool {
+    return (addr & (align - 1)) == 0
+}
+
+// ---- Spinlock (Software Model) ----
+// Models the spinlock algorithm for testing and codegen validation.
+// This is NOT atomic — it models the lock state transitions only.
+// The actual multicore implementation uses atomic CAS via runtime .ll shim
+// (LDREX/STREX on ARM Cortex-M, CMPXCHG on x86). Codegen emits calls to
+// the .ll shim functions; this model validates the state machine logic.
+
+pub struct Spinlock {
+    state: i64        // 0 = unlocked, 1 = locked
+    owner_core: i64   // core that holds the lock (-1 = none)
+    spin_count: i64   // number of spins before yielding (tunable)
+}
+
+pub fn new_spinlock() Spinlock {
+    return Spinlock{
+        state: 0,
+        owner_core: -1,
+        spin_count: 100,
+    }
+}
+
+pub fn spinlock_is_locked(lock: &Spinlock) bool {
+    return lock.state != 0
+}
+
+pub fn spinlock_try_acquire(lock: &mut Spinlock, core_id: i64) bool {
+    if lock.state == 0 {
+        lock.state = 1
+        lock.owner_core = core_id
+        return true
+    }
+    return false
+}
+
+pub fn spinlock_release(lock: &mut Spinlock) void {
+    lock.state = 0
+    lock.owner_core = -1
+}
+
+// ---- Hardware Semaphore (STM32 HSEM model) ----
+// Models the STM32 HSEM peripheral's 32 binary semaphores.
+
+pub struct HwSemaphore {
+    sem_id: i64       // 0..31 on STM32
+    base_addr: i64    // HSEM peripheral base (0x58026400 on STM32H7)
+    core_id: i64      // requesting core
+}
+
+pub fn new_hw_semaphore(sem_id: i64, base_addr: i64, core_id: i64) HwSemaphore {
+    return HwSemaphore{
+        sem_id: sem_id,
+        base_addr: base_addr,
+        core_id: core_id,
+    }
+}
+
+// Compute the register address for a given semaphore ID.
+pub fn hwsem_register_addr(sem: &HwSemaphore) i64 {
+    // Each semaphore register is 4 bytes: base + sem_id * 4
+    return sem.base_addr + sem.sem_id * 4
+}
+
+// Expected lock value: core_id in bits [7:4], process 0 in [3:0], lock bit [31]
+pub fn hwsem_lock_value(sem: &HwSemaphore) i64 {
+    return (1 * 2147483648) + (sem.core_id * 16)
+}
+
+// ---- Cache Maintenance ----
+// Cache operations for non-coherent multi-core (M7+M4 in STM32H7).
+
+pub enum CacheOp {
+    CacheClean        // write dirty lines to memory
+    CacheInvalidate   // discard cached data, re-read from memory
+    CacheCleanInval   // clean then invalidate
+}
+
+pub struct CacheRange {
+    base: i64
+    size: i64
+    op: CacheOp
+}
+
+pub fn new_cache_range(base: i64, size: i64, op: CacheOp) CacheRange {
+    return CacheRange{ base: base, size: size, op: op }
+}
+
+// Compute number of cache lines affected.
+pub fn cache_lines_affected(range: CacheRange, line_size: i64) i64 {
+    if line_size <= 0 { return 0 }
+    const start_line = range.base / line_size
+    const end_addr = range.base + range.size - 1
+    const end_line = end_addr / line_size
+    return end_line - start_line + 1
+}
+
+// Validate a cache operation: size must be > 0, base aligned to cache line.
+pub fn validate_cache_range(range: CacheRange, line_size: i64) string {
+    if range.size <= 0 {
+        return "cache range size must be > 0"
+    }
+    if line_size > 0 {
+        if not is_aligned(range.base, line_size) {
+            return "cache range base must be aligned to cache line size"
+        }
+    }
+    return ""
+}
+
+// ---- Display Names ----
+
+pub fn alloc_result_name(r: AllocResult) string {
+    match r {
+        AllocResult.AllocOk => { return "ok" }
+        AllocResult.AllocOutOfMemory => { return "out_of_memory" }
+        AllocResult.AllocLocked => { return "locked" }
+        AllocResult.AllocAlignmentError => { return "alignment_error" }
+    }
+}
+
+pub fn cache_op_name(op: CacheOp) string {
+    match op {
+        CacheOp.CacheClean => { return "clean" }
+        CacheOp.CacheInvalidate => { return "invalidate" }
+        CacheOp.CacheCleanInval => { return "clean+invalidate" }
+    }
+}
+
+// ---- Tests ----
+
+test "arena bump alloc basic" {
+    var hdr = new_arena_header(4096, 1024, 0)
+    const r1 = arena_bump_alloc(&mut hdr, 64, 8)
+    assert_eq(alloc_result_name(r1.result), "ok")
+    assert_eq(r1.address, 4096)
+    assert_eq(r1.bytes_remaining, 960)
+    assert_eq(hdr.alloc_count, 1)
+}
+
+test "arena bump alloc alignment" {
+    var hdr = new_arena_header(4096, 1024, 0)
+    // Alloc 1 byte, then alloc with 16-byte alignment
+    const r1 = arena_bump_alloc(&mut hdr, 1, 1)
+    assert_eq(r1.address, 4096)
+    const r2 = arena_bump_alloc(&mut hdr, 32, 16)
+    assert_eq(alloc_result_name(r2.result), "ok")
+    // 4096+1=4097, aligned up to 16 = 4112
+    assert_eq(r2.address, 4112)
+}
+
+test "arena bump alloc out of memory" {
+    var hdr = new_arena_header(4096, 64, 0)
+    const r1 = arena_bump_alloc(&mut hdr, 128, 8)
+    assert_eq(alloc_result_name(r1.result), "out_of_memory")
+    assert_eq(r1.bytes_remaining, 64)
+}
+
+test "arena bump alloc zero size error" {
+    var hdr = new_arena_header(4096, 1024, 0)
+    const r1 = arena_bump_alloc(&mut hdr, 0, 8)
+    assert_eq(alloc_result_name(r1.result), "alignment_error")
+}
+
+test "arena bump alloc non-power-of-2 alignment" {
+    var hdr = new_arena_header(4096, 1024, 0)
+    const r1 = arena_bump_alloc(&mut hdr, 64, 3)
+    assert_eq(alloc_result_name(r1.result), "alignment_error")
+    const r2 = arena_bump_alloc(&mut hdr, 64, 6)
+    assert_eq(alloc_result_name(r2.result), "alignment_error")
+}
+
+test "arena bump alloc locked" {
+    var hdr = new_arena_header(4096, 1024, 0)
+    hdr.is_locked = true
+    const r1 = arena_bump_alloc(&mut hdr, 64, 8)
+    assert_eq(alloc_result_name(r1.result), "locked")
+    assert_eq(r1.bytes_remaining, 1024)
+}
+
+test "arena reset" {
+    var hdr = new_arena_header(4096, 1024, 0)
+    arena_bump_alloc(&mut hdr, 64, 8)
+    arena_bump_alloc(&mut hdr, 64, 8)
+    assert_eq(hdr.alloc_count, 2)
+    arena_reset(&mut hdr)
+    assert_eq(hdr.cursor, 0)
+    assert_eq(hdr.alloc_count, 0)
+    // Can allocate again after reset
+    const r = arena_bump_alloc(&mut hdr, 64, 8)
+    assert_eq(alloc_result_name(r.result), "ok")
+    assert_eq(r.address, 4096)
+}
+
+test "align_up helper" {
+    assert_eq(align_up(0, 8), 0)
+    assert_eq(align_up(1, 8), 8)
+    assert_eq(align_up(7, 8), 8)
+    assert_eq(align_up(8, 8), 8)
+    assert_eq(align_up(9, 8), 16)
+    assert_eq(align_up(4096, 16), 4096)
+    assert_eq(align_up(4097, 16), 4112)
+}
+
+test "is_aligned helper" {
+    assert_eq(is_aligned(0, 8), true)
+    assert_eq(is_aligned(8, 8), true)
+    assert_eq(is_aligned(16, 8), true)
+    assert_eq(is_aligned(7, 8), false)
+    assert_eq(is_aligned(4096, 4096), true)
+    assert_eq(is_aligned(4097, 4096), false)
+}
+
+test "spinlock acquire release" {
+    var lock = new_spinlock()
+    assert_eq(spinlock_is_locked(&lock), false)
+    const got = spinlock_try_acquire(&mut lock, 0)
+    assert_eq(got, true)
+    assert_eq(spinlock_is_locked(&lock), true)
+    assert_eq(lock.owner_core, 0)
+    // Second acquire from different core fails
+    const got2 = spinlock_try_acquire(&mut lock, 1)
+    assert_eq(got2, false)
+    spinlock_release(&mut lock)
+    assert_eq(spinlock_is_locked(&lock), false)
+    assert_eq(lock.owner_core, -1)
+}
+
+test "hw semaphore register address" {
+    const sem = new_hw_semaphore(5, 1476362240, 0)
+    // base + 5*4 = 0x58026400 + 20 = 0x58026414
+    assert_eq(hwsem_register_addr(&sem), 1476362260)
+}
+
+test "hw semaphore lock value" {
+    const sem = new_hw_semaphore(0, 1476362240, 1)
+    // (1 << 31) + (1 << 4) = 2147483648 + 16 = 2147483664
+    assert_eq(hwsem_lock_value(&sem), 2147483664)
+}
+
+test "cache lines affected" {
+    const r = new_cache_range(4096, 128, CacheOp.CacheClean)
+    assert_eq(cache_lines_affected(r, 32), 4)
+    const r2 = new_cache_range(4096, 33, CacheOp.CacheInvalidate)
+    assert_eq(cache_lines_affected(r2, 32), 2)
+}
+
+test "validate cache range" {
+    const r = new_cache_range(4096, 128, CacheOp.CacheClean)
+    assert_eq(validate_cache_range(r, 32), "")
+    const bad_size = new_cache_range(4096, 0, CacheOp.CacheClean)
+    assert_eq(validate_cache_range(bad_size, 32), "cache range size must be > 0")
+    const bad_align = new_cache_range(4097, 128, CacheOp.CacheClean)
+    assert_eq(validate_cache_range(bad_align, 32), "cache range base must be aligned to cache line size")
+}
+
+test "alloc result names" {
+    assert_eq(alloc_result_name(AllocResult.AllocOk), "ok")
+    assert_eq(alloc_result_name(AllocResult.AllocOutOfMemory), "out_of_memory")
+    assert_eq(alloc_result_name(AllocResult.AllocLocked), "locked")
+    assert_eq(alloc_result_name(AllocResult.AllocAlignmentError), "alignment_error")
+}
+
+test "cache op names" {
+    assert_eq(cache_op_name(CacheOp.CacheClean), "clean")
+    assert_eq(cache_op_name(CacheOp.CacheInvalidate), "invalidate")
+    assert_eq(cache_op_name(CacheOp.CacheCleanInval), "clean+invalidate")
+}
