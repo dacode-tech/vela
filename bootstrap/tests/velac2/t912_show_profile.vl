@@ -1,0 +1,34 @@
+// t912_show_profile.vl — DEC-052: --show-profile flag integration test.
+// Verifies the compiler can resolve and print runtime profiles for targets.
+// Uses short target names (as resolved by triple_to_tier_target).
+// EXPECT: target: darwin_arm64
+// EXPECT: profile: OS
+// EXPECT: platform: Darwin
+// EXPECT: io_backend: Syscall
+// EXPECT: panic_strategy: Unwind
+
+fn runtime_profile_for_target(target: string) RuntimeProfileConfig
+fn runtime_profile_name(p: RuntimeProfile) string
+fn runtime_platform_name(p: PlatformKind) string
+fn runtime_io_backend_name(b: IOBackend) string
+fn runtime_panic_mode_name(m: ProfilePanicMode) string
+fn runtime_profile_config_profile(config: &RuntimeProfileConfig) RuntimeProfile
+fn runtime_profile_config_platform(config: &RuntimeProfileConfig) PlatformKind
+fn runtime_profile_config_io_backend(config: &RuntimeProfileConfig) IOBackend
+fn runtime_profile_config_panic_strategy(config: &RuntimeProfileConfig) ProfilePanicMode
+fn __vela_string_concat(a: string, b: string) string
+fn println(s: string) void
+
+fn main() void {
+    const target = "darwin_arm64"
+    const cfg = runtime_profile_for_target(target)
+    const prof = runtime_profile_config_profile(&cfg)
+    const plat = runtime_profile_config_platform(&cfg)
+    const io = runtime_profile_config_io_backend(&cfg)
+    const panic = runtime_profile_config_panic_strategy(&cfg)
+    println(__vela_string_concat("target: ", target))
+    println(__vela_string_concat("profile: ", runtime_profile_name(prof)))
+    println(__vela_string_concat("platform: ", runtime_platform_name(plat)))
+    println(__vela_string_concat("io_backend: ", runtime_io_backend_name(io)))
+    println(__vela_string_concat("panic_strategy: ", runtime_panic_mode_name(panic)))
+}

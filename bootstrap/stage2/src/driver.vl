@@ -62,6 +62,7 @@ pub fn print_usage() void {
     eprintln("  --no-hir         Disable HIR validation (implies --no-mir)")
     eprintln("  --mir            Enable MIR analysis (default: on, implies --hir)")
     eprintln("  --no-mir         Disable MIR analysis")
+    eprintln("  --show-profile   Print resolved runtime profile for target and exit")
     eprintln("  --version        Print version and exit")
     eprintln("  -h, --help       Print this help and exit")
 }

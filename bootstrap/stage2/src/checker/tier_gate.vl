@@ -276,9 +276,17 @@ pub fn triple_to_tier_target(triple: string) string {
             }
         }
     }
-    // OS targets: check for darwin
+    // OS targets: check for darwin / macOS
     if str_contains_substr(triple, "darwin") {
         if str_contains_substr(triple, "aarch64") { return "darwin_arm64" }
+        if str_contains_substr(triple, "x86_64") { return "darwin_x86_64" }
+        return "darwin_arm64"
+    }
+    if str_contains_substr(triple, "macos") {
+        if str_contains_substr(triple, "x86_64") { return "darwin_x86_64" }
+        return "darwin_arm64"
+    }
+    if str_contains_substr(triple, "apple") {
         if str_contains_substr(triple, "x86_64") { return "darwin_x86_64" }
         return "darwin_arm64"
     }

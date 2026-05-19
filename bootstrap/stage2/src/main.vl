@@ -89,6 +89,19 @@ fn run_lsp() void
 fn abi_set_typed(val: u64) void
 fn link_invoke(target_triple: string, output_elf: string, input_objs: &List<string>, linker_script: string) i32
 
+// DEC-052: Runtime profile (from runtime/platform/profile.vl)
+// DEC-051: triple_to_tier_target (from checker/tier_gate.vl)
+fn triple_to_tier_target(triple: string) string
+fn runtime_profile_for_target(target: string) RuntimeProfileConfig
+fn runtime_profile_name(p: RuntimeProfile) string
+fn runtime_platform_name(p: PlatformKind) string
+fn runtime_io_backend_name(b: IOBackend) string
+fn runtime_panic_mode_name(m: ProfilePanicMode) string
+fn runtime_profile_config_profile(config: &RuntimeProfileConfig) RuntimeProfile
+fn runtime_profile_config_platform(config: &RuntimeProfileConfig) PlatformKind
+fn runtime_profile_config_io_backend(config: &RuntimeProfileConfig) IOBackend
+fn runtime_profile_config_panic_strategy(config: &RuntimeProfileConfig) ProfilePanicMode
+
 // p3-codegen-ctx-decomp wave 1: debug-info free fns (from codegen_debug.vl)
 fn finalize_debug(ctx: &mut CodegenCtx) void
 
@@ -108,6 +121,7 @@ struct CliOptions {
     emit_dir: string
     show_version: bool
     show_help: bool
+    show_profile: bool
     test_mode: bool
     test_filter: string
     check_only: bool
@@ -147,6 +161,7 @@ fn parse_cli(argc: i32) CliOptions {
         emit_dir: "",
         show_version: false,
         show_help: false,
+        show_profile: false,
         test_mode: false,
         test_filter: "",
         check_only: false,
@@ -180,6 +195,11 @@ fn parse_cli(argc: i32) CliOptions {
         if arg == "--help" or arg == "-h" {
             opts.show_help = true
             return opts
+        }
+        if arg == "--show-profile" {
+            opts.show_profile = true
+            i = i + 1
+            continue
         }
         if arg == "-o" {
             i = i + 1
@@ -704,6 +724,22 @@ fn main() void {
     var triple = opts.target_triple
     if triple == "" {
         triple = default_target_triple()
+    }
+
+    // DEC-052: --show-profile prints resolved runtime profile for target
+    if opts.show_profile {
+        const profile_target = triple_to_tier_target(triple)
+        const cfg = runtime_profile_for_target(profile_target)
+        const prof = runtime_profile_config_profile(&cfg)
+        const plat = runtime_profile_config_platform(&cfg)
+        const io = runtime_profile_config_io_backend(&cfg)
+        const panic = runtime_profile_config_panic_strategy(&cfg)
+        println(__vela_string_concat("target: ", triple))
+        println(__vela_string_concat("profile: ", runtime_profile_name(prof)))
+        println(__vela_string_concat("platform: ", runtime_platform_name(plat)))
+        println(__vela_string_concat("io_backend: ", runtime_io_backend_name(io)))
+        println(__vela_string_concat("panic_strategy: ", runtime_panic_mode_name(panic)))
+        return
     }
 
     if opts.link_output != "" {
