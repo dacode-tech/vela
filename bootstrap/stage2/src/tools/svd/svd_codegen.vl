@@ -1,0 +1,192 @@
+// bootstrap/stage2/src/tools/svd/svd_codegen.vl -- Vela source generation from SVD model (DEC-048)
+
+use tools.svd.svd_types
+
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: i64) string
+
+pub fn svd_gen_peripheral(p: &SvdPeripheral) string {
+    const periph_name = svd_lower_ident(p.name)
+    var out = svd_gen_struct_block(p.name, p.base_address)
+    var i: i64 = 0
+    while i < svd_peripheral_register_count(p) {
+        const reg_name = svd_peripheral_register_name(p, i)
+        const reg_ident = svd_lower_ident(reg_name)
+        const full_ident = cat3(periph_name, "_", reg_ident)
+        out = cat2(out, svd_gen_register(full_ident, svd_peripheral_register_offset(p, i), svd_peripheral_register_size(p, i), svd_peripheral_register_access(p, i)))
+
+        var j: i64 = 0
+        while j < svd_peripheral_field_count(p) {
+            if svd_peripheral_field_reg_index(p, j) == i {
+                out = cat2(out, gen_named_field(cat5(periph_name, "_", reg_ident, "_", svd_lower_ident(svd_peripheral_field_name(p, j))), svd_peripheral_field_bit_offset(p, j), svd_peripheral_field_bit_width(p, j), svd_peripheral_field_access(p, j)))
+            }
+            j = j + 1
+        }
+        i = i + 1
+    }
+    return out
+}
+
+pub fn svd_gen_register(reg_name: string, reg_offset: i64, reg_size: i64, reg_access: i64) string {
+    var out = ""
+    const width_name = svd_width_name(reg_size)
+    const offset_text = __vela_i64_to_string(reg_offset)
+    if reg_access != 1 {
+        out = cat5(out, "pub fn ", reg_name, "_read(base: i64) i64 {\n    return volatile_load_", width_name)
+        out = cat4(out, "(base + ", offset_text, ")\n}\n\n")
+    }
+    if reg_access != 0 {
+        out = cat5(out, "pub fn ", reg_name, "_write(base: i64, value: i64) void {\n    volatile_store_", width_name)
+        out = cat4(out, "(base + ", offset_text, ", value)\n}\n\n")
+    }
+    return out
+}
+
+pub fn svd_gen_field(name: string, bit_offset: i64, bit_width: i64, access: i64) string {
+    return gen_named_field(name, bit_offset, bit_width, access)
+}
+
+pub fn svd_gen_device_header(dev: &SvdDevice) string {
+    const periph_count = svd_device_peripheral_count(dev)
+    var out = cat3("// Generated from ", dev.name, ".svd\n")
+    out = cat3(out, "// CPU: ", dev.cpu_name)
+    out = cat3(out, " revision ", dev.cpu_revision)
+    out = cat3(out, " endian ", dev.endian)
+    out = cat3(out, "\n// peripherals: ", __vela_i64_to_string(periph_count))
+    out = cat3(out, " default-width: ", __vela_i64_to_string(dev.width))
+    out = cat2(out, "\n\n")
+    return out
+}
+
+fn gen_named_field(name: string, bit_offset: i64, bit_width: i64, access: i64) string {
+    const low_mask = svd_field_mask(bit_width)
+    const shifted_mask = svd_field_shifted_mask(bit_offset, bit_width)
+    const getter_name = cat2(name, "_get")
+    const setter_name = cat2(name, "_set")
+    const shift_text = __vela_i64_to_string(bit_offset)
+    const low_mask_text = __vela_i64_to_string(low_mask)
+    const shifted_mask_text = __vela_i64_to_string(shifted_mask)
+    const clear_mask_text = __vela_i64_to_string((-1) - shifted_mask)
+    var out = ""
+
+    if access != 1 {
+        out = cat5(out, "pub fn ", getter_name, "(reg_val: i64) i64 {\n    return (reg_val >> ", shift_text)
+        out = cat4(out, ") & ", low_mask_text, "\n}\n\n")
+    }
+    if access != 0 {
+        out = cat5(out, "pub fn ", setter_name, "(reg_val: i64, field_val: i64) i64 {\n    const mask = ", shifted_mask_text)
+        out = cat2(out, "\n")
+        out = cat3(out, "    return (reg_val & ", clear_mask_text)
+        out = cat5(out, ") | ((field_val & ", low_mask_text, ") << ", shift_text)
+        out = cat2(out, ")\n}\n\n")
+    }
+    return out
+}
+
+fn svd_gen_struct_block(name: string, base_address: i64) string {
+    var out = cat3("pub struct ", name, " {\n")
+    out = cat2(out, "    base: u32\n}\n\n")
+    out = cat3(out, "pub const ", svd_upper_ident(name))
+    out = cat4(out, "_BASE: i64 = ", __vela_i64_to_string(base_address), "\n\n")
+    return out
+}
+
+fn svd_width_name(bits: i64) string {
+    if bits <= 8 { return "u8" }
+    if bits <= 16 { return "u16" }
+    if bits <= 32 { return "u32" }
+    return "u64"
+}
+
+fn svd_lower_ident(s: string) string {
+    var out = ""
+    var i: i64 = 0
+    while i < s.len() {
+        const ch = s[i]
+        const piece = s.slice(i, i + 1)
+        out = cat2(out, map_piece(piece, ch, true))
+        i = i + 1
+    }
+    return out
+}
+
+fn svd_upper_ident(s: string) string {
+    var out = ""
+    var i: i64 = 0
+    while i < s.len() {
+        const ch = s[i]
+        const piece = s.slice(i, i + 1)
+        out = cat2(out, map_piece(piece, ch, false))
+        i = i + 1
+    }
+    return out
+}
+
+fn map_piece(piece: string, ch: i64, lower: bool) string {
+    if ch == 45 { return "_" }
+    if lower {
+        if ch == 65 { return "a" }
+        if ch == 66 { return "b" }
+        if ch == 67 { return "c" }
+        if ch == 68 { return "d" }
+        if ch == 69 { return "e" }
+        if ch == 70 { return "f" }
+        if ch == 71 { return "g" }
+        if ch == 72 { return "h" }
+        if ch == 73 { return "i" }
+        if ch == 74 { return "j" }
+        if ch == 75 { return "k" }
+        if ch == 76 { return "l" }
+        if ch == 77 { return "m" }
+        if ch == 78 { return "n" }
+        if ch == 79 { return "o" }
+        if ch == 80 { return "p" }
+        if ch == 81 { return "q" }
+        if ch == 82 { return "r" }
+        if ch == 83 { return "s" }
+        if ch == 84 { return "t" }
+        if ch == 85 { return "u" }
+        if ch == 86 { return "v" }
+        if ch == 87 { return "w" }
+        if ch == 88 { return "x" }
+        if ch == 89 { return "y" }
+        if ch == 90 { return "z" }
+        return piece
+    }
+    if ch == 97 { return "A" }
+    if ch == 98 { return "B" }
+    if ch == 99 { return "C" }
+    if ch == 100 { return "D" }
+    if ch == 101 { return "E" }
+    if ch == 102 { return "F" }
+    if ch == 103 { return "G" }
+    if ch == 104 { return "H" }
+    if ch == 105 { return "I" }
+    if ch == 106 { return "J" }
+    if ch == 107 { return "K" }
+    if ch == 108 { return "L" }
+    if ch == 109 { return "M" }
+    if ch == 110 { return "N" }
+    if ch == 111 { return "O" }
+    if ch == 112 { return "P" }
+    if ch == 113 { return "Q" }
+    if ch == 114 { return "R" }
+    if ch == 115 { return "S" }
+    if ch == 116 { return "T" }
+    if ch == 117 { return "U" }
+    if ch == 118 { return "V" }
+    if ch == 119 { return "W" }
+    if ch == 120 { return "X" }
+    if ch == 121 { return "Y" }
+    if ch == 122 { return "Z" }
+    return piece
+}
+
+fn cat2(a: string, b: string) string { return __vela_string_concat(a, b) }
+fn cat3(a: string, b: string, c: string) string { return __vela_string_concat(__vela_string_concat(a, b), c) }
+fn cat4(a: string, b: string, c: string, d: string) string {
+    return __vela_string_concat(__vela_string_concat(a, b), __vela_string_concat(c, d))
+}
+fn cat5(a: string, b: string, c: string, d: string, e: string) string {
+    return __vela_string_concat(__vela_string_concat(__vela_string_concat(a, b), __vela_string_concat(c, d)), e)
+}

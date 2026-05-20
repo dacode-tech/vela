@@ -1,0 +1,314 @@
+// bootstrap/stage2/src/tools/svd/svd_parse.vl -- Minimal CMSIS-SVD XML parser (DEC-048)
+
+use tools.svd.svd_types
+
+fn __vela_string_concat(a: string, b: string) string
+
+pub fn svd_parse_device(xml: string) SvdDevice {
+    var device_xml = find_tag_content(xml, "device")
+    if device_xml == "" { device_xml = xml }
+
+    var cpu_xml = find_tag_content(device_xml, "cpu")
+    var cpu_name = ""
+    var cpu_revision = ""
+    var endian = "little"
+    if cpu_xml != "" {
+        cpu_name = trim(find_tag_content(cpu_xml, "name"))
+        cpu_revision = trim(find_tag_content(cpu_xml, "revision"))
+        const e = trim(find_tag_content(cpu_xml, "endian"))
+        if e != "" { endian = e }
+    }
+
+    var address_unit_bits = parse_hex_or_dec(trim(find_tag_content(device_xml, "addressUnitBits")))
+    if address_unit_bits == 0 { address_unit_bits = 8 }
+    var width = parse_hex_or_dec(trim(find_tag_content(device_xml, "width")))
+    if width == 0 { width = 32 }
+
+    var dev = svd_device_new(trim(find_tag_content(device_xml, "name")), cpu_name, cpu_revision, endian, address_unit_bits, width)
+    const periph_blocks = find_all_tag_blocks(find_tag_content(device_xml, "peripherals"), "peripheral")
+    var i: i64 = 0
+    while i < periph_blocks.len() {
+        const p = parse_peripheral_block(periph_blocks[i])
+        dev = svd_device_add_peripheral(dev, &p)
+        i = i + 1
+    }
+    return dev
+}
+
+pub fn find_tag_content(xml: string, tag: string) string {
+    const block = find_first_tag_block(xml, tag)
+    if block == "" { return "" }
+    return trim(strip_outer_tag(block, tag))
+}
+
+pub fn find_all_tags(xml: string, tag: string) List<string> {
+    const blocks = find_all_tag_blocks(xml, tag)
+    var out = List<string>.new()
+    var i: i64 = 0
+    while i < blocks.len() {
+        out.push(trim(strip_outer_tag(blocks[i], tag)))
+        i = i + 1
+    }
+    return out
+}
+
+pub fn parse_hex_or_dec(s: string) i64 {
+    const t = trim(s)
+    if t.len() == 0 { return 0 }
+    if t.len() >= 2 {
+        if t[0] == 48 {
+            if t[1] == 120 { return parse_base_digits(t.slice(2, t.len()), 16) }
+            if t[1] == 88 { return parse_base_digits(t.slice(2, t.len()), 16) }
+        }
+    }
+    return parse_base_digits(t, 10)
+}
+
+fn parse_peripheral_block(block: string) SvdPeripheral {
+    var p = svd_peripheral_new(trim(find_tag_content(block, "name")), parse_hex_or_dec(trim(find_tag_content(block, "baseAddress"))), trim(find_tag_content(block, "description")), find_attr_value(block, "peripheral", "derivedFrom"))
+    const reg_blocks = find_all_tag_blocks(find_tag_content(block, "registers"), "register")
+    var i: i64 = 0
+    while i < reg_blocks.len() {
+        const reg = parse_register_block(reg_blocks[i])
+        const reg_index = svd_peripheral_register_count(&p)
+        p = svd_peripheral_add_register(p, &reg)
+
+        const field_blocks = find_all_tag_blocks(find_tag_content(reg_blocks[i], "fields"), "field")
+        var j: i64 = 0
+        while j < field_blocks.len() {
+            const field = parse_field_block(field_blocks[j])
+            p = svd_peripheral_add_field(p, reg_index, &field)
+            j = j + 1
+        }
+        i = i + 1
+    }
+
+    // SVD has no <interrupts> wrapper — <interrupt> is a direct child of <peripheral>
+    const irq_blocks = find_all_tag_blocks(block, "interrupt")
+    var k: i64 = 0
+    while k < irq_blocks.len() {
+        const irq = parse_interrupt_block(irq_blocks[k])
+        p = svd_peripheral_add_interrupt(p, &irq)
+        k = k + 1
+    }
+    return p
+}
+
+fn parse_register_block(block: string) SvdRegister {
+    var size = parse_hex_or_dec(trim(find_tag_content(block, "size")))
+    if size == 0 { size = 32 }
+    const field_count = find_all_tag_blocks(find_tag_content(block, "fields"), "field").len()
+    return svd_register_with_field_count(svd_register_new(trim(find_tag_content(block, "name")), parse_hex_or_dec(trim(find_tag_content(block, "addressOffset"))), size, parse_access(trim(find_tag_content(block, "access"))), parse_hex_or_dec(trim(find_tag_content(block, "resetValue"))), parse_modified_write(trim(find_tag_content(block, "modifiedWriteValues"))), parse_read_action(trim(find_tag_content(block, "readAction"))), trim(find_tag_content(block, "description"))), field_count)
+}
+
+fn parse_field_block(block: string) SvdField {
+    var bit_offset = parse_hex_or_dec(trim(find_tag_content(block, "bitOffset")))
+    var bit_width = parse_hex_or_dec(trim(find_tag_content(block, "bitWidth")))
+    if bit_width == 0 {
+        const lsb_text = trim(find_tag_content(block, "lsb"))
+        const msb_text = trim(find_tag_content(block, "msb"))
+        if lsb_text != "" {
+            if msb_text != "" {
+                bit_offset = parse_hex_or_dec(lsb_text)
+                bit_width = parse_hex_or_dec(msb_text) - bit_offset + 1
+            }
+        }
+    }
+    if bit_width == 0 { bit_width = 1 }
+    const enum_count = find_all_tag_blocks(find_tag_content(block, "enumeratedValues"), "enumeratedValue").len()
+    return svd_field_with_enum_count(svd_field_new(trim(find_tag_content(block, "name")), bit_offset, bit_width, parse_access(trim(find_tag_content(block, "access"))), trim(find_tag_content(block, "description"))), enum_count)
+}
+
+fn parse_interrupt_block(block: string) SvdInterrupt {
+    return svd_interrupt_new(trim(find_tag_content(block, "name")), parse_hex_or_dec(trim(find_tag_content(block, "value"))), trim(find_tag_content(block, "description")))
+}
+
+fn parse_access(text: string) RegisterAccess {
+    if text == "read-only" { return RegisterAccess.ReadOnly }
+    if text == "write-only" { return RegisterAccess.WriteOnly }
+    return RegisterAccess.ReadWrite
+}
+
+fn parse_modified_write(text: string) ModifiedWrite {
+    if text == "oneToClear" { return ModifiedWrite.OneToClear }
+    if text == "oneToSet" { return ModifiedWrite.OneToSet }
+    if text == "oneToToggle" { return ModifiedWrite.OneToToggle }
+    if text == "zeroToClear" { return ModifiedWrite.ZeroToClear }
+    return ModifiedWrite.Normal
+}
+
+fn parse_read_action(text: string) ReadAction {
+    if text == "clear" { return ReadAction.Clear }
+    if text == "set" { return ReadAction.Set }
+    if text == "modify" { return ReadAction.Modify }
+    return ReadAction.Normal
+}
+
+fn find_all_tag_blocks(xml: string, tag: string) List<string> {
+    var blocks = List<string>.new()
+    var pos: i64 = 0
+    while true {
+        const open = find_tag_start(xml, tag, pos, false)
+        if open < 0 { return blocks }
+        const open_end = find_tag_end(xml, open)
+        if open_end < 0 { return blocks }
+        const close = find_tag_start(xml, tag, open_end + 1, true)
+        if close < 0 { return blocks }
+        const close_end = find_tag_end(xml, close)
+        if close_end < 0 { return blocks }
+        blocks.push(xml.slice(open, close_end + 1))
+        pos = close_end + 1
+    }
+    return blocks
+}
+
+fn find_first_tag_block(xml: string, tag: string) string {
+    const blocks = find_all_tag_blocks(xml, tag)
+    if blocks.len() == 0 { return "" }
+    return blocks[0]
+}
+
+fn strip_outer_tag(block: string, tag: string) string {
+    const open_end = find_tag_end(block, 0)
+    if open_end < 0 { return "" }
+    const close = find_tag_start(block, tag, open_end + 1, true)
+    if close < 0 { return "" }
+    return block.slice(open_end + 1, close)
+}
+
+fn find_tag_start(xml: string, tag: string, from: i64, closing: bool) i64 {
+    var i: i64 = from
+    const tag_len = tag.len()
+    while i < xml.len() {
+        if xml[i] == 60 {
+            var start = i + 1
+            if closing {
+                if start >= xml.len() { return -1 }
+                if xml[start] != 47 {
+                    i = i + 1
+                    continue
+                }
+                start = start + 1
+            }
+            if match_at(xml, start, tag) {
+                const boundary = start + tag_len
+                if is_tag_boundary(xml, boundary) { return i }
+            }
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+fn find_tag_end(xml: string, from: i64) i64 {
+    var i: i64 = from
+    while i < xml.len() {
+        if xml[i] == 62 { return i }
+        i = i + 1
+    }
+    return -1
+}
+
+fn find_attr_value(block: string, tag: string, attr: string) string {
+    const open = find_tag_start(block, tag, 0, false)
+    if open < 0 { return "" }
+    const end = find_tag_end(block, open)
+    if end < 0 { return "" }
+    const head = block.slice(open, end + 1)
+    const needle = cat3(attr, "=", "\"")
+    const pos = index_of(head, needle, 0)
+    if pos < 0 { return "" }
+    const value_start = pos + needle.len()
+    const value_end = index_of(head, "\"", value_start)
+    if value_end < 0 { return "" }
+    return head.slice(value_start, value_end)
+}
+
+fn parse_base_digits(s: string, base: i64) i64 {
+    var value: i64 = 0
+    var i: i64 = 0
+    while i < s.len() {
+        const ch = s[i]
+        if is_space(ch) {
+            i = i + 1
+            continue
+        }
+        const digit = hex_digit_value(ch)
+        if digit < 0 { return value }
+        if digit >= base { return value }
+        value = (value * base) + digit
+        i = i + 1
+    }
+    return value
+}
+
+fn trim(s: string) string {
+    if s.len() == 0 { return s }
+    var start: i64 = 0
+    while start < s.len() {
+        if not is_space(s[start]) { break }
+        start = start + 1
+    }
+    var end = s.len()
+    while end > start {
+        if not is_space(s[end - 1]) { break }
+        end = end - 1
+    }
+    return s.slice(start, end)
+}
+
+fn index_of(s: string, needle: string, from: i64) i64 {
+    if needle.len() == 0 { return from }
+    if s.len() < needle.len() { return -1 }
+    var i: i64 = from
+    const limit = s.len() - needle.len() + 1
+    while i < limit {
+        if match_at(s, i, needle) { return i }
+        i = i + 1
+    }
+    return -1
+}
+
+fn match_at(s: string, pos: i64, pat: string) bool {
+    if pos + pat.len() > s.len() { return false }
+    var i: i64 = 0
+    while i < pat.len() {
+        if s[pos + i] != pat[i] { return false }
+        i = i + 1
+    }
+    return true
+}
+
+fn is_tag_boundary(s: string, pos: i64) bool {
+    if pos >= s.len() { return false }
+    const ch = s[pos]
+    if ch == 62 { return true }
+    if is_space(ch) { return true }
+    if ch == 47 { return true }
+    return false
+}
+
+fn is_space(ch: i64) bool {
+    if ch == 32 { return true }
+    if ch == 10 { return true }
+    if ch == 13 { return true }
+    if ch == 9 { return true }
+    return false
+}
+
+fn hex_digit_value(ch: i64) i64 {
+    if ch >= 48 {
+        if ch <= 57 { return ch - 48 }
+    }
+    if ch >= 65 {
+        if ch <= 70 { return ch - 55 }
+    }
+    if ch >= 97 {
+        if ch <= 102 { return ch - 87 }
+    }
+    return -1
+}
+
+fn cat3(a: string, b: string, c: string) string {
+    return __vela_string_concat(__vela_string_concat(a, b), c)
+}

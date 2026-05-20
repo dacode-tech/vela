@@ -1,0 +1,7 @@
+// t915_svd_types — dep-meta smoke for SVD type helper string ABI.
+// With svd_types.vl .vlmeta loaded, svd_bit_range_text lowers as ptr-returning.
+
+fn main() i32 {
+    const s = svd_bit_range_text(4, 3)
+    0
+}

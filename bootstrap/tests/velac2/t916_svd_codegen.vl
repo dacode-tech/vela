@@ -1,0 +1,7 @@
+// t916_svd_codegen — dep-meta smoke for SVD codegen helper string ABI.
+// With svd_codegen.vl .vlmeta loaded, svd_gen_register lowers as ptr-returning.
+
+fn main() i32 {
+    const code = svd_gen_register("GPIO_MODER", 0, 32, 2)
+    0
+}

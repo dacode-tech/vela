@@ -1,0 +1,373 @@
+// bootstrap/stage2/src/tools/svd/svd_types.vl -- SVD data model (DEC-048)
+
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: i64) string
+
+pub enum RegisterAccess {
+    ReadOnly
+    WriteOnly
+    ReadWrite
+}
+
+pub enum ModifiedWrite {
+    Normal
+    OneToClear
+    OneToSet
+    OneToToggle
+    ZeroToClear
+}
+
+pub enum ReadAction {
+    Normal
+    Clear
+    Set
+    Modify
+}
+
+pub struct SvdDevicePeripherals {
+    names: List<string>
+    base_addresses: List<i64>
+    descriptions: List<string>
+    derived_from: List<string>
+    register_counts: List<i64>
+    interrupt_counts: List<i64>
+    count: i64
+}
+
+pub struct SvdRegisterTable {
+    names: List<string>
+    offsets: List<i64>
+    sizes: List<i64>
+    access_codes: List<i64>
+    count: i64
+}
+
+pub struct SvdRegisterMeta {
+    reset_values: List<i64>
+    modified_write_codes: List<i64>
+    read_action_codes: List<i64>
+    descriptions: List<string>
+    field_counts: List<i64>
+}
+
+pub struct SvdFieldTable {
+    reg_indices: List<i64>
+    names: List<string>
+    bit_offsets: List<i64>
+    bit_widths: List<i64>
+    access_codes: List<i64>
+    descriptions: List<string>
+    enum_value_counts: List<i64>
+    count: i64
+}
+
+pub struct SvdInterruptTable {
+    names: List<string>
+    values: List<i64>
+    descriptions: List<string>
+    count: i64
+}
+
+pub struct SvdDevice {
+    name: string
+    cpu_name: string
+    cpu_revision: string
+    endian: string
+    address_unit_bits: i64
+    width: i64
+    peripherals: SvdDevicePeripherals
+}
+
+pub struct SvdPeripheral {
+    name: string
+    base_address: i64
+    description: string
+    derived_from: string
+    regs: SvdRegisterTable
+    reg_meta: SvdRegisterMeta
+    fields: SvdFieldTable
+    irqs: SvdInterruptTable
+}
+
+pub struct SvdRegister {
+    name: string
+    offset: i64
+    size: i64
+    access: RegisterAccess
+    reset_value: i64
+    modified_write: ModifiedWrite
+    read_action: ReadAction
+    description: string
+    field_count: i64
+}
+
+pub struct SvdField {
+    name: string
+    bit_offset: i64
+    bit_width: i64
+    access: RegisterAccess
+    description: string
+    enum_value_count: i64
+}
+
+pub struct SvdEnumValue {
+    name: string
+    value: i64
+    description: string
+}
+
+pub struct SvdInterrupt {
+    name: string
+    value: i64
+    description: string
+}
+
+pub fn svd_device_new(name: string, cpu_name: string, cpu_revision: string, endian: string, address_unit_bits: i64, width: i64) SvdDevice {
+    return SvdDevice{
+        name: name,
+        cpu_name: cpu_name,
+        cpu_revision: cpu_revision,
+        endian: endian,
+        address_unit_bits: address_unit_bits,
+        width: width,
+        peripherals: SvdDevicePeripherals{
+            names: List<string>.new(),
+            base_addresses: List<i64>.new(),
+            descriptions: List<string>.new(),
+            derived_from: List<string>.new(),
+            register_counts: List<i64>.new(),
+            interrupt_counts: List<i64>.new(),
+            count: 0,
+        },
+    }
+}
+
+pub fn svd_peripheral_new(name: string, base_address: i64, description: string, derived_from: string) SvdPeripheral {
+    return SvdPeripheral{
+        name: name,
+        base_address: base_address,
+        description: description,
+        derived_from: derived_from,
+        regs: SvdRegisterTable{
+            names: List<string>.new(),
+            offsets: List<i64>.new(),
+            sizes: List<i64>.new(),
+            access_codes: List<i64>.new(),
+            count: 0,
+        },
+        reg_meta: SvdRegisterMeta{
+            reset_values: List<i64>.new(),
+            modified_write_codes: List<i64>.new(),
+            read_action_codes: List<i64>.new(),
+            descriptions: List<string>.new(),
+            field_counts: List<i64>.new(),
+        },
+        fields: SvdFieldTable{
+            reg_indices: List<i64>.new(),
+            names: List<string>.new(),
+            bit_offsets: List<i64>.new(),
+            bit_widths: List<i64>.new(),
+            access_codes: List<i64>.new(),
+            descriptions: List<string>.new(),
+            enum_value_counts: List<i64>.new(),
+            count: 0,
+        },
+        irqs: SvdInterruptTable{
+            names: List<string>.new(),
+            values: List<i64>.new(),
+            descriptions: List<string>.new(),
+            count: 0,
+        },
+    }
+}
+
+pub fn svd_register_new(name: string, offset: i64, size: i64, access: RegisterAccess, reset_value: i64, modified_write: ModifiedWrite, read_action: ReadAction, description: string) SvdRegister {
+    return SvdRegister{ name: name, offset: offset, size: size, access: access, reset_value: reset_value, modified_write: modified_write, read_action: read_action, description: description, field_count: 0 }
+}
+
+pub fn svd_register_with_field_count(reg: SvdRegister, field_count: i64) SvdRegister {
+    var next = reg
+    next.field_count = field_count
+    return next
+}
+
+pub fn svd_field_new(name: string, bit_offset: i64, bit_width: i64, access: RegisterAccess, description: string) SvdField {
+    return SvdField{ name: name, bit_offset: bit_offset, bit_width: bit_width, access: access, description: description, enum_value_count: 0 }
+}
+
+pub fn svd_field_with_enum_count(fld: SvdField, enum_value_count: i64) SvdField {
+    var next = fld
+    next.enum_value_count = enum_value_count
+    return next
+}
+
+pub fn svd_interrupt_new(name: string, value: i64, description: string) SvdInterrupt {
+    return SvdInterrupt{ name: name, value: value, description: description }
+}
+
+pub fn svd_device_add_peripheral(dev: SvdDevice, p: &SvdPeripheral) SvdDevice {
+    var next = dev
+    var periphs = next.peripherals
+    const reg_count = p.regs.count
+    const irq_count = p.irqs.count
+    periphs.names.push(p.name)
+    periphs.base_addresses.push(p.base_address)
+    periphs.descriptions.push(p.description)
+    periphs.derived_from.push(p.derived_from)
+    periphs.register_counts.push(reg_count)
+    periphs.interrupt_counts.push(irq_count)
+    periphs.count = periphs.count + 1
+    next.peripherals = periphs
+    return next
+}
+
+pub fn svd_peripheral_add_register(p: SvdPeripheral, reg: &SvdRegister) SvdPeripheral {
+    var next = p
+    var regs = next.regs
+    regs.names.push(reg.name)
+    regs.offsets.push(reg.offset)
+    regs.sizes.push(reg.size)
+    regs.access_codes.push(svd_register_access_code(reg.access))
+    regs.count = regs.count + 1
+    next.regs = regs
+
+    var meta = next.reg_meta
+    meta.reset_values.push(reg.reset_value)
+    meta.modified_write_codes.push(svd_modified_write_code(reg.modified_write))
+    meta.read_action_codes.push(svd_read_action_code(reg.read_action))
+    meta.descriptions.push(reg.description)
+    meta.field_counts.push(reg.field_count)
+    next.reg_meta = meta
+    return next
+}
+
+pub fn svd_peripheral_add_field(p: SvdPeripheral, reg_index: i64, fld: &SvdField) SvdPeripheral {
+    var next = p
+    var fields = next.fields
+    fields.reg_indices.push(reg_index)
+    fields.names.push(fld.name)
+    fields.bit_offsets.push(fld.bit_offset)
+    fields.bit_widths.push(fld.bit_width)
+    fields.access_codes.push(svd_register_access_code(fld.access))
+    fields.descriptions.push(fld.description)
+    fields.enum_value_counts.push(fld.enum_value_count)
+    fields.count = fields.count + 1
+    next.fields = fields
+    return next
+}
+
+pub fn svd_peripheral_add_interrupt(p: SvdPeripheral, irq: &SvdInterrupt) SvdPeripheral {
+    var next = p
+    var irqs = next.irqs
+    irqs.names.push(irq.name)
+    irqs.values.push(irq.value)
+    irqs.descriptions.push(irq.description)
+    irqs.count = irqs.count + 1
+    next.irqs = irqs
+    return next
+}
+
+pub fn svd_device_peripheral_count(dev: &SvdDevice) i64 { return dev.peripherals.count }
+pub fn svd_device_name(dev: &SvdDevice) string { return dev.name }
+pub fn svd_peripheral_register_count(p: &SvdPeripheral) i64 { return p.regs.count }
+pub fn svd_peripheral_field_count(p: &SvdPeripheral) i64 { return p.fields.count }
+pub fn svd_peripheral_interrupt_count(p: &SvdPeripheral) i64 { return p.irqs.count }
+pub fn svd_register_field_count(reg: &SvdRegister) i64 { return reg.field_count }
+pub fn svd_peripheral_register_name(p: &SvdPeripheral, index: i64) string { return p.regs.names[index] }
+pub fn svd_peripheral_register_offset(p: &SvdPeripheral, index: i64) i64 { return p.regs.offsets[index] }
+pub fn svd_peripheral_register_size(p: &SvdPeripheral, index: i64) i64 { return p.regs.sizes[index] }
+pub fn svd_peripheral_register_access(p: &SvdPeripheral, index: i64) i64 { return p.regs.access_codes[index] }
+pub fn svd_peripheral_field_reg_index(p: &SvdPeripheral, index: i64) i64 { return p.fields.reg_indices[index] }
+pub fn svd_peripheral_field_name(p: &SvdPeripheral, index: i64) string { return p.fields.names[index] }
+pub fn svd_peripheral_field_bit_offset(p: &SvdPeripheral, index: i64) i64 { return p.fields.bit_offsets[index] }
+pub fn svd_peripheral_field_bit_width(p: &SvdPeripheral, index: i64) i64 { return p.fields.bit_widths[index] }
+pub fn svd_peripheral_field_access(p: &SvdPeripheral, index: i64) i64 { return p.fields.access_codes[index] }
+
+
+pub fn svd_register_access_code(access: RegisterAccess) i64 {
+    match access {
+        RegisterAccess.ReadOnly => { return 0 }
+        RegisterAccess.WriteOnly => { return 1 }
+        RegisterAccess.ReadWrite => { return 2 }
+    }
+}
+
+pub fn svd_modified_write_code(mode: ModifiedWrite) i64 {
+    match mode {
+        ModifiedWrite.Normal => { return 0 }
+        ModifiedWrite.OneToClear => { return 1 }
+        ModifiedWrite.OneToSet => { return 2 }
+        ModifiedWrite.OneToToggle => { return 3 }
+        ModifiedWrite.ZeroToClear => { return 4 }
+    }
+}
+
+pub fn svd_read_action_code(action: ReadAction) i64 {
+    match action {
+        ReadAction.Normal => { return 0 }
+        ReadAction.Clear => { return 1 }
+        ReadAction.Set => { return 2 }
+        ReadAction.Modify => { return 3 }
+    }
+}
+
+pub fn svd_register_access_name(access: RegisterAccess) string {
+    match access {
+        RegisterAccess.ReadOnly => { return "read-only" }
+        RegisterAccess.WriteOnly => { return "write-only" }
+        RegisterAccess.ReadWrite => { return "read-write" }
+    }
+}
+
+pub fn svd_modified_write_name(mode: ModifiedWrite) string {
+    match mode {
+        ModifiedWrite.Normal => { return "normal" }
+        ModifiedWrite.OneToClear => { return "one-to-clear" }
+        ModifiedWrite.OneToSet => { return "one-to-set" }
+        ModifiedWrite.OneToToggle => { return "one-to-toggle" }
+        ModifiedWrite.ZeroToClear => { return "zero-to-clear" }
+    }
+}
+
+pub fn svd_read_action_name(action: ReadAction) string {
+    match action {
+        ReadAction.Normal => { return "normal" }
+        ReadAction.Clear => { return "clear" }
+        ReadAction.Set => { return "set" }
+        ReadAction.Modify => { return "modify" }
+    }
+}
+
+pub fn svd_field_mask(bit_width: i64) i64 {
+    if bit_width <= 0 { return 0 }
+    if bit_width >= 64 { return -1 }
+    // 1 << 63 overflows i64; compute as (1<<62)-1 | (1<<62) | (1<<62) shifted
+    if bit_width == 63 { return 4611686018427387903 + 4611686018427387904 }
+    return (1 << bit_width) - 1
+}
+
+pub fn svd_field_shifted_mask(bit_offset: i64, bit_width: i64) i64 {
+    return svd_field_mask(bit_width) << bit_offset
+}
+
+pub fn svd_bit_range_text(bit_offset: i64, bit_width: i64) string {
+    const start = __vela_i64_to_string(bit_offset)
+    const end = __vela_i64_to_string(bit_offset + bit_width - 1)
+    const inner = __vela_string_concat(start, __vela_string_concat(":", end))
+    return __vela_string_concat("[", __vela_string_concat(inner, "]"))
+}
+
+pub fn svd_field_bit_range(fld: &SvdField) string {
+    return svd_bit_range_text(fld.bit_offset, fld.bit_width)
+}
+
+test "svd type helpers" {
+    assert_eq(svd_register_access_name(RegisterAccess.ReadWrite) == "read-write", true)
+    assert_eq(svd_modified_write_name(ModifiedWrite.OneToClear) == "one-to-clear", true)
+    assert_eq(svd_read_action_name(ReadAction.Modify) == "modify", true)
+    assert_eq(svd_field_mask(4), 15)
+    assert_eq(svd_field_mask(0), 0)
+    assert_eq(svd_field_mask(63), 9223372036854775807)
+    assert_eq(svd_field_mask(64), -1)
+    assert_eq(svd_field_shifted_mask(4, 4), 240)
+}

@@ -1321,6 +1321,11 @@ genrule(
     visibility = ["//visibility:public"],
 )
 
+exports_files([
+    "src/tools/svd/svd_types.vl",
+    "src/tools/svd/svd_codegen.vl",
+])
+
 # ============================================================
 # Cross-compilation runtime files (M7)
 # ============================================================
