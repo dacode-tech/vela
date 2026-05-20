@@ -514,13 +514,24 @@ pub fn emit_defer_cleanup(ctx: &mut CodegenCtx, ret_val: u64) void {
             var tag: u64 = 0
             if abi_is_typed() != 0 and fn_ret_is_ptr {
                 // Typed ABI + function returns ptr (enum struct): tag is first byte
-                const rv_ptr = LLVMBuildIntToPtr(ctx.builder, ret_val, ctx.ty_ptr, "rv.ptr")
+                var rv_ptr: u64 = 0
+                if LLVMTypeOf(ret_val) == ctx.ty_ptr {
+                    rv_ptr = ret_val
+                } else {
+                    rv_ptr = LLVMBuildIntToPtr(ctx.builder, ret_val, ctx.ty_ptr, "rv.ptr")
+                }
                 const tag_i8 = LLVMBuildLoad2(ctx.builder, ctx.ty_i8, rv_ptr, "ed.tag.i8")
                 tag = LLVMBuildZExt(ctx.builder, tag_i8, codegen_target_ty_size(ctx), "ed.tag")
             } else {
                 // Non-enum or i64 ABI: safe mask-based tag extraction
                 const mask = LLVMConstInt(codegen_target_ty_size(ctx), 255, 0)
-                tag = LLVMBuildAnd(ctx.builder, ret_val, mask, "errtag")
+                var and_subj: u64 = 0
+                if LLVMTypeOf(ret_val) == ctx.ty_ptr {
+                    and_subj = LLVMBuildPtrToInt(ctx.builder, ret_val, codegen_target_ty_size(ctx), "rv.int")
+                } else {
+                    and_subj = ret_val
+                }
+                tag = LLVMBuildAnd(ctx.builder, and_subj, mask, "errtag")
             }
             const zero = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
             const cond = LLVMBuildICmp(ctx.builder, 33, tag, zero, "iserr")

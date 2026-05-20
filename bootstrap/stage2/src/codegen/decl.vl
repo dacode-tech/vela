@@ -425,6 +425,10 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
                 if actual_ret_is_ptr and typed_ret == ret_val {
                     typed_ret = LLVMBuildIntToPtr(ctx.builder, ret_val, ctx.ty_ptr, "ret.ptr")
                 }
+                // Reverse: function returns i64 but value is ptr → ptrtoint
+                if actual_ret_is_ptr == false and LLVMTypeOf(typed_ret) == ctx.ty_ptr {
+                    typed_ret = LLVMBuildPtrToInt(ctx.builder, typed_ret, codegen_target_ty_size(ctx), "ret.int")
+                }
                 LLVMBuildRet(ctx.builder, typed_ret)
             } else {
                 LLVMBuildRet(ctx.builder, ret_val)

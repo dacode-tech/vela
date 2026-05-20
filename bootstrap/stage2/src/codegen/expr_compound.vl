@@ -138,10 +138,15 @@ pub fn codegen_if(ctx: &mut CodegenCtx, e: &IfExpr) u64 {
     // Then block
     LLVMPositionBuilderAtEnd(ctx.builder, then_bb)
     push_scope(ctx)
-    const then_val = codegen_block(ctx, &e.then_block)
+    var then_val = codegen_block(ctx, &e.then_block)
     pop_scope(ctx)
     const then_exit_bb = LLVMGetInsertBlock(ctx.builder)
     const then_has_term = LLVMGetBasicBlockTerminator(then_exit_bb) != 0
+    // Convert ptr→i64 for phi compatibility BEFORE adding branch terminator
+    // Only if the block hasn't already terminated (return/break)
+    if not then_has_term and then_val != 0 and LLVMTypeOf(then_val) == ctx.ty_ptr {
+        then_val = LLVMBuildPtrToInt(ctx.builder, then_val, codegen_target_ty_size(ctx), "then.int")
+    }
     if not then_has_term {
         LLVMBuildBr(ctx.builder, merge_bb)
     }
@@ -157,6 +162,10 @@ pub fn codegen_if(ctx: &mut CodegenCtx, e: &IfExpr) u64 {
     }
     const else_exit_bb = LLVMGetInsertBlock(ctx.builder)
     const else_has_term = LLVMGetBasicBlockTerminator(else_exit_bb) != 0
+    // Convert ptr→i64 for phi compatibility BEFORE adding branch terminator
+    if not else_has_term and else_val != 0 and LLVMTypeOf(else_val) == ctx.ty_ptr {
+        else_val = LLVMBuildPtrToInt(ctx.builder, else_val, codegen_target_ty_size(ctx), "else.int")
+    }
     if not else_has_term {
         LLVMBuildBr(ctx.builder, merge_bb)
     }

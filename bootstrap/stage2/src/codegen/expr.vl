@@ -507,27 +507,27 @@ fn codegen_binary(ctx: &mut CodegenCtx, e: &BinaryExpr) u64 {
             if expr_is_float(ctx, &e.left) or expr_is_float(ctx, &e.right) {
                 return float_binop(ctx, lhs, rhs, 0)
             }
-            return LLVMBuildAdd(b, lhs, rhs, "add")
+            return LLVMBuildAdd(b, icmp_ensure_lhs_int(ctx, lhs), icmp_ensure_rhs_int(ctx, rhs), "add")
         }
         TokenKind.Minus => {
             if expr_is_float(ctx, &e.left) or expr_is_float(ctx, &e.right) {
                 return float_binop(ctx, lhs, rhs, 1)
             }
-            return LLVMBuildSub(b, lhs, rhs, "sub")
+            return LLVMBuildSub(b, icmp_ensure_lhs_int(ctx, lhs), icmp_ensure_rhs_int(ctx, rhs), "sub")
         }
         TokenKind.Star => {
             if expr_is_float(ctx, &e.left) or expr_is_float(ctx, &e.right) {
                 return float_binop(ctx, lhs, rhs, 2)
             }
-            return LLVMBuildMul(b, lhs, rhs, "mul")
+            return LLVMBuildMul(b, icmp_ensure_lhs_int(ctx, lhs), icmp_ensure_rhs_int(ctx, rhs), "mul")
         }
         TokenKind.Slash => {
             if expr_is_float(ctx, &e.left) or expr_is_float(ctx, &e.right) {
                 return float_binop(ctx, lhs, rhs, 3)
             }
-            return LLVMBuildSDiv(b, lhs, rhs, "div")
+            return LLVMBuildSDiv(b, icmp_ensure_lhs_int(ctx, lhs), icmp_ensure_rhs_int(ctx, rhs), "div")
         }
-        TokenKind.Percent => { return LLVMBuildSRem(b, lhs, rhs, "rem") }
+        TokenKind.Percent => { return LLVMBuildSRem(b, icmp_ensure_lhs_int(ctx, lhs), icmp_ensure_rhs_int(ctx, rhs), "rem") }
         TokenKind.Amp => { return LLVMBuildAnd(b, icmp_ensure_lhs_int(ctx, lhs), icmp_ensure_rhs_int(ctx, rhs), "and") }
         TokenKind.Pipe => { return LLVMBuildOr(b, icmp_ensure_lhs_int(ctx, lhs), icmp_ensure_rhs_int(ctx, rhs), "or") }
         TokenKind.Caret => { return LLVMBuildXor(b, icmp_ensure_lhs_int(ctx, lhs), icmp_ensure_rhs_int(ctx, rhs), "xor") }

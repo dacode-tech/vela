@@ -212,7 +212,10 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                             return LLVMConstInt(codegen_target_ty_size(ctx), tag, 0)
                         }
                         // Single-payload: pack as (payload << 8) | tag
-                        const payload = codegen_expr(ctx, &args[0])
+                        var payload = codegen_expr(ctx, &args[0])
+                        if LLVMTypeOf(payload) == ctx.ty_ptr {
+                            payload = LLVMBuildPtrToInt(ctx.builder, payload, codegen_target_ty_size(ctx), "pay.int")
+                        }
                         const tag_val = LLVMConstInt(codegen_target_ty_size(ctx), tag, 0)
                         const eight = LLVMConstInt(codegen_target_ty_size(ctx), 8, 0)
                         const shifted = LLVMBuildShl(ctx.builder, payload, eight, "shl")
@@ -255,7 +258,10 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                                 const ctor_ty = LLVMFunctionType(codegen_target_ty_size(ctx), 0, 0, 0)
                                 var no_args = List<u64>.new()
                                 const tag_val = vela_build_call(ctx.builder, ctor_ty, qfn, no_args, "tag")
-                                const payload = codegen_expr(ctx, &e.args[0])
+                                var payload = codegen_expr(ctx, &e.args[0])
+                                if LLVMTypeOf(payload) == ctx.ty_ptr {
+                                    payload = LLVMBuildPtrToInt(ctx.builder, payload, codegen_target_ty_size(ctx), "pay.int")
+                                }
                                 const eight = LLVMConstInt(codegen_target_ty_size(ctx), 8, 0)
                                 const shifted = LLVMBuildShl(ctx.builder, payload, eight, "shl")
                                 return LLVMBuildOr(ctx.builder, shifted, tag_val, "enum")
@@ -344,7 +350,10 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                             const ctor_ty = LLVMFunctionType(codegen_target_ty_size(ctx), 0, 0, 0)
                             var no_args = List<u64>.new()
                             const tag_val = vela_build_call(ctx.builder, ctor_ty, ctor_fn, no_args, "tag")
-                            const payload = codegen_expr(ctx, &e.args[0])
+                            var payload = codegen_expr(ctx, &e.args[0])
+                            if LLVMTypeOf(payload) == ctx.ty_ptr {
+                                payload = LLVMBuildPtrToInt(ctx.builder, payload, codegen_target_ty_size(ctx), "pay.int")
+                            }
                             const eight = LLVMConstInt(codegen_target_ty_size(ctx), 8, 0)
                             const shifted = LLVMBuildShl(ctx.builder, payload, eight, "shl")
                             return LLVMBuildOr(ctx.builder, shifted, tag_val, "enum")

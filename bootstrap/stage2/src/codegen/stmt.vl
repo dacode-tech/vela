@@ -322,20 +322,29 @@ fn codegen_const_decl(ctx: &mut CodegenCtx, s: &ConstDeclStmt) u64 {
 
 fn apply_compound_op(ctx: &mut CodegenCtx, op: u64, lhs: u64, rhs: u64) u64 {
     const b = ctx.builder
-    match op {
-        TokenKind.PlusEq => { return LLVMBuildAdd(b, lhs, rhs, "addaug") }
-        TokenKind.MinusEq => { return LLVMBuildSub(b, lhs, rhs, "subaug") }
-        TokenKind.StarEq => { return LLVMBuildMul(b, lhs, rhs, "mulaug") }
-        TokenKind.SlashEq => { return LLVMBuildSDiv(b, lhs, rhs, "divaug") }
-        TokenKind.PercentEq => { return LLVMBuildSRem(b, lhs, rhs, "remaug") }
-        TokenKind.AmpEq => { return LLVMBuildAnd(b, lhs, rhs, "andaug") }
-        TokenKind.PipeEq => { return LLVMBuildOr(b, lhs, rhs, "oraug") }
-        TokenKind.CaretEq => { return LLVMBuildXor(b, lhs, rhs, "xoraug") }
-        TokenKind.ShlEq => { return LLVMBuildShl(b, lhs, rhs, "shlaug") }
-        TokenKind.ShrEq => { return LLVMBuildAShr(b, lhs, rhs, "shraug") }
-        _ => { return rhs }
+    // Ensure operands are i64 (typed-ABI may produce ptr values)
+    var l = lhs
+    if LLVMTypeOf(l) == ctx.ty_ptr {
+        l = LLVMBuildPtrToInt(b, l, codegen_target_ty_size(ctx), "aug.l")
     }
-    return rhs
+    var r = rhs
+    if LLVMTypeOf(r) == ctx.ty_ptr {
+        r = LLVMBuildPtrToInt(b, r, codegen_target_ty_size(ctx), "aug.r")
+    }
+    match op {
+        TokenKind.PlusEq => { return LLVMBuildAdd(b, l, r, "addaug") }
+        TokenKind.MinusEq => { return LLVMBuildSub(b, l, r, "subaug") }
+        TokenKind.StarEq => { return LLVMBuildMul(b, l, r, "mulaug") }
+        TokenKind.SlashEq => { return LLVMBuildSDiv(b, l, r, "divaug") }
+        TokenKind.PercentEq => { return LLVMBuildSRem(b, l, r, "remaug") }
+        TokenKind.AmpEq => { return LLVMBuildAnd(b, l, r, "andaug") }
+        TokenKind.PipeEq => { return LLVMBuildOr(b, l, r, "oraug") }
+        TokenKind.CaretEq => { return LLVMBuildXor(b, l, r, "xoraug") }
+        TokenKind.ShlEq => { return LLVMBuildShl(b, l, r, "shlaug") }
+        TokenKind.ShrEq => { return LLVMBuildAShr(b, l, r, "shraug") }
+        _ => { return r }
+    }
+    return r
 }
 
 fn is_compound_assign(op: u64) u64 {
@@ -633,6 +642,10 @@ fn codegen_return(ctx: &mut CodegenCtx, s: &ReturnStmt) u64 {
                     // Only inttoptr if the actual LLVM function return type IS ptr
                     if actual_ret_is_ptr and typed_rv == rv {
                         typed_rv = LLVMBuildIntToPtr(ctx.builder, rv, ctx.ty_ptr, "ret.ptr")
+                    }
+                    // Reverse: function returns i64 but value is ptr → ptrtoint
+                    if actual_ret_is_ptr == false and LLVMTypeOf(typed_rv) == ctx.ty_ptr {
+                        typed_rv = LLVMBuildPtrToInt(ctx.builder, typed_rv, codegen_target_ty_size(ctx), "ret.int")
                     }
                     LLVMBuildRet(ctx.builder, typed_rv)
                 }

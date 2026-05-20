@@ -381,7 +381,13 @@ impl Parser {
                     type_expr: field_type,
                     default_value: default_value,
                 })
-                self.expect_newline()
+                // Accept optional trailing comma (e.g. `x: i64,`)
+                if self.check(TokenKind.Comma) {
+                    self.advance()
+                    self.skip_newlines()
+                } else {
+                    self.expect_newline()
+                }
             } else {
                 self.error(self.cur_pos(), "expected struct field or method")
                 while not self.at_end() and not self.check(TokenKind.Newline) and not self.check(TokenKind.RBrace) and not self.is_decl_start() {
@@ -497,7 +503,13 @@ impl Parser {
                 self.expect(TokenKind.RParen)
             }
             variants.push(VariantDecl{ name: variant_name, pos: variant_pos, types: types })
-            self.expect_newline()
+            // Accept optional trailing comma (e.g. `Red,`)
+            if self.check(TokenKind.Comma) {
+                self.advance()
+                self.skip_newlines()
+            } else {
+                self.expect_newline()
+            }
 
             if self.pos == before {
                 self.error(self.cur_pos(), "enum parser made no progress")

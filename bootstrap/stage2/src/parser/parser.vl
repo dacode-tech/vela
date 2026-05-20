@@ -165,7 +165,8 @@ pub struct Parser {
             }
             return
         }
-        self.error(self.cur_pos(), "expected newline or }, got {token_name(self.cur_kind())}")
+        const tname: string = token_name(self.cur_kind())
+        self.error(self.cur_pos(), __vela_string_concat("expected newline or }, got ", tname))
     }
 
     fn at_end(self: &Parser) bool {
@@ -174,7 +175,8 @@ pub struct Parser {
 
     fn error(self: &mut Parser, pos: Pos, msg: string) void {
         self.num_errors += 1
-        const formatted = "{pos.format()}: error: {msg}"
+        const loc: string = pos.format()
+        const formatted = __vela_string_concat(__vela_string_concat(loc, ": error: "), msg)
         self.errors.push(formatted)
         eprintln(formatted)
     }

@@ -1225,7 +1225,7 @@ vela_library(
     name = "selfcompile_ll",
     srcs = glob(
         ["src/**/*.vl"],
-        exclude = ["src/main.vl", "src/stdlib/prof_accum.vl", "src/stdlib/prof_pprof.vl", "src/stdlib/prof_cli.vl", "src/stdlib/prof_alloc.vl", "src/stdlib/prof_effects.vl"] + _JSON_TIER_EXCLUDE,
+        exclude = ["src/main.vl", "src/stdlib/tui/backend_ncurses.vl", "src/stdlib/tui/backend_ansi.vl", "src/stdlib/tui/buffer.vl", "src/stdlib/tui/menu.vl", "src/stdlib/tui/dialog.vl", "src/stdlib/tui/app.vl", "src/stdlib/tui/menuconfig.vl", "src/stdlib/prof_accum.vl", "src/stdlib/prof_pprof.vl", "src/stdlib/prof_cli.vl", "src/stdlib/prof_alloc.vl", "src/stdlib/prof_effects.vl"] + _JSON_TIER_EXCLUDE,
     ) + ["src/main.vl"] + _JSON_TIER_SRCS,
     compiler = ":velac2",
     # P-LIVE-050 Phase 5: single-file fatality is now on by default in
@@ -1259,7 +1259,7 @@ vela_archive(
 
 vela_ll_binary(
     name = "velac2_self",
-    srcs = [":selfcompile_injected"],
+    srcs = [":selfcompile_injected", ":simd_intrinsics_ll", ":json_pool_write_ll"],
     linker_flags = [
         "-lc",
     ],
@@ -1280,7 +1280,7 @@ vela_library(
     name = "v3_ll",
     srcs = glob(
         ["src/**/*.vl"],
-        exclude = ["src/main.vl", "src/stdlib/prof_accum.vl", "src/stdlib/prof_pprof.vl", "src/stdlib/prof_cli.vl", "src/stdlib/prof_alloc.vl", "src/stdlib/prof_effects.vl"] + _JSON_TIER_EXCLUDE,
+        exclude = ["src/main.vl", "src/stdlib/tui/backend_ncurses.vl", "src/stdlib/tui/backend_ansi.vl", "src/stdlib/tui/buffer.vl", "src/stdlib/tui/menu.vl", "src/stdlib/tui/dialog.vl", "src/stdlib/tui/app.vl", "src/stdlib/tui/menuconfig.vl", "src/stdlib/prof_accum.vl", "src/stdlib/prof_pprof.vl", "src/stdlib/prof_cli.vl", "src/stdlib/prof_alloc.vl", "src/stdlib/prof_effects.vl"] + _JSON_TIER_EXCLUDE,
     ) + ["src/main.vl"] + _JSON_TIER_SRCS,
     compiler = ":velac2_self",
     tags = ["manual"],
@@ -1296,7 +1296,7 @@ vela_inject_declarations(
 
 vela_ll_binary(
     name = "velac2_v3",
-    srcs = [":v3_injected"],
+    srcs = [":v3_injected", ":simd_intrinsics_ll", ":json_pool_write_ll"],
     linker_flags = [
         "-lc",
     ],

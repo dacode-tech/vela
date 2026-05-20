@@ -229,12 +229,24 @@ pub fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
         } else {
             // Pure-tag enum or no payload: mask approach
             const mask = LLVMConstInt(codegen_target_ty_size(ctx), 255, 0)
-            tag = LLVMBuildAnd(b, subject, mask, "tag")
+            var tag_subj: u64 = 0
+            if LLVMTypeOf(subject) == ctx.ty_ptr {
+                tag_subj = LLVMBuildPtrToInt(b, subject, codegen_target_ty_size(ctx), "subj.int")
+            } else {
+                tag_subj = subject
+            }
+            tag = LLVMBuildAnd(b, tag_subj, mask, "tag")
         }
     } else {
         // Pure-tag or non-typed: existing mask approach
         const mask = LLVMConstInt(codegen_target_ty_size(ctx), 255, 0)
-        tag = LLVMBuildAnd(b, subject, mask, "tag")
+        var tag_subj2: u64 = 0
+        if LLVMTypeOf(subject) == ctx.ty_ptr {
+            tag_subj2 = LLVMBuildPtrToInt(b, subject, codegen_target_ty_size(ctx), "subj.int")
+        } else {
+            tag_subj2 = subject
+        }
+        tag = LLVMBuildAnd(b, tag_subj2, mask, "tag")
     }
 
     const merge_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "match.end")
@@ -381,8 +393,13 @@ pub fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
                 if is_payload_enum {
                     // Typed ABI: extract payload via GEP
                     const e_ty = ctx.lookup_enum_llvm_type(pat_enum_type)
-                    // Subject may be i64; convert to ptr for GEP
-                    const subj_ptr = LLVMBuildIntToPtr(b, subject, ctx.ty_ptr, "subj.ptr2")
+                    // Subject may be i64 or ptr; convert to ptr for GEP
+                    var subj_ptr: u64 = 0
+                    if LLVMTypeOf(subject) == ctx.ty_ptr {
+                        subj_ptr = subject
+                    } else {
+                        subj_ptr = LLVMBuildIntToPtr(b, subject, ctx.ty_ptr, "subj.ptr2")
+                    }
                     const pay_gep = vela_build_struct_gep(b, e_ty, subj_ptr, 1, "pay.ptr")
                     const payload = LLVMBuildLoad2(b, codegen_target_ty_size(ctx), pay_gep, "payload")
                     var pt = ctx.lookup_enum_payload_type(pat_enum_type, pat_variant_name)
@@ -390,7 +407,13 @@ pub fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
                 } else {
                     // Non-typed: existing shift approach
                     const eight = LLVMConstInt(codegen_target_ty_size(ctx), 8, 0)
-                    const payload = LLVMBuildAShr(b, subject, eight, "payload")
+                    var shift_subj: u64 = 0
+                    if LLVMTypeOf(subject) == ctx.ty_ptr {
+                        shift_subj = LLVMBuildPtrToInt(b, subject, codegen_target_ty_size(ctx), "subj.int2")
+                    } else {
+                        shift_subj = subject
+                    }
+                    const payload = LLVMBuildAShr(b, shift_subj, eight, "payload")
                     var pt = ctx.lookup_enum_payload_type(pat_enum_type, pat_variant_name)
                     define_sym_typed(ctx, payload_name, payload, false, pt)
                 }
@@ -404,7 +427,11 @@ pub fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
 
             if not has_term {
                 if body_val != 0 {
-                    LLVMBuildStore(b, body_val, result_ptr)
+                    var store_val = body_val
+                    if LLVMTypeOf(store_val) == ctx.ty_ptr {
+                        store_val = LLVMBuildPtrToInt(b, store_val, codegen_target_ty_size(ctx), "arm.int")
+                    }
+                    LLVMBuildStore(b, store_val, result_ptr)
                 }
                 LLVMBuildBr(b, merge_bb)
             }

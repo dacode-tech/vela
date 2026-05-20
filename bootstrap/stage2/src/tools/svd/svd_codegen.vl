@@ -32,12 +32,12 @@ pub fn svd_gen_register(reg_name: string, reg_offset: i64, reg_size: i64, reg_ac
     const width_name = svd_width_name(reg_size)
     const offset_text = __vela_i64_to_string(reg_offset)
     if reg_access != 1 {
-        out = cat5(out, "pub fn ", reg_name, "_read(base: i64) i64 {\n    return volatile_load_", width_name)
-        out = cat4(out, "(base + ", offset_text, ")\n}\n\n")
+        out = cat5(out, "pub fn ", reg_name, "_read(base: i64) i64 \{\n    return volatile_load_", width_name)
+        out = cat4(out, "(base + ", offset_text, ")\n\}\n\n")
     }
     if reg_access != 0 {
-        out = cat5(out, "pub fn ", reg_name, "_write(base: i64, value: i64) void {\n    volatile_store_", width_name)
-        out = cat4(out, "(base + ", offset_text, ", value)\n}\n\n")
+        out = cat5(out, "pub fn ", reg_name, "_write(base: i64, value: i64) void \{\n    volatile_store_", width_name)
+        out = cat4(out, "(base + ", offset_text, ", value)\n\}\n\n")
     }
     return out
 }
@@ -70,22 +70,22 @@ fn gen_named_field(name: string, bit_offset: i64, bit_width: i64, access: i64) s
     var out = ""
 
     if access != 1 {
-        out = cat5(out, "pub fn ", getter_name, "(reg_val: i64) i64 {\n    return (reg_val >> ", shift_text)
-        out = cat4(out, ") & ", low_mask_text, "\n}\n\n")
+        out = cat5(out, "pub fn ", getter_name, "(reg_val: i64) i64 \{\n    return (reg_val >> ", shift_text)
+        out = cat4(out, ") & ", low_mask_text, "\n\}\n\n")
     }
     if access != 0 {
-        out = cat5(out, "pub fn ", setter_name, "(reg_val: i64, field_val: i64) i64 {\n    const mask = ", shifted_mask_text)
+        out = cat5(out, "pub fn ", setter_name, "(reg_val: i64, field_val: i64) i64 \{\n    const mask = ", shifted_mask_text)
         out = cat2(out, "\n")
         out = cat3(out, "    return (reg_val & ", clear_mask_text)
         out = cat5(out, ") | ((field_val & ", low_mask_text, ") << ", shift_text)
-        out = cat2(out, ")\n}\n\n")
+        out = cat2(out, ")\n\}\n\n")
     }
     return out
 }
 
 fn svd_gen_struct_block(name: string, base_address: i64) string {
-    var out = cat3("pub struct ", name, " {\n")
-    out = cat2(out, "    base: u32\n}\n\n")
+    var out = cat3("pub struct ", name, " \{\n")
+    out = cat2(out, "    base: u32\n\}\n\n")
     out = cat3(out, "pub const ", svd_upper_ident(name))
     out = cat4(out, "_BASE: i64 = ", __vela_i64_to_string(base_address), "\n\n")
     return out
