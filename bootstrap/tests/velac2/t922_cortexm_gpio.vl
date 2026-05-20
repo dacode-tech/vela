@@ -1,0 +1,56 @@
+// t922_cortexm_gpio.vl — C6: Cortex-M style GPIO MMIO verification.
+//
+// Uses a bare-metal ARM target to verify that register-style MMIO helpers
+// compile and produce the expected IR symbols.
+
+fn println(s: string) void
+
+const GPIOA_BASE: i64 = 1073872896
+const GPIO_MODER_OFFSET: i64 = 0
+const GPIO_BSRR_OFFSET: i64 = 24
+
+fn volatile_read32(addr: i64) i64 {
+    return addr
+}
+
+fn volatile_write32(addr: i64, value: i64) void {
+    const _sink = addr + value
+}
+
+fn gpio_set_output(base: i64, pin: i64) void {
+    const moder_addr = base + GPIO_MODER_OFFSET
+    const shift = pin * 2
+    const mode_mask = 3 << shift
+    const current = volatile_read32(moder_addr)
+    const cleared = current & (~mode_mask)
+    const output_mode = 1 << shift
+    volatile_write32(moder_addr, cleared | output_mode)
+}
+
+fn gpio_toggle_pin(base: i64, pin: i64, state: i64) void {
+    const bsrr_addr = base + GPIO_BSRR_OFFSET
+    if state != 0 {
+        volatile_write32(bsrr_addr, 1 << pin)
+    } else {
+        volatile_write32(bsrr_addr, 1 << (pin + 16))
+    }
+}
+
+fn blinky_init() void {
+    gpio_set_output(GPIOA_BASE, 5)
+}
+
+fn blinky_on() void {
+    gpio_toggle_pin(GPIOA_BASE, 5, 1)
+}
+
+fn blinky_off() void {
+    gpio_toggle_pin(GPIOA_BASE, 5, 0)
+}
+
+fn main() void {
+    blinky_init()
+    blinky_on()
+    blinky_off()
+    println("gpio-done")
+}

@@ -1,0 +1,42 @@
+// t921_wasm_memory.vl — C5: WASM linear memory model verification.
+//
+// Verifies that wasm32 target compilation succeeds and emits the expected
+// memory-oriented helper functions in IR.
+
+fn println(s: string) void
+
+fn wasm_arena_try_alloc(current_pages: i64, max_pages: i64, request_pages: i64) i64 {
+    const new_total = current_pages + request_pages
+    if new_total > max_pages {
+        return -1
+    }
+    return current_pages * 65536
+}
+
+fn wasm_can_grow(current_pages: i64, max_pages: i64, needed_pages: i64) i64 {
+    if needed_pages <= 0 { return 1 }
+    if current_pages + needed_pages > max_pages { return 0 }
+    return 1
+}
+
+fn wasm_pages_for_bytes(size: i64) i64 {
+    return (size + 65535) / 65536
+}
+
+fn wasm_alloc_or_oom(pages_used: i64, pages_max: i64, size: i64) i64 {
+    const pages_needed = wasm_pages_for_bytes(size)
+    if wasm_can_grow(pages_used, pages_max, pages_needed) == 0 {
+        return -1
+    }
+    return wasm_arena_try_alloc(pages_used, pages_max, pages_needed)
+}
+
+fn main() void {
+    const ok = wasm_alloc_or_oom(1, 256, 4096)
+    const fail = wasm_alloc_or_oom(255, 256, 131072)
+    if ok >= 0 {
+        if fail == -1 {
+            println("wasm-mem-done")
+        }
+    }
+}

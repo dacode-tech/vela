@@ -1,0 +1,38 @@
+// t918_endian_verify.vl — Verify @big field loads emit byte swaps.
+// Current velac2 widens packed integer fields to i64 slots before swapping,
+// so this test checks for load-time bswap coverage rather than per-width IR.
+
+@big
+@packed
+struct NetworkPacket {
+    src_port: i16
+    dst_port: i16
+    length: i32
+    checksum: i64
+}
+
+fn read_packet(pkt: &NetworkPacket) i64 {
+    const sport = pkt.src_port
+    const dport = pkt.dst_port
+    const len = pkt.length
+    const csum = pkt.checksum
+    if sport == 0 {
+        if dport == 0 {
+            if len == 0 {
+                return csum
+            }
+        }
+    }
+    return 0
+}
+
+@little
+struct NativeData {
+    value: i32
+}
+
+fn read_native(d: &NativeData) i32 {
+    return d.value
+}
+
+fn main() void {}

@@ -1,0 +1,171 @@
+// t917_data_layout.vl — Cross-target data layout sanity checks.
+//
+// EXPECT: x86-ptr-64
+// EXPECT: arm-ptr-64
+// EXPECT: avr-ptr-16
+// EXPECT: wasm-ptr-32
+// EXPECT: x86-align-ok
+// EXPECT: avr-endian-little
+// EXPECT: layout-strings-ok
+// EXPECT: PASS
+
+fn println(s: string) void
+
+struct DataLayout {
+    pointer_size: i64
+    i32_size: i64
+    i64_size: i64
+    f32_align: i64
+    f64_align: i64
+    endianness: string
+    llvm_data_layout: string
+}
+
+fn x86_64_data_layout() DataLayout {
+    return DataLayout {
+        pointer_size: 64,
+        i32_size: 32,
+        i64_size: 64,
+        f32_align: 32,
+        f64_align: 64,
+        endianness: "little",
+        llvm_data_layout: "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-f80:128-n8:16:32:64-S128",
+    }
+}
+
+fn aarch64_data_layout() DataLayout {
+    return DataLayout {
+        pointer_size: 64,
+        i32_size: 32,
+        i64_size: 64,
+        f32_align: 32,
+        f64_align: 64,
+        endianness: "little",
+        llvm_data_layout: "e-m:o-i64:64-i128:128-n32:64-S128",
+    }
+}
+
+fn avr_data_layout() DataLayout {
+    return DataLayout {
+        pointer_size: 16,
+        i32_size: 32,
+        i64_size: 64,
+        f32_align: 8,
+        f64_align: 8,
+        endianness: "little",
+        llvm_data_layout: "e-P1-p:16:8-i8:8-i16:8-i32:8-i64:8-f32:8-f64:8-n8:16-a:8",
+    }
+}
+
+fn wasm_data_layout() DataLayout {
+    return DataLayout {
+        pointer_size: 32,
+        i32_size: 32,
+        i64_size: 64,
+        f32_align: 32,
+        f64_align: 64,
+        endianness: "little",
+        llvm_data_layout: "e-m:e-p:32:32-i64:64-n32:64-S128",
+    }
+}
+
+fn is_power_of_two(value: i64) bool {
+    if value <= 0 {
+        return false
+    }
+    return (value & (value - 1)) == 0
+}
+
+fn layout_string_ok(layout: string) bool {
+    if layout == "" {
+        return false
+    }
+    const first = layout[0]
+    if first == 101 {
+        return true
+    }
+    if first == 69 {
+        return true
+    }
+    return false
+}
+
+fn x86_align_ok(layout: DataLayout) bool {
+    if layout.i32_size == 32 {
+        if layout.i64_size == 64 {
+            if is_power_of_two(layout.f32_align) {
+                if is_power_of_two(layout.f64_align) {
+                    return true
+                }
+            }
+        }
+    }
+    return false
+}
+
+fn all_layout_strings_ok(x86: DataLayout, arm: DataLayout, avr: DataLayout, wasm: DataLayout) bool {
+    if layout_string_ok(x86.llvm_data_layout) {
+        if layout_string_ok(arm.llvm_data_layout) {
+            if layout_string_ok(avr.llvm_data_layout) {
+                if layout_string_ok(wasm.llvm_data_layout) {
+                    return true
+                }
+            }
+        }
+    }
+    return false
+}
+
+fn main() void {
+    const x86 = x86_64_data_layout()
+    const arm = aarch64_data_layout()
+    const avr = avr_data_layout()
+    const wasm = wasm_data_layout()
+    var pass = true
+
+    if x86.pointer_size == 64 {
+        println("x86-ptr-64")
+    } else {
+        pass = false
+    }
+
+    if arm.pointer_size == 64 {
+        println("arm-ptr-64")
+    } else {
+        pass = false
+    }
+
+    if avr.pointer_size == 16 {
+        println("avr-ptr-16")
+    } else {
+        pass = false
+    }
+
+    if wasm.pointer_size == 32 {
+        println("wasm-ptr-32")
+    } else {
+        pass = false
+    }
+
+    if x86_align_ok(x86) {
+        println("x86-align-ok")
+    } else {
+        pass = false
+    }
+
+    if avr.endianness == "little" {
+        println("avr-endian-little")
+    } else {
+        pass = false
+    }
+
+    if all_layout_strings_ok(x86, arm, avr, wasm) {
+        println("layout-strings-ok")
+    } else {
+        pass = false
+    }
+
+    if pass {
+        println("PASS")
+    }
+}

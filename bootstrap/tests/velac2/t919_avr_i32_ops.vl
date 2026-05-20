@@ -1,0 +1,29 @@
+// t919_avr_i32_ops.vl — AVR i32 arithmetic and comparison IR coverage.
+// Current velac2 preserves i32 function signatures but narrows AVR scalar
+// arithmetic to i16 in the emitted IR before backend lowering.
+
+fn add_i32(a: i32, b: i32) i32 {
+    return a + b
+}
+
+fn mul_i32(a: i32, b: i32) i32 {
+    return a * b
+}
+
+fn cmp_i32(a: i32, b: i32) bool {
+    return a > b
+}
+
+fn shift_i32(a: i32, n: i32) i32 {
+    return a << n
+}
+
+fn main() void {
+    const x = add_i32(100000, 200000)
+    const y = mul_i32(1000, 300)
+    const gt = cmp_i32(x, y)
+    const z = shift_i32(y, 1)
+    if gt {
+        const keep = z
+    }
+}

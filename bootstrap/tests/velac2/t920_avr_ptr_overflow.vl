@@ -1,0 +1,19 @@
+// t920_avr_ptr_overflow.vl — AVR pointer-width smoke test.
+// Documents current velac2 behavior: IR still uses i64 arithmetic while
+// AVR pointer-width lowering is deferred to LLVM backend selection.
+
+fn ptr_offset(base: i64, offset: i64) i64 {
+    return base + offset
+}
+
+fn array_index(arr_base: i64, index: i64) i64 {
+    return arr_base + index * 2
+}
+
+fn main() void {
+    const addr = ptr_offset(1024, 512)
+    const elem = array_index(256, 10)
+    if addr == elem {
+        const same = addr
+    }
+}
