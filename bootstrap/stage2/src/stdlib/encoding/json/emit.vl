@@ -4,6 +4,7 @@
 
 fn println(s: string) void
 fn __vela_string_concat(a: string, b: string) string
+fn __vela_f64_to_string(val: f64) string
 fn json_dq_char() string
 fn json_bs_char() string
 fn json_escape_string(input: string) string
@@ -338,6 +339,20 @@ pub fn json_build_raw(state: string, json: string) string {
         out = __vela_string_concat(out, ",")
     }
     out = __vela_string_concat(out, json)
+    const new_prefix = json_build_set_flag(prefix, 1)
+    return json_build_make(new_prefix, out)
+}
+
+pub fn json_build_float(state: string, val: f64) string {
+    const prefix = json_build_prefix(state)
+    const output = json_build_output(state)
+    const flag = json_build_comma_flag(prefix)
+    var out = output
+    if flag == 1 {
+        out = __vela_string_concat(out, ",")
+    }
+    const formatted = __vela_f64_to_string(val)
+    out = __vela_string_concat(out, formatted)
     const new_prefix = json_build_set_flag(prefix, 1)
     return json_build_make(new_prefix, out)
 }

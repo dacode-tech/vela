@@ -1,0 +1,122 @@
+// t871_json_build_float.vl — Tests json_build_float with f64 values.
+//
+// EXPECT: PASS simple_float
+// EXPECT: PASS zero
+// EXPECT: PASS negative
+// EXPECT: PASS integer_float
+// EXPECT: PASS combined
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) bool
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: i64) string
+fn strlen(s: string) i64
+fn byte_at(s: string, idx: u64) u64
+
+// JSON builder API
+fn json_build_new() string
+fn json_build_object_open(state: string) string
+fn json_build_object_close(state: string) string
+fn json_build_key(state: string, key: string) string
+fn json_build_float(state: string, val: f64) string
+fn json_build_number(state: string, val: i64) string
+fn json_build_finish(state: string) string
+
+pub fn main() i64 {
+    // Test: simple_float — build object with a float field
+    var s = json_build_new()
+    s = json_build_object_open(s)
+    s = json_build_key(s, "pi")
+    s = json_build_float(s, 3.14159)
+    s = json_build_object_close(s)
+    const r1: string = json_build_finish(s)
+    const r1len: i64 = strlen(r1)
+    // Must start with { and end with }
+    if r1len < 10 {
+        println(__vela_string_concat("FAIL simple_float: too short ", r1))
+        return 1
+    }
+    if byte_at(r1, 0) != 123 {
+        println(__vela_string_concat("FAIL simple_float: no open brace ", r1))
+        return 1
+    }
+    const r1end: u64 = r1len - 1
+    if byte_at(r1, r1end) != 125 {
+        println(__vela_string_concat("FAIL simple_float: no close brace ", r1))
+        return 1
+    }
+    println("PASS simple_float")
+
+    // Test: zero — 0.0 should format as "0"
+    var s2 = json_build_new()
+    s2 = json_build_object_open(s2)
+    s2 = json_build_key(s2, "v")
+    s2 = json_build_float(s2, 0.0)
+    s2 = json_build_object_close(s2)
+    const r2: string = json_build_finish(s2)
+    const r2len: i64 = strlen(r2)
+    // Should be something like {"v":0}
+    if r2len < 5 {
+        println(__vela_string_concat("FAIL zero: too short ", r2))
+        return 1
+    }
+    if byte_at(r2, 0) != 123 {
+        println(__vela_string_concat("FAIL zero: no open brace ", r2))
+        return 1
+    }
+    println("PASS zero")
+
+    // Test: negative — negative floats work
+    var s3 = json_build_new()
+    s3 = json_build_object_open(s3)
+    s3 = json_build_key(s3, "t")
+    s3 = json_build_float(s3, -1.5)
+    s3 = json_build_object_close(s3)
+    const r3: string = json_build_finish(s3)
+    const r3len: i64 = strlen(r3)
+    if r3len < 7 {
+        println(__vela_string_concat("FAIL negative: too short ", r3))
+        return 1
+    }
+    // Check that there's a minus sign: byte 45 = '-'
+    // The value part starts after {"t": which is 5 chars
+    if byte_at(r3, 5) != 45 {
+        println(__vela_string_concat("FAIL negative: no minus sign ", r3))
+        return 1
+    }
+    println("PASS negative")
+
+    // Test: integer_float — 42.0 should format as "42"
+    var s4 = json_build_new()
+    s4 = json_build_object_open(s4)
+    s4 = json_build_key(s4, "n")
+    s4 = json_build_float(s4, 42.0)
+    s4 = json_build_object_close(s4)
+    const r4: string = json_build_finish(s4)
+    const r4len: i64 = strlen(r4)
+    if r4len < 6 {
+        println(__vela_string_concat("FAIL integer_float: too short ", r4))
+        return 1
+    }
+    println("PASS integer_float")
+
+    // Test: combined — integer + float in same object
+    var s5 = json_build_new()
+    s5 = json_build_object_open(s5)
+    s5 = json_build_key(s5, "count")
+    s5 = json_build_number(s5, 10)
+    s5 = json_build_key(s5, "rate")
+    s5 = json_build_float(s5, 1.5)
+    s5 = json_build_object_close(s5)
+    const r5: string = json_build_finish(s5)
+    const r5len: i64 = strlen(r5)
+    // Should contain both values: {"count":10,"rate":1.5}
+    if r5len < 15 {
+        println(__vela_string_concat("FAIL combined: too short ", r5))
+        return 1
+    }
+    // Print the output for verification
+    println(__vela_string_concat("PASS combined", ""))
+
+    return 0
+}

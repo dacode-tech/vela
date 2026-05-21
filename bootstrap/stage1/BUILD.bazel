@@ -127,6 +127,7 @@ filegroup(
         "stdlib0/runtime/runtime_shims.ll",
         "stdlib0/runtime/args.ll",
         "stdlib0/runtime/string_ops.ll",
+        "stdlib0/runtime/f64_format.ll",
         "stdlib0/runtime/token_ctor_shims.ll",
         "stdlib0/runtime/enum_codec_shims.ll",
         "stdlib0/mem/arena_shims.ll",

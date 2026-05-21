@@ -1,0 +1,215 @@
+// stdlib/dual_buffer.vl -- Single-allocation bidirectional growable buffer.
+//
+// Memory layout:
+//   [0..front)         = front data (output, grows rightward)
+//   [front..cap-back)  = free space
+//   [cap-back..cap)    = back data (stack, grows leftward)
+//
+// When front meets back, the buffer doubles and back data relocates to new end.
+
+// ---------------------------------------------------------------------------
+// External declarations
+// ---------------------------------------------------------------------------
+
+fn __vela_malloc(size: i64) i64
+fn __vela_memcpy(dst: i64, src: i64, size: i64) i64
+fn __vela_store_byte(ptr: i64, offset: i64, val: i64) void
+fn __vela_load_byte(ptr: i64, offset: i64) i64
+fn __vela_store_i64(ptr: i64, offset: i64, val: i64) void
+fn __vela_load_i64(ptr: i64, offset: i64) i64
+fn __vela_raw_cstr(ptr: i64) string
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
+fn strlen(s: string) i64
+fn byte_at(s: string, idx: u64) u64
+fn println(s: string) void
+
+// ---------------------------------------------------------------------------
+// Struct
+// ---------------------------------------------------------------------------
+
+pub struct DualBuffer {
+    data: i64
+    capacity: i64
+    front: i64
+    back: i64
+}
+
+// ---------------------------------------------------------------------------
+// Internal helpers
+// ---------------------------------------------------------------------------
+
+fn dual_buf_round_up(n: i64) i64 {
+    var v = n - 1
+    v = v | (v >> 1)
+    v = v | (v >> 2)
+    v = v | (v >> 4)
+    v = v | (v >> 8)
+    v = v | (v >> 16)
+    v = v | (v >> 32)
+    return v + 1
+}
+
+// ---------------------------------------------------------------------------
+// Construction
+// ---------------------------------------------------------------------------
+
+pub fn dual_buf_new(initial_capacity: i64) DualBuffer {
+    var cap = initial_capacity
+    if cap < 64 {
+        cap = 64
+    }
+    cap = dual_buf_round_up(cap)
+    const ptr = __vela_malloc(cap)
+    return DualBuffer {
+        data: ptr,
+        capacity: cap,
+        front: 0,
+        back: 0,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Growth
+// ---------------------------------------------------------------------------
+
+pub fn dual_buf_ensure(buf: &mut DualBuffer, additional: i64) void {
+    const free = buf.capacity - buf.front - buf.back
+    if free >= additional {
+        return
+    }
+    // Calculate new capacity
+    var new_cap = buf.capacity * 2
+    const needed = buf.front + buf.back + additional
+    if new_cap < needed {
+        new_cap = dual_buf_round_up(needed)
+    }
+    // Allocate and copy
+    const new_data = __vela_malloc(new_cap)
+    // Copy front data: [0..front)
+    if buf.front > 0 {
+        __vela_memcpy(new_data, buf.data, buf.front)
+    }
+    // Copy back data: old[cap-back..cap) -> new[new_cap-back..new_cap)
+    if buf.back > 0 {
+        const old_back_start = buf.data + buf.capacity - buf.back
+        const new_back_start = new_data + new_cap - buf.back
+        __vela_memcpy(new_back_start, old_back_start, buf.back)
+    }
+    buf.data = new_data
+    buf.capacity = new_cap
+    return
+}
+
+// ---------------------------------------------------------------------------
+// Front operations (output)
+// ---------------------------------------------------------------------------
+
+pub fn dual_buf_write_byte(buf: &mut DualBuffer, b: i64) void {
+    dual_buf_ensure(buf, 1)
+    __vela_store_byte(buf.data, buf.front, b)
+    buf.front = buf.front + 1
+    return
+}
+
+pub fn dual_buf_write_bytes(buf: &mut DualBuffer, src: string) void {
+    const len = strlen(src)
+    if len == 0 {
+        return
+    }
+    dual_buf_ensure(buf, len)
+    for i in 0..len {
+        const b = byte_at(src, i)
+        __vela_store_byte(buf.data, buf.front, b)
+        buf.front = buf.front + 1
+    }
+    return
+}
+
+pub fn dual_buf_write_i64(buf: &mut DualBuffer, val: i64) void {
+    const s = __vela_i64_to_string(val)
+    dual_buf_write_bytes(buf, s)
+    return
+}
+
+// ---------------------------------------------------------------------------
+// Back operations (stack)
+// ---------------------------------------------------------------------------
+
+pub fn dual_buf_push_byte(buf: &mut DualBuffer, b: i64) void {
+    dual_buf_ensure(buf, 1)
+    buf.back = buf.back + 1
+    const offset = buf.capacity - buf.back
+    __vela_store_byte(buf.data, offset, b)
+    return
+}
+
+pub fn dual_buf_push_i64(buf: &mut DualBuffer, val: i64) void {
+    dual_buf_ensure(buf, 8)
+    buf.back = buf.back + 8
+    const offset = buf.capacity - buf.back
+    __vela_store_i64(buf.data, offset, val)
+    return
+}
+
+pub fn dual_buf_pop_byte(buf: &mut DualBuffer) i64 {
+    if buf.back == 0 {
+        return 0
+    }
+    const offset = buf.capacity - buf.back
+    const b = __vela_load_byte(buf.data, offset)
+    buf.back = buf.back - 1
+    return b
+}
+
+pub fn dual_buf_pop_i64(buf: &mut DualBuffer) i64 {
+    if buf.back < 8 {
+        return 0
+    }
+    const offset = buf.capacity - buf.back
+    const val = __vela_load_i64(buf.data, offset)
+    buf.back = buf.back - 8
+    return val
+}
+
+pub fn dual_buf_peek_byte(buf: &DualBuffer) i64 {
+    if buf.back == 0 {
+        return 0
+    }
+    const offset = buf.capacity - buf.back
+    return __vela_load_byte(buf.data, offset)
+}
+
+// ---------------------------------------------------------------------------
+// Query
+// ---------------------------------------------------------------------------
+
+pub fn dual_buf_capacity(buf: &DualBuffer) i64 {
+    return buf.capacity
+}
+
+pub fn dual_buf_front_len(buf: &DualBuffer) i64 {
+    return buf.front
+}
+
+pub fn dual_buf_back_len(buf: &DualBuffer) i64 {
+    return buf.back
+}
+
+pub fn dual_buf_remaining(buf: &DualBuffer) i64 {
+    return buf.capacity - buf.front - buf.back
+}
+
+// ---------------------------------------------------------------------------
+// Conversion
+// ---------------------------------------------------------------------------
+
+pub fn dual_buf_to_string(buf: &DualBuffer) string {
+    const len = buf.front
+    const result = __vela_malloc(len + 1)
+    if len > 0 {
+        __vela_memcpy(result, buf.data, len)
+    }
+    __vela_store_byte(result, len, 0)
+    return __vela_raw_cstr(result)
+}

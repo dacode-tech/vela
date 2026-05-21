@@ -1,0 +1,172 @@
+// t870_dual_buffer.vl — Tests DualBuffer front/back operations.
+//
+// EXPECT: PASS new_defaults
+// EXPECT: PASS write_byte
+// EXPECT: PASS write_bytes
+// EXPECT: PASS push_pop_byte
+// EXPECT: PASS push_pop_i64
+// EXPECT: PASS grow_on_demand
+// EXPECT: PASS to_string
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) bool
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: i64) string
+fn strlen(s: string) i64
+
+// DualBuffer API (linked from stdlib/dual_buffer.vl via stage2_lib)
+fn dual_buf_new(initial_capacity: i64) DualBuffer
+fn dual_buf_ensure(buf: &mut DualBuffer, additional: i64) void
+fn dual_buf_write_byte(buf: &mut DualBuffer, b: i64) void
+fn dual_buf_write_bytes(buf: &mut DualBuffer, src: string) void
+fn dual_buf_write_i64(buf: &mut DualBuffer, val: i64) void
+fn dual_buf_push_byte(buf: &mut DualBuffer, b: i64) void
+fn dual_buf_push_i64(buf: &mut DualBuffer, val: i64) void
+fn dual_buf_pop_byte(buf: &mut DualBuffer) i64
+fn dual_buf_pop_i64(buf: &mut DualBuffer) i64
+fn dual_buf_peek_byte(buf: &DualBuffer) i64
+fn dual_buf_capacity(buf: &DualBuffer) i64
+fn dual_buf_front_len(buf: &DualBuffer) i64
+fn dual_buf_back_len(buf: &DualBuffer) i64
+fn dual_buf_remaining(buf: &DualBuffer) i64
+fn dual_buf_to_string(buf: &DualBuffer) string
+
+pub fn main() i64 {
+    // Test: new_defaults
+    var buf = dual_buf_new(64)
+    if dual_buf_capacity(&buf) < 64 {
+        println("FAIL new_defaults: capacity too small")
+        return 1
+    }
+    if dual_buf_front_len(&buf) != 0 {
+        println("FAIL new_defaults: front not 0")
+        return 1
+    }
+    if dual_buf_back_len(&buf) != 0 {
+        println("FAIL new_defaults: back not 0")
+        return 1
+    }
+    println("PASS new_defaults")
+
+    // Test: write_byte
+    var buf2 = dual_buf_new(64)
+    dual_buf_write_byte(&mut buf2, 72)
+    dual_buf_write_byte(&mut buf2, 105)
+    if dual_buf_front_len(&buf2) != 2 {
+        println("FAIL write_byte: front_len")
+        return 1
+    }
+    const s1: string = dual_buf_to_string(&buf2)
+    if str_eq(s1, "Hi") == false {
+        println(__vela_string_concat("FAIL write_byte: got ", s1))
+        return 1
+    }
+    println("PASS write_byte")
+
+    // Test: write_bytes
+    var buf3 = dual_buf_new(64)
+    dual_buf_write_bytes(&mut buf3, "hello")
+    if dual_buf_front_len(&buf3) != 5 {
+        println("FAIL write_bytes: front_len")
+        return 1
+    }
+    const s2: string = dual_buf_to_string(&buf3)
+    if str_eq(s2, "hello") == false {
+        println(__vela_string_concat("FAIL write_bytes: got ", s2))
+        return 1
+    }
+    println("PASS write_bytes")
+
+    // Test: push_pop_byte
+    var buf4 = dual_buf_new(64)
+    dual_buf_push_byte(&mut buf4, 42)
+    dual_buf_push_byte(&mut buf4, 99)
+    if dual_buf_back_len(&buf4) != 2 {
+        println("FAIL push_pop_byte: back_len")
+        return 1
+    }
+    const peek_val = dual_buf_peek_byte(&buf4)
+    if peek_val != 99 {
+        println("FAIL push_pop_byte: peek")
+        return 1
+    }
+    const pop1 = dual_buf_pop_byte(&mut buf4)
+    if pop1 != 99 {
+        println("FAIL push_pop_byte: pop1")
+        return 1
+    }
+    const pop2 = dual_buf_pop_byte(&mut buf4)
+    if pop2 != 42 {
+        println("FAIL push_pop_byte: pop2")
+        return 1
+    }
+    if dual_buf_back_len(&buf4) != 0 {
+        println("FAIL push_pop_byte: back_len after")
+        return 1
+    }
+    println("PASS push_pop_byte")
+
+    // Test: push_pop_i64
+    var buf5 = dual_buf_new(64)
+    dual_buf_push_i64(&mut buf5, 123456789)
+    if dual_buf_back_len(&buf5) != 8 {
+        println("FAIL push_pop_i64: back_len")
+        return 1
+    }
+    const popped = dual_buf_pop_i64(&mut buf5)
+    if popped != 123456789 {
+        println(__vela_string_concat("FAIL push_pop_i64: got ", __vela_i64_to_string(popped)))
+        return 1
+    }
+    println("PASS push_pop_i64")
+
+    // Test: grow_on_demand
+    var buf6 = dual_buf_new(64)
+    // Write 60 bytes from front
+    for i in 0..60 {
+        dual_buf_write_byte(&mut buf6, 65)
+    }
+    // Push 10 bytes from back — this should trigger growth
+    for i in 0..10 {
+        dual_buf_push_byte(&mut buf6, 66)
+    }
+    if dual_buf_front_len(&buf6) != 60 {
+        println("FAIL grow_on_demand: front_len")
+        return 1
+    }
+    if dual_buf_back_len(&buf6) != 10 {
+        println("FAIL grow_on_demand: back_len")
+        return 1
+    }
+    if dual_buf_capacity(&buf6) < 128 {
+        println("FAIL grow_on_demand: capacity didn't grow")
+        return 1
+    }
+    // Verify front data preserved
+    const s6: string = dual_buf_to_string(&buf6)
+    const s6len: i64 = strlen(s6)
+    if s6len != 60 {
+        println("FAIL grow_on_demand: to_string len")
+        return 1
+    }
+    // Verify back data preserved
+    const back_val = dual_buf_pop_byte(&mut buf6)
+    if back_val != 66 {
+        println("FAIL grow_on_demand: back data corrupted")
+        return 1
+    }
+    println("PASS grow_on_demand")
+
+    // Test: to_string
+    var buf7 = dual_buf_new(64)
+    dual_buf_write_bytes(&mut buf7, "abc")
+    dual_buf_write_bytes(&mut buf7, "def")
+    const s7: string = dual_buf_to_string(&buf7)
+    if str_eq(s7, "abcdef") == false {
+        println(__vela_string_concat("FAIL to_string: got ", s7))
+        return 1
+    }
+    println("PASS to_string")
+
+    return 0
+}

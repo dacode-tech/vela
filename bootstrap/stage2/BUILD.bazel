@@ -426,6 +426,8 @@ filegroup(
         "runtime/link_shims.ll",
         "runtime/ffi_shims.ll",
         "runtime/marshal_shims.ll",
+        "runtime/dual_buffer_helpers.ll",
+        "runtime/f64_format.ll",
     ] + select({
         ":linux_aarch64": ["runtime/security_shims_linux_aarch64.ll"],
         ":linux_x86_64":  ["runtime/security_shims_linux_x86_64.ll"],
@@ -636,6 +638,8 @@ llc_object(
     "simd_feature_gate.ll",
     "json_pool_write.ll",
     "json_pool.ll",
+    "dual_buffer_helpers.ll",
+    "f64_format.ll",
 ]]
 
 # Platform-specific fs_helpers (struct stat / dirent layout, errno location)
@@ -935,6 +939,8 @@ filegroup(
         ":s2rt_simd_feature_gate",
         ":s2rt_json_pool_write",
         ":s2rt_json_pool",
+        ":s2rt_dual_buffer_helpers",
+        ":s2rt_f64_format",
         ":s2rt_bench_clock",
         ":s2rt_prof_unwind",
         ":s2rt_prof_cpu",
@@ -987,6 +993,8 @@ filegroup(
         ":s2rt_simd_feature_gate",
         ":s2rt_json_pool_write",
         ":s2rt_json_pool",
+        ":s2rt_dual_buffer_helpers",
+        ":s2rt_f64_format",
         ":s2rt_bench_clock",
         ":s2rt_prof_unwind",
         ":s2rt_prof_cpu",
@@ -1038,6 +1046,8 @@ filegroup(
         # simd_json_branchless, json_pool_write — merged into optimized archive
         ":s2rt_simd_feature_gate",
         ":s2rt_json_pool",
+        ":s2rt_dual_buffer_helpers",
+        ":s2rt_f64_format",
         ":s2rt_bench_clock",
         ":s2rt_prof_unwind",
         ":s2rt_prof_cpu",
@@ -1086,6 +1096,8 @@ filegroup(
         ":s2rt_simd_feature_gate",
         ":s2rt_json_pool_write",
         ":s2rt_json_pool",
+        ":s2rt_dual_buffer_helpers",
+        ":s2rt_f64_format",
         ":s2rt_bench_clock",
         ":s2rt_prof_unwind",
         ":s2rt_prof_cpu",
