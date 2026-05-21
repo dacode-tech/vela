@@ -207,6 +207,9 @@ _SRC_ONLY_EXCLUDES = [
     # DEC-123: bounds_check.vl emits bounds check IR via LLVM C API;
     # bridge/codegen doesn't have the LLVM Builder calls wired up.
     "src/codegen/bounds_check.vl",
+    # @json: json_serialize.vl emits serializer functions for @json structs;
+    # depends on CodegenCtx methods and emit_raw_string not in bridge.
+    "src/codegen/json_serialize.vl",
 ]
 
 # Combined source: src/ (minus overrides, excludes, json tiers) + bridge/ + selected tier

@@ -163,6 +163,7 @@ pub struct StructDecl {
     endianness: i64
     alignment: i64
     size_assert: i64
+    annotations: List<string>
 }
 
 pub struct FieldDecl {

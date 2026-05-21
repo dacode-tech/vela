@@ -1,0 +1,228 @@
+// codegen/json_serialize.vl — Compile-time JSON serialization codegen.
+//
+// When a struct is annotated @json, this module emits a synthesized function
+// `<StructName>_json_serialize(self: ptr) → string` that serializes all fields
+// to a JSON object string using the json_build_* builder API.
+//
+// Design: yyjson-inspired iterative approach (no recursive calls at runtime
+// for flat structs). Nested @json structs produce bounded call-depth equal to
+// the static nesting level — fully deterministic, no runtime stack needed.
+//
+// Supported field types:
+//   - string → json_build_string
+//   - i64    → json_build_number
+//   - bool   → json_build_bool
+//   - Other @json struct → calls <Type>_json_serialize recursively
+//
+// Unsupported fields are emitted as raw "null".
+
+use ast { StructDecl, FieldDecl, TypeExpr }
+
+fn println(s: string) void
+fn strlen(s: string) u64
+fn byte_at(s: string, idx: u64) u64
+fn vela_str_concat3(a: string, b: string, c: string) string
+fn __vela_string_concat(a: string, b: string) string
+
+// LLVM C API
+fn LLVMAddFunction(m: u64, name: string, ty: u64) u64
+fn LLVMGetNamedFunction(m: u64, name: string) u64
+fn LLVMSetLinkage(val: u64, linkage: u64) void
+fn LLVMAppendBasicBlockInContext(ctx: u64, fn_val: u64, name: string) u64
+fn LLVMPositionBuilderAtEnd(b: u64, block: u64) void
+fn LLVMGetInsertBlock(b: u64) u64
+fn LLVMBuildRet(b: u64, val: u64) u64
+fn LLVMGetParam(fn_val: u64, index: u64) u64
+fn LLVMCountBasicBlocks(fn_val: u64) u64
+
+// Call builder (from stdlib0 runtime — takes List<u64> args)
+fn vela_make_fn_type_i64(ret: u64, elem: u64, count: u64, vararg: u64) u64
+fn vela_build_call(builder: u64, fn_ty: u64, callee: u64, args_list: u64, name: string) u64
+
+// codegen helpers
+fn codegen_target_ty_size(ctx: &CodegenCtx) u64
+fn emit_raw_string(ctx: &mut CodegenCtx, s: string) u64
+
+// Struct field helpers
+fn resolve_param_type_name(te: &TypeExpr) string
+
+// ============================================================
+// Public entry: emit JSON serialize function for @json struct
+// ============================================================
+
+pub fn emit_json_serialize(ctx: &mut CodegenCtx, d: &StructDecl) void {
+    if not has_json_annotation(d) { return }
+
+    const fn_name = __vela_string_concat(d.name, "_json_serialize")
+
+    // Don't re-emit if already defined
+    const existing = LLVMGetNamedFunction(ctx.module, fn_name)
+    if existing != 0 {
+        if LLVMCountBasicBlocks(existing) != 0 { return }
+    }
+
+    const ty_native = codegen_target_ty_size(ctx)
+    const fn1_ty = vela_make_fn_type_i64(ty_native, ty_native, 1, 0)
+    const fn_val = if existing != 0 { existing } else {
+        LLVMAddFunction(ctx.module, fn_name, fn1_ty)
+    }
+    LLVMSetLinkage(fn_val, 0)
+
+    const bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "entry")
+    const prev_bb = LLVMGetInsertBlock(ctx.builder)
+    LLVMPositionBuilderAtEnd(ctx.builder, bb)
+
+    const self_param = LLVMGetParam(fn_val, 0)
+
+    // Ensure builder functions are declared
+    const build_new_fn = ensure_fn_declared(ctx, "json_build_new", 0)
+    const build_obj_open_fn = ensure_fn_declared(ctx, "json_build_object_open", 1)
+    const build_obj_close_fn = ensure_fn_declared(ctx, "json_build_object_close", 1)
+    const build_key_fn = ensure_fn_declared(ctx, "json_build_key", 2)
+    const build_string_fn = ensure_fn_declared(ctx, "json_build_string", 2)
+    const build_number_fn = ensure_fn_declared(ctx, "json_build_number", 2)
+    const build_bool_fn = ensure_fn_declared(ctx, "json_build_bool", 2)
+    const build_finish_fn = ensure_fn_declared(ctx, "json_build_finish", 1)
+    const build_raw_fn = ensure_fn_declared(ctx, "json_build_raw", 2)
+
+    // state = json_build_new()
+    var no_args = List<u64>.new()
+    var state = vela_build_call(ctx.builder, vela_make_fn_type_i64(ty_native, ty_native, 0, 0), build_new_fn, no_args, "s.new")
+
+    // state = json_build_object_open(state)
+    var args1 = List<u64>.new()
+    args1.push(state)
+    state = vela_build_call(ctx.builder, fn1_ty, build_obj_open_fn, args1, "s.open")
+
+    // For each field: key + value
+    const field_count = List.len(d.fields)
+    const fn2_ty = vela_make_fn_type_i64(ty_native, ty_native, 2, 0)
+
+    for fi in 0..field_count {
+        const fname = FieldDecl.__field_get_name(d.fields[fi])
+        const fte = FieldDecl.__field_get_type_expr(d.fields[fi])
+        const ftype = resolve_param_type_name(&fte)
+
+        // state = json_build_key(state, "fname")
+        const key_str = emit_raw_string(ctx, fname)
+        var key_args = List<u64>.new()
+        key_args.push(state)
+        key_args.push(key_str)
+        state = vela_build_call(ctx.builder, fn2_ty, build_key_fn, key_args, "s.key")
+
+        // field_val = getter(self)
+        const getter_name = vela_str_concat3(d.name, ".__field_get_", fname)
+        const getter_fn = ensure_fn_declared(ctx, getter_name, 1)
+        var get_args = List<u64>.new()
+        get_args.push(self_param)
+        const field_val = vela_build_call(ctx.builder, fn1_ty, getter_fn, get_args, "f.val")
+
+        // Dispatch by field type
+        if json_type_eq(ftype, "string") {
+            var str_args = List<u64>.new()
+            str_args.push(state)
+            str_args.push(field_val)
+            state = vela_build_call(ctx.builder, fn2_ty, build_string_fn, str_args, "s.str")
+        } else if json_type_eq(ftype, "i64") {
+            var num_args = List<u64>.new()
+            num_args.push(state)
+            num_args.push(field_val)
+            state = vela_build_call(ctx.builder, fn2_ty, build_number_fn, num_args, "s.num")
+        } else if json_type_eq(ftype, "bool") {
+            var bool_args = List<u64>.new()
+            bool_args.push(state)
+            bool_args.push(field_val)
+            state = vela_build_call(ctx.builder, fn2_ty, build_bool_fn, bool_args, "s.bool")
+        } else if is_json_struct_type(ftype) {
+            // Check if nested type actually has a serialize function
+            const nested_fn_name = __vela_string_concat(ftype, "_json_serialize")
+            const nested_fn_existing = LLVMGetNamedFunction(ctx.module, nested_fn_name)
+            if nested_fn_existing != 0 {
+                // Nested @json struct: call <Type>_json_serialize(field_val)
+                var nested_args = List<u64>.new()
+                nested_args.push(field_val)
+                const nested_json = vela_build_call(ctx.builder, fn1_ty, nested_fn_existing, nested_args, "s.nested")
+                var raw_args = List<u64>.new()
+                raw_args.push(state)
+                raw_args.push(nested_json)
+                state = vela_build_call(ctx.builder, fn2_ty, build_raw_fn, raw_args, "s.raw")
+            } else {
+                // PascalCase type without @json — emit null
+                const null_str2 = emit_raw_string(ctx, "null")
+                var null_args = List<u64>.new()
+                null_args.push(state)
+                null_args.push(null_str2)
+                state = vela_build_call(ctx.builder, fn2_ty, build_raw_fn, null_args, "s.unk")
+            }
+        } else {
+            // Unsupported type: emit as raw null
+            const null_str = emit_raw_string(ctx, "null")
+            var unk_args = List<u64>.new()
+            unk_args.push(state)
+            unk_args.push(null_str)
+            state = vela_build_call(ctx.builder, fn2_ty, build_raw_fn, unk_args, "s.unk")
+        }
+    }
+
+    // state = json_build_object_close(state)
+    var close_args = List<u64>.new()
+    close_args.push(state)
+    state = vela_build_call(ctx.builder, fn1_ty, build_obj_close_fn, close_args, "s.close")
+
+    // return json_build_finish(state)
+    var fin_args = List<u64>.new()
+    fin_args.push(state)
+    const result = vela_build_call(ctx.builder, fn1_ty, build_finish_fn, fin_args, "s.fin")
+    LLVMBuildRet(ctx.builder, result)
+
+    if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }
+}
+
+// ============================================================
+// Helpers
+// ============================================================
+
+fn has_json_annotation(d: &StructDecl) bool {
+    const ann_count = List.len(d.annotations)
+    for i in 0..ann_count {
+        if json_type_eq(d.annotations[i], "json") {
+            return true
+        }
+    }
+    return false
+}
+
+fn ensure_fn_declared(ctx: &mut CodegenCtx, name: string, param_count: u64) u64 {
+    const existing = LLVMGetNamedFunction(ctx.module, name)
+    if existing != 0 { return existing }
+    const ty_native = codegen_target_ty_size(ctx)
+    const fn_ty = vela_make_fn_type_i64(ty_native, ty_native, param_count, 0)
+    return LLVMAddFunction(ctx.module, name, fn_ty)
+}
+
+fn is_json_struct_type(type_name: string) bool {
+    const len = strlen(type_name)
+    if len == 0 { return false }
+    const first = byte_at(type_name, 0)
+    // Must start with uppercase (PascalCase = user struct)
+    if first < 65 { return false }
+    if first > 90 { return false }
+    // Exclude known non-serializable generic/stdlib types
+    if json_type_eq(type_name, "List") { return false }
+    if json_type_eq(type_name, "Option") { return false }
+    if json_type_eq(type_name, "Result") { return false }
+    if json_type_eq(type_name, "Arena") { return false }
+    if json_type_eq(type_name, "Map") { return false }
+    if json_type_eq(type_name, "Set") { return false }
+    return true
+}
+
+fn json_type_eq(a: string, b: string) bool {
+    const alen = strlen(a)
+    const blen = strlen(b)
+    if alen != blen { return false }
+    for i in 0..alen {
+        if byte_at(a, i) != byte_at(b, i) { return false }
+    }
+    return true
+}

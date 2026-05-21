@@ -1,0 +1,149 @@
+// t830_json_serialize_codegen.vl — Tests @json annotation codegen.
+// Verifies that @json on a struct produces a working _json_serialize function.
+//
+// EXPECT: PASS flat_struct
+// EXPECT: PASS multi_field
+// EXPECT: PASS bool_field
+// EXPECT: PASS nested_struct
+// EXPECT: PASS non_json_field
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) bool
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: i64) string
+fn strlen(s: string) i64
+
+// Builder API (linked from json/emit.vl)
+fn json_build_new() string
+fn json_build_object_open(state: string) string
+fn json_build_object_close(state: string) string
+fn json_build_array_open(state: string) string
+fn json_build_array_close(state: string) string
+fn json_build_key(state: string, key: string) string
+fn json_build_string(state: string, val: string) string
+fn json_build_number(state: string, val: i64) string
+fn json_build_bool(state: string, val: bool) string
+fn json_build_raw(state: string, json: string) string
+fn json_build_finish(state: string) string
+
+// --- Test structs ---
+
+@json
+struct Point {
+    x: i64
+    y: i64
+}
+
+@json
+struct User {
+    name: string
+    age: i64
+    active: bool
+}
+
+@json
+struct Wrapper {
+    label: string
+    point: Point
+}
+
+// Non-@json struct (should serialize as null when embedded)
+struct Color {
+    r: i64
+    g: i64
+    b: i64
+}
+
+@json
+struct Tagged {
+    name: string
+    color: Color
+}
+
+// Codegen produces these:
+fn Point_json_serialize(self: &Point) string
+fn User_json_serialize(self: &User) string
+fn Wrapper_json_serialize(self: &Wrapper) string
+fn Tagged_json_serialize(self: &Tagged) string
+
+// --- Tests ---
+
+fn test_flat_struct() void {
+    var p = Point{ x: 10, y: 20 }
+    const result: string = Point_json_serialize(&p)
+    // Expected: {"x":10,"y":20} = 15 chars
+    const len: i64 = strlen(result)
+    if len == 15 {
+        if result[0] == 123 {
+            println("PASS flat_struct")
+            return
+        }
+    }
+    println(__vela_string_concat("FAIL flat_struct: got ", result))
+}
+
+fn test_multi_field() void {
+    var u = User{ name: "Alice", age: 30, active: true }
+    const result: string = User_json_serialize(&u)
+    // Should contain "name":"Alice" and "age":30 and "active":true
+    const len: i64 = strlen(result)
+    // {"name":"Alice","age":30,"active":true} = 39 chars
+    if len == 39 {
+        if result[0] == 123 {
+            println("PASS multi_field")
+            return
+        }
+    }
+    println(__vela_string_concat("FAIL multi_field: got ", result))
+}
+
+fn test_bool_field() void {
+    var u = User{ name: "Bob", age: 25, active: false }
+    const result: string = User_json_serialize(&u)
+    // {"name":"Bob","age":25,"active":false} = 38 chars
+    const len: i64 = strlen(result)
+    if len == 38 {
+        println("PASS bool_field")
+    } else {
+        println(__vela_string_concat("FAIL bool_field: len=", __vela_i64_to_string(len)))
+    }
+}
+
+fn test_nested_struct() void {
+    var p = Point{ x: 1, y: 2 }
+    var w = Wrapper{ label: "origin", point: p }
+    const result: string = Wrapper_json_serialize(&w)
+    // {"label":"origin","point":{"x":1,"y":2}}
+    const len: i64 = strlen(result)
+    if len == 40 {
+        if result[0] == 123 {
+            println("PASS nested_struct")
+            return
+        }
+    }
+    println(__vela_string_concat("FAIL nested_struct: got ", result))
+}
+
+fn test_non_json_field() void {
+    var c = Color{ r: 255, g: 128, b: 0 }
+    var t = Tagged{ name: "red", color: c }
+    const result: string = Tagged_json_serialize(&t)
+    // {"name":"red","color":null} = 27 chars
+    const len: i64 = strlen(result)
+    if len == 27 {
+        if result[0] == 123 {
+            println("PASS non_json_field")
+            return
+        }
+    }
+    println(__vela_string_concat("FAIL non_json_field: got ", result))
+}
+
+fn main() i64 {
+    test_flat_struct()
+    test_multi_field()
+    test_bool_field()
+    test_nested_struct()
+    test_non_json_field()
+    return 0
+}
