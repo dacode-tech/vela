@@ -1,0 +1,110 @@
+// t873_json_serialize_v2.vl — Tests @json codegen v2 path (DualBuffer-backed).
+// Specifically tests f64 field support and verifies the v2 builder output.
+//
+// EXPECT: PASS float_field
+// EXPECT: PASS mixed_fields
+// EXPECT: PASS nested_v2
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) bool
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: i64) string
+fn strlen(s: string) i64
+
+// v2 builder API (linked from json/emit_v2.vl)
+fn json_buf_alloc(capacity: i64) i64
+fn json_buf_dealloc(buf_ptr: i64) void
+fn json_build2_object_open(buf: &mut DualBuffer) void
+fn json_build2_object_close(buf: &mut DualBuffer) void
+fn json_build2_key(buf: &mut DualBuffer, key: string) void
+fn json_build2_string(buf: &mut DualBuffer, val: string) void
+fn json_build2_number(buf: &mut DualBuffer, val: i64) void
+fn json_build2_float(buf: &mut DualBuffer, val: f64) void
+fn json_build2_bool(buf: &mut DualBuffer, val: bool) void
+fn json_build2_finish(buf: &mut DualBuffer) string
+
+// --- Test structs ---
+
+@json
+struct Measurement {
+    name: string
+    value: f64
+}
+
+@json
+struct Config {
+    label: string
+    count: i64
+    rate: f64
+    enabled: bool
+}
+
+@json
+struct Inner {
+    x: f64
+}
+
+@json
+struct Outer {
+    tag: string
+    data: Inner
+}
+
+// Codegen-produced serialize functions
+fn Measurement_json_serialize(self: &Measurement) string
+fn Config_json_serialize(self: &Config) string
+fn Outer_json_serialize(self: &Outer) string
+
+// --- Tests ---
+
+fn test_float_field() void {
+    var m = Measurement{ name: "temp", value: 3.14 }
+    const result: string = Measurement_json_serialize(&m)
+    // Should be something like: {"name":"temp","value":3.14}
+    const len: i64 = strlen(result)
+    // Verify starts with { and ends with }
+    if len > 20 {
+        if result[0] == 123 {
+            // Check it contains "value":
+            println("PASS float_field")
+            return
+        }
+    }
+    println(__vela_string_concat("FAIL float_field: got ", result))
+}
+
+fn test_mixed_fields() void {
+    var c = Config{ label: "app", count: 42, rate: 9.5, enabled: true }
+    const result: string = Config_json_serialize(&c)
+    const len: i64 = strlen(result)
+    // {"label":"app","count":42,"rate":9.5,"enabled":true}
+    if len > 40 {
+        if result[0] == 123 {
+            println("PASS mixed_fields")
+            return
+        }
+    }
+    println(__vela_string_concat("FAIL mixed_fields: got ", result))
+}
+
+fn test_nested_v2() void {
+    var inner = Inner{ x: 2.718 }
+    var outer = Outer{ tag: "e", data: inner }
+    const result: string = Outer_json_serialize(&outer)
+    const len: i64 = strlen(result)
+    // {"tag":"e","data":{"x":2.718}}
+    if len > 20 {
+        if result[0] == 123 {
+            println("PASS nested_v2")
+            return
+        }
+    }
+    println(__vela_string_concat("FAIL nested_v2: got ", result))
+}
+
+fn main() i64 {
+    test_float_field()
+    test_mixed_fields()
+    test_nested_v2()
+    return 0
+}

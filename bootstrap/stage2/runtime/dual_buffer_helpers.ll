@@ -1,6 +1,7 @@
 ; runtime/dual_buffer_helpers.ll — Memory access intrinsics for DualBuffer.
 ; Provides byte-load and i64 load/store at ptr+offset.
 ; NOTE: __vela_store_byte is in fmt_helpers.ll — not duplicated here.
+; NOTE: __vela_free is in platform.ll — not duplicated here.
 
 define i64 @__vela_load_byte(i64 %base, i64 %offset) {
   %addr = add i64 %base, %offset

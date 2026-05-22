@@ -12,6 +12,7 @@
 // ---------------------------------------------------------------------------
 
 fn __vela_malloc(size: i64) i64
+fn __vela_free(ptr: i64) void
 fn __vela_memcpy(dst: i64, src: i64, size: i64) i64
 fn __vela_store_byte(ptr: i64, offset: i64, val: i64) void
 fn __vela_load_byte(ptr: i64, offset: i64) i64
@@ -39,7 +40,7 @@ pub struct DualBuffer {
 // Internal helpers
 // ---------------------------------------------------------------------------
 
-fn dual_buf_round_up(n: i64) i64 {
+pub fn dual_buf_round_up(n: i64) i64 {
     var v = n - 1
     v = v | (v >> 1)
     v = v | (v >> 2)
@@ -67,6 +68,27 @@ pub fn dual_buf_new(initial_capacity: i64) DualBuffer {
         front: 0,
         back: 0,
     }
+}
+
+// ---------------------------------------------------------------------------
+// Lifecycle
+// ---------------------------------------------------------------------------
+
+pub fn dual_buf_reset(buf: &mut DualBuffer) void {
+    buf.front = 0
+    buf.back = 0
+    return
+}
+
+pub fn dual_buf_free(buf: &mut DualBuffer) void {
+    if buf.data != 0 {
+        __vela_free(buf.data)
+        buf.data = 0
+    }
+    buf.capacity = 0
+    buf.front = 0
+    buf.back = 0
+    return
 }
 
 // ---------------------------------------------------------------------------
@@ -129,6 +151,20 @@ pub fn dual_buf_write_bytes(buf: &mut DualBuffer, src: string) void {
 pub fn dual_buf_write_i64(buf: &mut DualBuffer, val: i64) void {
     const s = __vela_i64_to_string(val)
     dual_buf_write_bytes(buf, s)
+    return
+}
+
+pub fn dual_buf_write_char(buf: &mut DualBuffer, ch: string) void {
+    const len = strlen(ch)
+    if len == 0 {
+        return
+    }
+    dual_buf_ensure(buf, len)
+    for i in 0..len {
+        const b = byte_at(ch, i)
+        __vela_store_byte(buf.data, buf.front, b)
+        buf.front = buf.front + 1
+    }
     return
 }
 

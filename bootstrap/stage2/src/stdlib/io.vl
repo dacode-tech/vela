@@ -555,3 +555,27 @@ pub fn io_write_stderr(s: string) i64 {
 pub fn io_read_stdin_line() string {
     return io_read_line(0)
 }
+
+// ---------------------------------------------------------------------------
+// Writer / StackWriter trait interfaces (D5)
+// ---------------------------------------------------------------------------
+//
+// These traits define the standard I/O abstractions. DualBuffer implements both.
+//
+// trait Writer {
+//     fn write_bytes(self: &mut Self, data: string) i64
+//     fn write_byte(self: &mut Self, b: i64) void
+//     fn flush(self: &mut Self) void
+// }
+//
+// trait StackWriter {
+//     fn push_back(self: &mut Self, data: string) void
+//     fn pop_back(self: &mut Self, count: i64) string
+//     fn peek_back(self: &Self, offset: i64) i64
+//     fn back_len(self: &Self) i64
+// }
+//
+// DualBuffer implements Writer via dual_buf_write/dual_buf_write_char.
+// DualBuffer implements StackWriter via dual_buf_push_back/pop_back/peek_back.
+//
+// When velac2 gains trait dispatch, these comments become `pub trait` declarations.

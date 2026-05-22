@@ -1,0 +1,221 @@
+// stdlib/encoding/json/emit_v2.vl — JSON builder v2: DualBuffer-backed O(n) emitter.
+//
+// Replaces the O(n²) string-concat builder with a DualBuffer approach.
+// Front region accumulates JSON output. Back region stores a byte-stack of
+// comma flags (1 byte per nesting level: 0=no comma, 1=comma before next).
+//
+// All pub fns use json_build2_ prefix (H-S2-001).
+
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_f64_to_string(val: f64) string
+fn __vela_i64_to_string(n: i64) string
+fn strlen(s: string) i64
+fn byte_at(s: string, idx: u64) u64
+fn json_escape_string(input: string) string
+
+// DualBuffer API
+fn dual_buf_new(initial_capacity: i64) DualBuffer
+fn dual_buf_reset(buf: &mut DualBuffer) void
+fn dual_buf_free(buf: &mut DualBuffer) void
+fn dual_buf_ensure(buf: &mut DualBuffer, additional: i64) void
+fn dual_buf_write_byte(buf: &mut DualBuffer, b: i64) void
+fn dual_buf_write_bytes(buf: &mut DualBuffer, src: string) void
+fn dual_buf_write_i64(buf: &mut DualBuffer, val: i64) void
+fn dual_buf_push_byte(buf: &mut DualBuffer, b: i64) void
+fn dual_buf_pop_byte(buf: &mut DualBuffer) i64
+fn dual_buf_peek_byte(buf: &DualBuffer) i64
+fn dual_buf_front_len(buf: &DualBuffer) i64
+fn dual_buf_back_len(buf: &DualBuffer) i64
+fn dual_buf_to_string(buf: &DualBuffer) string
+
+struct DualBuffer {
+    data: i64
+    capacity: i64
+    front: i64
+    back: i64
+}
+
+// ---------------------------------------------------------------------------
+// Internal: comma management via back-stack
+// ---------------------------------------------------------------------------
+
+fn json2_needs_comma(buf: &DualBuffer) bool {
+    if dual_buf_back_len(buf) == 0 {
+        return false
+    }
+    const flag = dual_buf_peek_byte(buf)
+    return flag == 1
+}
+
+fn json2_set_comma(buf: &mut DualBuffer, val: i64) void {
+    if dual_buf_back_len(buf) == 0 {
+        return
+    }
+    // Pop old flag, push new
+    dual_buf_pop_byte(buf)
+    dual_buf_push_byte(buf, val)
+    return
+}
+
+fn json2_emit_comma(buf: &mut DualBuffer) void {
+    if json2_needs_comma(buf) {
+        dual_buf_write_byte(buf, 44)
+    }
+    return
+}
+
+// Write a quoted+escaped string value to the buffer
+fn json2_write_quoted(buf: &mut DualBuffer, val: string) void {
+    dual_buf_write_byte(buf, 34)
+    const escaped = json_escape_string(val)
+    dual_buf_write_bytes(buf, escaped)
+    dual_buf_write_byte(buf, 34)
+    return
+}
+
+// ---------------------------------------------------------------------------
+// Public API
+// ---------------------------------------------------------------------------
+
+pub fn json_build2_init(buf: &mut DualBuffer) void {
+    dual_buf_reset(buf)
+    dual_buf_push_byte(buf, 0)
+    return
+}
+
+pub fn json_build2_object_open(buf: &mut DualBuffer) void {
+    json2_emit_comma(buf)
+    dual_buf_write_byte(buf, 123)
+    // Mark current level as "has content" and push new level
+    json2_set_comma(buf, 1)
+    dual_buf_push_byte(buf, 0)
+    return
+}
+
+pub fn json_build2_object_close(buf: &mut DualBuffer) void {
+    dual_buf_write_byte(buf, 125)
+    // Pop current nesting level
+    dual_buf_pop_byte(buf)
+    return
+}
+
+pub fn json_build2_array_open(buf: &mut DualBuffer) void {
+    json2_emit_comma(buf)
+    dual_buf_write_byte(buf, 91)
+    json2_set_comma(buf, 1)
+    dual_buf_push_byte(buf, 0)
+    return
+}
+
+pub fn json_build2_array_close(buf: &mut DualBuffer) void {
+    dual_buf_write_byte(buf, 93)
+    dual_buf_pop_byte(buf)
+    return
+}
+
+pub fn json_build2_key(buf: &mut DualBuffer, key: string) void {
+    json2_emit_comma(buf)
+    json2_write_quoted(buf, key)
+    dual_buf_write_byte(buf, 58)
+    // After key, next value should NOT add comma
+    json2_set_comma(buf, 0)
+    return
+}
+
+pub fn json_build2_string(buf: &mut DualBuffer, val: string) void {
+    json2_emit_comma(buf)
+    json2_write_quoted(buf, val)
+    json2_set_comma(buf, 1)
+    return
+}
+
+pub fn json_build2_number(buf: &mut DualBuffer, val: i64) void {
+    json2_emit_comma(buf)
+    const s = __vela_i64_to_string(val)
+    dual_buf_write_bytes(buf, s)
+    json2_set_comma(buf, 1)
+    return
+}
+
+pub fn json_build2_float(buf: &mut DualBuffer, val: f64) void {
+    json2_emit_comma(buf)
+    const s = __vela_f64_to_string(val)
+    dual_buf_write_bytes(buf, s)
+    json2_set_comma(buf, 1)
+    return
+}
+
+pub fn json_build2_bool(buf: &mut DualBuffer, val: bool) void {
+    json2_emit_comma(buf)
+    if val {
+        dual_buf_write_bytes(buf, "true")
+    } else {
+        dual_buf_write_bytes(buf, "false")
+    }
+    json2_set_comma(buf, 1)
+    return
+}
+
+pub fn json_build2_null(buf: &mut DualBuffer) void {
+    json2_emit_comma(buf)
+    dual_buf_write_bytes(buf, "null")
+    json2_set_comma(buf, 1)
+    return
+}
+
+pub fn json_build2_raw(buf: &mut DualBuffer, json: string) void {
+    json2_emit_comma(buf)
+    dual_buf_write_bytes(buf, json)
+    json2_set_comma(buf, 1)
+    return
+}
+
+pub fn json_build2_finish(buf: &DualBuffer) string {
+    return dual_buf_to_string(buf)
+}
+
+// ---------------------------------------------------------------------------
+// Heap-allocated buffer for use by @json codegen (raw LLVM IR callers).
+// The codegen emits: ptr = json_buf_alloc(256), json_build2_*(ptr, ...),
+// result = json_build2_finish(ptr), json_buf_dealloc(ptr).
+// ---------------------------------------------------------------------------
+
+fn __vela_malloc(size: i64) i64
+fn __vela_free(ptr: i64) void
+fn __vela_store_i64(base: i64, offset: i64, val: i64) void
+fn __vela_store_byte(base: i64, offset: i64, val: i64) void
+fn __vela_load_i64(base: i64, offset: i64) i64
+
+fn dual_buf_round_up(n: i64) i64
+
+pub fn json_buf_alloc(capacity: i64) i64 {
+    // Heap-allocate DualBuffer struct (4 x i64 = 32 bytes)
+    const buf_ptr = __vela_malloc(32)
+    // Initialize: same logic as dual_buf_new, inlined to avoid sret return
+    var cap = capacity
+    if cap < 64 {
+        cap = 64
+    }
+    cap = dual_buf_round_up(cap)
+    const data_ptr = __vela_malloc(cap)
+    __vela_store_i64(buf_ptr, 0, data_ptr)
+    __vela_store_i64(buf_ptr, 8, cap)
+    __vela_store_i64(buf_ptr, 16, 0)
+    __vela_store_i64(buf_ptr, 24, 0)
+    // Push initial comma flag (0) onto back stack
+    // back=1, store byte 0 at offset (cap-1)
+    __vela_store_i64(buf_ptr, 24, 1)
+    __vela_store_byte(data_ptr, cap - 1, 0)
+    return buf_ptr
+}
+
+pub fn json_buf_dealloc(buf_ptr: i64) void {
+    // Free the internal data buffer first, then the struct
+    const data_ptr = __vela_load_i64(buf_ptr, 0)
+    if data_ptr != 0 {
+        __vela_free(data_ptr)
+    }
+    __vela_free(buf_ptr)
+    return
+}
+

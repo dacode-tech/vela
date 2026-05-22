@@ -1,0 +1,162 @@
+// t872_json_build2.vl — Tests JSON builder v2 (DualBuffer-backed O(n) emitter).
+//
+// EXPECT: PASS simple_object
+// EXPECT: PASS nested_object
+// EXPECT: PASS array
+// EXPECT: PASS mixed_types
+// EXPECT: PASS reset_reuse
+// EXPECT: PASS float_value
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) bool
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: i64) string
+fn strlen(s: string) i64
+fn byte_at(s: string, idx: u64) u64
+
+// DualBuffer
+fn dual_buf_new(initial_capacity: i64) DualBuffer
+fn dual_buf_reset(buf: &mut DualBuffer) void
+fn dual_buf_front_len(buf: &DualBuffer) i64
+
+// V2 builder API
+fn json_build2_init(buf: &mut DualBuffer) void
+fn json_build2_object_open(buf: &mut DualBuffer) void
+fn json_build2_object_close(buf: &mut DualBuffer) void
+fn json_build2_array_open(buf: &mut DualBuffer) void
+fn json_build2_array_close(buf: &mut DualBuffer) void
+fn json_build2_key(buf: &mut DualBuffer, key: string) void
+fn json_build2_string(buf: &mut DualBuffer, val: string) void
+fn json_build2_number(buf: &mut DualBuffer, val: i64) void
+fn json_build2_float(buf: &mut DualBuffer, val: f64) void
+fn json_build2_bool(buf: &mut DualBuffer, val: bool) void
+fn json_build2_null(buf: &mut DualBuffer) void
+fn json_build2_raw(buf: &mut DualBuffer, json: string) void
+fn json_build2_finish(buf: &DualBuffer) string
+
+pub fn main() i64 {
+    // Test: simple_object — {"name":"vela"}
+    var buf = dual_buf_new(256)
+    json_build2_init(&mut buf)
+    json_build2_object_open(&mut buf)
+    json_build2_key(&mut buf, "name")
+    json_build2_string(&mut buf, "vela")
+    json_build2_object_close(&mut buf)
+    const r1: string = json_build2_finish(&buf)
+    // Expected: {"name":"vela"}  (15 chars)
+    const r1len: i64 = strlen(r1)
+    if r1len != 15 {
+        println(__vela_string_concat("FAIL simple_object: len=", __vela_i64_to_string(r1len)))
+        println(r1)
+        return 1
+    }
+    if byte_at(r1, 0) != 123 {
+        println("FAIL simple_object: no open brace")
+        return 1
+    }
+    // Check closing brace
+    const r1end: u64 = r1len - 1
+    if byte_at(r1, r1end) != 125 {
+        println("FAIL simple_object: no close brace")
+        return 1
+    }
+    println("PASS simple_object")
+
+    // Test: nested_object — {"a":{"b":1}}
+    json_build2_init(&mut buf)
+    json_build2_object_open(&mut buf)
+    json_build2_key(&mut buf, "a")
+    json_build2_object_open(&mut buf)
+    json_build2_key(&mut buf, "b")
+    json_build2_number(&mut buf, 1)
+    json_build2_object_close(&mut buf)
+    json_build2_object_close(&mut buf)
+    const r2: string = json_build2_finish(&buf)
+    // Expected: {"a":{"b":1}} (13 chars)
+    const r2len: i64 = strlen(r2)
+    if r2len != 13 {
+        println(__vela_string_concat("FAIL nested_object: len=", __vela_i64_to_string(r2len)))
+        println(r2)
+        return 1
+    }
+    println("PASS nested_object")
+
+    // Test: array — [1,2,3]
+    json_build2_init(&mut buf)
+    json_build2_array_open(&mut buf)
+    json_build2_number(&mut buf, 1)
+    json_build2_number(&mut buf, 2)
+    json_build2_number(&mut buf, 3)
+    json_build2_array_close(&mut buf)
+    const r3: string = json_build2_finish(&buf)
+    if str_eq(r3, "[1,2,3]") == false {
+        println(__vela_string_concat("FAIL array: got ", r3))
+        return 1
+    }
+    println("PASS array")
+
+    // Test: mixed_types — {"s":"hi","n":42,"b":true,"x":null}
+    json_build2_init(&mut buf)
+    json_build2_object_open(&mut buf)
+    json_build2_key(&mut buf, "s")
+    json_build2_string(&mut buf, "hi")
+    json_build2_key(&mut buf, "n")
+    json_build2_number(&mut buf, 42)
+    json_build2_key(&mut buf, "b")
+    json_build2_bool(&mut buf, true)
+    json_build2_key(&mut buf, "x")
+    json_build2_null(&mut buf)
+    json_build2_object_close(&mut buf)
+    const r4: string = json_build2_finish(&buf)
+    const r4len: i64 = strlen(r4)
+    // Should be: {"s":"hi","n":42,"b":true,"x":null} = 35 chars
+    if r4len != 35 {
+        println(__vela_string_concat("FAIL mixed_types: len=", __vela_i64_to_string(r4len)))
+        println(r4)
+        return 1
+    }
+    println("PASS mixed_types")
+
+    // Test: reset_reuse — buffer can be reused after init
+    json_build2_init(&mut buf)
+    json_build2_object_open(&mut buf)
+    json_build2_key(&mut buf, "x")
+    json_build2_number(&mut buf, 1)
+    json_build2_object_close(&mut buf)
+    const r5a: string = json_build2_finish(&buf)
+    // Reuse
+    json_build2_init(&mut buf)
+    json_build2_object_open(&mut buf)
+    json_build2_key(&mut buf, "y")
+    json_build2_number(&mut buf, 2)
+    json_build2_object_close(&mut buf)
+    const r5b: string = json_build2_finish(&buf)
+    const r5blen: i64 = strlen(r5b)
+    // Should be: {"y":2} = 7 chars (not contaminated by previous)
+    if r5blen != 7 {
+        println(__vela_string_concat("FAIL reset_reuse: len=", __vela_i64_to_string(r5blen)))
+        println(r5b)
+        return 1
+    }
+    println("PASS reset_reuse")
+
+    // Test: float_value
+    json_build2_init(&mut buf)
+    json_build2_object_open(&mut buf)
+    json_build2_key(&mut buf, "pi")
+    json_build2_float(&mut buf, 3.14)
+    json_build2_object_close(&mut buf)
+    const r6: string = json_build2_finish(&buf)
+    const r6len: i64 = strlen(r6)
+    if r6len < 9 {
+        println(__vela_string_concat("FAIL float_value: too short ", r6))
+        return 1
+    }
+    if byte_at(r6, 0) != 123 {
+        println("FAIL float_value: no open brace")
+        return 1
+    }
+    println("PASS float_value")
+
+    return 0
+}
