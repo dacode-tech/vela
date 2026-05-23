@@ -1,0 +1,423 @@
+// t782_mod_build_path_deps.vl -- integration tests for path-override
+// dependency resolution in `vela mod build`.
+//
+// Tests create multi-module project layouts on disk, configure path overrides
+// in vela.mod, and verify that run_mod_build produces correct dry-run plans
+// with proper topo ordering and --dep-meta plumbing.
+//
+// macOS gating: all tests use dry_run=true (no subprocess needed).
+// EXPECT: exit:0
+
+use std.fs
+use std.fs_io
+use tools.mod.build_plan
+use tools.mod.build_detect
+use tools.mod.build_path_deps
+use tools.mod.mod_build
+
+fn getenv(name: string) &u8
+fn __libc_strlen(s: &u8) u64
+fn __vela_string_concat(a: string, b: string) string
+fn println(s: string) void
+fn eprintln(s: string) void
+
+fn t782_cat(a: string, b: string) string { return __vela_string_concat(a, b) }
+
+fn t782_list_has(xs: &List<string>, v: string) bool {
+    var i: i64 = 0
+    for i < xs.len() {
+        if xs[i] == v { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn t782_tmpdir() string {
+    const p = getenv("TEST_TMPDIR")
+    if p == 0 { return "" }
+    return string{ ptr: p, len: __libc_strlen(p) }
+}
+
+fn t782_str_contains(haystack: string, needle: string) bool {
+    if needle.len() == 0 { return true }
+    if haystack.len() < needle.len() { return false }
+    var i: i64 = 0
+    const limit = haystack.len() - needle.len() + 1
+    for i < limit {
+        if haystack.slice(i, i + needle.len()) == needle { return true }
+        i = i + 1
+    }
+    return false
+}
+
+// ---- Helpers: project layout creation ----
+
+fn t782_write_project_a(root: string) bool {
+    // Project "app" depends on "mylib" via path override.
+    const src_dir = fs_path_join(root, "src")
+    if not fs_write_ok(fs_make_dir_p(src_dir, 493)) { return false }
+
+    const manifest = "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[deps]\nmylib.path = \"../mylib\"\n"
+    if not fs_write_ok(fs_write_file(fs_path_join(root, "vela.mod"), manifest)) { return false }
+
+    const main_src = "use mylib.helpers\n\nfn main() i32 \{\n    return 0\n\}\n"
+    if not fs_write_ok(fs_write_file(fs_path_join(src_dir, "main.vl"), main_src)) { return false }
+    return true
+}
+
+fn t782_write_lib(root: string) bool {
+    // Library "mylib" — standalone module with its own vela.mod.
+    const src_dir = fs_path_join(root, "src")
+    if not fs_write_ok(fs_make_dir_p(src_dir, 493)) { return false }
+
+    const manifest = "[package]\nname = \"mylib\"\nversion = \"1.0.0\"\n"
+    if not fs_write_ok(fs_write_file(fs_path_join(root, "vela.mod"), manifest)) { return false }
+
+    const lib_src = "pub fn helper_add(a: i64, b: i64) i64 \{\n    return a + b\n\}\n"
+    if not fs_write_ok(fs_write_file(fs_path_join(src_dir, "helpers.vl"), lib_src)) { return false }
+    return true
+}
+
+fn t782_write_multi_pkg_lib(root: string) bool {
+    // Library with two sub-packages: mylib.core and mylib.utils.
+    const core_dir = fs_path_join(fs_path_join(root, "src"), "core")
+    const utils_dir = fs_path_join(fs_path_join(root, "src"), "utils")
+    if not fs_write_ok(fs_make_dir_p(core_dir, 493)) { return false }
+    if not fs_write_ok(fs_make_dir_p(utils_dir, 493)) { return false }
+
+    const manifest = "[package]\nname = \"mylib\"\nversion = \"1.0.0\"\n"
+    if not fs_write_ok(fs_write_file(fs_path_join(root, "vela.mod"), manifest)) { return false }
+
+    const core_src = "pub fn core_value() i64 \{\n    return 42\n\}\n"
+    if not fs_write_ok(fs_write_file(fs_path_join(core_dir, "core.vl"), core_src)) { return false }
+
+    const utils_src = "use mylib.core\n\npub fn utils_double() i64 \{\n    return core_value() * 2\n\}\n"
+    if not fs_write_ok(fs_write_file(fs_path_join(utils_dir, "utils.vl"), utils_src)) { return false }
+    return true
+}
+
+// ---- Test 1: pd_resolve_path_deps basic ----
+// Single path dep → discovers its packages.
+fn t782_test_resolve_basic() i32 {
+    const tmp = t782_tmpdir()
+    if tmp == "" { return 1 }
+    const test_root = fs_path_join(tmp, "t782_basic")
+    const app_root = fs_path_join(test_root, "app")
+    const lib_root = fs_path_join(test_root, "mylib")
+
+    if not t782_write_project_a(app_root) { return 2 }
+    if not t782_write_lib(lib_root) { return 3 }
+
+    // Parse the app manifest.
+    const manifest_path = fs_path_join(app_root, "vela.mod")
+    const m = read_manifest_from_path(manifest_path)
+    if not manifest_parse_ok(&m) { return 4 }
+
+    // Resolve path deps.
+    const pd = pd_resolve_path_deps(app_root, &m)
+    if not pd_ok(&pd) {
+        eprintln(t782_cat("t782_test_resolve_basic error: ", pd_error_msg(&pd)))
+        return 5
+    }
+
+    // Should find 1 package: "mylib" (the root package of the lib).
+    if pd_pkg_count(&pd) != 1 { return 6 }
+    if pd_pkg_name(&pd, 0) != "mylib" { return 7 }
+    if pd_pkg_src_count(&pd, 0) != 1 { return 8 }
+
+    // Source path should end with helpers.vl.
+    const src0 = pd_pkg_src_at(&pd, 0, 0)
+    if not t782_str_contains(src0, "helpers.vl") { return 9 }
+
+    return 0
+}
+
+// ---- Test 2: pd_resolve_path_deps multi-package lib ----
+fn t782_test_resolve_multi_pkg() i32 {
+    const tmp = t782_tmpdir()
+    if tmp == "" { return 1 }
+    const test_root = fs_path_join(tmp, "t782_multi")
+    const app_root = fs_path_join(test_root, "app")
+    const lib_root = fs_path_join(test_root, "mylib")
+
+    if not t782_write_project_a(app_root) { return 2 }
+    if not t782_write_multi_pkg_lib(lib_root) { return 3 }
+
+    const manifest_path = fs_path_join(app_root, "vela.mod")
+    const m = read_manifest_from_path(manifest_path)
+    if not manifest_parse_ok(&m) { return 4 }
+
+    const pd = pd_resolve_path_deps(app_root, &m)
+    if not pd_ok(&pd) {
+        eprintln(t782_cat("t782_test_resolve_multi error: ", pd_error_msg(&pd)))
+        return 5
+    }
+
+    // Should find 2 packages: "mylib.core" and "mylib.utils".
+    if pd_pkg_count(&pd) != 2 { return 6 }
+
+    // They should be sorted alphabetically.
+    const name0 = pd_pkg_name(&pd, 0)
+    const name1 = pd_pkg_name(&pd, 1)
+    if name0 != "mylib.core" { return 7 }
+    if name1 != "mylib.utils" { return 8 }
+
+    return 0
+}
+
+// ---- Test 3: run_mod_build dry-run with path dep ----
+// Verifies the full pipeline: path dep is included in the build plan.
+fn t782_test_dry_run_with_path_dep() i32 {
+    const tmp = t782_tmpdir()
+    if tmp == "" { return 1 }
+    const test_root = fs_path_join(tmp, "t782_dryrun")
+    const app_root = fs_path_join(test_root, "app")
+    const lib_root = fs_path_join(test_root, "mylib")
+
+    if not t782_write_project_a(app_root) { return 2 }
+    if not t782_write_lib(lib_root) { return 3 }
+
+    var empty_specs = List<string>.new()
+    const r = run_mod_build(
+        app_root,
+        "",
+        "",
+        "velac2",
+        true,
+        false,
+        1,
+        false,
+        "",
+        &empty_specs,
+    )
+
+    if not mod_build_ok(&r) {
+        eprintln(t782_cat("t782_test_dry_run error: ", mod_build_error_msg(&r)))
+        return 4
+    }
+
+    // Dry-run plan should mention both "app" and "mylib" packages.
+    const plan_txt = mod_build_plan_text(&r)
+    if not t782_str_contains(plan_txt, "mylib") { return 5 }
+    if not t782_str_contains(plan_txt, "app") { return 6 }
+
+    // mylib should appear BEFORE app in the unit listing (dependency ordering).
+    // Search for unit header patterns like "] mylib " and "] app " to avoid
+    // matching "app" in the project root path.
+    const mylib_pos = t782_index_of(plan_txt, "] mylib ")
+    const app_pos = t782_index_of(plan_txt, "] app ")
+    if mylib_pos < 0 { return 7 }
+    if app_pos < 0 { return 8 }
+    if mylib_pos >= app_pos { return 9 }
+
+    return 0
+}
+
+fn t782_index_of(haystack: string, needle: string) i64 {
+    if needle.len() == 0 { return 0 }
+    if haystack.len() < needle.len() { return -1 }
+    var i: i64 = 0
+    const limit = haystack.len() - needle.len() + 1
+    for i < limit {
+        if haystack.slice(i, i + needle.len()) == needle { return i }
+        i = i + 1
+    }
+    return -1
+}
+
+// ---- Test 4: path dep not found → error ----
+fn t782_test_missing_path_dep() i32 {
+    const tmp = t782_tmpdir()
+    if tmp == "" { return 1 }
+    const test_root = fs_path_join(tmp, "t782_missing")
+    const app_root = fs_path_join(test_root, "app")
+
+    if not t782_write_project_a(app_root) { return 2 }
+    // Do NOT create the mylib directory.
+
+    var empty_specs = List<string>.new()
+    const r = run_mod_build(
+        app_root,
+        "",
+        "",
+        "velac2",
+        true,
+        false,
+        1,
+        false,
+        "",
+        &empty_specs,
+    )
+
+    // Should fail with a clear error about the missing path dep.
+    if mod_build_ok(&r) { return 3 }
+    const err = mod_build_error_msg(&r)
+    if not t782_str_contains(err, "path dep") { return 4 }
+    if not t782_str_contains(err, "mylib") { return 5 }
+
+    return 0
+}
+
+// ---- Test 5: argv generation includes --dep-meta for path dep ----
+fn t782_test_argv_dep_meta() i32 {
+    const tmp = t782_tmpdir()
+    if tmp == "" { return 1 }
+    const test_root = fs_path_join(tmp, "t782_argv")
+    const app_root = fs_path_join(test_root, "app")
+    const lib_root = fs_path_join(test_root, "mylib")
+
+    if not t782_write_project_a(app_root) { return 2 }
+    if not t782_write_lib(lib_root) { return 3 }
+
+    // Build the plan manually to inspect argv.
+    const manifest_path = fs_path_join(app_root, "vela.mod")
+    const m = read_manifest_from_path(manifest_path)
+    if not manifest_parse_ok(&m) { return 4 }
+
+    const module_path = manifest_parse_module_path(&m)
+    const src_root = fs_path_join(app_root, "src")
+
+    var pkg_names = List<string>.new()
+    var pkg_src_count = List<i64>.new()
+    var pkg_src_flat = List<string>.new()
+    if not collect_packages(src_root, module_path, &mut pkg_names, &mut pkg_src_count, &mut pkg_src_flat) {
+        return 5
+    }
+
+    // Resolve path deps and merge (with duplicate guard, matching mod_build.vl).
+    const pd = pd_resolve_path_deps(app_root, &m)
+    if not pd_ok(&pd) { return 6 }
+    var pdi: i64 = 0
+    for pdi < pd_pkg_count(&pd) {
+        const pd_name = pd_pkg_name(&pd, pdi)
+        if not t782_list_has(&pkg_names, pd_name) {
+            pkg_names.push(pd_name)
+            const pd_sc = pd_pkg_src_count(&pd, pdi)
+            pkg_src_count.push(pd_sc)
+            var pds: i64 = 0
+            for pds < pd_sc {
+                pkg_src_flat.push(pd_pkg_src_at(&pd, pdi, pds))
+                pds = pds + 1
+            }
+        }
+        pdi = pdi + 1
+    }
+
+    // Build plan with deps.
+    var plan = empty_build_plan()
+    const out_dir = fs_path_join(app_root, "build")
+    build_plan_set_paths(&mut plan, app_root, out_dir, "")
+
+    var src_base: i64 = 0
+    var p: i64 = 0
+    for p < pkg_names.len() {
+        const name: string = pkg_names[p]
+        const cnt: i64 = pkg_src_count[p]
+        var srcs = List<string>.new()
+        var s: i64 = 0
+        for s < cnt {
+            srcs.push(pkg_src_flat[src_base + s])
+            s = s + 1
+        }
+        const deps = compute_pkg_deps(&srcs, name, &pkg_names)
+        build_plan_add_unit(&mut plan, name, &srcs, &deps)
+        src_base = src_base + cnt
+        p = p + 1
+    }
+
+    const ts = build_plan_topo_sort(&mut plan)
+    if ts != 0 { return 7 }
+
+    // Find the "app" unit index (should be after "mylib").
+    const n = build_plan_unit_count(&plan)
+    var app_idx: i64 = -1
+    var mylib_idx: i64 = -1
+    var ui: i64 = 0
+    for ui < n {
+        const un = build_plan_unit_name(&plan, ui)
+        if un == "app" { app_idx = ui }
+        if un == "mylib" { mylib_idx = ui }
+        ui = ui + 1
+    }
+
+    if app_idx < 0 { return 8 }
+    if mylib_idx < 0 { return 9 }
+    if mylib_idx >= app_idx { return 10 }
+
+    // Build argv for app unit and verify --dep-meta is present.
+    const argv = bd_build_unit_argv(&plan, app_idx, "velac2", "")
+    var has_dep_meta = false
+    var ai: i64 = 0
+    for ai < argv.len() {
+        if argv[ai] == "--dep-meta" { has_dep_meta = true }
+        ai = ai + 1
+    }
+    if not has_dep_meta { return 11 }
+
+    return 0
+}
+
+// ---- Runner ----
+
+fn main() i32 {
+    var rc = t782_test_resolve_basic()
+    if rc != 0 {
+        eprintln(t782_cat("FAIL t782_test_resolve_basic: ", __vela_i64_to_string(rc)))
+        return rc
+    }
+    println("PASS t782_test_resolve_basic")
+
+    rc = t782_test_resolve_multi_pkg()
+    if rc != 0 {
+        eprintln(t782_cat("FAIL t782_test_resolve_multi_pkg: ", __vela_i64_to_string(rc)))
+        return rc
+    }
+    println("PASS t782_test_resolve_multi_pkg")
+
+    rc = t782_test_dry_run_with_path_dep()
+    if rc != 0 {
+        eprintln(t782_cat("FAIL t782_test_dry_run_with_path_dep: ", __vela_i64_to_string(rc)))
+        return rc
+    }
+    println("PASS t782_test_dry_run_with_path_dep")
+
+    rc = t782_test_missing_path_dep()
+    if rc != 0 {
+        eprintln(t782_cat("FAIL t782_test_missing_path_dep: ", __vela_i64_to_string(rc)))
+        return rc
+    }
+    println("PASS t782_test_missing_path_dep")
+
+    rc = t782_test_argv_dep_meta()
+    if rc != 0 {
+        eprintln(t782_cat("FAIL t782_test_argv_dep_meta: ", __vela_i64_to_string(rc)))
+        return rc
+    }
+    println("PASS t782_test_argv_dep_meta")
+
+    println("ALL PASS")
+    return 0
+}
+
+fn __vela_i64_to_string(n: i64) string
+
+fn collect_packages(
+    src_root: string,
+    module_path: string,
+    out_pkg_names: &mut List<string>,
+    out_pkg_src_count: &mut List<i64>,
+    out_pkg_src_flat: &mut List<string>,
+) bool
+
+fn compute_pkg_deps(
+    sources: &List<string>,
+    self_name: string,
+    all_pkg_names: &List<string>,
+) List<string>
+
+fn read_manifest_from_path(path: string) ManifestParseResult
+fn manifest_parse_ok(r: &ManifestParseResult) bool
+fn manifest_parse_module_path(r: &ManifestParseResult) string
+fn manifest_parse_dep_count(r: &ManifestParseResult) i64
+fn manifest_parse_dep_name(r: &ManifestParseResult, i: i64) string
+fn manifest_parse_dep_path(r: &ManifestParseResult, i: i64) string

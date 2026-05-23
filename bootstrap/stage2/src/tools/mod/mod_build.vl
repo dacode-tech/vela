@@ -21,6 +21,7 @@ use tools.mod.build_detect
 use tools.mod.build_externals
 use tools.mod.use_scan
 use tools.mod.manifest_parse
+use tools.mod.build_path_deps
 
 fn bd_build_unit_argv(plan: &BuildPlan, unit_i: i64, velac_path: string, cache_dir: string) List<string>
 
@@ -31,6 +32,18 @@ fn ext_unit_count(r: &ExternalsResult) i64
 fn ext_unit_name(r: &ExternalsResult, i: i64) string
 fn ext_unit_source_count(r: &ExternalsResult, i: i64) i64
 fn ext_unit_source_at(r: &ExternalsResult, unit_i: i64, src_i: i64) string
+
+fn pd_resolve_path_deps(project_root: string, manifest: &ManifestParseResult) PathDepsResult
+fn pd_ok(r: &PathDepsResult) bool
+fn pd_error_msg(r: &PathDepsResult) string
+fn pd_pkg_count(r: &PathDepsResult) i64
+fn pd_pkg_name(r: &PathDepsResult, i: i64) string
+fn pd_pkg_src_count(r: &PathDepsResult, i: i64) i64
+fn pd_pkg_src_at(r: &PathDepsResult, pkg_i: i64, src_i: i64) string
+
+fn manifest_parse_dep_count(r: &ManifestParseResult) i64
+fn manifest_parse_dep_name(r: &ManifestParseResult, i: i64) string
+fn manifest_parse_dep_path(r: &ManifestParseResult, i: i64) string
 
 fn println(s: string) void
 fn eprintln(s: string) void
@@ -196,7 +209,7 @@ fn rel_should_skip(rel: string) bool {
 //
 // Side effects: reads directory tree under src_root.
 
-fn collect_packages(
+pub fn collect_packages(
     src_root: string,
     module_path: string,
     out_pkg_names: &mut List<string>,
@@ -350,7 +363,7 @@ fn str_cmp_lt(a: string, b: string) bool {
 // (External deps go through vela.lock + --dep-meta, not through edges in
 // the build plan.)
 
-fn compute_pkg_deps(
+pub fn compute_pkg_deps(
     sources: &List<string>,
     self_name: string,
     all_pkg_names: &List<string>,
@@ -478,6 +491,31 @@ pub fn run_mod_build(
         r.ok = true
         r.error_msg = "no .vl source files found"
         return r
+    }
+
+    // 3b. Resolve path-override dependencies. These are deps in vela.mod
+    //     with `path = "../some/dir"` — compiled directly from source without
+    //     needing vendor/ or vela.lock.
+    const pd = pd_resolve_path_deps(project_root, &m)
+    if not pd_ok(&pd) {
+        r.error_msg = pd_error_msg(&pd)
+        return r
+    }
+    const pd_count = pd_pkg_count(&pd)
+    var pdi: i64 = 0
+    for pdi < pd_count {
+        const pd_name = pd_pkg_name(&pd, pdi)
+        if not list_has(&pkg_names, pd_name) {
+            pkg_names.push(pd_name)
+            const pd_sc = pd_pkg_src_count(&pd, pdi)
+            pkg_src_count.push(pd_sc)
+            var pds: i64 = 0
+            for pds < pd_sc {
+                pkg_src_flat.push(pd_pkg_src_at(&pd, pdi, pds))
+                pds = pds + 1
+            }
+        }
+        pdi = pdi + 1
     }
 
     // 4. Pre-scan project sources for the deduped set of `use` paths
