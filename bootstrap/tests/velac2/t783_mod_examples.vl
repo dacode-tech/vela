@@ -1,0 +1,305 @@
+// t783_mod_examples.vl -- Integration test verifying multi-module builds
+// with path overrides at various depths (simple, transitive, diamond).
+//
+// Creates realistic project layouts on disk matching examples/mod_* and
+// verifies that run_mod_build produces correct dry-run plans with proper
+// dependency ordering.
+//
+// EXPECT: exit:0
+
+use std.fs
+use std.fs_io
+use tools.mod.build_plan
+use tools.mod.build_detect
+use tools.mod.build_path_deps
+use tools.mod.mod_build
+
+fn getenv(name: string) &u8
+fn __libc_strlen(s: &u8) u64
+fn __vela_string_concat(a: string, b: string) string
+fn println(s: string) void
+fn eprintln(s: string) void
+fn __vela_i64_to_string(n: i64) string
+
+fn t783_cat(a: string, b: string) string { return __vela_string_concat(a, b) }
+
+fn t783_tmpdir() string {
+    const p = getenv("TEST_TMPDIR")
+    if p == 0 { return "" }
+    return string{ ptr: p, len: __libc_strlen(p) }
+}
+
+fn t783_str_contains(haystack: string, needle: string) bool {
+    if needle.len() == 0 { return true }
+    if haystack.len() < needle.len() { return false }
+    var i: i64 = 0
+    const limit = haystack.len() - needle.len() + 1
+    for i < limit {
+        if haystack.slice(i, i + needle.len()) == needle { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn t783_index_of(haystack: string, needle: string) i64 {
+    if needle.len() == 0 { return 0 }
+    if haystack.len() < needle.len() { return -1 }
+    var i: i64 = 0
+    const limit = haystack.len() - needle.len() + 1
+    for i < limit {
+        if haystack.slice(i, i + needle.len()) == needle { return i }
+        i = i + 1
+    }
+    return -1
+}
+
+fn fs_path_join(a: string, b: string) string
+fn fs_make_dir_p(path: string, mode: i64) FsWriteResult
+fn fs_write_ok(r: FsWriteResult) bool
+fn fs_write_file(path: string, content: string) FsWriteResult
+
+fn run_mod_build(
+    project_root: string,
+    out_dir: string,
+    cache_dir: string,
+    velac_path: string,
+    dry_run: bool,
+    verbose: bool,
+    jobs: i64,
+    rbe_enabled: bool,
+    rbe_config_path: string,
+    rbe_worker_specs: &List<string>,
+) ModBuildResult
+
+fn mod_build_ok(r: &ModBuildResult) bool
+fn mod_build_error_msg(r: &ModBuildResult) string
+fn mod_build_plan_text(r: &ModBuildResult) string
+
+// ---- Helper: write file with dir creation ----
+fn t783_write(path: string, content: string) bool {
+    // Extract dir portion.
+    var last_slash: i64 = -1
+    var i: i64 = 0
+    for i < path.len() {
+        if path[i] == 47 { last_slash = i }
+        i = i + 1
+    }
+    if last_slash > 0 {
+        const dir = path.slice(0, last_slash)
+        if not fs_write_ok(fs_make_dir_p(dir, 493)) { return false }
+    }
+    return fs_write_ok(fs_write_file(path, content))
+}
+
+// ==== Test 1: Simple (app → mathlib) ====
+fn t783_test_simple() i32 {
+    const tmp = t783_tmpdir()
+    if tmp == "" { return 1 }
+    const root = fs_path_join(tmp, "t783_simple")
+
+    // app/vela.mod
+    if not t783_write(fs_path_join(root, "app/vela.mod"), "[package]\nname = \"calculator\"\nversion = \"0.1.0\"\n\n[deps]\nmathlib.path = \"../mathlib\"\n") { return 2 }
+    // app/src/main.vl
+    if not t783_write(fs_path_join(root, "app/src/main.vl"), "use mathlib.ops\n\nfn main() i32 \{\n    return 0\n\}\n") { return 3 }
+    // mathlib/vela.mod
+    if not t783_write(fs_path_join(root, "mathlib/vela.mod"), "[package]\nname = \"mathlib\"\nversion = \"1.0.0\"\n") { return 4 }
+    // mathlib/src/ops.vl
+    if not t783_write(fs_path_join(root, "mathlib/src/ops.vl"), "pub fn add(a: i64, b: i64) i64 \{\n    return a + b\n\}\n") { return 5 }
+
+    var specs = List<string>.new()
+    const app_root = fs_path_join(root, "app")
+    const r = run_mod_build(app_root, "", "", "velac2", true, false, 1, false, "", &specs)
+    if not mod_build_ok(&r) {
+        eprintln(t783_cat("simple error: ", mod_build_error_msg(&r)))
+        return 6
+    }
+
+    const plan = mod_build_plan_text(&r)
+    // mathlib must be present and before calculator.
+    if not t783_str_contains(plan, "mathlib") { return 7 }
+    if not t783_str_contains(plan, "calculator") { return 8 }
+    const pos_math = t783_index_of(plan, "] mathlib ")
+    const pos_app = t783_index_of(plan, "] calculator ")
+    if pos_math < 0 { return 9 }
+    if pos_app < 0 { return 10 }
+    if pos_math >= pos_app { return 11 }
+
+    return 0
+}
+
+// ==== Test 2: Transitive (app → weblib → codec) ====
+fn t783_test_transitive() i32 {
+    const tmp = t783_tmpdir()
+    if tmp == "" { return 1 }
+    const root = fs_path_join(tmp, "t783_trans")
+
+    // app
+    if not t783_write(fs_path_join(root, "app/vela.mod"), "[package]\nname = \"webapp\"\nversion = \"0.1.0\"\n\n[deps]\nweblib.path = \"../weblib\"\n") { return 2 }
+    if not t783_write(fs_path_join(root, "app/src/main.vl"), "use weblib.handler\n\nfn main() i32 \{\n    return 0\n\}\n") { return 3 }
+    // weblib (depends on codec)
+    if not t783_write(fs_path_join(root, "weblib/vela.mod"), "[package]\nname = \"weblib\"\nversion = \"2.0.0\"\n\n[deps]\ncodec.path = \"../codec\"\n") { return 4 }
+    if not t783_write(fs_path_join(root, "weblib/src/handler.vl"), "use codec.encode\n\npub fn handle_request(path: string) i64 \{\n    return 200\n\}\n") { return 5 }
+    // codec (leaf)
+    if not t783_write(fs_path_join(root, "codec/vela.mod"), "[package]\nname = \"codec\"\nversion = \"1.2.0\"\n") { return 6 }
+    if not t783_write(fs_path_join(root, "codec/src/encode.vl"), "pub fn encode_json(value: string) string \{\n    return value\n\}\n") { return 7 }
+
+    var specs = List<string>.new()
+    const app_root = fs_path_join(root, "app")
+    const r = run_mod_build(app_root, "", "", "velac2", true, false, 1, false, "", &specs)
+    if not mod_build_ok(&r) {
+        eprintln(t783_cat("transitive error: ", mod_build_error_msg(&r)))
+        return 8
+    }
+
+    const plan = mod_build_plan_text(&r)
+    // All three units present.
+    if not t783_str_contains(plan, "codec") { return 9 }
+    if not t783_str_contains(plan, "weblib") { return 10 }
+    if not t783_str_contains(plan, "webapp") { return 11 }
+    // Order: codec → weblib → webapp.
+    const pos_codec = t783_index_of(plan, "] codec ")
+    const pos_weblib = t783_index_of(plan, "] weblib ")
+    const pos_webapp = t783_index_of(plan, "] webapp ")
+    if pos_codec < 0 { return 12 }
+    if pos_weblib < 0 { return 13 }
+    if pos_webapp < 0 { return 14 }
+    if pos_codec >= pos_weblib { return 15 }
+    if pos_weblib >= pos_webapp { return 16 }
+
+    return 0
+}
+
+// ==== Test 3: Diamond (app → render/layout → ui_core) ====
+fn t783_test_diamond() i32 {
+    const tmp = t783_tmpdir()
+    if tmp == "" { return 1 }
+    const root = fs_path_join(tmp, "t783_diamond")
+
+    // app depends on lib_render + lib_layout
+    if not t783_write(fs_path_join(root, "app/vela.mod"), "[package]\nname = \"dashboard\"\nversion = \"0.1.0\"\n\n[deps]\nlib_render.path = \"../lib_render\"\nlib_layout.path = \"../lib_layout\"\n") { return 2 }
+    if not t783_write(fs_path_join(root, "app/src/main.vl"), "use lib_render.render\nuse lib_layout.layout\n\nfn main() i32 \{\n    return 0\n\}\n") { return 3 }
+    // lib_render → ui_core
+    if not t783_write(fs_path_join(root, "lib_render/vela.mod"), "[package]\nname = \"lib_render\"\nversion = \"1.0.0\"\n\n[deps]\nui_core.path = \"../ui_core\"\n") { return 4 }
+    if not t783_write(fs_path_join(root, "lib_render/src/render.vl"), "use ui_core.types\n\npub fn draw_text(frame: i64, text: string) void \{\n    const w = default_width()\n\}\n") { return 5 }
+    // lib_layout → ui_core
+    if not t783_write(fs_path_join(root, "lib_layout/vela.mod"), "[package]\nname = \"lib_layout\"\nversion = \"1.0.0\"\n\n[deps]\nui_core.path = \"../ui_core\"\n") { return 6 }
+    if not t783_write(fs_path_join(root, "lib_layout/src/layout.vl"), "use ui_core.types\n\npub fn create_frame(w: i64, h: i64) i64 \{\n    return w * h\n\}\n") { return 7 }
+    // ui_core (shared leaf)
+    if not t783_write(fs_path_join(root, "ui_core/vela.mod"), "[package]\nname = \"ui_core\"\nversion = \"0.5.0\"\n") { return 8 }
+    if not t783_write(fs_path_join(root, "ui_core/src/types.vl"), "pub fn default_width() i64 \{\n    return 80\n\}\n") { return 9 }
+
+    var specs = List<string>.new()
+    const app_root = fs_path_join(root, "app")
+    const r = run_mod_build(app_root, "", "", "velac2", true, false, 1, false, "", &specs)
+    if not mod_build_ok(&r) {
+        eprintln(t783_cat("diamond error: ", mod_build_error_msg(&r)))
+        return 10
+    }
+
+    const plan = mod_build_plan_text(&r)
+    // All four units present.
+    if not t783_str_contains(plan, "ui_core") { return 11 }
+    if not t783_str_contains(plan, "lib_render") { return 12 }
+    if not t783_str_contains(plan, "lib_layout") { return 13 }
+    if not t783_str_contains(plan, "dashboard") { return 14 }
+    // ui_core before both libs.
+    const pos_core = t783_index_of(plan, "] ui_core ")
+    const pos_render = t783_index_of(plan, "] lib_render ")
+    const pos_layout = t783_index_of(plan, "] lib_layout ")
+    const pos_dash = t783_index_of(plan, "] dashboard ")
+    if pos_core < 0 { return 15 }
+    if pos_render < 0 { return 16 }
+    if pos_layout < 0 { return 17 }
+    if pos_dash < 0 { return 18 }
+    if pos_core >= pos_render { return 19 }
+    if pos_core >= pos_layout { return 20 }
+    if pos_render >= pos_dash { return 21 }
+    if pos_layout >= pos_dash { return 22 }
+
+    return 0
+}
+
+// ==== Test 4: Deep chain (app → A → B → C → D) ====
+fn t783_test_deep_chain() i32 {
+    const tmp = t783_tmpdir()
+    if tmp == "" { return 1 }
+    const root = fs_path_join(tmp, "t783_deep")
+
+    // 5-level chain: app → layer4 → layer3 → layer2 → layer1
+    if not t783_write(fs_path_join(root, "app/vela.mod"), "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[deps]\nlayer4.path = \"../layer4\"\n") { return 2 }
+    if not t783_write(fs_path_join(root, "app/src/main.vl"), "use layer4.api\n\nfn main() i32 \{\n    return 0\n\}\n") { return 3 }
+
+    if not t783_write(fs_path_join(root, "layer4/vela.mod"), "[package]\nname = \"layer4\"\nversion = \"1.0.0\"\n\n[deps]\nlayer3.path = \"../layer3\"\n") { return 4 }
+    if not t783_write(fs_path_join(root, "layer4/src/api.vl"), "use layer3.mid\n\npub fn top() i64 \{\n    return 4\n\}\n") { return 5 }
+
+    if not t783_write(fs_path_join(root, "layer3/vela.mod"), "[package]\nname = \"layer3\"\nversion = \"1.0.0\"\n\n[deps]\nlayer2.path = \"../layer2\"\n") { return 6 }
+    if not t783_write(fs_path_join(root, "layer3/src/mid.vl"), "use layer2.low\n\npub fn middle() i64 \{\n    return 3\n\}\n") { return 7 }
+
+    if not t783_write(fs_path_join(root, "layer2/vela.mod"), "[package]\nname = \"layer2\"\nversion = \"1.0.0\"\n\n[deps]\nlayer1.path = \"../layer1\"\n") { return 8 }
+    if not t783_write(fs_path_join(root, "layer2/src/low.vl"), "use layer1.base\n\npub fn lower() i64 \{\n    return 2\n\}\n") { return 9 }
+
+    if not t783_write(fs_path_join(root, "layer1/vela.mod"), "[package]\nname = \"layer1\"\nversion = \"1.0.0\"\n") { return 10 }
+    if not t783_write(fs_path_join(root, "layer1/src/base.vl"), "pub fn foundation() i64 \{\n    return 1\n\}\n") { return 11 }
+
+    var specs = List<string>.new()
+    const app_root = fs_path_join(root, "app")
+    const r = run_mod_build(app_root, "", "", "velac2", true, false, 1, false, "", &specs)
+    if not mod_build_ok(&r) {
+        eprintln(t783_cat("deep chain error: ", mod_build_error_msg(&r)))
+        return 12
+    }
+
+    const plan = mod_build_plan_text(&r)
+    // All 5 units present in order: layer1 → layer2 → layer3 → layer4 → app.
+    const p1 = t783_index_of(plan, "] layer1 ")
+    const p2 = t783_index_of(plan, "] layer2 ")
+    const p3 = t783_index_of(plan, "] layer3 ")
+    const p4 = t783_index_of(plan, "] layer4 ")
+    const p5 = t783_index_of(plan, "] app ")
+    if p1 < 0 { return 13 }
+    if p2 < 0 { return 14 }
+    if p3 < 0 { return 15 }
+    if p4 < 0 { return 16 }
+    if p5 < 0 { return 17 }
+    if p1 >= p2 { return 18 }
+    if p2 >= p3 { return 19 }
+    if p3 >= p4 { return 20 }
+    if p4 >= p5 { return 21 }
+
+    return 0
+}
+
+// ---- Runner ----
+
+fn main() i32 {
+    var rc = t783_test_simple()
+    if rc != 0 {
+        eprintln(t783_cat("FAIL t783_test_simple: ", __vela_i64_to_string(rc)))
+        return rc
+    }
+    println("PASS t783_test_simple")
+
+    rc = t783_test_transitive()
+    if rc != 0 {
+        eprintln(t783_cat("FAIL t783_test_transitive: ", __vela_i64_to_string(rc)))
+        return rc
+    }
+    println("PASS t783_test_transitive")
+
+    rc = t783_test_diamond()
+    if rc != 0 {
+        eprintln(t783_cat("FAIL t783_test_diamond: ", __vela_i64_to_string(rc)))
+        return rc
+    }
+    println("PASS t783_test_diamond")
+
+    rc = t783_test_deep_chain()
+    if rc != 0 {
+        eprintln(t783_cat("FAIL t783_test_deep_chain: ", __vela_i64_to_string(rc)))
+        return rc
+    }
+    println("PASS t783_test_deep_chain")
+
+    println("ALL PASS")
+    return 0
+}

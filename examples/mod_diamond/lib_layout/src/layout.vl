@@ -1,0 +1,7 @@
+// Layout engine that depends on ui_core types.
+use ui_core.types
+
+pub fn create_frame(width: i64, height: i64) i64 {
+    const dw = default_width()
+    return width * height
+}

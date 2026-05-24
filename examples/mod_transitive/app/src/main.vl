@@ -1,0 +1,10 @@
+// Web application that uses weblib (which itself depends on codec).
+use weblib.handler
+
+fn main() i32 {
+    const resp = handle_request("/api/status")
+    if resp == 200 {
+        return 0
+    }
+    return 1
+}

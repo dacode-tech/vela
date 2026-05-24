@@ -1,0 +1,7 @@
+// Rendering primitives that depend on ui_core types.
+use ui_core.types
+
+pub fn draw_text(frame: i64, text: string) void {
+    // Uses frame_width from ui_core.
+    const w = default_width()
+}

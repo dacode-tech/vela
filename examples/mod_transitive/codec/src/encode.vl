@@ -1,0 +1,10 @@
+// Simple encoding utilities (leaf dependency — no deps of its own).
+
+pub fn encode_json(value: string) string {
+    // Simplified: wraps value in quotes.
+    return value
+}
+
+pub fn encode_base64(data: string) string {
+    return data
+}

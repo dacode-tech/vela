@@ -1,0 +1,9 @@
+// Shared UI primitives (leaf dependency used by both lib_render and lib_layout).
+
+pub fn default_width() i64 {
+    return 80
+}
+
+pub fn default_height() i64 {
+    return 24
+}

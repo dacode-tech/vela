@@ -1,0 +1,6 @@
+[package]
+name = "webapp"
+version = "0.1.0"
+
+[deps]
+weblib.path = "../weblib"

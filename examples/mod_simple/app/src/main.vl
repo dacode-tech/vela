@@ -1,0 +1,10 @@
+// A simple calculator app that uses mathlib via path override.
+use mathlib.ops
+
+fn main() i32 {
+    const result = add(10, 20)
+    if result == 30 {
+        return 0
+    }
+    return 1
+}

@@ -1,0 +1,10 @@
+// HTTP handler that uses codec for response encoding.
+use codec.encode
+
+pub fn handle_request(path: string) i64 {
+    const body = encode_json("ok")
+    if body.len() > 0 {
+        return 200
+    }
+    return 500
+}
