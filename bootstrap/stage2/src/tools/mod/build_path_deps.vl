@@ -23,6 +23,7 @@ fn __vela_string_concat(a: string, b: string) string
 fn fs_dir_exists(path: string) bool
 fn fs_path_join(a: string, b: string) string
 fn fs_path_is_absolute(path: string) bool
+fn fs_canonicalize(path: string) FsPathResult
 fn read_manifest_from_path(path: string) ManifestParseResult
 fn manifest_parse_ok(r: &ManifestParseResult) bool
 fn manifest_parse_module_path(r: &ManifestParseResult) string
@@ -97,19 +98,16 @@ fn pd_list_has(xs: &List<string>, v: string) bool {
 
 // ---- Main entry point ----
 //
-// Resolves all deps in `manifest` that have a non-empty `path` field.
-// For each such dep:
-//   1. Resolve path relative to project_root (if not absolute)
-//   2. Read the dep's own vela.mod to get its module_path
-//   3. Walk its src/ (or root) to discover packages
-//   4. Add all discovered packages to the result
+// Resolves all deps with a non-empty `path` field, RECURSIVELY. If dep A
+// has a path dep B, B is also resolved (and so on). Diamond deps (A→B, A→C,
+// B→C all path deps) are handled via deduplication on absolute path.
 //
 // Only normal deps (kind==0) are resolved; dev deps (kind==1) and build
 // deps (kind==2) are skipped.
 //
-// TODO: transitive path deps (dep A has path dep B) are not yet resolved
-// recursively. A future iteration should walk each dep's manifest and
-// resolve its path deps too (with cycle detection).
+// Cycle detection: visited set of resolved absolute paths. If the same
+// directory appears twice in the resolution chain, it's skipped (not an
+// error — diamonds are fine). A hard depth limit of 32 guards against bugs.
 //
 // Returns PathDepsResult with discovered packages (pkg_names, src arrays).
 // These should be added to the build plan BEFORE external (lockfile) resolution,
@@ -126,86 +124,129 @@ pub fn pd_resolve_path_deps(
         pkg_src_flat: List<string>.new(),
     }
 
+    // BFS queue: parallel arrays of (abs_path, dep_name, resolve_from_dir).
+    var q_abs = List<string>.new()
+    var q_name = List<string>.new()
+    var visited = List<string>.new()
+
+    // Seed the queue from the root manifest's path deps.
+    pd_enqueue_from_manifest(manifest, project_root, &mut q_abs, &mut q_name)
+
+    // BFS loop with depth limit.
+    var head: i64 = 0
+    const max_iterations: i64 = 256
+    var iterations: i64 = 0
+    for head < q_abs.len() {
+        if iterations >= max_iterations {
+            r.ok = false
+            r.error_msg = "path dep resolution exceeded depth limit (cycle?)"
+            return r
+        }
+        iterations = iterations + 1
+
+        const raw_path: string = q_abs[head]
+        const dep_name: string = q_name[head]
+        head = head + 1
+
+        // Verify path exists before canonicalizing.
+        if not fs_dir_exists(raw_path) {
+            r.ok = false
+            r.error_msg = pd_concat("path dep '", pd_concat(dep_name, pd_concat("' not found: ", raw_path)))
+            return r
+        }
+
+        // Canonicalize to resolve ".." components for dedup and walk.
+        var abs_path = raw_path
+        const cr = fs_canonicalize(raw_path)
+        if cr.ok { abs_path = cr.path }
+
+        // Skip if already visited (diamond dep or duplicate).
+        if pd_list_has(&visited, abs_path) { continue }
+        visited.push(abs_path)
+
+        // Read dep's manifest for module_path + its own path deps.
+        var dep_module_path = dep_name
+        const dep_manifest_path = fs_path_join(abs_path, "vela.mod")
+        const dm = read_manifest_from_path(dep_manifest_path)
+        if manifest_parse_ok(&dm) {
+            const mp = manifest_parse_module_path(&dm)
+            if mp != "" { dep_module_path = mp }
+            // Enqueue this dep's own path deps (transitive resolution).
+            pd_enqueue_from_manifest(&dm, abs_path, &mut q_abs, &mut q_name)
+        }
+
+        // Determine source root: <dep>/src if present, else <dep>.
+        var dep_src_root = fs_path_join(abs_path, "src")
+        if not fs_dir_exists(dep_src_root) { dep_src_root = abs_path }
+
+        // Discover packages.
+        var dep_pkg_names = List<string>.new()
+        var dep_pkg_src_counts = List<i64>.new()
+        var dep_pkg_src_flat = List<string>.new()
+        if not collect_packages(dep_src_root, dep_module_path, &mut dep_pkg_names, &mut dep_pkg_src_counts, &mut dep_pkg_src_flat) {
+            r.ok = false
+            r.error_msg = pd_concat("failed to walk path dep '", pd_concat(dep_name, pd_concat("' at: ", dep_src_root)))
+            return r
+        }
+
+        if dep_pkg_names.len() == 0 {
+            r.ok = false
+            r.error_msg = pd_concat("path dep '", pd_concat(dep_name, "' contains no .vl files"))
+            return r
+        }
+
+        // Append packages to result, skipping duplicates.
+        var j: i64 = 0
+        for j < dep_pkg_names.len() {
+            const pn: string = dep_pkg_names[j]
+            if not pd_list_has(&r.pkg_names, pn) {
+                r.pkg_names.push(pn)
+                const sc: i64 = dep_pkg_src_counts[j]
+                r.pkg_src_counts.push(sc)
+                var dep_base: i64 = 0
+                var db: i64 = 0
+                for db < j {
+                    dep_base = dep_base + dep_pkg_src_counts[db]
+                    db = db + 1
+                }
+                var s: i64 = 0
+                for s < sc {
+                    const sp: string = dep_pkg_src_flat[dep_base + s]
+                    r.pkg_src_flat.push(sp)
+                    s = s + 1
+                }
+            }
+            j = j + 1
+        }
+    }
+
+    return r
+}
+
+// Scan a manifest for path deps (kind==0 only) and enqueue them.
+// Paths are resolved relative to `resolve_from` directory.
+fn pd_enqueue_from_manifest(
+    manifest: &ManifestParseResult,
+    resolve_from: string,
+    q_abs: &mut List<string>,
+    q_name: &mut List<string>,
+) void {
     const dep_count = manifest_parse_dep_count(manifest)
     var i: i64 = 0
     for i < dep_count {
         const dep_kind = manifest_parse_dep_kind(manifest, i)
-        // Only resolve normal deps (kind==0); skip dev/build.
-        if dep_kind != 0 {
-            i = i + 1
-            continue
-        }
-        const dep_path = manifest_parse_dep_path(manifest, i)
-        if dep_path != "" {
-            const dep_name = manifest_parse_dep_name(manifest, i)
-            // Resolve path relative to project root.
-            var abs_path = dep_path
-            if not fs_path_is_absolute(dep_path) {
-                abs_path = fs_path_join(project_root, dep_path)
-            }
-
-            if not fs_dir_exists(abs_path) {
-                r.ok = false
-                r.error_msg = pd_concat("path dep '", pd_concat(dep_name, pd_concat("' not found: ", abs_path)))
-                return r
-            }
-
-            // Read the dep's own manifest to get its module_path.
-            var dep_module_path = dep_name
-            const dep_manifest_path = fs_path_join(abs_path, "vela.mod")
-            const dm = read_manifest_from_path(dep_manifest_path)
-            if manifest_parse_ok(&dm) {
-                const mp = manifest_parse_module_path(&dm)
-                if mp != "" { dep_module_path = mp }
-            }
-
-            // Determine source root: <dep>/src if present, else <dep>.
-            var dep_src_root = fs_path_join(abs_path, "src")
-            if not fs_dir_exists(dep_src_root) { dep_src_root = abs_path }
-
-            // Discover packages in the dep.
-            var dep_pkg_names = List<string>.new()
-            var dep_pkg_src_counts = List<i64>.new()
-            var dep_pkg_src_flat = List<string>.new()
-            if not collect_packages(dep_src_root, dep_module_path, &mut dep_pkg_names, &mut dep_pkg_src_counts, &mut dep_pkg_src_flat) {
-                r.ok = false
-                r.error_msg = pd_concat("failed to walk path dep '", pd_concat(dep_name, pd_concat("' at: ", dep_src_root)))
-                return r
-            }
-
-            if dep_pkg_names.len() == 0 {
-                r.ok = false
-                r.error_msg = pd_concat("path dep '", pd_concat(dep_name, "' contains no .vl files"))
-                return r
-            }
-
-            // Append to result, skipping duplicates.
-            var j: i64 = 0
-            for j < dep_pkg_names.len() {
-                const pn: string = dep_pkg_names[j]
-                if not pd_list_has(&r.pkg_names, pn) {
-                    r.pkg_names.push(pn)
-                    const sc: i64 = dep_pkg_src_counts[j]
-                    r.pkg_src_counts.push(sc)
-                    // Compute flat source base for this dep package.
-                    var dep_base: i64 = 0
-                    var db: i64 = 0
-                    for db < j {
-                        dep_base = dep_base + dep_pkg_src_counts[db]
-                        db = db + 1
-                    }
-                    var s: i64 = 0
-                    for s < sc {
-                        const sp: string = dep_pkg_src_flat[dep_base + s]
-                        r.pkg_src_flat.push(sp)
-                        s = s + 1
-                    }
+        if dep_kind == 0 {
+            const dep_path = manifest_parse_dep_path(manifest, i)
+            if dep_path != "" {
+                const dep_name = manifest_parse_dep_name(manifest, i)
+                var abs_path = dep_path
+                if not fs_path_is_absolute(dep_path) {
+                    abs_path = fs_path_join(resolve_from, dep_path)
                 }
-                j = j + 1
+                q_abs.push(abs_path)
+                q_name.push(dep_name)
             }
         }
         i = i + 1
     }
-
-    return r
 }

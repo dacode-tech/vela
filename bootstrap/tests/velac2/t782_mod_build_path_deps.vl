@@ -357,6 +357,228 @@ fn t782_test_argv_dep_meta() i32 {
     return 0
 }
 
+// ---- Test 6: transitive path deps (app → mylib → sublib) ----
+fn t782_write_lib_with_dep(root: string) bool {
+    // Library "mylib" that itself depends on "sublib" via path override.
+    const src_dir = fs_path_join(root, "src")
+    if not fs_write_ok(fs_make_dir_p(src_dir, 493)) { return false }
+
+    const manifest = "[package]\nname = \"mylib\"\nversion = \"1.0.0\"\n\n[deps]\nsublib.path = \"../sublib\"\n"
+    if not fs_write_ok(fs_write_file(fs_path_join(root, "vela.mod"), manifest)) { return false }
+
+    const lib_src = "use sublib.math\n\npub fn helper_add(a: i64, b: i64) i64 \{\n    return sub_add(a, b)\n\}\n"
+    if not fs_write_ok(fs_write_file(fs_path_join(src_dir, "helpers.vl"), lib_src)) { return false }
+    return true
+}
+
+fn t782_write_sublib(root: string) bool {
+    // Library "sublib" — leaf dependency (no deps of its own).
+    const src_dir = fs_path_join(root, "src")
+    if not fs_write_ok(fs_make_dir_p(src_dir, 493)) { return false }
+
+    const manifest = "[package]\nname = \"sublib\"\nversion = \"0.5.0\"\n"
+    if not fs_write_ok(fs_write_file(fs_path_join(root, "vela.mod"), manifest)) { return false }
+
+    const src = "pub fn sub_add(a: i64, b: i64) i64 \{\n    return a + b\n\}\n"
+    if not fs_write_ok(fs_write_file(fs_path_join(src_dir, "math.vl"), src)) { return false }
+    return true
+}
+
+fn t782_test_transitive() i32 {
+    const tmp = t782_tmpdir()
+    if tmp == "" { return 1 }
+    const test_root = fs_path_join(tmp, "t782_trans")
+    const app_root = fs_path_join(test_root, "app")
+    const mylib_root = fs_path_join(test_root, "mylib")
+    const sublib_root = fs_path_join(test_root, "sublib")
+
+    // Write: app → mylib (path), mylib → sublib (path).
+    // App manifest points to "../mylib"; mylib manifest points to "../sublib".
+    const app_src_dir = fs_path_join(app_root, "src")
+    if not fs_write_ok(fs_make_dir_p(app_src_dir, 493)) { return 2 }
+    const app_manifest = "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[deps]\nmylib.path = \"../mylib\"\n"
+    if not fs_write_ok(fs_write_file(fs_path_join(app_root, "vela.mod"), app_manifest)) { return 3 }
+    const app_src = "use mylib.helpers\n\nfn main() i32 \{\n    return 0\n\}\n"
+    if not fs_write_ok(fs_write_file(fs_path_join(app_src_dir, "main.vl"), app_src)) { return 4 }
+
+    if not t782_write_lib_with_dep(mylib_root) { return 5 }
+    if not t782_write_sublib(sublib_root) { return 6 }
+
+    // Parse app manifest and resolve path deps.
+    const manifest_path = fs_path_join(app_root, "vela.mod")
+    const m = read_manifest_from_path(manifest_path)
+    if not manifest_parse_ok(&m) { return 7 }
+
+    const pd = pd_resolve_path_deps(app_root, &m)
+    if not pd_ok(&pd) {
+        eprintln(t782_cat("transitive error: ", pd_error_msg(&pd)))
+        return 8
+    }
+
+    // Should discover both mylib AND sublib packages (transitive).
+    if pd_pkg_count(&pd) < 2 { return 9 }
+
+    var has_mylib = false
+    var has_sublib = false
+    var i: i64 = 0
+    for i < pd_pkg_count(&pd) {
+        const n = pd_pkg_name(&pd, i)
+        if n == "mylib" { has_mylib = true }
+        if n == "sublib" { has_sublib = true }
+        i = i + 1
+    }
+    if not has_mylib { return 10 }
+    if not has_sublib { return 11 }
+
+    return 0
+}
+
+// ---- Test 7: diamond deps (app → A → C, app → B → C) ----
+fn t782_write_diamond_leaf(root: string, name: string) bool {
+    const src_dir = fs_path_join(root, "src")
+    if not fs_write_ok(fs_make_dir_p(src_dir, 493)) { return false }
+
+    const manifest = t782_cat("[package]\nname = \"", t782_cat(name, "\"\nversion = \"1.0.0\"\n"))
+    if not fs_write_ok(fs_write_file(fs_path_join(root, "vela.mod"), manifest)) { return false }
+
+    const src = "pub fn leaf_val() i64 \{\n    return 99\n\}\n"
+    if not fs_write_ok(fs_write_file(fs_path_join(src_dir, "leaf.vl"), src)) { return false }
+    return true
+}
+
+fn t782_write_diamond_mid(root: string, name: string, dep_name: string) bool {
+    const src_dir = fs_path_join(root, "src")
+    if not fs_write_ok(fs_make_dir_p(src_dir, 493)) { return false }
+
+    const manifest = t782_cat("[package]\nname = \"", t782_cat(name, t782_cat("\"\nversion = \"1.0.0\"\n\n[deps]\n", t782_cat(dep_name, ".path = \"../shared\"\n"))))
+    if not fs_write_ok(fs_write_file(fs_path_join(root, "vela.mod"), manifest)) { return false }
+
+    const src = t782_cat("use ", t782_cat(dep_name, ".leaf\n\npub fn mid_val() i64 \{\n    return leaf_val()\n\}\n"))
+    if not fs_write_ok(fs_write_file(fs_path_join(src_dir, "mid.vl"), src)) { return false }
+    return true
+}
+
+fn t782_test_diamond() i32 {
+    const tmp = t782_tmpdir()
+    if tmp == "" { return 1 }
+    const test_root = fs_path_join(tmp, "t782_diamond")
+    const app_root = fs_path_join(test_root, "app")
+    const lib_a_root = fs_path_join(test_root, "lib_a")
+    const lib_b_root = fs_path_join(test_root, "lib_b")
+    const shared_root = fs_path_join(test_root, "shared")
+
+    // app → lib_a (path), app → lib_b (path)
+    // lib_a → shared (path), lib_b → shared (path)
+    const app_src_dir = fs_path_join(app_root, "src")
+    if not fs_write_ok(fs_make_dir_p(app_src_dir, 493)) { return 2 }
+    const app_manifest = "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[deps]\nlib_a.path = \"../lib_a\"\nlib_b.path = \"../lib_b\"\n"
+    if not fs_write_ok(fs_write_file(fs_path_join(app_root, "vela.mod"), app_manifest)) { return 3 }
+    const app_src = "use lib_a.mid\nuse lib_b.mid\n\nfn main() i32 \{\n    return 0\n\}\n"
+    if not fs_write_ok(fs_write_file(fs_path_join(app_src_dir, "main.vl"), app_src)) { return 4 }
+
+    if not t782_write_diamond_mid(lib_a_root, "lib_a", "shared") { return 5 }
+    if not t782_write_diamond_mid(lib_b_root, "lib_b", "shared") { return 6 }
+    if not t782_write_diamond_leaf(shared_root, "shared") { return 7 }
+
+    const manifest_path = fs_path_join(app_root, "vela.mod")
+    const m = read_manifest_from_path(manifest_path)
+    if not manifest_parse_ok(&m) { return 8 }
+
+    const pd = pd_resolve_path_deps(app_root, &m)
+    if not pd_ok(&pd) {
+        eprintln(t782_cat("diamond error: ", pd_error_msg(&pd)))
+        return 9
+    }
+
+    // Should find lib_a, lib_b, shared — all three, no duplicates.
+    var has_a = false
+    var has_b = false
+    var has_shared = false
+    var i: i64 = 0
+    for i < pd_pkg_count(&pd) {
+        const n = pd_pkg_name(&pd, i)
+        if n == "lib_a" { has_a = true }
+        if n == "lib_b" { has_b = true }
+        if n == "shared" { has_shared = true }
+        i = i + 1
+    }
+    if not has_a { return 10 }
+    if not has_b { return 11 }
+    if not has_shared { return 12 }
+
+    // "shared" should appear exactly once (deduplication).
+    var shared_count: i64 = 0
+    var j: i64 = 0
+    for j < pd_pkg_count(&pd) {
+        if pd_pkg_name(&pd, j) == "shared" { shared_count = shared_count + 1 }
+        j = j + 1
+    }
+    if shared_count != 1 { return 13 }
+
+    return 0
+}
+
+// ---- Test 8: cycle handling (app → lib_a → lib_b → lib_a) ----
+fn t782_test_cycle() i32 {
+    const tmp = t782_tmpdir()
+    if tmp == "" { return 1 }
+    const test_root = fs_path_join(tmp, "t782_cycle")
+    const app_root = fs_path_join(test_root, "app")
+    const lib_a_root = fs_path_join(test_root, "lib_a")
+    const lib_b_root = fs_path_join(test_root, "lib_b")
+
+    // app → lib_a (path), lib_a → lib_b (path), lib_b → lib_a (path) [cycle!]
+    const app_src_dir = fs_path_join(app_root, "src")
+    if not fs_write_ok(fs_make_dir_p(app_src_dir, 493)) { return 2 }
+    const app_manifest = "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[deps]\nlib_a.path = \"../lib_a\"\n"
+    if not fs_write_ok(fs_write_file(fs_path_join(app_root, "vela.mod"), app_manifest)) { return 3 }
+    const app_src = "fn main() i32 \{\n    return 0\n\}\n"
+    if not fs_write_ok(fs_write_file(fs_path_join(app_src_dir, "main.vl"), app_src)) { return 4 }
+
+    // lib_a depends on lib_b
+    const lib_a_src_dir = fs_path_join(lib_a_root, "src")
+    if not fs_write_ok(fs_make_dir_p(lib_a_src_dir, 493)) { return 5 }
+    const lib_a_manifest = "[package]\nname = \"lib_a\"\nversion = \"1.0.0\"\n\n[deps]\nlib_b.path = \"../lib_b\"\n"
+    if not fs_write_ok(fs_write_file(fs_path_join(lib_a_root, "vela.mod"), lib_a_manifest)) { return 6 }
+    const lib_a_src = "pub fn a_val() i64 \{\n    return 1\n\}\n"
+    if not fs_write_ok(fs_write_file(fs_path_join(lib_a_src_dir, "a.vl"), lib_a_src)) { return 7 }
+
+    // lib_b depends on lib_a (creating cycle)
+    const lib_b_src_dir = fs_path_join(lib_b_root, "src")
+    if not fs_write_ok(fs_make_dir_p(lib_b_src_dir, 493)) { return 8 }
+    const lib_b_manifest = "[package]\nname = \"lib_b\"\nversion = \"1.0.0\"\n\n[deps]\nlib_a.path = \"../lib_a\"\n"
+    if not fs_write_ok(fs_write_file(fs_path_join(lib_b_root, "vela.mod"), lib_b_manifest)) { return 9 }
+    const lib_b_src = "pub fn b_val() i64 \{\n    return 2\n\}\n"
+    if not fs_write_ok(fs_write_file(fs_path_join(lib_b_src_dir, "b.vl"), lib_b_src)) { return 10 }
+
+    const manifest_path = fs_path_join(app_root, "vela.mod")
+    const m = read_manifest_from_path(manifest_path)
+    if not manifest_parse_ok(&m) { return 11 }
+
+    // Resolution should succeed — cycles are handled by visited-set
+    // deduplication (lib_a is already visited when lib_b tries to enqueue it).
+    const pd = pd_resolve_path_deps(app_root, &m)
+    if not pd_ok(&pd) {
+        eprintln(t782_cat("cycle error: ", pd_error_msg(&pd)))
+        return 12
+    }
+
+    // Should find both lib_a and lib_b.
+    var has_a = false
+    var has_b = false
+    var i: i64 = 0
+    for i < pd_pkg_count(&pd) {
+        const n = pd_pkg_name(&pd, i)
+        if n == "lib_a" { has_a = true }
+        if n == "lib_b" { has_b = true }
+        i = i + 1
+    }
+    if not has_a { return 13 }
+    if not has_b { return 14 }
+
+    return 0
+}
+
 // ---- Runner ----
 
 fn main() i32 {
@@ -394,6 +616,27 @@ fn main() i32 {
         return rc
     }
     println("PASS t782_test_argv_dep_meta")
+
+    rc = t782_test_transitive()
+    if rc != 0 {
+        eprintln(t782_cat("FAIL t782_test_transitive: ", __vela_i64_to_string(rc)))
+        return rc
+    }
+    println("PASS t782_test_transitive")
+
+    rc = t782_test_diamond()
+    if rc != 0 {
+        eprintln(t782_cat("FAIL t782_test_diamond: ", __vela_i64_to_string(rc)))
+        return rc
+    }
+    println("PASS t782_test_diamond")
+
+    rc = t782_test_cycle()
+    if rc != 0 {
+        eprintln(t782_cat("FAIL t782_test_cycle: ", __vela_i64_to_string(rc)))
+        return rc
+    }
+    println("PASS t782_test_cycle")
 
     println("ALL PASS")
     return 0
