@@ -64,7 +64,8 @@ const EXEC_OFF_MAX: i64 = 16
 const EXEC_OFF_NEXT_ID: i64 = 24
 const EXEC_OFF_COMPLETED: i64 = 32
 const EXEC_OFF_ACTIVE: i64 = 40
-const EXEC_HEADER_SIZE: i64 = 48
+const EXEC_OFF_CANCEL_FLAGS: i64 = 48
+const EXEC_HEADER_SIZE: i64 = 56
 
 const SLOT_OFF_ID: i64 = 0
 const SLOT_OFF_POLL_FN: i64 = 8
@@ -77,6 +78,7 @@ const STATE_UNUSED: i64 = 0
 const STATE_READY: i64 = 1
 const STATE_RUNNING: i64 = 2
 const STATE_DONE: i64 = 3
+const STATE_CANCELLED: i64 = 4
 
 const MAX_ITERATIONS: i64 = 1000000
 
@@ -172,12 +174,14 @@ fn exec_v2_new(max_tasks: i64) i64 {
     }
     const queue = runq_new()
     const slots = calloc(max_tasks, SLOT_SIZE)
+    const cancel_flags = calloc(max_tasks, 8)
     mem_store(exec + EXEC_OFF_QUEUE, queue)
     mem_store(exec + EXEC_OFF_SLOTS, slots)
     mem_store(exec + EXEC_OFF_MAX, max_tasks)
     mem_store(exec + EXEC_OFF_NEXT_ID, 1)
     mem_store(exec + EXEC_OFF_COMPLETED, 0)
     mem_store(exec + EXEC_OFF_ACTIVE, 0)
+    mem_store(exec + EXEC_OFF_CANCEL_FLAGS, cancel_flags)
     return exec
 }
 
@@ -210,6 +214,17 @@ fn exec_v2_poll_one(exec: i64) i64 {
     }
     if task_id == 0 {
         return 0
+    }
+    // Check cancellation before polling
+    const cancel_flags = mem_load(exec + EXEC_OFF_CANCEL_FLAGS)
+    const flag_ptr = cancel_flags + (task_id - 1) * 8
+    const cancelled = mem_load(flag_ptr)
+    if cancelled == 1 {
+        const slot = exec_v2_slot_addr(exec, task_id)
+        mem_store(slot + SLOT_OFF_STATE, STATE_CANCELLED)
+        const active = mem_load(exec + EXEC_OFF_ACTIVE)
+        mem_store(exec + EXEC_OFF_ACTIVE, active - 1)
+        return task_id
     }
     const slot = exec_v2_slot_addr(exec, task_id)
     mem_store(slot + SLOT_OFF_STATE, STATE_RUNNING)

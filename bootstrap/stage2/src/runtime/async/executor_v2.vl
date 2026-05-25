@@ -68,7 +68,8 @@ const EXEC_OFF_MAX: i64 = 16
 const EXEC_OFF_NEXT_ID: i64 = 24
 const EXEC_OFF_COMPLETED: i64 = 32
 const EXEC_OFF_ACTIVE: i64 = 40
-const EXEC_HEADER_SIZE: i64 = 48
+const EXEC_OFF_CANCEL_FLAGS: i64 = 48
+const EXEC_HEADER_SIZE: i64 = 56
 
 // TaskSlot offsets
 const SLOT_OFF_ID: i64 = 0
@@ -83,6 +84,7 @@ const STATE_UNUSED: i64 = 0
 const STATE_READY: i64 = 1
 const STATE_RUNNING: i64 = 2
 const STATE_DONE: i64 = 3
+const STATE_CANCELLED: i64 = 4
 
 // Safety limit for run loop iterations
 const MAX_ITERATIONS: i64 = 1000000
@@ -187,12 +189,14 @@ pub fn exec_v2_new(max_tasks: i64) i64 {
     }
     const queue = exec_v2_runq_new()
     const slots = calloc(max_tasks, SLOT_SIZE)
+    const cancel_flags = calloc(max_tasks, 8)
     mem_store(exec + EXEC_OFF_QUEUE, queue)
     mem_store(exec + EXEC_OFF_SLOTS, slots)
     mem_store(exec + EXEC_OFF_MAX, max_tasks)
     mem_store(exec + EXEC_OFF_NEXT_ID, 1)
     mem_store(exec + EXEC_OFF_COMPLETED, 0)
     mem_store(exec + EXEC_OFF_ACTIVE, 0)
+    mem_store(exec + EXEC_OFF_CANCEL_FLAGS, cancel_flags)
     return exec
 }
 
@@ -240,6 +244,17 @@ pub fn exec_v2_poll_one(exec: i64) i64 {
     }
     if task_id == 0 {
         return 0
+    }
+    // Check cancellation before polling
+    const cancel_flags = mem_load(exec + EXEC_OFF_CANCEL_FLAGS)
+    const flag_ptr = cancel_flags + (task_id - 1) * 8
+    const cancelled = mem_load(flag_ptr)
+    if cancelled == 1 {
+        const slot = exec_v2_slot_addr(exec, task_id)
+        mem_store(slot + SLOT_OFF_STATE, STATE_CANCELLED)
+        const active = mem_load(exec + EXEC_OFF_ACTIVE)
+        mem_store(exec + EXEC_OFF_ACTIVE, active - 1)
+        return task_id
     }
     // Look up slot and poll
     const slot = exec_v2_slot_addr(exec, task_id)
@@ -295,8 +310,14 @@ pub fn exec_v2_wake(exec: i64, task_id: i64) void {
     }
     const slot = exec_v2_slot_addr(exec, task_id)
     const state = mem_load(slot + SLOT_OFF_STATE)
-    // Only wake if not already done
+    // Only wake if not done, not cancelled, and not unused
     if state == STATE_DONE {
+        return
+    }
+    if state == STATE_CANCELLED {
+        return
+    }
+    if state == STATE_UNUSED {
         return
     }
     mem_store(slot + SLOT_OFF_STATE, STATE_READY)
@@ -326,4 +347,45 @@ pub fn exec_v2_task_result(exec: i64, task_id: i64) i64 {
 // exec_v2_active_count returns the number of non-completed tasks.
 pub fn exec_v2_active_count(exec: i64) i64 {
     return mem_load(exec + EXEC_OFF_ACTIVE)
+}
+
+// exec_v2_cancel sets the cancellation flag for the given task.
+// The task will be marked STATE_CANCELLED on its next poll attempt.
+pub fn exec_v2_cancel(exec: i64, task_id: i64) void {
+    if task_id < 1 {
+        return
+    }
+    const max_tasks = mem_load(exec + EXEC_OFF_MAX)
+    if task_id > max_tasks {
+        return
+    }
+    // Don't cancel done, cancelled, or unused tasks
+    const slot = exec_v2_slot_addr(exec, task_id)
+    const state = mem_load(slot + SLOT_OFF_STATE)
+    if state == STATE_DONE {
+        return
+    }
+    if state == STATE_CANCELLED {
+        return
+    }
+    if state == STATE_UNUSED {
+        return
+    }
+    const cancel_flags = mem_load(exec + EXEC_OFF_CANCEL_FLAGS)
+    const flag_ptr = cancel_flags + (task_id - 1) * 8
+    mem_store(flag_ptr, 1)
+}
+
+// exec_v2_is_cancelled returns 1 if the task has been cancelled, 0 otherwise.
+pub fn exec_v2_is_cancelled(exec: i64, task_id: i64) i64 {
+    if task_id < 1 {
+        return 0
+    }
+    const max_tasks = mem_load(exec + EXEC_OFF_MAX)
+    if task_id > max_tasks {
+        return 0
+    }
+    const cancel_flags = mem_load(exec + EXEC_OFF_CANCEL_FLAGS)
+    const flag_ptr = cancel_flags + (task_id - 1) * 8
+    return mem_load(flag_ptr)
 }
