@@ -1,0 +1,354 @@
+// t926_executor_v2.vl — Verify real single-thread executor with indirect poll dispatch.
+//
+// Tests: spawn immediate task, spawn multiple, countdown (multi-poll),
+// task result retrieval, active count tracking.
+//
+// EXPECT: === test_spawn_one_immediate ===
+// EXPECT: completed: 1
+// EXPECT: result: 42
+// EXPECT: active: 0
+// EXPECT: === test_spawn_two_immediate ===
+// EXPECT: completed: 2
+// EXPECT: r1: 42
+// EXPECT: r2: 107
+// EXPECT: active: 0
+// EXPECT: === test_countdown_multi_poll ===
+// EXPECT: completed: 1
+// EXPECT: result: 99
+// EXPECT: active: 0
+// EXPECT: === test_active_count ===
+// EXPECT: active_before: 2
+// EXPECT: active_after: 0
+// EXPECT: === test_task_data_passthrough ===
+// EXPECT: r1: 200
+// EXPECT: r2: 300
+// EXPECT: PASS
+
+fn println(s: string) void
+fn __vela_i64_to_string(n: i64) string
+fn calloc(count: i64, size: i64) i64
+
+// Indirect call shim (from call_shims.ll)
+fn __vela_call_poll_fn(fn_ptr: i64, task_data: i64, waker_ptr: i64) i64
+
+// Atomic operations (from atomic_shims.ll)
+fn __vela_atomic_load_u64(ptr_raw: i64, ordering: i64) i64
+fn __vela_atomic_store_u64(ptr_raw: i64, val: i64, ordering: i64) void
+fn __vela_atomic_cmpxchg_u64(ptr_raw: i64, expected: i64, desired: i64, succ: i64, fail: i64) i64
+
+// Test poll function pointer getters (from test_executor_provider.ll)
+fn get_test_exec_poll_ready_42_ptr() i64
+fn get_test_exec_poll_add_100_ptr() i64
+fn get_test_exec_poll_countdown_ptr() i64
+
+// ============================================================
+// Constants (duplicated from executor_v2.vl for standalone test)
+// ============================================================
+
+const ORD_RELAXED: i64 = 0
+const ORD_ACQUIRE: i64 = 1
+const ORD_RELEASE: i64 = 2
+const ORD_ACQ_REL: i64 = 3
+
+const RUNQ_SIZE: i64 = 256
+const RUNQ_MASK: i64 = 255
+const RUNQ_OFF_HEAD: i64 = 0
+const RUNQ_OFF_TAIL: i64 = 8
+const RUNQ_OFF_NEXT: i64 = 16
+const RUNQ_OFF_BUF: i64 = 32
+const RUNQ_ALLOC_SIZE: i64 = 2080
+
+const EXEC_OFF_QUEUE: i64 = 0
+const EXEC_OFF_SLOTS: i64 = 8
+const EXEC_OFF_MAX: i64 = 16
+const EXEC_OFF_NEXT_ID: i64 = 24
+const EXEC_OFF_COMPLETED: i64 = 32
+const EXEC_OFF_ACTIVE: i64 = 40
+const EXEC_HEADER_SIZE: i64 = 48
+
+const SLOT_OFF_ID: i64 = 0
+const SLOT_OFF_POLL_FN: i64 = 8
+const SLOT_OFF_TASK_DATA: i64 = 16
+const SLOT_OFF_STATE: i64 = 24
+const SLOT_OFF_RESULT: i64 = 32
+const SLOT_SIZE: i64 = 40
+
+const STATE_UNUSED: i64 = 0
+const STATE_READY: i64 = 1
+const STATE_RUNNING: i64 = 2
+const STATE_DONE: i64 = 3
+
+const MAX_ITERATIONS: i64 = 1000000
+
+// ============================================================
+// Internal helpers
+// ============================================================
+
+fn mem_load(ptr: i64) i64 {
+    return __vela_atomic_load_u64(ptr, ORD_RELAXED)
+}
+
+fn mem_store(ptr: i64, val: i64) void {
+    __vela_atomic_store_u64(ptr, val, ORD_RELAXED)
+}
+
+fn atomic_exchange(ptr: i64, new_val: i64) i64 {
+    var old = __vela_atomic_load_u64(ptr, ORD_ACQUIRE)
+    for true {
+        const ok = __vela_atomic_cmpxchg_u64(ptr, old, new_val, ORD_ACQ_REL, ORD_ACQUIRE)
+        if ok == 1 {
+            return old
+        }
+        old = __vela_atomic_load_u64(ptr, ORD_ACQUIRE)
+    }
+    return old
+}
+
+// ============================================================
+// Queue operations (inlined)
+// ============================================================
+
+fn runq_new() i64 {
+    const ptr = calloc(1, RUNQ_ALLOC_SIZE)
+    return ptr
+}
+
+fn runq_push(q: i64, task_id: i64) bool {
+    const tail = mem_load(q + RUNQ_OFF_TAIL)
+    const head = __vela_atomic_load_u64(q + RUNQ_OFF_HEAD, ORD_ACQUIRE)
+    const count = tail - head
+    if count >= RUNQ_SIZE {
+        return false
+    }
+    const slot_idx = tail & RUNQ_MASK
+    const slot_ptr = q + RUNQ_OFF_BUF + slot_idx * 8
+    mem_store(slot_ptr, task_id)
+    __vela_atomic_store_u64(q + RUNQ_OFF_TAIL, tail + 1, ORD_RELEASE)
+    return true
+}
+
+fn runq_pop(q: i64) i64 {
+    for true {
+        const head = __vela_atomic_load_u64(q + RUNQ_OFF_HEAD, ORD_ACQUIRE)
+        const tail = mem_load(q + RUNQ_OFF_TAIL)
+        if tail == head {
+            return 0
+        }
+        const slot_idx = head & RUNQ_MASK
+        const slot_ptr = q + RUNQ_OFF_BUF + slot_idx * 8
+        const task_id = mem_load(slot_ptr)
+        const ok = __vela_atomic_cmpxchg_u64(
+            q + RUNQ_OFF_HEAD,
+            head,
+            head + 1,
+            ORD_ACQ_REL,
+            ORD_ACQUIRE
+        )
+        if ok == 1 {
+            return task_id
+        }
+    }
+    return 0
+}
+
+fn runq_get_next(q: i64) i64 {
+    return atomic_exchange(q + RUNQ_OFF_NEXT, 0)
+}
+
+// ============================================================
+// Executor operations (inlined from executor_v2.vl)
+// ============================================================
+
+fn exec_v2_slot_addr(exec: i64, task_id: i64) i64 {
+    const slots_ptr = mem_load(exec + EXEC_OFF_SLOTS)
+    const offset = (task_id - 1) * SLOT_SIZE
+    return slots_ptr + offset
+}
+
+fn exec_v2_new(max_tasks: i64) i64 {
+    const exec = calloc(1, EXEC_HEADER_SIZE)
+    if exec == 0 {
+        return 0
+    }
+    const queue = runq_new()
+    const slots = calloc(max_tasks, SLOT_SIZE)
+    mem_store(exec + EXEC_OFF_QUEUE, queue)
+    mem_store(exec + EXEC_OFF_SLOTS, slots)
+    mem_store(exec + EXEC_OFF_MAX, max_tasks)
+    mem_store(exec + EXEC_OFF_NEXT_ID, 1)
+    mem_store(exec + EXEC_OFF_COMPLETED, 0)
+    mem_store(exec + EXEC_OFF_ACTIVE, 0)
+    return exec
+}
+
+fn exec_v2_spawn(exec: i64, poll_fn: i64, task_data: i64) i64 {
+    const next_id = mem_load(exec + EXEC_OFF_NEXT_ID)
+    const max_tasks = mem_load(exec + EXEC_OFF_MAX)
+    if next_id > max_tasks {
+        return 0
+    }
+    const task_id = next_id
+    mem_store(exec + EXEC_OFF_NEXT_ID, next_id + 1)
+    const slot = exec_v2_slot_addr(exec, task_id)
+    mem_store(slot + SLOT_OFF_ID, task_id)
+    mem_store(slot + SLOT_OFF_POLL_FN, poll_fn)
+    mem_store(slot + SLOT_OFF_TASK_DATA, task_data)
+    mem_store(slot + SLOT_OFF_STATE, STATE_READY)
+    mem_store(slot + SLOT_OFF_RESULT, 0)
+    const queue = mem_load(exec + EXEC_OFF_QUEUE)
+    runq_push(queue, task_id)
+    const active = mem_load(exec + EXEC_OFF_ACTIVE)
+    mem_store(exec + EXEC_OFF_ACTIVE, active + 1)
+    return task_id
+}
+
+fn exec_v2_poll_one(exec: i64) i64 {
+    const queue = mem_load(exec + EXEC_OFF_QUEUE)
+    var task_id = runq_get_next(queue)
+    if task_id == 0 {
+        task_id = runq_pop(queue)
+    }
+    if task_id == 0 {
+        return 0
+    }
+    const slot = exec_v2_slot_addr(exec, task_id)
+    mem_store(slot + SLOT_OFF_STATE, STATE_RUNNING)
+    const poll_fn = mem_load(slot + SLOT_OFF_POLL_FN)
+    const task_data = mem_load(slot + SLOT_OFF_TASK_DATA)
+    const result = __vela_call_poll_fn(poll_fn, task_data, exec)
+    if result != 0 {
+        mem_store(slot + SLOT_OFF_STATE, STATE_DONE)
+        mem_store(slot + SLOT_OFF_RESULT, result)
+        const completed = mem_load(exec + EXEC_OFF_COMPLETED)
+        mem_store(exec + EXEC_OFF_COMPLETED, completed + 1)
+        const active = mem_load(exec + EXEC_OFF_ACTIVE)
+        mem_store(exec + EXEC_OFF_ACTIVE, active - 1)
+    } else {
+        mem_store(slot + SLOT_OFF_STATE, STATE_READY)
+        runq_push(queue, task_id)
+    }
+    return task_id
+}
+
+fn exec_v2_run_until_complete(exec: i64) i64 {
+    var iterations: i64 = 0
+    for iterations < MAX_ITERATIONS {
+        const active = mem_load(exec + EXEC_OFF_ACTIVE)
+        if active <= 0 {
+            return mem_load(exec + EXEC_OFF_COMPLETED)
+        }
+        const polled = exec_v2_poll_one(exec)
+        if polled == 0 {
+            return mem_load(exec + EXEC_OFF_COMPLETED)
+        }
+        iterations = iterations + 1
+    }
+    return mem_load(exec + EXEC_OFF_COMPLETED)
+}
+
+fn exec_v2_task_result(exec: i64, task_id: i64) i64 {
+    const slot = exec_v2_slot_addr(exec, task_id)
+    const state = mem_load(slot + SLOT_OFF_STATE)
+    if state != STATE_DONE {
+        return 0
+    }
+    return mem_load(slot + SLOT_OFF_RESULT)
+}
+
+fn exec_v2_active_count(exec: i64) i64 {
+    return mem_load(exec + EXEC_OFF_ACTIVE)
+}
+
+// ============================================================
+// Helpers
+// ============================================================
+
+fn print_i64(label: string, val: i64) void {
+    const s = __vela_i64_to_string(val)
+    println("{label}: {s}")
+}
+
+// ============================================================
+// Tests
+// ============================================================
+
+fn test_spawn_one_immediate() void {
+    println("=== test_spawn_one_immediate ===")
+    const exec = exec_v2_new(16)
+    const poll_fn = get_test_exec_poll_ready_42_ptr()
+    exec_v2_spawn(exec, poll_fn, 0)
+    const completed = exec_v2_run_until_complete(exec)
+    print_i64("completed", completed)
+    const r = exec_v2_task_result(exec, 1)
+    print_i64("result", r)
+    const active = exec_v2_active_count(exec)
+    print_i64("active", active)
+}
+
+fn test_spawn_two_immediate() void {
+    println("=== test_spawn_two_immediate ===")
+    const exec = exec_v2_new(16)
+    const poll_ready = get_test_exec_poll_ready_42_ptr()
+    const poll_add = get_test_exec_poll_add_100_ptr()
+    exec_v2_spawn(exec, poll_ready, 0)
+    exec_v2_spawn(exec, poll_add, 7)
+    const completed = exec_v2_run_until_complete(exec)
+    print_i64("completed", completed)
+    const r1 = exec_v2_task_result(exec, 1)
+    print_i64("r1", r1)
+    const r2 = exec_v2_task_result(exec, 2)
+    print_i64("r2", r2)
+    const active = exec_v2_active_count(exec)
+    print_i64("active", active)
+}
+
+fn test_countdown_multi_poll() void {
+    println("=== test_countdown_multi_poll ===")
+    const exec = exec_v2_new(16)
+    const poll_countdown = get_test_exec_poll_countdown_ptr()
+    // Allocate a counter initialized to 3 — task will be polled 4 times total
+    const counter_ptr = calloc(1, 8)
+    mem_store(counter_ptr, 3)
+    exec_v2_spawn(exec, poll_countdown, counter_ptr)
+    const completed = exec_v2_run_until_complete(exec)
+    print_i64("completed", completed)
+    const r = exec_v2_task_result(exec, 1)
+    print_i64("result", r)
+    const active = exec_v2_active_count(exec)
+    print_i64("active", active)
+}
+
+fn test_active_count() void {
+    println("=== test_active_count ===")
+    const exec = exec_v2_new(16)
+    const poll_ready = get_test_exec_poll_ready_42_ptr()
+    exec_v2_spawn(exec, poll_ready, 0)
+    exec_v2_spawn(exec, poll_ready, 0)
+    const before = exec_v2_active_count(exec)
+    print_i64("active_before", before)
+    exec_v2_run_until_complete(exec)
+    const after = exec_v2_active_count(exec)
+    print_i64("active_after", after)
+}
+
+fn test_task_data_passthrough() void {
+    println("=== test_task_data_passthrough ===")
+    const exec = exec_v2_new(16)
+    const poll_add = get_test_exec_poll_add_100_ptr()
+    exec_v2_spawn(exec, poll_add, 100)
+    exec_v2_spawn(exec, poll_add, 200)
+    exec_v2_run_until_complete(exec)
+    const r1 = exec_v2_task_result(exec, 1)
+    print_i64("r1", r1)
+    const r2 = exec_v2_task_result(exec, 2)
+    print_i64("r2", r2)
+}
+
+fn main() void {
+    test_spawn_one_immediate()
+    test_spawn_two_immediate()
+    test_countdown_multi_poll()
+    test_active_count()
+    test_task_data_passthrough()
+    println("PASS")
+}
