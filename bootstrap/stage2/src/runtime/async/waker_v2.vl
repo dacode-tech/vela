@@ -1,0 +1,213 @@
+// runtime/async/waker_v2.vl -- Real indirect-call Waker implementation.
+//
+// Replaces the no-op wake() stub in task.vl with actual function pointer
+// dispatch via call_shims.ll. This enables the async runtime to:
+//   1. Call a task's poll function via __vela_call_poll_fn
+//   2. Call a waker's wake function via __vela_call_wake_fn
+//   3. Perform idempotent wake (CAS-based, at-most-once semantics)
+//
+// The Waker struct layout is unchanged (task_id, executor_ptr, wake_fn).
+// This file provides v2 free functions that operate on the existing struct.
+//
+// Prerequisites:
+//   - call_shims.ll linked (provides __vela_call_poll_fn, __vela_call_wake_fn)
+//   - atomic_shims.ll linked (provides __vela_atomic_cmpxchg_u64)
+//
+// Naming: all public functions prefixed with waker_v2_ or task_poll_v2_
+// to avoid H-S2-001 (no duplicate pub fn names across files).
+
+// ============================================================
+// Extern declarations (from call_shims.ll and atomic_shims.ll)
+// ============================================================
+
+// Indirect call shims
+fn __vela_call_poll_fn(fn_ptr: i64, task_data: i64, waker_ptr: i64) i64
+fn __vela_call_wake_fn(fn_ptr: i64, executor_ptr: i64, task_id: i64) void
+fn __vela_call_fn1(fn_ptr: i64, arg: i64) i64
+fn __vela_call_fn0(fn_ptr: i64) i64
+
+// Atomic operations (from atomic_shims.ll)
+fn __vela_atomic_cmpxchg_u64(ptr_raw: i64, expected: i64, desired: i64, succ: i64, fail: i64) i64
+
+// ============================================================
+// Constants
+// ============================================================
+
+// Sentinel: no wake function assigned.
+pub const WAKER_V2_FN_NONE: u64 = 0
+
+// Wake state values for idempotent wake tracking.
+// Stored in a u64 field that the caller manages.
+pub const WAKE_STATE_IDLE: u64 = 0
+pub const WAKE_STATE_WOKEN: u64 = 1
+
+// Ordering constants (match atomic_shims.ll convention)
+const ORD_RELAXED: i64 = 0
+const ORD_ACQUIRE: i64 = 1
+const ORD_RELEASE: i64 = 2
+const ORD_ACQ_REL: i64 = 3
+const ORD_SEQ_CST: i64 = 4
+
+// ============================================================
+// WakerV2 -- Enhanced waker with actual dispatch capability
+// ============================================================
+
+// WakerV2 wraps the same data as Waker but is used with the v2 dispatch
+// functions. Compatible struct layout: same fields, same order.
+pub struct WakerV2 {
+    task_id: u64
+    executor_ptr: u64
+    wake_fn: u64
+}
+
+// waker_v2_new creates a WakerV2 with the given parameters.
+pub fn waker_v2_new(task_id: u64, executor_ptr: u64, wake_fn: u64) WakerV2 {
+    return WakerV2{
+        task_id: task_id,
+        executor_ptr: executor_ptr,
+        wake_fn: wake_fn
+    }
+}
+
+// waker_v2_null creates a no-op waker. Safe to call wake on -- it does nothing.
+pub fn waker_v2_null() WakerV2 {
+    return WakerV2{
+        task_id: 0,
+        executor_ptr: 0,
+        wake_fn: WAKER_V2_FN_NONE
+    }
+}
+
+// waker_v2_is_null returns true if this is a no-op waker.
+pub fn waker_v2_is_null(w: &WakerV2) bool {
+    return w.wake_fn == WAKER_V2_FN_NONE
+}
+
+// ============================================================
+// Wake dispatch -- actually calls the wake function
+// ============================================================
+
+// waker_v2_wake performs a real indirect call to the wake function.
+// If the wake_fn is WAKER_V2_FN_NONE, this is a safe no-op.
+// Otherwise, calls: wake_fn(executor_ptr, task_id)
+pub fn waker_v2_wake(w: &WakerV2) void {
+    if w.wake_fn == WAKER_V2_FN_NONE {
+        return
+    }
+    __vela_call_wake_fn(w.wake_fn, w.executor_ptr, w.task_id)
+}
+
+// waker_v2_wake_by_val is the same as waker_v2_wake but takes fields directly.
+// Avoids requiring a struct pointer when fields are already in registers.
+pub fn waker_v2_wake_by_val(wake_fn: u64, executor_ptr: u64, task_id: u64) void {
+    if wake_fn == WAKER_V2_FN_NONE {
+        return
+    }
+    __vela_call_wake_fn(wake_fn, executor_ptr, task_id)
+}
+
+// ============================================================
+// Idempotent wake -- CAS-based at-most-once wake
+// ============================================================
+
+// waker_v2_idempotent_wake attempts to wake a task exactly once.
+// Uses compare-and-swap on a state word (pointed to by state_ptr) to
+// ensure that only the first call to wake succeeds. Subsequent calls
+// are no-ops. This prevents spurious double-wakes in concurrent scenarios.
+//
+// state_ptr: pointer (as i64) to a u64 word initialized to WAKE_STATE_IDLE.
+// Returns: 1 if this call performed the wake, 0 if already woken.
+pub fn waker_v2_idempotent_wake(w: &WakerV2, state_ptr: i64) i64 {
+    if w.wake_fn == WAKER_V2_FN_NONE {
+        return 0
+    }
+    // CAS: transition IDLE -> WOKEN. If successful, we own the wake.
+    const idle_val: i64 = 0
+    const woken_val: i64 = 1
+    const cas_result = __vela_atomic_cmpxchg_u64(
+        state_ptr,
+        idle_val,
+        woken_val,
+        ORD_ACQ_REL,
+        ORD_ACQUIRE
+    )
+    if cas_result == 0 {
+        // CAS failed: already woken by another caller.
+        return 0
+    }
+    // CAS succeeded: we own the wake. Dispatch it.
+    __vela_call_wake_fn(w.wake_fn, w.executor_ptr, w.task_id)
+    return 1
+}
+
+// ============================================================
+// Poll dispatch -- calls a task's poll function
+// ============================================================
+
+// task_poll_v2_call invokes a task's poll function via indirect call.
+// Parameters:
+//   poll_fn   - function pointer (as u64): fn(task_data: i64, waker_ptr: i64) -> i64
+//   task_data - opaque data pointer (as u64) for the task's state machine
+//   waker_ptr - pointer to Waker/WakerV2 struct (as u64)
+// Returns: the raw i64 result from the poll function (PollResult encoding)
+pub fn task_poll_v2_call(poll_fn: u64, task_data: u64, waker_ptr: u64) i64 {
+    if poll_fn == 0 {
+        // Null poll function: return 0 (Pending in typical encoding)
+        return 0
+    }
+    return __vela_call_poll_fn(poll_fn, task_data, waker_ptr)
+}
+
+// task_poll_v2_is_ready checks if a raw poll result indicates Ready.
+// The encoding depends on velac2's enum representation. For the common
+// case where Ready is tag 0 with a payload and Pending is tag 1:
+//   Ready(value): low bits = 0 (tag), high bits = value
+//   Pending:      low bits = 1 (tag)
+// However, the simplest encoding (used in tests) is:
+//   positive value = Ready(value)
+//   0 = Pending
+// This function uses the simple encoding for now.
+pub fn task_poll_v2_is_ready(raw_result: i64) bool {
+    return raw_result != 0
+}
+
+// task_poll_v2_value extracts the value from a Ready poll result.
+// For the simple encoding, the result IS the value.
+pub fn task_poll_v2_value(raw_result: i64) i64 {
+    return raw_result
+}
+
+// ============================================================
+// Generic callback dispatch helpers
+// ============================================================
+
+// waker_v2_call_fn1 calls a single-argument callback via indirect dispatch.
+// Useful for continuation-passing style or one-shot notifications.
+pub fn waker_v2_call_fn1(fn_ptr: u64, arg: u64) i64 {
+    if fn_ptr == 0 {
+        return 0
+    }
+    return __vela_call_fn1(fn_ptr, arg)
+}
+
+// waker_v2_call_fn0 calls a zero-argument callback via indirect dispatch.
+// Useful for thunks or lazy initialization.
+pub fn waker_v2_call_fn0(fn_ptr: u64) i64 {
+    if fn_ptr == 0 {
+        return 0
+    }
+    return __vela_call_fn0(fn_ptr)
+}
+
+// ============================================================
+// Diagnostic helpers
+// ============================================================
+
+// waker_v2_summary returns a diagnostic string for a WakerV2.
+pub fn waker_v2_summary(w: &WakerV2) string {
+    if w.wake_fn == WAKER_V2_FN_NONE {
+        return "WakerV2(null)"
+    }
+    const tid = w.task_id
+    return "WakerV2(task_id={tid})"
+}
