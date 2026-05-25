@@ -435,6 +435,7 @@ filegroup(
     }) + select({
         ":linux_aarch64": ["runtime/process_ffi_shims_linux_aarch64.ll"],
         ":linux_x86_64":  ["runtime/process_ffi_shims_linux_x86_64.ll"],
+        "@platforms//os:macos": ["runtime/process_ffi_shims_darwin.ll"],
         "//conditions:default": ["runtime/process_ffi_shims_stub.ll"],
     }) + select({
         ":linux_aarch64": ["runtime/fs_helpers_linux_aarch64.ll"],
@@ -511,6 +512,7 @@ vela_runtime_header_meta(
     src = select({
         ":linux_aarch64": "runtime/process_ffi_shims_linux_aarch64.vl",
         ":linux_x86_64":  "runtime/process_ffi_shims_linux_x86_64.vl",
+        "@platforms//os:macos": "runtime/process_ffi_shims_darwin.vl",
         "//conditions:default": "runtime/process_ffi_shims_stub.vl",
     }),
     compiler = ":velac2_frozen",
@@ -895,6 +897,7 @@ filegroup(
     srcs = select({
         ":linux_aarch64": ["runtime/process_ffi_shims_linux_aarch64.ll"],
         ":linux_x86_64":  ["runtime/process_ffi_shims_linux_x86_64.ll"],
+        "@platforms//os:macos": ["runtime/process_ffi_shims_darwin.ll"],
         "//conditions:default": ["runtime/process_ffi_shims_stub.ll"],
     }),
     visibility = ["//bootstrap:__subpackages__"],
@@ -905,6 +908,7 @@ llc_object(
     src = select({
         ":linux_aarch64": "runtime/process_ffi_shims_linux_aarch64.ll",
         ":linux_x86_64":  "runtime/process_ffi_shims_linux_x86_64.ll",
+        "@platforms//os:macos": "runtime/process_ffi_shims_darwin.ll",
         "//conditions:default": "runtime/process_ffi_shims_stub.ll",
     }),
     extra_flags = ["-relocation-model=pic"],
@@ -1466,6 +1470,8 @@ exports_files(
         "runtime/process_ffi_shims_linux_aarch64.ll",
         "runtime/process_ffi_shims_linux_x86_64.vl",
         "runtime/process_ffi_shims_linux_x86_64.ll",
+        "runtime/process_ffi_shims_darwin.vl",
+        "runtime/process_ffi_shims_darwin.ll",
         "runtime/process_ffi_shims_stub.vl",
         "runtime/process_ffi_shims_stub.ll",
         "runtime/security_shims_linux_aarch64.vl",
