@@ -1,0 +1,374 @@
+// t925_runqueue.vl — Verify lock-free 256-slot ring buffer run queue.
+//
+// Tests: new queue empty, push/pop single, LIFO order, push-until-full,
+// pop-from-empty, runnext set/get, runnext overwrite, steal_half.
+//
+// EXPECT: === test_new_empty ===
+// EXPECT: empty: true
+// EXPECT: len: 0
+// EXPECT: === test_push_pop_single ===
+// EXPECT: pushed: true
+// EXPECT: len: 1
+// EXPECT: popped: 42
+// EXPECT: len: 0
+// EXPECT: === test_push_pop_fifo ===
+// EXPECT: pop1: 1
+// EXPECT: pop2: 2
+// EXPECT: pop3: 3
+// EXPECT: === test_push_full ===
+// EXPECT: filled: 256
+// EXPECT: overflow: false
+// EXPECT: len: 256
+// EXPECT: === test_pop_empty ===
+// EXPECT: empty_pop: 0
+// EXPECT: === test_runnext_set_get ===
+// EXPECT: prev: 0
+// EXPECT: got: 99
+// EXPECT: cleared: 0
+// EXPECT: === test_runnext_overwrite ===
+// EXPECT: prev1: 0
+// EXPECT: prev2: 10
+// EXPECT: got: 20
+// EXPECT: === test_steal_half ===
+// EXPECT: victim_len: 8
+// EXPECT: stolen: 4
+// EXPECT: thief_len: 4
+// EXPECT: victim_len_after: 4
+// EXPECT: === test_steal_empty ===
+// EXPECT: stolen_empty: 0
+// EXPECT: === test_steal_one ===
+// EXPECT: stolen_one: 1
+// EXPECT: thief_len_one: 1
+// EXPECT: PASS
+
+fn println(s: string) void
+fn __vela_i64_to_string(n: i64) string
+fn calloc(count: i64, size: i64) i64
+
+// Atomic operations (from atomic_shims.ll)
+fn __vela_atomic_load_u64(ptr_raw: i64, ordering: i64) i64
+fn __vela_atomic_store_u64(ptr_raw: i64, val: i64, ordering: i64) void
+fn __vela_atomic_cmpxchg_u64(ptr_raw: i64, expected: i64, desired: i64, succ: i64, fail: i64) i64
+
+// ============================================================
+// Constants (duplicated from queue.vl for standalone test)
+// ============================================================
+
+const RUNQ_SIZE: i64 = 256
+const RUNQ_MASK: i64 = 255
+const RUNQ_OFF_HEAD: i64 = 0
+const RUNQ_OFF_TAIL: i64 = 8
+const RUNQ_OFF_NEXT: i64 = 16
+const RUNQ_OFF_BUF: i64 = 32
+const RUNQ_ALLOC_SIZE: i64 = 2080
+
+const ORD_RELAXED: i64 = 0
+const ORD_ACQUIRE: i64 = 1
+const ORD_RELEASE: i64 = 2
+const ORD_ACQ_REL: i64 = 3
+
+// ============================================================
+// Queue functions (inline for standalone test compilation)
+// ============================================================
+
+fn mem_load(ptr: i64) i64 {
+    return __vela_atomic_load_u64(ptr, ORD_RELAXED)
+}
+
+fn mem_store(ptr: i64, val: i64) void {
+    __vela_atomic_store_u64(ptr, val, ORD_RELAXED)
+}
+
+fn atomic_exchange(ptr: i64, new_val: i64) i64 {
+    var old = __vela_atomic_load_u64(ptr, ORD_ACQUIRE)
+    for true {
+        const ok = __vela_atomic_cmpxchg_u64(ptr, old, new_val, ORD_ACQ_REL, ORD_ACQUIRE)
+        if ok == 1 {
+            return old
+        }
+        old = __vela_atomic_load_u64(ptr, ORD_ACQUIRE)
+    }
+    return old
+}
+
+fn runq_new() i64 {
+    const ptr = calloc(1, RUNQ_ALLOC_SIZE)
+    return ptr
+}
+
+fn runq_push(q: i64, task_id: i64) bool {
+    const tail = mem_load(q + RUNQ_OFF_TAIL)
+    const head = __vela_atomic_load_u64(q + RUNQ_OFF_HEAD, ORD_ACQUIRE)
+    const count = tail - head
+    if count >= RUNQ_SIZE {
+        return false
+    }
+    const slot_idx = tail & RUNQ_MASK
+    const slot_ptr = q + RUNQ_OFF_BUF + slot_idx * 8
+    mem_store(slot_ptr, task_id)
+    __vela_atomic_store_u64(q + RUNQ_OFF_TAIL, tail + 1, ORD_RELEASE)
+    return true
+}
+
+fn runq_pop(q: i64) i64 {
+    for true {
+        const head = __vela_atomic_load_u64(q + RUNQ_OFF_HEAD, ORD_ACQUIRE)
+        const tail = mem_load(q + RUNQ_OFF_TAIL)
+        if tail == head {
+            return 0
+        }
+        const slot_idx = head & RUNQ_MASK
+        const slot_ptr = q + RUNQ_OFF_BUF + slot_idx * 8
+        const task_id = mem_load(slot_ptr)
+        const ok = __vela_atomic_cmpxchg_u64(
+            q + RUNQ_OFF_HEAD,
+            head,
+            head + 1,
+            ORD_ACQ_REL,
+            ORD_ACQUIRE
+        )
+        if ok == 1 {
+            return task_id
+        }
+    }
+    return 0
+}
+
+fn runq_set_next(q: i64, task_id: i64) i64 {
+    return atomic_exchange(q + RUNQ_OFF_NEXT, task_id)
+}
+
+fn runq_get_next(q: i64) i64 {
+    return atomic_exchange(q + RUNQ_OFF_NEXT, 0)
+}
+
+fn runq_steal_half(victim: i64, thief: i64) i64 {
+    const v_head = __vela_atomic_load_u64(victim + RUNQ_OFF_HEAD, ORD_ACQUIRE)
+    const v_tail = __vela_atomic_load_u64(victim + RUNQ_OFF_TAIL, ORD_ACQUIRE)
+    const available = v_tail - v_head
+    if available <= 0 {
+        return 0
+    }
+    var n = available / 2
+    if n == 0 {
+        n = 1
+    }
+    if n > 128 {
+        n = 128
+    }
+    const t_tail = mem_load(thief + RUNQ_OFF_TAIL)
+    const t_head = __vela_atomic_load_u64(thief + RUNQ_OFF_HEAD, ORD_ACQUIRE)
+    const t_space = RUNQ_SIZE - (t_tail - t_head)
+    if n > t_space {
+        n = t_space
+    }
+    if n <= 0 {
+        return 0
+    }
+    var i: i64 = 0
+    for i < n {
+        const src_idx = (v_head + i) & RUNQ_MASK
+        const src_ptr = victim + RUNQ_OFF_BUF + src_idx * 8
+        const task_id = mem_load(src_ptr)
+        const dst_idx = (t_tail + i) & RUNQ_MASK
+        const dst_ptr = thief + RUNQ_OFF_BUF + dst_idx * 8
+        mem_store(dst_ptr, task_id)
+        i = i + 1
+    }
+    const new_v_head = v_head + n
+    const cas_ok = __vela_atomic_cmpxchg_u64(
+        victim + RUNQ_OFF_HEAD,
+        v_head,
+        new_v_head,
+        ORD_ACQ_REL,
+        ORD_ACQUIRE
+    )
+    if cas_ok == 0 {
+        return 0
+    }
+    __vela_atomic_store_u64(thief + RUNQ_OFF_TAIL, t_tail + n, ORD_RELEASE)
+    return n
+}
+
+fn runq_len(q: i64) i64 {
+    const head = __vela_atomic_load_u64(q + RUNQ_OFF_HEAD, ORD_ACQUIRE)
+    const tail = __vela_atomic_load_u64(q + RUNQ_OFF_TAIL, ORD_ACQUIRE)
+    const len = tail - head
+    if len < 0 {
+        return 0
+    }
+    return len
+}
+
+fn runq_is_empty(q: i64) bool {
+    const next = __vela_atomic_load_u64(q + RUNQ_OFF_NEXT, ORD_ACQUIRE)
+    if next != 0 {
+        return false
+    }
+    const head = __vela_atomic_load_u64(q + RUNQ_OFF_HEAD, ORD_ACQUIRE)
+    const tail = __vela_atomic_load_u64(q + RUNQ_OFF_TAIL, ORD_ACQUIRE)
+    return head == tail
+}
+
+// ============================================================
+// Helpers
+// ============================================================
+
+fn print_bool(label: string, val: bool) void {
+    if val {
+        println("{label}: true")
+    } else {
+        println("{label}: false")
+    }
+}
+
+fn print_i64(label: string, val: i64) void {
+    const s = __vela_i64_to_string(val)
+    println("{label}: {s}")
+}
+
+// ============================================================
+// Tests
+// ============================================================
+
+fn test_new_empty() void {
+    println("=== test_new_empty ===")
+    const q = runq_new()
+    const empty = runq_is_empty(q)
+    print_bool("empty", empty)
+    const len = runq_len(q)
+    print_i64("len", len)
+}
+
+fn test_push_pop_single() void {
+    println("=== test_push_pop_single ===")
+    const q = runq_new()
+    const ok = runq_push(q, 42)
+    print_bool("pushed", ok)
+    const len = runq_len(q)
+    print_i64("len", len)
+    const val = runq_pop(q)
+    print_i64("popped", val)
+    const len2 = runq_len(q)
+    print_i64("len", len2)
+}
+
+fn test_push_pop_lifo() void {
+    println("=== test_push_pop_fifo ===")
+    const q = runq_new()
+    runq_push(q, 1)
+    runq_push(q, 2)
+    runq_push(q, 3)
+    // Pop is FIFO (from head): 1, 2, 3
+    const v1 = runq_pop(q)
+    const v2 = runq_pop(q)
+    const v3 = runq_pop(q)
+    print_i64("pop1", v1)
+    print_i64("pop2", v2)
+    print_i64("pop3", v3)
+}
+
+fn test_push_full() void {
+    println("=== test_push_full ===")
+    const q = runq_new()
+    var count: i64 = 0
+    var i: i64 = 1
+    for i <= 256 {
+        const ok = runq_push(q, i)
+        if ok {
+            count = count + 1
+        }
+        i = i + 1
+    }
+    print_i64("filled", count)
+    // 257th push should fail
+    const overflow = runq_push(q, 999)
+    print_bool("overflow", overflow)
+    const len = runq_len(q)
+    print_i64("len", len)
+}
+
+fn test_pop_empty() void {
+    println("=== test_pop_empty ===")
+    const q = runq_new()
+    const val = runq_pop(q)
+    print_i64("empty_pop", val)
+}
+
+fn test_runnext_set_get() void {
+    println("=== test_runnext_set_get ===")
+    const q = runq_new()
+    const prev = runq_set_next(q, 99)
+    print_i64("prev", prev)
+    const got = runq_get_next(q)
+    print_i64("got", got)
+    // After get, runnext is cleared
+    const cleared = runq_get_next(q)
+    print_i64("cleared", cleared)
+}
+
+fn test_runnext_overwrite() void {
+    println("=== test_runnext_overwrite ===")
+    const q = runq_new()
+    const prev1 = runq_set_next(q, 10)
+    print_i64("prev1", prev1)
+    const prev2 = runq_set_next(q, 20)
+    print_i64("prev2", prev2)
+    const got = runq_get_next(q)
+    print_i64("got", got)
+}
+
+fn test_steal_half() void {
+    println("=== test_steal_half ===")
+    const victim = runq_new()
+    const thief = runq_new()
+    // Push 8 tasks to victim
+    var i: i64 = 1
+    for i <= 8 {
+        runq_push(victim, i * 10)
+        i = i + 1
+    }
+    const vlen = runq_len(victim)
+    print_i64("victim_len", vlen)
+    // Steal half
+    const stolen = runq_steal_half(victim, thief)
+    print_i64("stolen", stolen)
+    const tlen = runq_len(thief)
+    print_i64("thief_len", tlen)
+    const vlen2 = runq_len(victim)
+    print_i64("victim_len_after", vlen2)
+}
+
+fn test_steal_empty() void {
+    println("=== test_steal_empty ===")
+    const victim = runq_new()
+    const thief = runq_new()
+    const stolen = runq_steal_half(victim, thief)
+    print_i64("stolen_empty", stolen)
+}
+
+fn test_steal_one() void {
+    println("=== test_steal_one ===")
+    const victim = runq_new()
+    const thief = runq_new()
+    // Push 1 task — steal should take 1 (half of 1, rounded up to 1)
+    runq_push(victim, 77)
+    const stolen = runq_steal_half(victim, thief)
+    print_i64("stolen_one", stolen)
+    const tlen = runq_len(thief)
+    print_i64("thief_len_one", tlen)
+}
+
+fn main() void {
+    test_new_empty()
+    test_push_pop_single()
+    test_push_pop_lifo()
+    test_push_full()
+    test_pop_empty()
+    test_runnext_set_get()
+    test_runnext_overwrite()
+    test_steal_half()
+    test_steal_empty()
+    test_steal_one()
+    println("PASS")
+}
