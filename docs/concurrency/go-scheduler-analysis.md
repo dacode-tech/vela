@@ -181,6 +181,39 @@ for i := 0; i < stealTries; i++ {
 - Memory barriers between work submission and spinner check
 - See "Delicate dance" comment (proc.go:3630-3662)
 
+**Additional fairness concerns for Vela:**
+- `runnext` can starve the main queue: bound how many times a single task gets priority
+- For `select`: randomize case ordering to prevent first-case bias (Go does this)
+- TaskGroup cancellation: siblings should get equitable CPU time before cancel check
+- Loop-based inline poll: cap at N iterations (e.g., 3) to prevent call-chain growth
+
+---
+
+## 3.1 Syscall/Blocking Handling — P Handoff
+
+**Go's mechanism** (critical for FFI-heavy workloads):
+- `entersyscall()`: goroutine marks itself Gsyscall, releases P
+- If syscall takes >10ms: sysmon "retakes" the P and assigns it to an idle M
+- `exitsyscall()`: goroutine wakes, tries to reacquire its old P → if taken, goes to global queue
+- Separate M pool for blocking (M count can exceed GOMAXPROCS)
+
+**For Vela:**
+- `spawn_blocking(fn)`: runs closure on a separate thread pool (like `tokio::spawn_blocking`)
+- When entering FFI with `@blocking` annotation: release Processor, hand to idle worker
+- Processor handoff: current task yields, P is assigned to another ready worker thread
+- On return from blocking: task is re-enqueued (may get different Processor)
+- Monitor thread detects slow syscalls and force-retakes P after timeout (like sysmon retake)
+
+```vela
+// Blocking FFI gets explicit annotation (DEC-011 effect)
+@blocking
+fn read_file(path: &str) Result<&[u8], IOError> {
+    // Compiler inserts: release_processor() before FFI call
+    // Compiler inserts: reacquire_or_enqueue() after return
+    ffi.posix_read(fd, buf, len)
+}
+```
+
 ---
 
 ## 4. Preemption — Two Mechanisms
@@ -211,10 +244,14 @@ For goroutines that don't call functions (tight loops):
 4. If safe: adjusts PC to call `asyncPreempt` (saves all registers)
 5. `asyncPreempt` enters scheduler
 
-**For Vela (native executor):** Adopt the same pattern:
-- Timer signal (SIGPROF or SIGURG) for CPU-bound preemption
-- Check at each `await` point anyway (cooperative fast path)
-- Signal only needed for tasks that compute without awaiting
+**For Vela (native executor):** Adopt cautiously:
+- Cooperative yield at `await` points is the primary mechanism (free, always safe)
+- Loop back-edge yield budget check for CPU-bound tasks (compiler-inserted counter)
+- Signal preemption (SIGURG) as optional last resort for `threadgroup` CPU-bound work
+- **Caution:** Signal preemption is complex with LLVM safe points, FFI boundaries,
+  bare-metal/WASM incompatibility. Defer to Phase 6 or later.
+- For embedded: cooperative only (no signals)
+- For WASM: cooperative only (no signals)
 
 ### 4.3 sysmon — Background Monitor (proc.go:6530-6661)
 
@@ -253,9 +290,10 @@ coroswitch(c):
   4. gogo(&gnext.sched)  // direct context switch, no scheduler
 ```
 
-**Total: 3 CAS operations in the fast path.**
+**Conceptually: ~3 atomic operations in the fast path** (actual implementation has
+additional invariant checks and edge cases for GC, preemption, and tracing).
 
-No lock, no scheduler lock, no global state touched.
+No lock, no scheduler lock, no global state touched in the happy path.
 The goroutines trade places — one sleeps, the other wakes.
 
 ### Why This Matters for Vela
@@ -286,7 +324,11 @@ fast_switch(from: &mut Task, to: &mut Task):
 This is even cheaper than Go's 3-CAS path because:
 1. No stack pointer swap (stackless = no stack)
 2. No gobuf save/restore
-3. State lives in heap-allocated struct, not thread stack
+3. State lives in executor-owned struct (arena, static, or pool), not thread stack
+
+**Caveat:** Direct switch must be bounded. Inline-resuming another task can cause
+deep call chains and unfairness. Use a bounded "inline poll budget" (e.g., 3 direct
+switches) then enqueue to local queue as a fallback.
 
 ---
 
@@ -338,6 +380,153 @@ Go's select:
 - Compiler generates the multi-channel wait
 - `timeout` case uses per-P timer (no channel needed)
 - Stackless: save "which arm" in state machine state
+- Randomize case evaluation order for fairness (like Go)
+
+---
+
+## 6.1 Waker Contract (New for Vela)
+
+Go doesn't have an explicit Waker — goroutines are woken via `goready()`. Vela needs
+a formal `Waker` trait contract since tasks can be woken from arbitrary contexts.
+
+### Required Properties
+
+| Property | Rule |
+|----------|------|
+| **Idempotent** | Multiple `wake()` calls are safe; only first enqueues |
+| **Thread-safe** | May be called from any thread, ISR, or signal handler |
+| **Wake-after-complete** | Calling `wake()` on a completed task is a no-op (not UB) |
+| **No inline poll** | `wake()` MUST NOT poll the task inline (prevents reentrancy) |
+| **Memory ordering** | `wake()` uses Release store; executor uses Acquire load before polling |
+
+### Design
+
+```vela
+trait Waker {
+    /// Enqueue the associated task for polling. Idempotent and thread-safe.
+    fn wake(self: &Waker)
+    
+    /// Clone this waker (for multi-wait scenarios like select).
+    fn clone(self: &Waker) Waker
+}
+
+// Concrete implementation stores a reference to the task + processor
+struct TaskWaker {
+    task: *Task
+    processor_id: u32  // hint: which P's queue to push to
+}
+```
+
+### Cross-Thread Wake Protocol
+
+```
+Waker.wake() {
+    old = task.status.compare_exchange(Waiting, Ready, Release, Relaxed)
+    if old != Waiting: return  // idempotent: already ready/running/done
+    
+    // Enqueue to target processor's queue (or global if cross-processor)
+    if current_processor_id == self.processor_id {
+        local_push(task)
+    } else {
+        global_push(task)
+        maybe_unpark_spinner()  // ensure someone will poll it
+    }
+}
+```
+
+---
+
+## 6.2 Cancellation Safety
+
+Go uses context cancellation (passed via `Context` argument). Vela needs stronger
+guarantees since we have arena lifetimes and deterministic cleanup.
+
+### Rules
+
+1. **Cancellation is cooperative** — checked at `await` points only
+2. **`defer` blocks always run** — even when task is cancelled
+3. **Arena lifetime is preserved** — task's arena freed AFTER all defer blocks complete
+4. **Channel wait nodes are dequeued** — on cancel, remove from all wait queues
+5. **TaskGroup propagation** — cancelling a group cancels all children depth-first
+
+### Cancellation Flow
+
+```
+TaskGroup.cancel():
+  for child in children (depth-first):
+    child.cancel_flag.store(true, Release)
+    if child.status == Waiting:
+      child.wake()  // wake so it can observe cancellation
+
+Task.poll() (generated by compiler):
+  if cancel_flag.load(Acquire):
+    run_defers()           // always
+    dequeue_from_waits()   // channel/select cleanup
+    return Poll.Ready(Err(Cancelled))
+```
+
+### Arena Safety
+
+```vela
+taskgroup(arena: &Arena) {
+    // All tasks in this group can allocate from `arena`
+    spawn read_file(arena, path1)
+    spawn read_file(arena, path2)
+}
+// Arena freed HERE — after all tasks complete/cancel AND all defers run
+```
+
+---
+
+## 6.3 I/O Poller Abstraction
+
+Go's `netpoll` is tightly integrated with the scheduler. Vela needs a clean
+`Poller` trait that platform backends implement.
+
+### Trait Design
+
+```vela
+trait Poller {
+    /// Register a file descriptor for readiness events
+    fn register(self: &mut Poller, fd: i32, interest: Interest, waker: Waker) Result<Token, IOError>
+    
+    /// Deregister (cleanup on close/cancel)
+    fn deregister(self: &mut Poller, token: Token) Result<(), IOError>
+    
+    /// Poll for ready events, timeout in nanoseconds (0 = non-blocking, -1 = block)
+    fn poll(self: &mut Poller, events: &mut [Event], timeout_ns: i64) Result<usize, IOError>
+}
+
+enum Interest {
+    Read,
+    Write,
+    ReadWrite,
+}
+```
+
+### Platform Backends
+
+| Platform | Backend | Notes |
+|----------|---------|-------|
+| Linux | `epoll` | Default; edge-triggered (EPOLLET) |
+| Linux (high-perf) | `io_uring` | Optional; submission queue batching |
+| macOS/BSD | `kqueue` | Edge-triggered (EV_CLEAR) |
+| WASM/browser | JS event callback | setTimeout/fetch/WebSocket via extern |
+| WASI | `poll_oneoff` | Component model evolution |
+| Bare-metal | Interrupt flag register | No poller trait — direct ISR → ready bit |
+
+### Integration with Executor
+
+```
+executor_poll_cycle():
+  // ... run ready tasks ...
+  if no_ready_tasks:
+    // Calculate deadline from nearest timer
+    timeout = timer_heap.peek_deadline() - now()
+    n = poller.poll(&events, timeout)
+    for event in events[0..n]:
+      event.waker.wake()  // enqueue I/O-ready tasks
+```
 
 ---
 
@@ -349,7 +538,7 @@ Adopt Go's full model, adapted for stackless:
 
 | Go Concept | Vela Adaptation |
 |------------|-----------------|
-| G (goroutine) | Task<T> — heap-allocated state machine |
+| G (goroutine) | Task<T> — executor-owned state machine (arena/static/pool) |
 | M (thread) | Worker thread (OS thread) |
 | P (processor) | Processor — per-core state + task queue |
 | Global runq | Global task queue (overflow + fairness) |
@@ -394,113 +583,173 @@ Simplest possible:
 ### wasm.event_loop
 
 Browser/WASM adaptation:
-- Single thread (WASM limitation)
+- Single thread (WASM limitation without SharedArrayBuffer)
 - Integrate with JS event loop (requestAnimationFrame, setTimeout)
-- `await` yields to JS → resumed via Promise resolution
+- `await` suspends via state machine return → JS glue resumes via callback
+- **ABI note:** Plain WASM cannot "suspend into JS" magically. Requires one of:
+  - State-machine callbacks (Vela's default: `poll()` returns `Pending`, JS calls back)
+  - WASI async (component model, still evolving)
+  - Asyncify (stack transform — incompatible with Vela's stackless model)
 - Channel: in-memory ring buffer (same as native single-threaded)
 - No preemption (cooperative only)
+- Timer: JS `setTimeout` drives waker callbacks
 
 ---
 
-## 8. Implementation Plan for Vela
+## 8. Implementation Plan for Vela (Revised)
 
-### Phase 1: Core Executor Infrastructure (M5-A)
+**Key insight from review:** Codegen must come first — runtime features depend on
+`async fn`, `await`, and state machine transformation being available in the compiler.
+
+### Phase 1: Async ABI + Compiler MVP (M5-A)
+
+```
+src/codegen/
+├── async_transform.vl  — async fn → state machine transformation
+├── await_lower.vl      — await suspension point codegen
+└── poll_type.vl        — Poll<T> enum layout and codegen
+```
+
+**Deliverables:**
+- Define `Poll<T>` enum (Ready(T) / Pending) in type system
+- `async fn` → state machine struct codegen (DEC-020)
+- `await` suspension/resumption point codegen
+- State machine layout: enum discriminant + per-state fields
+- Basic `Task<T>` ABI: function pointer to `poll()` + opaque state
+- Tests: simple async fn compiles, state machine has correct states
+
+### Phase 2: Single-Thread Executor + Timers (M5-B)
 
 ```
 src/stdlib/async/
-├── task.vl          — Task<T> struct, state machine interface
-├── waker.vl         — Waker trait, wake mechanisms  
-├── processor.vl     — Per-core state, local task queue
+├── task.vl          — Task<T> struct, Poll<T>, state machine interface
+├── waker.vl         — Waker trait (idempotent, thread-safe contract)
 ├── executor.vl      — Executor trait (DEC-024)
-├── single.vl        — Single-threaded executor
-└── timer.vl         — Timer wheel/heap integration
+├── single.vl        — Single-threaded executor (event loop)
+├── timer.vl         — Timer wheel/heap integration
+└── blocking.vl      — spawn_blocking() for FFI/syscall offload
 ```
 
 **Deliverables:**
-- `Task<T>` — heap-allocated state machine wrapper
-- `Waker` — trait for resuming suspended tasks  
+- `Task<T>` — executor-owned state machine wrapper (arena, static, or pool allocated)
+- `Waker` — trait with formal contract (§6.1)
 - `Executor` — trait per DEC-024
-- `SingleThreadExecutor` — event loop with timer support
-- Tests: task lifecycle, timer accuracy, channel basic
-
-### Phase 2: Multi-Threaded Executor (M5-B)
-
-```
-src/stdlib/async/
-├── multi.vl         — Multi-threaded work-stealing executor
-├── queue.vl         — Lock-free ring buffer (256-slot)
-├── steal.vl         — Work stealing algorithm
-├── monitor.vl       — sysmon equivalent (preemption, timers)
-└── parking.vl       — Thread park/unpark (futex/pthread_cond)
-```
-
-**Deliverables:**
-- `MultiThreadExecutor` — full work-stealing scheduler
-- Lock-free task queue (Go's ring buffer design)
-- Work stealing (random permutation, 4 tries, steal half)
-- Monitor thread (10ms preemption, timer check, I/O poll)
-- Spinning thread management (max N/2)
-- Tests: work distribution, stealing correctness, fairness
+- `SingleThreadExecutor` — event loop + timer + cancellation flag
+- `spawn_blocking()` — offload blocking work to thread pool
+- Tests: task lifecycle, timer accuracy, cancellation, spawn_blocking
 
 ### Phase 3: Structured Concurrency (M5-C)
 
 ```
 src/stdlib/async/
-├── taskgroup.vl     — taskgroup block semantics
-├── cancel.vl        — Cooperative cancellation
+├── taskgroup.vl     — taskgroup block semantics (DEC-022)
+├── cancel.vl        — Cooperative cancellation (§6.2 rules)
 ├── race.vl          — taskgroup.race() first-wins
-└── scope.vl         — Scope lifetime enforcement
+└── scope.vl         — Scope lifetime + arena integration
 ```
 
 **Deliverables:**
 - `taskgroup` runtime support (DEC-022)
 - Cancellation propagation (cooperative at await points)
 - `race()` — first completion cancels siblings
-- Arena integration — group-scoped arena freed at exit
-- Tests: error propagation, cancellation, race patterns
+- Arena integration — group-scoped arena freed after all defers run
+- Tests: error propagation, cancellation, race patterns, arena safety
 
 ### Phase 4: Channels & Select (M5-D)
 
 ```
 src/stdlib/async/
-├── channel.vl       — Bounded/unbounded/rendezvous channels
+├── channel.vl       — Bounded/rendezvous channels (DEC-023)
 ├── channel_wait.vl  — Wait node pooling, select support
 ├── select.vl        — select statement runtime
-└── direct_send.vl   — Direct send optimization
+└── direct_send.vl   — Direct send + bounded inline poll
 ```
 
 **Deliverables:**
-- `Channel<T>` — ring buffer with wait queues (DEC-023)
-- `select` statement runtime support
-- Direct send/recv optimization (bypass buffer for waiting receiver)
-- Wait node pooling (per-Processor, like Go's sudog)
-- Tests: bounded/unbounded, select fairness, timeout
+- `Channel<T>` — ring buffer with wait queues
+- `select` statement runtime (randomized case order for fairness)
+- Direct send/recv optimization (with bounded inline poll, max 3 switches)
+- Wait node pooling (per-Processor, dequeued on cancellation)
+- Close semantics: closed channel returns `Err(Closed)` to senders
+- Tests: bounded/unbounded, select fairness, timeout, close, cancel cleanup
 
-### Phase 5: Platform Backends (M5-E)
+### Phase 5: Native I/O Backend (M5-E)
 
 ```
 src/stdlib/async/platform/
-├── io_epoll.vl      — Linux epoll integration
-├── io_kqueue.vl     — macOS/BSD kqueue integration
+├── poller.vl        — Poller trait (§6.3)
+├── io_epoll.vl      — Linux epoll (edge-triggered)
+├── io_kqueue.vl     — macOS/BSD kqueue (EV_CLEAR)
 ├── io_uring.vl      — Linux io_uring (optional, high-perf)
-├── bare_metal.vl    — Interrupt-driven executor
-└── wasm.vl          — JS event loop integration
+└── readiness.vl     — ReadinessFuture integration with executor
 ```
 
 **Deliverables:**
-- I/O readiness polling integrated with executor (like Go's netpoll)
-- Platform-specific backends
-- Bare-metal interrupt-driven executor
-- WASM event loop executor
+- `Poller` trait with platform backends
+- Readiness futures (await on fd becoming readable/writable)
+- Timer integration: poller timeout = nearest timer deadline
+- Integration with executor idle path (poll when no tasks ready)
+- Tests: TCP echo async, timer + I/O combo, concurrent connections
 
-### Phase 6: Codegen Support (M5-F)
+### Phase 6: Multi-Threaded Executor (M5-F)
 
-Compiler changes for `async fn`, `await`, `taskgroup`, `select`:
-- State machine transformation (DEC-020)
-- `await` suspension point codegen
-- `taskgroup` scope management codegen
-- `select` multi-channel wait codegen
-- Effect annotation validation (DEC-011)
+```
+src/stdlib/async/
+├── multi.vl         — Multi-threaded work-stealing executor
+├── queue.vl         — Lock-free ring buffer (256-slot)
+├── steal.vl         — Work stealing algorithm
+├── monitor.vl       — Monitor thread (timers, deadlock detection)
+├── parking.vl       — Thread park/unpark (futex/pthread_cond)
+└── processor.vl     — Per-core Processor state
+```
+
+**Deliverables:**
+- `MultiThreadExecutor` — full work-stealing scheduler
+- Lock-free task queue (Go's ring buffer design)
+- Work stealing (random permutation, 4 tries, steal half)
+- Monitor thread (timer enforcement, deadlock detection, I/O poll)
+- Spinning thread management (max N/2)
+- P-handoff for `@blocking` FFI calls
+- Tests: work distribution, stealing correctness, fairness, blocking handoff
+
+### Phase 7: Embedded/WASM Backends (M5-G)
+
+```
+src/stdlib/async/platform/
+├── bare_metal.vl    — Interrupt-driven executor (static tasks)
+├── bare_poll.vl     — Poll-loop executor (no interrupts)
+└── wasm.vl          — JS event loop bridge (callback-based)
+```
+
+**Deliverables:**
+- Bare-metal executor: static task array + ready bitmap + WFI
+- ISR-safe wakers (atomic bit-set from interrupt context)
+- WASM executor: `poll()` returns Pending → JS callback resumes
+- No-CAS fallback for targets without atomics (interrupt-disable critical section)
+- Tests: simulated interrupt, WASM host mock
+
+### Phase Order Rationale
+
+```
+Phase 1 (ABI/Codegen) ─────► Phase 2 (Single Executor) ─────► Phase 3 (TaskGroup)
+                                       │                              │
+                                       ▼                              ▼
+                              Phase 5 (I/O Backend)         Phase 4 (Channels)
+                                       │                              │
+                                       └──────────┬───────────────────┘
+                                                  ▼
+                                       Phase 6 (Multi-Thread)
+                                                  │
+                                                  ▼
+                                       Phase 7 (Embedded/WASM)
+```
+
+- Codegen MUST come first (everything else uses `async fn`/`await`)
+- Single-thread executor enables testing all subsequent features
+- Structured concurrency before channels (taskgroup is simpler, channels need cancel cleanup)
+- I/O can be developed in parallel with channels
+- Multi-thread executor comes late (needs all other features stable first)
+- Embedded/WASM are separate profiles with minimal dependencies
 
 ---
 
@@ -530,7 +779,7 @@ Compiler changes for `async fn`, `await`, `taskgroup`, `select`:
 | Stack copying | Not applicable (stackless) |
 | Thread parking via notes | Use futex/pthread_cond directly |
 | `gobuf` save/restore | Stackless = state is in struct, not registers |
-| `mcall`/`systemstack` switching | No system stack needed (all transitions are state machine steps) |
+| `mcall`/`systemstack` switching | No goroutine↔system stack switch needed (note: worker OS threads still have OS stacks; FFI/blocking uses real stacks) |
 
 ### Adapt
 
@@ -542,7 +791,7 @@ Compiler changes for `async fn`, `await`, `taskgroup`, `select`:
 | `schedule()` loop | `executor_poll()` (same algorithm, stackless dispatch) |
 | `gogo(&gp.sched)` (context switch) | `resume(task.state_machine)` (call into state machine) |
 | netpoll integration | `io_poll` integrated with executor's idle path |
-| Preemption signal | Same (SIGURG), but only for threadgroup CPU-bound work |
+| Preemption signal | Cooperative (yield budget) first; SIGURG only as optional last resort for threadgroup CPU-bound work |
 
 ---
 
@@ -557,7 +806,13 @@ Compiler changes for `async fn`, `await`, `taskgroup`, `select`:
 | WASM | ~1KB | ~64B (same as native, smaller pointers) |
 
 Vela's stackless approach is **10-30× more memory-efficient** per concurrent task.
-This makes thousands of concurrent tasks viable even on 64KB-RAM MCUs.
+
+**Realistic capacity estimate:** On a 64KB-RAM MCU with 32KB available for tasks:
+- At ~56B per task (minimum: 24B header + 32B state machine): ~570 tasks max
+- At ~128B per task (typical with buffers/channels): ~250 tasks max
+- Real apps also need channel buffers, wait nodes, and application data
+- **Practical target: 16-64 concurrent tasks on 64KB MCU** (generous for embedded)
+- For >100 tasks: target 256KB+ RAM MCUs
 
 ### Static Allocation on Bare-Metal
 
