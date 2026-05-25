@@ -1,0 +1,240 @@
+// runtime/async/channel_v2.vl -- Bounded MPSC channel with wait queues.
+//
+// Multiple producers (CAS on tail), single consumer (reads head).
+// Tasks that send to a full channel or recv from an empty channel get
+// suspended and woken via exec_v2_wake when space/data becomes available.
+//
+// Memory layout:
+//   Channel header (64 bytes):
+//     [0]  buf_ptr     — pointer to ring buffer of i64 messages
+//     [8]  capacity    — max messages
+//     [16] head        — read index (consumer advances)
+//     [24] tail        — write index (producers advance via CAS)
+//     [32] closed      — 0=open, 1=closed
+//     [40] send_waitq  — pointer to first wait queue entry (blocked senders)
+//     [48] recv_waitq  — pointer to first wait queue entry (blocked receivers)
+//     [56] exec_ptr    — executor pointer (for waking tasks)
+//
+//   Wait queue entry (24 bytes, singly-linked list):
+//     [0]  task_id     — which task is waiting
+//     [8]  value       — message (for send waitq) or 0
+//     [16] next        — pointer to next entry
+
+// ============================================================
+// Extern declarations
+// ============================================================
+
+fn calloc(count: i64, size: i64) i64
+fn __vela_atomic_load_u64(ptr_raw: i64, ordering: i64) i64
+fn __vela_atomic_store_u64(ptr_raw: i64, val: i64, ordering: i64) void
+fn __vela_atomic_cmpxchg_u64(ptr_raw: i64, expected: i64, desired: i64, succ: i64, fail: i64) i64
+fn exec_v2_wake(exec: i64, task_id: i64) void
+
+// ============================================================
+// Constants
+// ============================================================
+
+const ORD_RELAXED: i64 = 0
+const ORD_ACQUIRE: i64 = 1
+const ORD_RELEASE: i64 = 2
+const ORD_ACQ_REL: i64 = 3
+
+// Channel header offsets
+const CH_OFF_BUF: i64 = 0
+const CH_OFF_CAP: i64 = 8
+const CH_OFF_HEAD: i64 = 16
+const CH_OFF_TAIL: i64 = 24
+const CH_OFF_CLOSED: i64 = 32
+const CH_OFF_SEND_WQ: i64 = 40
+const CH_OFF_RECV_WQ: i64 = 48
+const CH_OFF_EXEC: i64 = 56
+const CH_HEADER_SIZE: i64 = 64
+
+// Wait queue entry offsets
+const WQ_OFF_TASK: i64 = 0
+const WQ_OFF_VALUE: i64 = 8
+const WQ_OFF_NEXT: i64 = 16
+const WQ_ENTRY_SIZE: i64 = 24
+
+// ============================================================
+// Internal helpers
+// ============================================================
+
+fn mem_load(ptr: i64) i64 {
+    return __vela_atomic_load_u64(ptr, ORD_RELAXED)
+}
+
+fn mem_store(ptr: i64, val: i64) void {
+    __vela_atomic_store_u64(ptr, val, ORD_RELAXED)
+}
+
+// Push entry to front of wait queue (returns new head)
+fn wq_push(queue_head_ptr: i64, task_id: i64, value: i64) void {
+    const entry = calloc(1, WQ_ENTRY_SIZE)
+    mem_store(entry + WQ_OFF_TASK, task_id)
+    mem_store(entry + WQ_OFF_VALUE, value)
+    const old_head = mem_load(queue_head_ptr)
+    mem_store(entry + WQ_OFF_NEXT, old_head)
+    mem_store(queue_head_ptr, entry)
+}
+
+// Pop entry from front of wait queue. Returns entry ptr or 0.
+fn wq_pop(queue_head_ptr: i64) i64 {
+    const head = mem_load(queue_head_ptr)
+    if head == 0 {
+        return 0
+    }
+    const next = mem_load(head + WQ_OFF_NEXT)
+    mem_store(queue_head_ptr, next)
+    return head
+}
+
+// ============================================================
+// Public API
+// ============================================================
+
+// Create a new channel with given capacity. exec = executor pointer for waking.
+pub fn chan_new(capacity: i64, exec: i64) i64 {
+    const ch = calloc(1, CH_HEADER_SIZE)
+    const buf = calloc(capacity, 8)
+    mem_store(ch + CH_OFF_BUF, buf)
+    mem_store(ch + CH_OFF_CAP, capacity)
+    mem_store(ch + CH_OFF_HEAD, 0)
+    mem_store(ch + CH_OFF_TAIL, 0)
+    mem_store(ch + CH_OFF_CLOSED, 0)
+    mem_store(ch + CH_OFF_SEND_WQ, 0)
+    mem_store(ch + CH_OFF_RECV_WQ, 0)
+    mem_store(ch + CH_OFF_EXEC, exec)
+    return ch
+}
+
+// Non-blocking try_send. Returns 1=sent, 0=full, -1=closed.
+pub fn chan_try_send(ch: i64, msg: i64) i64 {
+    const closed = mem_load(ch + CH_OFF_CLOSED)
+    if closed != 0 {
+        return 0 - 1
+    }
+    const cap = mem_load(ch + CH_OFF_CAP)
+    const head = __vela_atomic_load_u64(ch + CH_OFF_HEAD, ORD_ACQUIRE)
+    const tail = __vela_atomic_load_u64(ch + CH_OFF_TAIL, ORD_ACQUIRE)
+    const count = tail - head
+    if count >= cap {
+        return 0
+    }
+    // CAS to claim tail slot
+    const new_tail = tail + 1
+    const ok = __vela_atomic_cmpxchg_u64(ch + CH_OFF_TAIL, tail, new_tail, ORD_ACQ_REL, ORD_RELAXED)
+    if ok == 0 {
+        // CAS failed — another producer won; report full for simplicity
+        return 0
+    }
+    // Write message to buffer
+    const buf = mem_load(ch + CH_OFF_BUF)
+    const idx = tail % cap
+    const slot_ptr = buf + idx * 8
+    mem_store(slot_ptr, msg)
+    // Wake a blocked receiver if any
+    const recv_entry = wq_pop(ch + CH_OFF_RECV_WQ)
+    if recv_entry != 0 {
+        const task_id = mem_load(recv_entry + WQ_OFF_TASK)
+        const exec = mem_load(ch + CH_OFF_EXEC)
+        exec_v2_wake(exec, task_id)
+    }
+    return 1
+}
+
+// Non-blocking try_recv. Returns message value or 0 if empty.
+pub fn chan_try_recv(ch: i64) i64 {
+    const head = __vela_atomic_load_u64(ch + CH_OFF_HEAD, ORD_ACQUIRE)
+    const tail = __vela_atomic_load_u64(ch + CH_OFF_TAIL, ORD_ACQUIRE)
+    if head == tail {
+        return 0
+    }
+    const cap = mem_load(ch + CH_OFF_CAP)
+    const buf = mem_load(ch + CH_OFF_BUF)
+    const idx = head % cap
+    const slot_ptr = buf + idx * 8
+    const msg = mem_load(slot_ptr)
+    // Advance head
+    __vela_atomic_store_u64(ch + CH_OFF_HEAD, head + 1, ORD_RELEASE)
+    // Wake a blocked sender if any
+    const send_entry = wq_pop(ch + CH_OFF_SEND_WQ)
+    if send_entry != 0 {
+        // Sender had a pending message — write it into the now-free slot
+        const send_msg = mem_load(send_entry + WQ_OFF_VALUE)
+        const send_task = mem_load(send_entry + WQ_OFF_TASK)
+        // Enqueue the sender's message directly
+        const new_tail = __vela_atomic_load_u64(ch + CH_OFF_TAIL, ORD_ACQUIRE)
+        const new_idx = new_tail % cap
+        const new_slot = buf + new_idx * 8
+        mem_store(new_slot, send_msg)
+        __vela_atomic_store_u64(ch + CH_OFF_TAIL, new_tail + 1, ORD_RELEASE)
+        // Wake the sender task
+        const exec = mem_load(ch + CH_OFF_EXEC)
+        exec_v2_wake(exec, send_task)
+    }
+    return msg
+}
+
+// Blocking send: 1=sent immediately, 0=queued (task suspended), -1=closed.
+pub fn chan_send(ch: i64, msg: i64, sender_task: i64) i64 {
+    const closed = mem_load(ch + CH_OFF_CLOSED)
+    if closed != 0 {
+        return 0 - 1
+    }
+    const result = chan_try_send(ch, msg)
+    if result != 0 {
+        return result
+    }
+    // Buffer full — enqueue sender in wait queue
+    wq_push(ch + CH_OFF_SEND_WQ, sender_task, msg)
+    return 0
+}
+
+// Blocking recv: returns msg value, or 0 if empty (task queued for wakeup).
+pub fn chan_recv(ch: i64, receiver_task: i64) i64 {
+    const msg = chan_try_recv(ch)
+    if msg != 0 {
+        return msg
+    }
+    // Check if closed
+    const closed = mem_load(ch + CH_OFF_CLOSED)
+    if closed != 0 {
+        return 0
+    }
+    // Empty — enqueue receiver in wait queue
+    wq_push(ch + CH_OFF_RECV_WQ, receiver_task, 0)
+    return 0
+}
+
+// Close the channel and wake all waiters.
+pub fn chan_close(ch: i64) void {
+    mem_store(ch + CH_OFF_CLOSED, 1)
+    const exec = mem_load(ch + CH_OFF_EXEC)
+    // Wake all blocked senders
+    var send_entry = wq_pop(ch + CH_OFF_SEND_WQ)
+    for send_entry != 0 {
+        const task_id = mem_load(send_entry + WQ_OFF_TASK)
+        exec_v2_wake(exec, task_id)
+        send_entry = wq_pop(ch + CH_OFF_SEND_WQ)
+    }
+    // Wake all blocked receivers
+    var recv_entry = wq_pop(ch + CH_OFF_RECV_WQ)
+    for recv_entry != 0 {
+        const task_id = mem_load(recv_entry + WQ_OFF_TASK)
+        exec_v2_wake(exec, task_id)
+        recv_entry = wq_pop(ch + CH_OFF_RECV_WQ)
+    }
+}
+
+// Check if channel is closed. Returns 1 if closed, 0 otherwise.
+pub fn chan_is_closed(ch: i64) i64 {
+    return mem_load(ch + CH_OFF_CLOSED)
+}
+
+// Current number of messages in the buffer.
+pub fn chan_len(ch: i64) i64 {
+    const head = __vela_atomic_load_u64(ch + CH_OFF_HEAD, ORD_ACQUIRE)
+    const tail = __vela_atomic_load_u64(ch + CH_OFF_TAIL, ORD_ACQUIRE)
+    return tail - head
+}

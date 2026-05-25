@@ -1,0 +1,324 @@
+// t927_channel_v2.vl — Verify bounded MPSC channel with wait queues.
+//
+// Tests: basic send/recv, buffer full, close semantics, wait queue wake,
+// FIFO ordering, chan_len.
+//
+// EXPECT: === test_basic_send_recv ===
+// EXPECT: sent: 1
+// EXPECT: recv: 42
+// EXPECT: len_after: 0
+// EXPECT: === test_multiple_fifo ===
+// EXPECT: r1: 10
+// EXPECT: r2: 20
+// EXPECT: r3: 30
+// EXPECT: === test_buffer_full ===
+// EXPECT: s1: 1
+// EXPECT: s2: 1
+// EXPECT: s3: 0
+// EXPECT: len: 2
+// EXPECT: === test_close_semantics ===
+// EXPECT: before_close: 0
+// EXPECT: send_after: -1
+// EXPECT: is_closed: 1
+// EXPECT: === test_send_waitq_wake ===
+// EXPECT: queued: 0
+// EXPECT: drain1: 100
+// EXPECT: woken: 1
+// EXPECT: drain2: 200
+// EXPECT: === test_recv_waitq ===
+// EXPECT: recv_empty: 0
+// EXPECT: after_send: 1
+// EXPECT: PASS
+
+fn println(s: string) void
+fn __vela_i64_to_string(n: i64) string
+fn calloc(count: i64, size: i64) i64
+
+// Atomic operations
+fn __vela_atomic_load_u64(ptr_raw: i64, ordering: i64) i64
+fn __vela_atomic_store_u64(ptr_raw: i64, val: i64, ordering: i64) void
+fn __vela_atomic_cmpxchg_u64(ptr_raw: i64, expected: i64, desired: i64, succ: i64, fail: i64) i64
+
+// Mock exec_v2_wake (from test_channel_provider.ll)
+fn exec_v2_wake(exec: i64, task_id: i64) void
+fn get_wake_count() i64
+fn get_last_woken_task() i64
+fn reset_wake_tracking() void
+
+// ============================================================
+// Channel constants (duplicated for standalone compilation)
+// ============================================================
+
+const ORD_RELAXED: i64 = 0
+const ORD_ACQUIRE: i64 = 1
+const ORD_RELEASE: i64 = 2
+const ORD_ACQ_REL: i64 = 3
+
+const CH_OFF_BUF: i64 = 0
+const CH_OFF_CAP: i64 = 8
+const CH_OFF_HEAD: i64 = 16
+const CH_OFF_TAIL: i64 = 24
+const CH_OFF_CLOSED: i64 = 32
+const CH_OFF_SEND_WQ: i64 = 40
+const CH_OFF_RECV_WQ: i64 = 48
+const CH_OFF_EXEC: i64 = 56
+const CH_HEADER_SIZE: i64 = 64
+
+const WQ_OFF_TASK: i64 = 0
+const WQ_OFF_VALUE: i64 = 8
+const WQ_OFF_NEXT: i64 = 16
+const WQ_ENTRY_SIZE: i64 = 24
+
+// ============================================================
+// Channel implementation (inlined for standalone test)
+// ============================================================
+
+fn mem_load(ptr: i64) i64 {
+    return __vela_atomic_load_u64(ptr, ORD_RELAXED)
+}
+
+fn mem_store(ptr: i64, val: i64) void {
+    __vela_atomic_store_u64(ptr, val, ORD_RELAXED)
+}
+
+fn wq_push(queue_head_ptr: i64, task_id: i64, value: i64) void {
+    const entry = calloc(1, WQ_ENTRY_SIZE)
+    mem_store(entry + WQ_OFF_TASK, task_id)
+    mem_store(entry + WQ_OFF_VALUE, value)
+    const old_head = mem_load(queue_head_ptr)
+    mem_store(entry + WQ_OFF_NEXT, old_head)
+    mem_store(queue_head_ptr, entry)
+}
+
+fn wq_pop(queue_head_ptr: i64) i64 {
+    const head = mem_load(queue_head_ptr)
+    if head == 0 {
+        return 0
+    }
+    const next = mem_load(head + WQ_OFF_NEXT)
+    mem_store(queue_head_ptr, next)
+    return head
+}
+
+pub fn chan_new(capacity: i64, exec: i64) i64 {
+    const ch = calloc(1, CH_HEADER_SIZE)
+    const buf = calloc(capacity, 8)
+    mem_store(ch + CH_OFF_BUF, buf)
+    mem_store(ch + CH_OFF_CAP, capacity)
+    mem_store(ch + CH_OFF_HEAD, 0)
+    mem_store(ch + CH_OFF_TAIL, 0)
+    mem_store(ch + CH_OFF_CLOSED, 0)
+    mem_store(ch + CH_OFF_SEND_WQ, 0)
+    mem_store(ch + CH_OFF_RECV_WQ, 0)
+    mem_store(ch + CH_OFF_EXEC, exec)
+    return ch
+}
+
+pub fn chan_try_send(ch: i64, msg: i64) i64 {
+    const closed = mem_load(ch + CH_OFF_CLOSED)
+    if closed != 0 {
+        return 0 - 1
+    }
+    const cap = mem_load(ch + CH_OFF_CAP)
+    const head = __vela_atomic_load_u64(ch + CH_OFF_HEAD, ORD_ACQUIRE)
+    const tail = __vela_atomic_load_u64(ch + CH_OFF_TAIL, ORD_ACQUIRE)
+    const count = tail - head
+    if count >= cap {
+        return 0
+    }
+    const new_tail = tail + 1
+    const ok = __vela_atomic_cmpxchg_u64(ch + CH_OFF_TAIL, tail, new_tail, ORD_ACQ_REL, ORD_RELAXED)
+    if ok == 0 {
+        return 0
+    }
+    const buf = mem_load(ch + CH_OFF_BUF)
+    const idx = tail % cap
+    const slot_ptr = buf + idx * 8
+    mem_store(slot_ptr, msg)
+    // Wake a blocked receiver if any
+    const recv_entry = wq_pop(ch + CH_OFF_RECV_WQ)
+    if recv_entry != 0 {
+        const task_id = mem_load(recv_entry + WQ_OFF_TASK)
+        const exec = mem_load(ch + CH_OFF_EXEC)
+        exec_v2_wake(exec, task_id)
+    }
+    return 1
+}
+
+pub fn chan_try_recv(ch: i64) i64 {
+    const head = __vela_atomic_load_u64(ch + CH_OFF_HEAD, ORD_ACQUIRE)
+    const tail = __vela_atomic_load_u64(ch + CH_OFF_TAIL, ORD_ACQUIRE)
+    if head == tail {
+        return 0
+    }
+    const cap = mem_load(ch + CH_OFF_CAP)
+    const buf = mem_load(ch + CH_OFF_BUF)
+    const idx = head % cap
+    const slot_ptr = buf + idx * 8
+    const msg = mem_load(slot_ptr)
+    __vela_atomic_store_u64(ch + CH_OFF_HEAD, head + 1, ORD_RELEASE)
+    // Wake a blocked sender if any
+    const send_entry = wq_pop(ch + CH_OFF_SEND_WQ)
+    if send_entry != 0 {
+        const send_msg = mem_load(send_entry + WQ_OFF_VALUE)
+        const send_task = mem_load(send_entry + WQ_OFF_TASK)
+        const new_tail2 = __vela_atomic_load_u64(ch + CH_OFF_TAIL, ORD_ACQUIRE)
+        const new_idx = new_tail2 % cap
+        const new_slot = buf + new_idx * 8
+        mem_store(new_slot, send_msg)
+        __vela_atomic_store_u64(ch + CH_OFF_TAIL, new_tail2 + 1, ORD_RELEASE)
+        const exec = mem_load(ch + CH_OFF_EXEC)
+        exec_v2_wake(exec, send_task)
+    }
+    return msg
+}
+
+pub fn chan_send(ch: i64, msg: i64, sender_task: i64) i64 {
+    const closed = mem_load(ch + CH_OFF_CLOSED)
+    if closed != 0 {
+        return 0 - 1
+    }
+    const result = chan_try_send(ch, msg)
+    if result != 0 {
+        return result
+    }
+    wq_push(ch + CH_OFF_SEND_WQ, sender_task, msg)
+    return 0
+}
+
+pub fn chan_recv(ch: i64, receiver_task: i64) i64 {
+    const msg = chan_try_recv(ch)
+    if msg != 0 {
+        return msg
+    }
+    const closed = mem_load(ch + CH_OFF_CLOSED)
+    if closed != 0 {
+        return 0
+    }
+    wq_push(ch + CH_OFF_RECV_WQ, receiver_task, 0)
+    return 0
+}
+
+pub fn chan_close(ch: i64) void {
+    mem_store(ch + CH_OFF_CLOSED, 1)
+    const exec = mem_load(ch + CH_OFF_EXEC)
+    var send_entry = wq_pop(ch + CH_OFF_SEND_WQ)
+    for send_entry != 0 {
+        const task_id = mem_load(send_entry + WQ_OFF_TASK)
+        exec_v2_wake(exec, task_id)
+        send_entry = wq_pop(ch + CH_OFF_SEND_WQ)
+    }
+    var recv_entry = wq_pop(ch + CH_OFF_RECV_WQ)
+    for recv_entry != 0 {
+        const task_id = mem_load(recv_entry + WQ_OFF_TASK)
+        exec_v2_wake(exec, task_id)
+        recv_entry = wq_pop(ch + CH_OFF_RECV_WQ)
+    }
+}
+
+pub fn chan_is_closed(ch: i64) i64 {
+    return mem_load(ch + CH_OFF_CLOSED)
+}
+
+pub fn chan_len(ch: i64) i64 {
+    const head = __vela_atomic_load_u64(ch + CH_OFF_HEAD, ORD_ACQUIRE)
+    const tail = __vela_atomic_load_u64(ch + CH_OFF_TAIL, ORD_ACQUIRE)
+    return tail - head
+}
+
+// ============================================================
+// Tests
+// ============================================================
+
+fn test_basic_send_recv() void {
+    println("=== test_basic_send_recv ===")
+    const ch = chan_new(4, 0)
+    const s = chan_try_send(ch, 42)
+    println("sent: " + __vela_i64_to_string(s))
+    const r = chan_try_recv(ch)
+    println("recv: " + __vela_i64_to_string(r))
+    const l = chan_len(ch)
+    println("len_after: " + __vela_i64_to_string(l))
+}
+
+fn test_multiple_fifo() void {
+    println("=== test_multiple_fifo ===")
+    const ch = chan_new(4, 0)
+    chan_try_send(ch, 10)
+    chan_try_send(ch, 20)
+    chan_try_send(ch, 30)
+    const r1 = chan_try_recv(ch)
+    const r2 = chan_try_recv(ch)
+    const r3 = chan_try_recv(ch)
+    println("r1: " + __vela_i64_to_string(r1))
+    println("r2: " + __vela_i64_to_string(r2))
+    println("r3: " + __vela_i64_to_string(r3))
+}
+
+fn test_buffer_full() void {
+    println("=== test_buffer_full ===")
+    const ch = chan_new(2, 0)
+    const s1 = chan_try_send(ch, 1)
+    const s2 = chan_try_send(ch, 2)
+    const s3 = chan_try_send(ch, 3)
+    println("s1: " + __vela_i64_to_string(s1))
+    println("s2: " + __vela_i64_to_string(s2))
+    println("s3: " + __vela_i64_to_string(s3))
+    const l = chan_len(ch)
+    println("len: " + __vela_i64_to_string(l))
+}
+
+fn test_close_semantics() void {
+    println("=== test_close_semantics ===")
+    const ch = chan_new(4, 0)
+    const before = chan_is_closed(ch)
+    println("before_close: " + __vela_i64_to_string(before))
+    chan_close(ch)
+    const sa = chan_try_send(ch, 99)
+    println("send_after: " + __vela_i64_to_string(sa))
+    const ic = chan_is_closed(ch)
+    println("is_closed: " + __vela_i64_to_string(ic))
+}
+
+fn test_send_waitq_wake() void {
+    println("=== test_send_waitq_wake ===")
+    reset_wake_tracking()
+    // capacity=1, so second send will queue
+    const ch = chan_new(1, 99)
+    chan_try_send(ch, 100)
+    // Buffer full — use chan_send which queues
+    const q = chan_send(ch, 200, 7)
+    println("queued: " + __vela_i64_to_string(q))
+    // Recv drains slot and wakes sender, depositing sender's msg
+    const d1 = chan_try_recv(ch)
+    println("drain1: " + __vela_i64_to_string(d1))
+    const wc = get_wake_count()
+    println("woken: " + __vela_i64_to_string(wc))
+    // The sender's message (200) should now be in the buffer
+    const d2 = chan_try_recv(ch)
+    println("drain2: " + __vela_i64_to_string(d2))
+}
+
+fn test_recv_waitq() void {
+    println("=== test_recv_waitq ===")
+    reset_wake_tracking()
+    const ch = chan_new(4, 99)
+    // Recv from empty — gets queued
+    const r = chan_recv(ch, 5)
+    println("recv_empty: " + __vela_i64_to_string(r))
+    // Now send — should wake the blocked receiver
+    chan_try_send(ch, 77)
+    const wc = get_wake_count()
+    println("after_send: " + __vela_i64_to_string(wc))
+}
+
+pub fn main() i64 {
+    test_basic_send_recv()
+    test_multiple_fifo()
+    test_buffer_full()
+    test_close_semantics()
+    test_send_waitq_wake()
+    test_recv_waitq()
+    println("PASS")
+    return 0
+}
