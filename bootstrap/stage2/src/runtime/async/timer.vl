@@ -1,0 +1,242 @@
+// runtime/async/timer.vl -- Min-heap timer for sleep/timeout support.
+//
+// Tracks deadline ticks in a binary min-heap. When time advances past a
+// deadline, the associated task is woken via exec_v2_wake.
+//
+// Memory layout:
+//   TimerHeap header (32 bytes):
+//     [0]  entries_ptr  — pointer to heap array
+//     [8]  capacity     — max entries
+//     [16] len          — current entry count
+//     [24] exec_ptr     — executor pointer for waking
+//
+//   TimerEntry (24 bytes each):
+//     [0]  deadline     — tick at which to fire
+//     [8]  task_id      — task to wake
+//     [16] active       — 1=active, 0=cancelled
+//
+// Single-threaded access; no atomics required.
+//
+// Prerequisites:
+//   - libc linked (calloc)
+//   - executor_v2.vl or stub linked (exec_v2_wake)
+
+// ============================================================
+// Extern declarations
+// ============================================================
+
+fn calloc(count: i64, size: i64) i64
+fn exec_v2_wake(exec: i64, task_id: i64) void
+
+// Atomic shims used only for plain memory access (relaxed ordering)
+fn __vela_atomic_load_u64(ptr_raw: i64, ordering: i64) i64
+fn __vela_atomic_store_u64(ptr_raw: i64, val: i64, ordering: i64) void
+
+// ============================================================
+// Constants
+// ============================================================
+
+const ORD_RELAXED: i64 = 0
+
+const HEAP_OFF_ENTRIES: i64 = 0
+const HEAP_OFF_CAPACITY: i64 = 8
+const HEAP_OFF_LEN: i64 = 16
+const HEAP_OFF_EXEC: i64 = 24
+const HEAP_HEADER_SIZE: i64 = 32
+
+const ENTRY_SIZE: i64 = 24
+const ENTRY_OFF_DEADLINE: i64 = 0
+const ENTRY_OFF_TASK_ID: i64 = 8
+const ENTRY_OFF_ACTIVE: i64 = 16
+
+// ============================================================
+// Internal helpers
+// ============================================================
+
+fn mem_load(ptr: i64) i64 {
+    return __vela_atomic_load_u64(ptr, ORD_RELAXED)
+}
+
+fn mem_store(ptr: i64, val: i64) void {
+    __vela_atomic_store_u64(ptr, val, ORD_RELAXED)
+}
+
+fn timer_entry_addr(heap: i64, index: i64) i64 {
+    const entries = mem_load(heap + HEAP_OFF_ENTRIES)
+    return entries + index * ENTRY_SIZE
+}
+
+fn timer_swap(heap: i64, i: i64, j: i64) void {
+    const a = timer_entry_addr(heap, i)
+    const b = timer_entry_addr(heap, j)
+    // Swap deadline
+    const ad = mem_load(a + ENTRY_OFF_DEADLINE)
+    const bd = mem_load(b + ENTRY_OFF_DEADLINE)
+    mem_store(a + ENTRY_OFF_DEADLINE, bd)
+    mem_store(b + ENTRY_OFF_DEADLINE, ad)
+    // Swap task_id
+    const at = mem_load(a + ENTRY_OFF_TASK_ID)
+    const bt = mem_load(b + ENTRY_OFF_TASK_ID)
+    mem_store(a + ENTRY_OFF_TASK_ID, bt)
+    mem_store(b + ENTRY_OFF_TASK_ID, at)
+    // Swap active
+    const aa = mem_load(a + ENTRY_OFF_ACTIVE)
+    const ba = mem_load(b + ENTRY_OFF_ACTIVE)
+    mem_store(a + ENTRY_OFF_ACTIVE, ba)
+    mem_store(b + ENTRY_OFF_ACTIVE, aa)
+}
+
+fn timer_bubble_up(heap: i64, index: i64) void {
+    var i = index
+    for i > 0 {
+        const parent = (i - 1) / 2
+        const i_addr = timer_entry_addr(heap, i)
+        const p_addr = timer_entry_addr(heap, parent)
+        const i_deadline = mem_load(i_addr + ENTRY_OFF_DEADLINE)
+        const p_deadline = mem_load(p_addr + ENTRY_OFF_DEADLINE)
+        if i_deadline < p_deadline {
+            timer_swap(heap, i, parent)
+            i = parent
+        } else {
+            return
+        }
+    }
+}
+
+fn timer_sift_down(heap: i64, index: i64) void {
+    const len = mem_load(heap + HEAP_OFF_LEN)
+    var i = index
+    for true {
+        const left = 2 * i + 1
+        const right = 2 * i + 2
+        var smallest = i
+        if left < len {
+            const s_addr = timer_entry_addr(heap, smallest)
+            const l_addr = timer_entry_addr(heap, left)
+            const sd = mem_load(s_addr + ENTRY_OFF_DEADLINE)
+            const ld = mem_load(l_addr + ENTRY_OFF_DEADLINE)
+            if ld < sd {
+                smallest = left
+            }
+        }
+        if right < len {
+            const s_addr = timer_entry_addr(heap, smallest)
+            const r_addr = timer_entry_addr(heap, right)
+            const sd = mem_load(s_addr + ENTRY_OFF_DEADLINE)
+            const rd = mem_load(r_addr + ENTRY_OFF_DEADLINE)
+            if rd < sd {
+                smallest = right
+            }
+        }
+        if smallest == i {
+            return
+        }
+        timer_swap(heap, i, smallest)
+        i = smallest
+    }
+}
+
+// ============================================================
+// Public API
+// ============================================================
+
+pub fn timer_heap_new(capacity: i64, exec: i64) i64 {
+    const heap = calloc(1, HEAP_HEADER_SIZE)
+    if heap == 0 {
+        return 0
+    }
+    const entries = calloc(capacity, ENTRY_SIZE)
+    if entries == 0 {
+        return 0
+    }
+    mem_store(heap + HEAP_OFF_ENTRIES, entries)
+    mem_store(heap + HEAP_OFF_CAPACITY, capacity)
+    mem_store(heap + HEAP_OFF_LEN, 0)
+    mem_store(heap + HEAP_OFF_EXEC, exec)
+    return heap
+}
+
+pub fn timer_register(heap: i64, deadline: i64, task_id: i64) i64 {
+    const len = mem_load(heap + HEAP_OFF_LEN)
+    const cap = mem_load(heap + HEAP_OFF_CAPACITY)
+    if len >= cap {
+        return 0 - 1
+    }
+    const addr = timer_entry_addr(heap, len)
+    mem_store(addr + ENTRY_OFF_DEADLINE, deadline)
+    mem_store(addr + ENTRY_OFF_TASK_ID, task_id)
+    mem_store(addr + ENTRY_OFF_ACTIVE, 1)
+    mem_store(heap + HEAP_OFF_LEN, len + 1)
+    timer_bubble_up(heap, len)
+    return len
+}
+
+// timer_cancel cancels the first active timer with the given task_id.
+// Scans the heap (O(n)) to find the entry, marks it inactive.
+pub fn timer_cancel(heap: i64, task_id: i64) void {
+    const len = mem_load(heap + HEAP_OFF_LEN)
+    var i: i64 = 0
+    for i < len {
+        const addr = timer_entry_addr(heap, i)
+        const tid = mem_load(addr + ENTRY_OFF_TASK_ID)
+        const active = mem_load(addr + ENTRY_OFF_ACTIVE)
+        if tid == task_id {
+            if active == 1 {
+                mem_store(addr + ENTRY_OFF_ACTIVE, 0)
+                return
+            }
+        }
+        i = i + 1
+    }
+}
+
+pub fn timer_advance(heap: i64, now: i64) i64 {
+    var fired: i64 = 0
+    const exec = mem_load(heap + HEAP_OFF_EXEC)
+    for true {
+        const len = mem_load(heap + HEAP_OFF_LEN)
+        if len == 0 {
+            return fired
+        }
+        const root = timer_entry_addr(heap, 0)
+        const deadline = mem_load(root + ENTRY_OFF_DEADLINE)
+        if deadline > now {
+            return fired
+        }
+        // Pop root: extract data, move last to root, sift down
+        const task_id = mem_load(root + ENTRY_OFF_TASK_ID)
+        const active = mem_load(root + ENTRY_OFF_ACTIVE)
+        const new_len = len - 1
+        if new_len > 0 {
+            // Move last entry to root
+            const last = timer_entry_addr(heap, new_len)
+            mem_store(root + ENTRY_OFF_DEADLINE, mem_load(last + ENTRY_OFF_DEADLINE))
+            mem_store(root + ENTRY_OFF_TASK_ID, mem_load(last + ENTRY_OFF_TASK_ID))
+            mem_store(root + ENTRY_OFF_ACTIVE, mem_load(last + ENTRY_OFF_ACTIVE))
+        }
+        mem_store(heap + HEAP_OFF_LEN, new_len)
+        if new_len > 0 {
+            timer_sift_down(heap, 0)
+        }
+        if active == 1 {
+            if exec != 0 {
+                exec_v2_wake(exec, task_id)
+            }
+            fired = fired + 1
+        }
+    }
+    return fired
+}
+
+pub fn timer_peek_deadline(heap: i64) i64 {
+    const len = mem_load(heap + HEAP_OFF_LEN)
+    if len == 0 {
+        return 0
+    }
+    const root = timer_entry_addr(heap, 0)
+    return mem_load(root + ENTRY_OFF_DEADLINE)
+}
+
+pub fn timer_len(heap: i64) i64 {
+    return mem_load(heap + HEAP_OFF_LEN)
+}

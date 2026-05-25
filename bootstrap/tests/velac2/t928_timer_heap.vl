@@ -1,0 +1,341 @@
+// t928_timer_heap.vl — Verify min-heap timer: register, advance, cancel, peek.
+//
+// EXPECT: === test_register_and_peek ===
+// EXPECT: peek: 10
+// EXPECT: len: 3
+// EXPECT: === test_advance_partial ===
+// EXPECT: fired: 2
+// EXPECT: peek: 30
+// EXPECT: len: 1
+// EXPECT: === test_advance_remaining ===
+// EXPECT: fired: 1
+// EXPECT: peek: 0
+// EXPECT: len: 0
+// EXPECT: === test_cancel ===
+// EXPECT: fired: 2
+// EXPECT: peek: 0
+// EXPECT: len: 0
+// EXPECT: === test_register_after_advance ===
+// EXPECT: fired: 1
+// EXPECT: peek: 100
+// EXPECT: len: 2
+// EXPECT: === test_full_capacity ===
+// EXPECT: idx: -1
+// EXPECT: === test_cancel_after_bubble ===
+// EXPECT: fired: 3
+// EXPECT: peek: 0
+// EXPECT: PASS
+
+fn println(s: string) void
+fn __vela_i64_to_string(n: i64) string
+fn calloc(count: i64, size: i64) i64
+
+// Atomic shims for mem_load/mem_store
+fn __vela_atomic_load_u64(ptr_raw: i64, ordering: i64) i64
+fn __vela_atomic_store_u64(ptr_raw: i64, val: i64, ordering: i64) void
+
+// ============================================================
+// Constants (duplicated from timer.vl for standalone test)
+// ============================================================
+
+const ORD_RELAXED: i64 = 0
+
+const HEAP_OFF_ENTRIES: i64 = 0
+const HEAP_OFF_CAPACITY: i64 = 8
+const HEAP_OFF_LEN: i64 = 16
+const HEAP_OFF_EXEC: i64 = 24
+const HEAP_HEADER_SIZE: i64 = 32
+
+const ENTRY_SIZE: i64 = 24
+const ENTRY_OFF_DEADLINE: i64 = 0
+const ENTRY_OFF_TASK_ID: i64 = 8
+const ENTRY_OFF_ACTIVE: i64 = 16
+
+// ============================================================
+// Helpers
+// ============================================================
+
+fn mem_load(ptr: i64) i64 {
+    return __vela_atomic_load_u64(ptr, ORD_RELAXED)
+}
+
+fn mem_store(ptr: i64, val: i64) void {
+    __vela_atomic_store_u64(ptr, val, ORD_RELAXED)
+}
+
+fn timer_entry_addr(heap: i64, index: i64) i64 {
+    const entries = mem_load(heap + HEAP_OFF_ENTRIES)
+    return entries + index * ENTRY_SIZE
+}
+
+fn timer_swap(heap: i64, i: i64, j: i64) void {
+    const a = timer_entry_addr(heap, i)
+    const b = timer_entry_addr(heap, j)
+    const ad = mem_load(a + ENTRY_OFF_DEADLINE)
+    const bd = mem_load(b + ENTRY_OFF_DEADLINE)
+    mem_store(a + ENTRY_OFF_DEADLINE, bd)
+    mem_store(b + ENTRY_OFF_DEADLINE, ad)
+    const at = mem_load(a + ENTRY_OFF_TASK_ID)
+    const bt = mem_load(b + ENTRY_OFF_TASK_ID)
+    mem_store(a + ENTRY_OFF_TASK_ID, bt)
+    mem_store(b + ENTRY_OFF_TASK_ID, at)
+    const aa = mem_load(a + ENTRY_OFF_ACTIVE)
+    const ba = mem_load(b + ENTRY_OFF_ACTIVE)
+    mem_store(a + ENTRY_OFF_ACTIVE, ba)
+    mem_store(b + ENTRY_OFF_ACTIVE, aa)
+}
+
+fn timer_bubble_up(heap: i64, index: i64) void {
+    var i = index
+    for i > 0 {
+        const parent = (i - 1) / 2
+        const i_addr = timer_entry_addr(heap, i)
+        const p_addr = timer_entry_addr(heap, parent)
+        const i_deadline = mem_load(i_addr + ENTRY_OFF_DEADLINE)
+        const p_deadline = mem_load(p_addr + ENTRY_OFF_DEADLINE)
+        if i_deadline < p_deadline {
+            timer_swap(heap, i, parent)
+            i = parent
+        } else {
+            return
+        }
+    }
+}
+
+fn timer_sift_down(heap: i64, index: i64) void {
+    const len = mem_load(heap + HEAP_OFF_LEN)
+    var i = index
+    for true {
+        const left = 2 * i + 1
+        const right = 2 * i + 2
+        var smallest = i
+        if left < len {
+            const s_addr = timer_entry_addr(heap, smallest)
+            const l_addr = timer_entry_addr(heap, left)
+            const sd = mem_load(s_addr + ENTRY_OFF_DEADLINE)
+            const ld = mem_load(l_addr + ENTRY_OFF_DEADLINE)
+            if ld < sd {
+                smallest = left
+            }
+        }
+        if right < len {
+            const s_addr = timer_entry_addr(heap, smallest)
+            const r_addr = timer_entry_addr(heap, right)
+            const sd = mem_load(s_addr + ENTRY_OFF_DEADLINE)
+            const rd = mem_load(r_addr + ENTRY_OFF_DEADLINE)
+            if rd < sd {
+                smallest = right
+            }
+        }
+        if smallest == i {
+            return
+        }
+        timer_swap(heap, i, smallest)
+        i = smallest
+    }
+}
+
+pub fn timer_heap_new(capacity: i64, exec: i64) i64 {
+    const heap = calloc(1, HEAP_HEADER_SIZE)
+    if heap == 0 {
+        return 0
+    }
+    const entries = calloc(capacity, ENTRY_SIZE)
+    if entries == 0 {
+        return 0
+    }
+    mem_store(heap + HEAP_OFF_ENTRIES, entries)
+    mem_store(heap + HEAP_OFF_CAPACITY, capacity)
+    mem_store(heap + HEAP_OFF_LEN, 0)
+    mem_store(heap + HEAP_OFF_EXEC, exec)
+    return heap
+}
+
+pub fn timer_register(heap: i64, deadline: i64, task_id: i64) i64 {
+    const len = mem_load(heap + HEAP_OFF_LEN)
+    const cap = mem_load(heap + HEAP_OFF_CAPACITY)
+    if len >= cap {
+        return 0 - 1
+    }
+    const addr = timer_entry_addr(heap, len)
+    mem_store(addr + ENTRY_OFF_DEADLINE, deadline)
+    mem_store(addr + ENTRY_OFF_TASK_ID, task_id)
+    mem_store(addr + ENTRY_OFF_ACTIVE, 1)
+    mem_store(heap + HEAP_OFF_LEN, len + 1)
+    timer_bubble_up(heap, len)
+    return len
+}
+
+// timer_cancel cancels the first active timer with the given task_id.
+pub fn timer_cancel(heap: i64, task_id: i64) void {
+    const len = mem_load(heap + HEAP_OFF_LEN)
+    var i: i64 = 0
+    for i < len {
+        const addr = timer_entry_addr(heap, i)
+        const tid = mem_load(addr + ENTRY_OFF_TASK_ID)
+        const active = mem_load(addr + ENTRY_OFF_ACTIVE)
+        if tid == task_id {
+            if active == 1 {
+                mem_store(addr + ENTRY_OFF_ACTIVE, 0)
+                return
+            }
+        }
+        i = i + 1
+    }
+}
+
+pub fn timer_advance(heap: i64, now: i64) i64 {
+    var fired: i64 = 0
+    const exec = mem_load(heap + HEAP_OFF_EXEC)
+    for true {
+        const len = mem_load(heap + HEAP_OFF_LEN)
+        if len == 0 {
+            return fired
+        }
+        const root = timer_entry_addr(heap, 0)
+        const deadline = mem_load(root + ENTRY_OFF_DEADLINE)
+        if deadline > now {
+            return fired
+        }
+        const task_id = mem_load(root + ENTRY_OFF_TASK_ID)
+        const active = mem_load(root + ENTRY_OFF_ACTIVE)
+        const new_len = len - 1
+        if new_len > 0 {
+            const last = timer_entry_addr(heap, new_len)
+            mem_store(root + ENTRY_OFF_DEADLINE, mem_load(last + ENTRY_OFF_DEADLINE))
+            mem_store(root + ENTRY_OFF_TASK_ID, mem_load(last + ENTRY_OFF_TASK_ID))
+            mem_store(root + ENTRY_OFF_ACTIVE, mem_load(last + ENTRY_OFF_ACTIVE))
+        }
+        mem_store(heap + HEAP_OFF_LEN, new_len)
+        if new_len > 0 {
+            timer_sift_down(heap, 0)
+        }
+        if active == 1 {
+            fired = fired + 1
+        }
+    }
+    return fired
+}
+
+pub fn timer_peek_deadline(heap: i64) i64 {
+    const len = mem_load(heap + HEAP_OFF_LEN)
+    if len == 0 {
+        return 0
+    }
+    const root = timer_entry_addr(heap, 0)
+    return mem_load(root + ENTRY_OFF_DEADLINE)
+}
+
+pub fn timer_len(heap: i64) i64 {
+    return mem_load(heap + HEAP_OFF_LEN)
+}
+
+// ============================================================
+// Tests
+// ============================================================
+
+fn test_register_and_peek() void {
+    println("=== test_register_and_peek ===")
+    const h = timer_heap_new(16, 0)
+    // Register 3 timers out of order: 20, 10, 30
+    timer_register(h, 20, 1)
+    timer_register(h, 10, 2)
+    timer_register(h, 30, 3)
+    println("peek: " + __vela_i64_to_string(timer_peek_deadline(h)))
+    println("len: " + __vela_i64_to_string(timer_len(h)))
+}
+
+fn test_advance_partial() void {
+    println("=== test_advance_partial ===")
+    const h = timer_heap_new(16, 0)
+    timer_register(h, 10, 1)
+    timer_register(h, 20, 2)
+    timer_register(h, 30, 3)
+    // Advance to tick 25: fires deadlines 10 and 20
+    const count = timer_advance(h, 25)
+    println("fired: " + __vela_i64_to_string(count))
+    println("peek: " + __vela_i64_to_string(timer_peek_deadline(h)))
+    println("len: " + __vela_i64_to_string(timer_len(h)))
+}
+
+fn test_advance_remaining() void {
+    println("=== test_advance_remaining ===")
+    const h = timer_heap_new(16, 0)
+    timer_register(h, 10, 1)
+    timer_register(h, 20, 2)
+    timer_register(h, 30, 3)
+    timer_advance(h, 25)
+    // Advance to tick 50: fires remaining deadline 30
+    const count = timer_advance(h, 50)
+    println("fired: " + __vela_i64_to_string(count))
+    println("peek: " + __vela_i64_to_string(timer_peek_deadline(h)))
+    println("len: " + __vela_i64_to_string(timer_len(h)))
+}
+
+fn test_cancel() void {
+    println("=== test_cancel ===")
+    const h = timer_heap_new(16, 0)
+    timer_register(h, 10, 1)
+    timer_register(h, 20, 2)
+    timer_register(h, 30, 3)
+    // Cancel timer for task_id=2 (deadline=20)
+    timer_cancel(h, 2)
+    // Advance past all deadlines: 10 and 30 fire, task 2 is cancelled
+    const count = timer_advance(h, 100)
+    println("fired: " + __vela_i64_to_string(count))
+    println("peek: " + __vela_i64_to_string(timer_peek_deadline(h)))
+    println("len: " + __vela_i64_to_string(timer_len(h)))
+}
+
+fn test_register_after_advance() void {
+    println("=== test_register_after_advance ===")
+    const h = timer_heap_new(16, 0)
+    timer_register(h, 10, 1)
+    timer_register(h, 100, 2)
+    // Advance to 50: fires deadline 10
+    const count = timer_advance(h, 50)
+    println("fired: " + __vela_i64_to_string(count))
+    // Register new timer after advance
+    timer_register(h, 200, 3)
+    println("peek: " + __vela_i64_to_string(timer_peek_deadline(h)))
+    println("len: " + __vela_i64_to_string(timer_len(h)))
+}
+
+fn test_full_capacity() void {
+    println("=== test_full_capacity ===")
+    const h = timer_heap_new(2, 0)
+    timer_register(h, 10, 1)
+    timer_register(h, 20, 2)
+    // Third registration should fail (capacity=2)
+    const idx = timer_register(h, 30, 3)
+    println("idx: " + __vela_i64_to_string(idx))
+}
+
+fn test_cancel_after_bubble() void {
+    // Insert out-of-order so bubble-up moves entries around.
+    // Then cancel by task_id — must still find the correct entry.
+    println("=== test_cancel_after_bubble ===")
+    const h = timer_heap_new(16, 0)
+    timer_register(h, 50, 1)
+    timer_register(h, 40, 2)
+    timer_register(h, 10, 3)   // bubbles to root
+    timer_register(h, 30, 4)
+    // Cancel task_id=3 (which bubbled to root position)
+    timer_cancel(h, 3)
+    // Advance all: tasks 1,2,4 fire (3 cancelled) = 3 fired
+    const count = timer_advance(h, 100)
+    println("fired: " + __vela_i64_to_string(count))
+    println("peek: " + __vela_i64_to_string(timer_peek_deadline(h)))
+}
+
+pub fn main() i64 {
+    test_register_and_peek()
+    test_advance_partial()
+    test_advance_remaining()
+    test_cancel()
+    test_register_after_advance()
+    test_full_capacity()
+    test_cancel_after_bubble()
+    println("PASS")
+    return 0
+}
