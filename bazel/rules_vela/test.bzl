@@ -119,6 +119,16 @@ def _vela_test_impl(ctx):
 
     # Step 4: test runner script — runs exe and checks output or exit code
     runner = ctx.actions.declare_file(basename + "_runner.sh")
+
+    # If a tool binary is specified, export its path as VELA_TOOL_BIN so the
+    # test can spawn it as a subprocess (e.g., velac2 for mod build e2e tests).
+    tool_export = ""
+    tool_files = []
+    if ctx.attr.tool:
+        tool_file = ctx.file.tool
+        tool_files = [tool_file]
+        tool_export = 'export VELA_TOOL_BIN="$PWD/{path}"\n'.format(path = tool_file.short_path)
+
     ctx.actions.write(
         output = runner,
         content = """\
@@ -127,7 +137,7 @@ set -euo pipefail
 
 SRC="{src}"
 EXE="{exe}"
-
+{tool_export}
 # Memory limit: prevent compiled test binary from consuming all system RAM.
 {test_memlimit}
 
@@ -187,13 +197,14 @@ fi
             src = src.short_path,
             exe = exe_out.short_path,
             name = ctx.attr.name,
+            tool_export = tool_export,
             test_memlimit = TEST_MEMLIMIT,
             test_timeout_resolve = TEST_TIMEOUT_RESOLVE,
         ),
         is_executable = True,
     )
 
-    runfiles = ctx.runfiles(files = [src, exe_out])
+    runfiles = ctx.runfiles(files = [src, exe_out] + tool_files)
 
     return [DefaultInfo(
         executable = runner,
@@ -235,6 +246,13 @@ vela_test = rule(
         "linkopts": attr.string_list(
             default = [],
             doc = "Extra linker flags (e.g., -L/path -llib for FFI library linking)",
+        ),
+        "tool": attr.label(
+            default = None,
+            allow_single_file = True,
+            executable = True,
+            cfg = "target",
+            doc = "Optional tool binary available at test runtime as $VELA_TOOL_BIN (e.g., velac2 for e2e mod build tests)",
         ),
     },
     test = True,
