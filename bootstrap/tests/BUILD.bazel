@@ -1961,6 +1961,40 @@ vela_test(
     visibility = ["//visibility:public"],
 )
 
+# Crypto library Phase 1 tests
+vela_test(
+    name = "t932_crypto_ct",
+    size = "small",
+    src = "velac2/t932_crypto_ct.vl",
+    compiler = "//bootstrap/stage2:velac2_frozen",
+    runtime = [
+        "//bootstrap/stage2:stdlib_lib",
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+)
+
+vela_test(
+    name = "t933_crypto_endian",
+    size = "small",
+    src = "velac2/t933_crypto_endian.vl",
+    compiler = "//bootstrap/stage2:velac2_frozen",
+    runtime = [
+        "//bootstrap/stage2:stdlib_lib",
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+)
+
+vela_test(
+    name = "t934_crypto_sha256",
+    size = "medium",
+    src = "velac2/t934_crypto_sha256.vl",
+    compiler = "//bootstrap/stage2:velac2_frozen",
+    runtime = [
+        "//bootstrap/stage2:stdlib_lib",
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+)
+
 vela_test(
     name = "t861_json_bench_10mb",
     size = "large",

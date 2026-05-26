@@ -1,0 +1,165 @@
+// t932_crypto_ct.vl — Constant-time cryptographic utility functions.
+//
+// Provides timing-safe operations that avoid branches on secret data.
+// Essential for preventing side-channel attacks in crypto implementations.
+//
+// EXPECT: === ct_eq ===
+// EXPECT: eq(0,0)=1
+// EXPECT: eq(1,1)=1
+// EXPECT: eq(42,42)=1
+// EXPECT: eq(0,1)=0
+// EXPECT: eq(1,0)=0
+// EXPECT: eq(255,0)=0
+// EXPECT: eq(-1,-1)=1
+// EXPECT: eq(-1,0)=0
+// EXPECT: === ct_is_zero ===
+// EXPECT: iz(0)=1
+// EXPECT: iz(1)=0
+// EXPECT: iz(-1)=0
+// EXPECT: iz(42)=0
+// EXPECT: iz(256)=0
+// EXPECT: === ct_select ===
+// EXPECT: sel(1,10,20)=10
+// EXPECT: sel(0,10,20)=20
+// EXPECT: sel(1,0,99)=0
+// EXPECT: sel(0,0,99)=99
+// EXPECT: sel(1,-1,1)=-1
+// EXPECT: === ct_lt ===
+// EXPECT: lt(0,1)=1
+// EXPECT: lt(1,0)=0
+// EXPECT: lt(5,5)=0
+// EXPECT: lt(3,7)=1
+// EXPECT: lt(100,50)=0
+// EXPECT: === ct_bytes_eq ===
+// EXPECT: beq_empty=1
+// EXPECT: beq_same=1
+// EXPECT: beq_diff=0
+// EXPECT: beq_len=0
+// EXPECT: beq_last=0
+// EXPECT: PASS
+
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: i64) string
+fn strlen(s: string) i64
+fn byte_at(s: string, idx: i64) i64
+
+fn println(s: string) void
+fn calloc(n: i64, size: i64) i64
+fn free(p: i64) void
+
+fn str_cat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+fn i2s(n: i64) string {
+    return __vela_i64_to_string(n)
+}
+
+// ===========================================================================
+// Constant-Time Primitives
+// ===========================================================================
+
+// Returns 1 if a == b, 0 otherwise. No branches on values.
+pub fn ct_eq(a: i64, b: i64) i64 {
+    // XOR gives 0 iff equal. Then check if zero without branching.
+    const diff = a ^ b
+    // (diff | -diff) has MSB=1 if diff != 0, MSB=0 if diff == 0
+    // Logical right shift: use (x >> 63) & 1 since Vela uses arithmetic shift
+    const sign = ((diff | (0 - diff)) >> 63) & 1
+    // sign is 0 when equal, 1 when different
+    return 1 - sign
+}
+
+// Returns 1 if x == 0, 0 otherwise. Branch-free.
+pub fn ct_is_zero(x: i64) i64 {
+    const sign = ((x | (0 - x)) >> 63) & 1
+    return 1 - sign
+}
+
+// Returns a if cond==1, b if cond==0. Branch-free selection.
+// cond MUST be 0 or 1 (not validated for performance).
+pub fn ct_select(cond: i64, a: i64, b: i64) i64 {
+    // mask = 0 when cond=0, all-ones (-1) when cond=1
+    const mask = 0 - cond
+    return b ^ (mask & (a ^ b))
+}
+
+// Returns 1 if a < b (unsigned comparison), 0 otherwise. Branch-free.
+// Works for non-negative values (i64 used as u63).
+pub fn ct_lt(a: i64, b: i64) i64 {
+    // For non-negative values, (a - b) has MSB set when a < b
+    const diff = a - b
+    return (diff >> 63) & 1
+}
+
+// Constant-time byte array comparison.
+// Returns 1 if all bytes match and lengths are equal, 0 otherwise.
+// Always examines min(len(a), len(b)) bytes — no early exit.
+pub fn ct_bytes_eq(a: string, b: string) i64 {
+    const la = strlen(a)
+    const lb = strlen(b)
+
+    // Accumulate XOR of all differing bytes
+    var accum: i64 = 0
+    var i: i64 = 0
+
+    // Compare up to minimum length (always traverse fully)
+    const min_len = ct_select(ct_lt(la, lb), la, lb)
+    for i < min_len {
+        const ba = byte_at(a, i)
+        const bb = byte_at(b, i)
+        accum = accum | (ba ^ bb)
+        i = i + 1
+    }
+
+    // Also accumulate length difference (XOR of lengths)
+    accum = accum | (la ^ lb)
+
+    return ct_is_zero(accum)
+}
+
+// ===========================================================================
+// Tests
+// ===========================================================================
+
+pub fn main() i64 {
+    println("=== ct_eq ===")
+    println(str_cat("eq(0,0)=", i2s(ct_eq(0, 0))))
+    println(str_cat("eq(1,1)=", i2s(ct_eq(1, 1))))
+    println(str_cat("eq(42,42)=", i2s(ct_eq(42, 42))))
+    println(str_cat("eq(0,1)=", i2s(ct_eq(0, 1))))
+    println(str_cat("eq(1,0)=", i2s(ct_eq(1, 0))))
+    println(str_cat("eq(255,0)=", i2s(ct_eq(255, 0))))
+    println(str_cat("eq(-1,-1)=", i2s(ct_eq(0 - 1, 0 - 1))))
+    println(str_cat("eq(-1,0)=", i2s(ct_eq(0 - 1, 0))))
+
+    println("=== ct_is_zero ===")
+    println(str_cat("iz(0)=", i2s(ct_is_zero(0))))
+    println(str_cat("iz(1)=", i2s(ct_is_zero(1))))
+    println(str_cat("iz(-1)=", i2s(ct_is_zero(0 - 1))))
+    println(str_cat("iz(42)=", i2s(ct_is_zero(42))))
+    println(str_cat("iz(256)=", i2s(ct_is_zero(256))))
+
+    println("=== ct_select ===")
+    println(str_cat("sel(1,10,20)=", i2s(ct_select(1, 10, 20))))
+    println(str_cat("sel(0,10,20)=", i2s(ct_select(0, 10, 20))))
+    println(str_cat("sel(1,0,99)=", i2s(ct_select(1, 0, 99))))
+    println(str_cat("sel(0,0,99)=", i2s(ct_select(0, 0, 99))))
+    println(str_cat("sel(1,-1,1)=", i2s(ct_select(1, 0 - 1, 1))))
+
+    println("=== ct_lt ===")
+    println(str_cat("lt(0,1)=", i2s(ct_lt(0, 1))))
+    println(str_cat("lt(1,0)=", i2s(ct_lt(1, 0))))
+    println(str_cat("lt(5,5)=", i2s(ct_lt(5, 5))))
+    println(str_cat("lt(3,7)=", i2s(ct_lt(3, 7))))
+    println(str_cat("lt(100,50)=", i2s(ct_lt(100, 50))))
+
+    println("=== ct_bytes_eq ===")
+    println(str_cat("beq_empty=", i2s(ct_bytes_eq("", ""))))
+    println(str_cat("beq_same=", i2s(ct_bytes_eq("hello", "hello"))))
+    println(str_cat("beq_diff=", i2s(ct_bytes_eq("hello", "world"))))
+    println(str_cat("beq_len=", i2s(ct_bytes_eq("hi", "hii"))))
+    println(str_cat("beq_last=", i2s(ct_bytes_eq("abcd", "abce"))))
+
+    println("PASS")
+    return 0
+}

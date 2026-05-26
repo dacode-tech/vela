@@ -1,0 +1,230 @@
+// t933_crypto_endian.vl — Big-endian and little-endian byte conversions.
+//
+// Provides portable byte-order operations needed by cryptographic algorithms.
+// SHA-256 uses big-endian 32-bit words; AES uses byte arrays.
+// All operations work on i64 values representing u32/u64 quantities.
+//
+// EXPECT: === be32 ===
+// EXPECT: be32(0x01020304)=1,2,3,4
+// EXPECT: be32(0x00000001)=0,0,0,1
+// EXPECT: be32(0xFF000000)=255,0,0,0
+// EXPECT: be32_rt(0x01020304)=16909060
+// EXPECT: be32_rt(0xDEADBEEF)=3735928559
+// EXPECT: === be64 ===
+// EXPECT: be64_hi(0x0102030405060708)=1,2,3,4
+// EXPECT: be64_lo(0x0102030405060708)=5,6,7,8
+// EXPECT: be64_rt=72623859790382856
+// EXPECT: === le32 ===
+// EXPECT: le32(0x01020304)=4,3,2,1
+// EXPECT: le32_rt(0x01020304)=16909060
+// EXPECT: === rotations ===
+// EXPECT: rotr32(0x80000000,1)=1073741824
+// EXPECT: rotr32(1,1)=2147483648
+// EXPECT: rotr32(0xFF,8)=4278190080
+// EXPECT: shr32(0xFF,4)=15
+// EXPECT: PASS
+
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: i64) string
+fn println(s: string) void
+fn calloc(n: i64, size: i64) i64
+fn free(p: i64) void
+
+fn str_cat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+fn i2s(n: i64) string {
+    return __vela_i64_to_string(n)
+}
+
+// ===========================================================================
+// Endian Conversion: Big-Endian 32-bit
+// ===========================================================================
+
+// Mask to keep only 32 bits
+const MASK32: i64 = 4294967295
+
+// Extract byte N (0=MSB, 3=LSB) from a 32-bit value
+pub fn be32_byte(val: i64, n: i64) i64 {
+    const shift = (3 - n) * 8
+    return (val >> shift) & 255
+}
+
+// Pack 4 bytes (b0=MSB, b3=LSB) into a 32-bit big-endian word
+pub fn be32_pack(b0: i64, b1: i64, b2: i64, b3: i64) i64 {
+    return ((b0 & 255) << 24) | ((b1 & 255) << 16) | ((b2 & 255) << 8) | (b3 & 255)
+}
+
+// Load a big-endian 32-bit word from a byte buffer at offset
+// buf is a base pointer (i64), offset in bytes
+pub fn be32_load(buf: i64, offset: i64) i64 {
+    const b0 = mem_load_byte(buf, offset)
+    const b1 = mem_load_byte(buf, offset + 1)
+    const b2 = mem_load_byte(buf, offset + 2)
+    const b3 = mem_load_byte(buf, offset + 3)
+    return be32_pack(b0, b1, b2, b3)
+}
+
+// Store a 32-bit value as big-endian bytes at buf+offset
+pub fn be32_store(buf: i64, offset: i64, val: i64) void {
+    mem_store_byte(buf, offset, be32_byte(val, 0))
+    mem_store_byte(buf, offset + 1, be32_byte(val, 1))
+    mem_store_byte(buf, offset + 2, be32_byte(val, 2))
+    mem_store_byte(buf, offset + 3, be32_byte(val, 3))
+}
+
+// ===========================================================================
+// Endian Conversion: Big-Endian 64-bit
+// ===========================================================================
+
+// Extract byte N (0=MSB, 7=LSB) from a 64-bit value
+pub fn be64_byte(val: i64, n: i64) i64 {
+    const shift = (7 - n) * 8
+    return (val >> shift) & 255
+}
+
+// Pack 8 bytes into a 64-bit big-endian value
+pub fn be64_pack(b0: i64, b1: i64, b2: i64, b3: i64, b4: i64, b5: i64, b6: i64, b7: i64) i64 {
+    const hi = be32_pack(b0, b1, b2, b3)
+    const lo = be32_pack(b4, b5, b6, b7)
+    return (hi << 32) | (lo & MASK32)
+}
+
+// ===========================================================================
+// Endian Conversion: Little-Endian 32-bit
+// ===========================================================================
+
+// Extract byte N (0=LSB, 3=MSB) from a 32-bit value (little-endian order)
+pub fn le32_byte(val: i64, n: i64) i64 {
+    const shift = n * 8
+    return (val >> shift) & 255
+}
+
+// Pack 4 bytes in little-endian order (b0=LSB)
+pub fn le32_pack(b0: i64, b1: i64, b2: i64, b3: i64) i64 {
+    return (b0 & 255) | ((b1 & 255) << 8) | ((b2 & 255) << 16) | ((b3 & 255) << 24)
+}
+
+// ===========================================================================
+// Bitwise Rotations (32-bit)
+// ===========================================================================
+
+// Right rotate a 32-bit value by n bits
+pub fn rotr32(val: i64, n: i64) i64 {
+    const v = val & MASK32
+    const r = n & 31
+    return ((v >> r) | (v << (32 - r))) & MASK32
+}
+
+// Right shift a 32-bit value by n bits (logical, no sign extension)
+pub fn shr32(val: i64, n: i64) i64 {
+    return (val & MASK32) >> n
+}
+
+// ===========================================================================
+// Byte memory helpers (for byte-level buffer access)
+// ===========================================================================
+
+fn __vela_atomic_load_u64(ptr: i64, ord: i64) i64
+fn __vela_atomic_store_u64(ptr: i64, val: i64, ord: i64) void
+
+fn mem_load_byte(buf: i64, offset: i64) i64 {
+    // Load the 8-byte word containing our byte, then extract
+    const word_offset = offset / 8
+    const byte_pos = offset - (word_offset * 8)
+    const word = __vela_atomic_load_u64(buf + word_offset * 8, 0)
+    return (word >> (byte_pos * 8)) & 255
+}
+
+fn mem_store_byte(buf: i64, offset: i64, val: i64) void {
+    const word_offset = offset / 8
+    const byte_pos = offset - (word_offset * 8)
+    const addr = buf + word_offset * 8
+    const old_word = __vela_atomic_load_u64(addr, 0)
+    const shift = byte_pos * 8
+    const mask = 255 << shift
+    const neg_mask = mask ^ (0 - 1)
+    const cleared = old_word & neg_mask
+    const new_word = cleared | ((val & 255) << shift)
+    __vela_atomic_store_u64(addr, new_word, 0)
+}
+
+// ===========================================================================
+// Tests
+// ===========================================================================
+
+pub fn main() i64 {
+    println("=== be32 ===")
+    // 0x01020304 = 16909060
+    const v1: i64 = 16909060
+    const b0 = be32_byte(v1, 0)
+    const b1 = be32_byte(v1, 1)
+    const b2 = be32_byte(v1, 2)
+    const b3 = be32_byte(v1, 3)
+    println(str_cat("be32(0x01020304)=", str_cat(i2s(b0), str_cat(",", str_cat(i2s(b1), str_cat(",", str_cat(i2s(b2), str_cat(",", i2s(b3)))))))))
+
+    // 0x00000001 = 1
+    const v2: i64 = 1
+    println(str_cat("be32(0x00000001)=", str_cat(i2s(be32_byte(v2, 0)), str_cat(",", str_cat(i2s(be32_byte(v2, 1)), str_cat(",", str_cat(i2s(be32_byte(v2, 2)), str_cat(",", i2s(be32_byte(v2, 3))))))))))
+
+    // 0xFF000000 = 4278190080 (but we store as i64)
+    const v3: i64 = 4278190080
+    println(str_cat("be32(0xFF000000)=", str_cat(i2s(be32_byte(v3, 0)), str_cat(",", str_cat(i2s(be32_byte(v3, 1)), str_cat(",", str_cat(i2s(be32_byte(v3, 2)), str_cat(",", i2s(be32_byte(v3, 3))))))))))
+
+    // Round-trip: pack then unpack
+    const rt1 = be32_pack(1, 2, 3, 4)
+    println(str_cat("be32_rt(0x01020304)=", i2s(rt1)))
+
+    // 0xDEADBEEF = 3735928559
+    const rt2 = be32_pack(222, 173, 190, 239)
+    println(str_cat("be32_rt(0xDEADBEEF)=", i2s(rt2)))
+
+    println("=== be64 ===")
+    // 0x0102030405060708 = 72623859790382856
+    const v64: i64 = 72623859790382856
+    const hi0 = be64_byte(v64, 0)
+    const hi1 = be64_byte(v64, 1)
+    const hi2 = be64_byte(v64, 2)
+    const hi3 = be64_byte(v64, 3)
+    println(str_cat("be64_hi(0x0102030405060708)=", str_cat(i2s(hi0), str_cat(",", str_cat(i2s(hi1), str_cat(",", str_cat(i2s(hi2), str_cat(",", i2s(hi3)))))))))
+    const lo0 = be64_byte(v64, 4)
+    const lo1 = be64_byte(v64, 5)
+    const lo2 = be64_byte(v64, 6)
+    const lo3 = be64_byte(v64, 7)
+    println(str_cat("be64_lo(0x0102030405060708)=", str_cat(i2s(lo0), str_cat(",", str_cat(i2s(lo1), str_cat(",", str_cat(i2s(lo2), str_cat(",", i2s(lo3)))))))))
+
+    const rt64 = be64_pack(1, 2, 3, 4, 5, 6, 7, 8)
+    println(str_cat("be64_rt=", i2s(rt64)))
+
+    println("=== le32 ===")
+    // LE: byte 0 is LSB
+    const le_v: i64 = 16909060
+    const le0 = le32_byte(le_v, 0)
+    const le1 = le32_byte(le_v, 1)
+    const le2 = le32_byte(le_v, 2)
+    const le3 = le32_byte(le_v, 3)
+    println(str_cat("le32(0x01020304)=", str_cat(i2s(le0), str_cat(",", str_cat(i2s(le1), str_cat(",", str_cat(i2s(le2), str_cat(",", i2s(le3)))))))))
+
+    const le_rt = le32_pack(4, 3, 2, 1)
+    println(str_cat("le32_rt(0x01020304)=", i2s(le_rt)))
+
+    println("=== rotations ===")
+    // rotr32(0x80000000, 1) = 0x40000000 = 1073741824
+    const r1 = rotr32(2147483648, 1)
+    println(str_cat("rotr32(0x80000000,1)=", i2s(r1)))
+
+    // rotr32(1, 1) = 0x80000000 = 2147483648
+    const r2 = rotr32(1, 1)
+    println(str_cat("rotr32(1,1)=", i2s(r2)))
+
+    // rotr32(0xFF, 8) = 0xFF000000 = 4278190080
+    const r3 = rotr32(255, 8)
+    println(str_cat("rotr32(0xFF,8)=", i2s(r3)))
+
+    // shr32(0xFF, 4) = 0x0F = 15
+    const s1 = shr32(255, 4)
+    println(str_cat("shr32(0xFF,4)=", i2s(s1)))
+
+    println("PASS")
+    return 0
+}
