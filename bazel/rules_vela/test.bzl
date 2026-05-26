@@ -36,22 +36,76 @@ def _vela_test_impl(ctx):
         progress_message = "Test compile %s" % src.short_path,
     )
 
-    # Step 2: .ll → .o (memory-limited, with host triple override)
+    # Step 2: .ll → .o
+    # When optimize=True: merge test .ll with lto_sources via llvm-link → opt -O2 → llc
+    # This enables cross-module inlining (LTO) for benchmarks and performance-critical tests.
     obj_out = ctx.actions.declare_file(basename + ".o")
     triple_flag = ("-mtriple=" + llvm.target_triple + " ") if llvm.target_triple else ""
-    llc_cmd = "{llc} -filetype=obj -O2 {triple}-o {out} {input}".format(
-        llc = llvm.llc,
-        triple = triple_flag,
-        out = obj_out.path,
-        input = ll_out.path,
-    )
-    ctx.actions.run_shell(
-        command = COMPILE_MEMLIMIT + LLC_TIMEOUT + llc_cmd,
-        inputs = [ll_out],
-        outputs = [obj_out],
-        mnemonic = "VelaTestLlc",
-        progress_message = "Test LLC %s" % basename,
-    )
+
+    if ctx.attr.optimize and llvm.llvm_link and llvm.opt:
+        # Collect .ll files from lto_sources
+        lto_ll_files = []
+        for lto_src in ctx.attr.lto_sources:
+            lto_ll_files.extend([f for f in lto_src.files.to_list() if f.path.endswith(".ll")])
+
+        # Step 2a: llvm-link test.ll + runtime .ll → merged.ll
+        merged_ll = ctx.actions.declare_file(basename + "_merged.ll")
+        all_ll = [ll_out] + lto_ll_files
+        ctx.actions.run_shell(
+            command = "{llvm_link} -S {inputs} -o {out}".format(
+                llvm_link = llvm.llvm_link,
+                inputs = " ".join([f.path for f in all_ll]),
+                out = merged_ll.path,
+            ),
+            inputs = all_ll,
+            outputs = [merged_ll],
+            mnemonic = "VelaTestLlvmLink",
+            progress_message = "LTO link %d modules for %s" % (len(all_ll), basename),
+        )
+
+        # Step 2b: opt -O2 (inlining + full middle-end optimization)
+        opt_ll = ctx.actions.declare_file(basename + "_opt.ll")
+        ctx.actions.run_shell(
+            command = "{opt} -O2 -S {input} -o {out}".format(
+                opt = llvm.opt,
+                input = merged_ll.path,
+                out = opt_ll.path,
+            ),
+            inputs = [merged_ll],
+            outputs = [opt_ll],
+            mnemonic = "VelaTestOpt",
+            progress_message = "LTO opt -O2 %s" % basename,
+        )
+
+        # Step 2c: llc -O2 → .o
+        llc_cmd = "{llc} -filetype=obj -O2 {triple}-o {out} {input}".format(
+            llc = llvm.llc,
+            triple = triple_flag,
+            out = obj_out.path,
+            input = opt_ll.path,
+        )
+        ctx.actions.run_shell(
+            command = COMPILE_MEMLIMIT + LLC_TIMEOUT + llc_cmd,
+            inputs = [opt_ll],
+            outputs = [obj_out],
+            mnemonic = "VelaTestLlcOpt",
+            progress_message = "LTO LLC %s" % basename,
+        )
+    else:
+        # Default: per-file LLC (no cross-module optimization)
+        llc_cmd = "{llc} -filetype=obj -O2 {triple}-o {out} {input}".format(
+            llc = llvm.llc,
+            triple = triple_flag,
+            out = obj_out.path,
+            input = ll_out.path,
+        )
+        ctx.actions.run_shell(
+            command = COMPILE_MEMLIMIT + LLC_TIMEOUT + llc_cmd,
+            inputs = [ll_out],
+            outputs = [obj_out],
+            mnemonic = "VelaTestLlc",
+            progress_message = "Test LLC %s" % basename,
+        )
 
     # Step 3: link → executable
     exe_out = ctx.actions.declare_file(basename + "_bin")
@@ -253,6 +307,15 @@ vela_test = rule(
             executable = True,
             cfg = "target",
             doc = "Optional tool binary available at test runtime as $VELA_TOOL_BIN (e.g., velac2 for e2e mod build tests)",
+        ),
+        "optimize": attr.bool(
+            default = False,
+            doc = "Enable whole-program LTO (llvm-link + opt -O2). Merges test .ll with lto_sources for cross-module inlining.",
+        ),
+        "lto_sources": attr.label_list(
+            default = [],
+            allow_files = [".ll"],
+            doc = "LLVM IR files to merge with test .ll when optimize=True (enables cross-module inlining)",
         ),
     },
     test = True,

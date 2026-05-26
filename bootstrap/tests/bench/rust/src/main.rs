@@ -1,3 +1,5 @@
+use std::collections::BinaryHeap;
+use std::cmp::Reverse;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -78,6 +80,44 @@ fn main() {
         elapsed,
         elapsed.as_nanos() / n as u128
     );
+
+    // BinaryHeap drain (fair comparison with Vela timer_advance):
+    // Insert N items, then pop all — measures O(log N) sift-down per pop.
+    let n_heap: usize = 10_000;
+    let mut heap: BinaryHeap<Reverse<u64>> = BinaryHeap::with_capacity(n_heap);
+    for i in 0..n_heap as u64 {
+        heap.push(Reverse(i));
+    }
+    let start = Instant::now();
+    while heap.pop().is_some() {}
+    let elapsed = start.elapsed();
+    println!(
+        "heap_drain    N={}  elapsed={:?}  ns/op={}",
+        n_heap,
+        elapsed,
+        elapsed.as_nanos() / n_heap as u128
+    );
+
+    // BinaryHeap push+pop (fair comparison with Vela timer_reg+advance):
+    let mut heap2: BinaryHeap<Reverse<(u64, u64)>> = BinaryHeap::with_capacity(n_heap);
+    for i in 0..n_heap as u64 {
+        heap2.push(Reverse((i, i)));
+    }
+    let start = Instant::now();
+    // Pop all with sift-down (same as Vela timer_advance draining)
+    let mut count = 0u64;
+    while heap2.pop().is_some() {
+        count += 1;
+    }
+    let elapsed = start.elapsed();
+    println!(
+        "heap_drain2   N={}  elapsed={:?}  ns/op={} (tuple items)",
+        n_heap,
+        elapsed,
+        elapsed.as_nanos() / n_heap as u128
+    );
+    // Use count to prevent optimization
+    if count == 0 { println!("unexpected"); }
 
     // Crossbeam channel (best-of-breed lock-free)
     let (tx, rx) = crossbeam_channel::bounded::<i64>(256);

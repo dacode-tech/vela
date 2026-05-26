@@ -659,6 +659,21 @@ llc_object(
     visibility = ["//bootstrap:__subpackages__"],
 )
 
+# LTO-eligible runtime .ll sources for whole-program optimization benchmarks.
+# These are merged with the test .ll via llvm-link + opt -O2, enabling
+# cross-module inlining of atomic shims, call shims, and bench clock.
+filegroup(
+    name = "lto_async_runtime_ll",
+    srcs = [
+        "runtime/async/atomic_shims.ll",
+        "runtime/async/call_shims.ll",
+    ] + select({
+        "@platforms//os:macos": ["runtime/bench_clock_darwin.ll"],
+        "//conditions:default": ["runtime/bench_clock_linux.ll"],
+    }),
+    visibility = ["//bootstrap:__subpackages__"],
+)
+
 # Platform-specific bench clock (monotonic nanosecond timer)
 llc_object(
     name = "s2rt_bench_clock",
@@ -1023,7 +1038,55 @@ filegroup(
     visibility = ["//bootstrap:__subpackages__"],
 )
 
-# Variant of stage2_test_runtime_objs for tests using stage2_lib_json_tier3_opt.
+# Variant of stage2_test_runtime_objs for LTO benchmarks.
+# Excludes .o files whose .ll sources are merged via lto_async_runtime_ll
+# (atomic_shims, call_shims, bench_clock) to avoid duplicate symbols.
+filegroup(
+    name = "stage2_test_runtime_objs_lto",
+    srcs = [":s2rt_" + mod.replace("/", "_") for mod in _STAGE2_RUNTIME_NOENTRY] + [
+        ":s2rt_runtime_platform",
+        ":s2rt_token_list_shims",
+        # NOT included: async_atomic_shims, async_call_shims, bench_clock
+        # (merged into LTO object via lto_async_runtime_ll)
+        ":s2rt_async_thread_shims",
+        ":s2rt_llvm_shims",
+        ":s2rt_debug_shims",
+        ":s2rt_debug_stubs",
+        ":s2rt_tbaa_shims",
+        ":s2rt_fmt_helpers",
+        ":s2rt_link_shims",
+        ":s2rt_inline_test_stubs",
+        ":s2rt_test_entry",
+        ":s2rt_test_assert",
+        ":s2rt_ffi_shims",
+        ":s2rt_security_shims",
+        ":s2rt_process_ffi_shims",
+        ":s2rt_marshal_shims",
+        ":s2rt_fs_helpers",
+        ":s2rt_fs_helpers_platform",
+        ":s2rt_net_helpers",
+        ":s2rt_tui_buffer_helpers",
+        ":s2rt_simd_intrinsics",
+        ":s2rt_simd_json_scan",
+        ":s2rt_simd_json_branchless",
+        ":s2rt_simd_feature_gate",
+        ":s2rt_json_pool_write",
+        ":s2rt_json_pool",
+        ":s2rt_dual_buffer_helpers",
+        ":s2rt_f64_format",
+        ":s2rt_prof_unwind",
+        ":s2rt_prof_cpu",
+        ":s2rt_prof_accum",
+        ":s2rt_prof_pprof",
+        ":s2rt_prof_cli",
+        ":s2rt_prof_alloc",
+        ":s2rt_prof_alloc_vl",
+        ":s2rt_prof_effects_vl",
+        ":s2rt_isolated_dispatch_shims",
+        ":s2rt_isolated_worker_main_shim",
+    ],
+    visibility = ["//bootstrap:__subpackages__"],
+)
 # Excludes runtime .o files that are already merged into the optimized archive
 # (tui_buffer_helpers, simd_intrinsics, simd_json_scan, simd_json_branchless, json_pool_write).
 filegroup(

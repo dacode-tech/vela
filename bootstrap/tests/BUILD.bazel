@@ -1943,6 +1943,24 @@ vela_test(
     visibility = ["//visibility:public"],
 )
 
+# LTO variant: whole-program optimization merges atomic/call shims + bench clock
+# with the test .ll, enabling cross-module inlining (~7x speedup).
+vela_test(
+    name = "bench_async_lto",
+    size = "medium",
+    src = "velac2/bench_async.vl",
+    compiler = "//bootstrap/stage2:velac2_frozen",
+    optimize = True,
+    lto_sources = ["//bootstrap/stage2:lto_async_runtime_ll"],
+    runtime = [
+        "//bootstrap/stage2:stdlib_lib",
+        "//bootstrap/stage2:stage2_test_runtime_objs_lto",
+        ":test_executor_provider",
+        ":test_channel_provider",
+    ],
+    visibility = ["//visibility:public"],
+)
+
 vela_test(
     name = "t861_json_bench_10mb",
     size = "large",
