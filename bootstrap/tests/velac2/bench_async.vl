@@ -544,6 +544,33 @@ fn bench_timer(n: i64) void {
     print_bench("bench_timer      ", n, end - start)
 }
 
+fn bench_timer_register_only(n: i64) void {
+    const heap = timer_heap_new(n, 0)
+    const start = __vela_clock_ns()
+    var i: i64 = 0
+    for i < n {
+        timer_register(heap, i + 1, i + 1)
+        i = i + 1
+    }
+    const end = __vela_clock_ns()
+    print_bench("bench_timer_reg  ", n, end - start)
+}
+
+fn bench_timer_advance_only(n: i64) void {
+    const heap = timer_heap_new(n, 0)
+    // Pre-register all timers (not timed)
+    var i: i64 = 0
+    for i < n {
+        timer_register(heap, i + 1, i + 1)
+        i = i + 1
+    }
+    // Time only the advance (drain) phase
+    const start = __vela_clock_ns()
+    const fired = timer_advance(heap, n + 1)
+    const end = __vela_clock_ns()
+    print_bench("bench_timer_adv  ", n, end - start)
+}
+
 // ============================================================
 // Main
 // ============================================================
@@ -554,6 +581,8 @@ pub fn main() i64 {
     bench_channel(100000)
     bench_runqueue(100000)
     bench_timer(10000)
+    bench_timer_register_only(10000)
+    bench_timer_advance_only(10000)
     println("DONE")
     return 0
 }
