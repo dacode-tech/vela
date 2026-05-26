@@ -1,0 +1,16 @@
+[package]
+name = "vela-async-bench"
+version = "0.1.0"
+edition = "2021"
+
+[[bench]]
+name = "async_bench"
+harness = false
+
+[dependencies]
+tokio = { version = "1", features = ["full"] }
+crossbeam-queue = "0.3"
+crossbeam-channel = "0.5"
+
+[dev-dependencies]
+criterion = { version = "0.5", features = ["html_reports"] }

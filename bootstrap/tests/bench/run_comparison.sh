@@ -26,3 +26,8 @@ go run main_profile.go
 echo ""
 echo "=== Go Benchmarks (statistical) ==="
 go test -bench=. -benchmem -count=3 ./...
+
+echo ""
+echo "=== Rust Runtime (tokio + crossbeam) ==="
+cd "$SCRIPT_DIR/rust"
+cargo run --release 2>&1
