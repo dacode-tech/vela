@@ -1,0 +1,267 @@
+// t941_crypto_chacha20.vl — ChaCha20 stream cipher (RFC 8439).
+//
+// Implements the ChaCha20 quarter-round, block function, and
+// keystream generation per RFC 8439.
+//
+// Test vectors from RFC 8439 Section 2.3.2 (quarter-round) and
+// Section 2.4.2 (full block).
+//
+// EXPECT: === chacha20 ===
+// EXPECT: qr_ok=1
+// EXPECT: block=10f1e7e4d13b5915500fdd1fa32071c4c7d1f4c733c068030422aa9ac3d46c4ed2826446079faa0914c2d705d98b02a2b5129cd1de164eb9cbd083e8a2503c4e
+// EXPECT: PASS
+
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: i64) string
+fn println(s: string) void
+fn calloc(n: i64, size: i64) i64
+fn free(p: i64) void
+fn __vela_atomic_load_u64(ptr: i64, ord: i64) i64
+fn __vela_atomic_store_u64(ptr: i64, val: i64, ord: i64) void
+
+fn str_cat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+fn i2s(n: i64) string {
+    return __vela_i64_to_string(n)
+}
+
+// ===========================================================================
+// Memory helpers
+// ===========================================================================
+
+fn w_get(buf: i64, idx: i64) i64 {
+    return __vela_atomic_load_u64(buf + idx * 8, 0)
+}
+
+fn w_set(buf: i64, idx: i64, val: i64) void {
+    __vela_atomic_store_u64(buf + idx * 8, val, 0)
+}
+
+// ===========================================================================
+// 32-bit arithmetic (all values masked to 32 bits)
+// ===========================================================================
+
+const MASK32: i64 = 4294967295
+
+fn u32_add(a: i64, b: i64) i64 {
+    return (a + b) & MASK32
+}
+
+fn u32_rotl(val: i64, n: i64) i64 {
+    const v = val & MASK32
+    const k = n & 31
+    return ((v << k) | (v >> (32 - k))) & MASK32
+}
+
+// ===========================================================================
+// ChaCha20 Quarter Round (RFC 8439 Section 2.1)
+//
+// a += b; d ^= a; d <<<= 16;
+// c += d; b ^= c; b <<<= 12;
+// a += b; d ^= a; d <<<= 8;
+// c += d; b ^= c; b <<<= 7;
+// ===========================================================================
+
+fn chacha_qr(state: i64, ai: i64, bi: i64, ci: i64, di: i64) void {
+    var a = w_get(state, ai)
+    var b = w_get(state, bi)
+    var c = w_get(state, ci)
+    var d = w_get(state, di)
+
+    a = u32_add(a, b)
+    d = u32_rotl(d ^ a, 16)
+    c = u32_add(c, d)
+    b = u32_rotl(b ^ c, 12)
+    a = u32_add(a, b)
+    d = u32_rotl(d ^ a, 8)
+    c = u32_add(c, d)
+    b = u32_rotl(b ^ c, 7)
+
+    w_set(state, ai, a)
+    w_set(state, bi, b)
+    w_set(state, ci, c)
+    w_set(state, di, d)
+}
+
+// ===========================================================================
+// ChaCha20 Block Function (RFC 8439 Section 2.3)
+//
+// State: 16 x u32 words arranged as:
+//   cccccccc  cccccccc  cccccccc  cccccccc   (constants)
+//   kkkkkkkk  kkkkkkkk  kkkkkkkk  kkkkkkkk   (key)
+//   kkkkkkkk  kkkkkkkk  kkkkkkkk  kkkkkkkk   (key)
+//   bbbbbbbb  nnnnnnnn  nnnnnnnn  nnnnnnnn   (counter + nonce)
+//
+// Constants: "expand 32-byte k" = 0x61707865, 0x3320646e, 0x79622d32, 0x6b206574
+// ===========================================================================
+
+fn chacha20_block(key: i64, counter: i64, nonce: i64, output: i64) void {
+    // Initialize state
+    const state = calloc(16, 8)
+    // Constants
+    w_set(state, 0, 1634760805)
+    w_set(state, 1, 857760878)
+    w_set(state, 2, 2036477234)
+    w_set(state, 3, 1797285236)
+    // Key (8 words, little-endian from key bytes)
+    var i: i64 = 0
+    for i < 8 {
+        const base = i * 4
+        const word = (w_get(key, base) & 255) | ((w_get(key, base + 1) & 255) << 8) | ((w_get(key, base + 2) & 255) << 16) | ((w_get(key, base + 3) & 255) << 24)
+        w_set(state, 4 + i, word & MASK32)
+        i = i + 1
+    }
+    // Counter
+    w_set(state, 12, counter & MASK32)
+    // Nonce (3 words, little-endian from nonce bytes)
+    i = 0
+    for i < 3 {
+        const base = i * 4
+        const word = (w_get(nonce, base) & 255) | ((w_get(nonce, base + 1) & 255) << 8) | ((w_get(nonce, base + 2) & 255) << 16) | ((w_get(nonce, base + 3) & 255) << 24)
+        w_set(state, 13 + i, word & MASK32)
+        i = i + 1
+    }
+
+    // Copy initial state (for final addition)
+    const init_state = calloc(16, 8)
+    i = 0
+    for i < 16 {
+        w_set(init_state, i, w_get(state, i))
+        i = i + 1
+    }
+
+    // 20 rounds (10 double-rounds)
+    var round: i64 = 0
+    for round < 10 {
+        // Column rounds
+        chacha_qr(state, 0, 4, 8, 12)
+        chacha_qr(state, 1, 5, 9, 13)
+        chacha_qr(state, 2, 6, 10, 14)
+        chacha_qr(state, 3, 7, 11, 15)
+        // Diagonal rounds
+        chacha_qr(state, 0, 5, 10, 15)
+        chacha_qr(state, 1, 6, 11, 12)
+        chacha_qr(state, 2, 7, 8, 13)
+        chacha_qr(state, 3, 4, 9, 14)
+        round = round + 1
+    }
+
+    // Add initial state and serialize to little-endian bytes
+    i = 0
+    for i < 16 {
+        const sum = u32_add(w_get(state, i), w_get(init_state, i))
+        const out_base = i * 4
+        w_set(output, out_base, sum & 255)
+        w_set(output, out_base + 1, (sum >> 8) & 255)
+        w_set(output, out_base + 2, (sum >> 16) & 255)
+        w_set(output, out_base + 3, (sum >> 24) & 255)
+        i = i + 1
+    }
+
+    free(state)
+    free(init_state)
+}
+
+// ===========================================================================
+// Hex output
+// ===========================================================================
+
+fn hex_nibble(n: i64) string {
+    if n == 0 { return "0" }
+    if n == 1 { return "1" }
+    if n == 2 { return "2" }
+    if n == 3 { return "3" }
+    if n == 4 { return "4" }
+    if n == 5 { return "5" }
+    if n == 6 { return "6" }
+    if n == 7 { return "7" }
+    if n == 8 { return "8" }
+    if n == 9 { return "9" }
+    if n == 10 { return "a" }
+    if n == 11 { return "b" }
+    if n == 12 { return "c" }
+    if n == 13 { return "d" }
+    if n == 14 { return "e" }
+    if n == 15 { return "f" }
+    return "?"
+}
+
+fn bytes_to_hex(buf: i64, len: i64) string {
+    var result: string = ""
+    var i: i64 = 0
+    for i < len {
+        const b = w_get(buf, i) & 255
+        result = str_cat(result, str_cat(hex_nibble((b >> 4) & 15), hex_nibble(b & 15)))
+        i = i + 1
+    }
+    return result
+}
+
+// ===========================================================================
+// Tests
+// ===========================================================================
+
+pub fn main() i64 {
+    println("=== chacha20 ===")
+
+    // Test 1: Quarter Round (RFC 8439 Section 2.1.1)
+    // Input:  a=0x11111111, b=0x01020304, c=0x9b8d6f43, d=0x01234567
+    // Output: a=0xea2a92f4, b=0xcb1cf8ce, c=0x4581472e, d=0x5881c4bb
+    const qr_state = calloc(16, 8)
+    w_set(qr_state, 0, 286331153)
+    w_set(qr_state, 1, 16909060)
+    w_set(qr_state, 2, 2609737539)
+    w_set(qr_state, 3, 19088743)
+    chacha_qr(qr_state, 0, 1, 2, 3)
+    var qr_ok: i64 = 1
+    if w_get(qr_state, 0) != 3928658676 {
+        qr_ok = 0
+    }
+    if w_get(qr_state, 1) != 3407673550 {
+        qr_ok = 0
+    }
+    if w_get(qr_state, 2) != 1166100270 {
+        qr_ok = 0
+    }
+    if w_get(qr_state, 3) != 1484899515 {
+        qr_ok = 0
+    }
+    println(str_cat("qr_ok=", i2s(qr_ok)))
+    free(qr_state)
+
+    // Test 2: Full block (RFC 8439 Section 2.4.2)
+    // Key: 00:01:02:...1f (32 bytes, sequential)
+    // Nonce: 00:00:00:09:00:00:00:4a:00:00:00:00 (12 bytes)
+    // Counter: 1
+    const key = calloc(32, 8)
+    var i: i64 = 0
+    for i < 32 {
+        w_set(key, i, i)
+        i = i + 1
+    }
+    const nonce = calloc(12, 8)
+    w_set(nonce, 0, 0)
+    w_set(nonce, 1, 0)
+    w_set(nonce, 2, 0)
+    w_set(nonce, 3, 9)
+    w_set(nonce, 4, 0)
+    w_set(nonce, 5, 0)
+    w_set(nonce, 6, 0)
+    w_set(nonce, 7, 74)
+    w_set(nonce, 8, 0)
+    w_set(nonce, 9, 0)
+    w_set(nonce, 10, 0)
+    w_set(nonce, 11, 0)
+
+    const output = calloc(64, 8)
+    chacha20_block(key, 1, nonce, output)
+    println(str_cat("block=", bytes_to_hex(output, 64)))
+
+    free(key)
+    free(nonce)
+    free(output)
+
+    println("PASS")
+    return 0
+}
