@@ -644,6 +644,7 @@ llc_object(
     "json_pool.ll",
     "dual_buffer_helpers.ll",
     "f64_format.ll",
+    "crypto_intrinsics.ll",
 ]]
 
 # Platform-specific fs_helpers (struct stat / dirent layout, errno location)
@@ -1010,6 +1011,7 @@ filegroup(
         ":s2rt_net_helpers",
         ":s2rt_tui_buffer_helpers",
         ":s2rt_simd_intrinsics",
+        ":s2rt_crypto_intrinsics",
         ":s2rt_simd_json_scan",
         ":s2rt_simd_json_branchless",
         ":s2rt_simd_feature_gate",

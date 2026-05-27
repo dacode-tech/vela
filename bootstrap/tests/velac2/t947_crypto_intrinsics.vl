@@ -1,0 +1,195 @@
+// t947_crypto_intrinsics.vl — Verify crypto bitwise intrinsics.
+//
+// Tests the branchless LLVM-level intrinsics: logical right shift, rotations,
+// byte swap, count leading zeros, secure wipe, constant-time select/compare.
+//
+// EXPECT: === crypto-intrinsics ===
+// EXPECT: lshr_pos=32
+// EXPECT: lshr_neg=9223372036854775800
+// EXPECT: lshr_big=1
+// EXPECT: rotr32_ok=1
+// EXPECT: rotr64_ok=1
+// EXPECT: rotl64_ok=1
+// EXPECT: bswap_ok=1
+// EXPECT: clz_ok=1
+// EXPECT: lshr32_ok=1
+// EXPECT: wipe_ok=1
+// EXPECT: ct_select_ok=1
+// EXPECT: ct_compare_ok=1
+// EXPECT: PASS
+
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: i64) string
+fn println(s: string) void
+fn calloc(n: i64, size: i64) i64
+fn free(p: i64) void
+fn __vela_atomic_store_u64(ptr: i64, val: i64, ord: i64) void
+fn __vela_atomic_load_u64(ptr: i64, ord: i64) i64
+
+// Crypto intrinsics (from crypto_intrinsics.ll)
+fn __vela_crypto_lshr(x: i64, n: i64) i64
+fn __vela_crypto_rotr32(val: i64, n: i64) i64
+fn __vela_crypto_rotr64(val: i64, n: i64) i64
+fn __vela_crypto_rotl64(val: i64, n: i64) i64
+fn __vela_crypto_bswap64(x: i64) i64
+fn __vela_crypto_clz(x: i64) i64
+fn __vela_crypto_lshr32(val: i64, n: i64) i64
+fn __vela_crypto_wipe(ptr: i64, count: i64) void
+fn __vela_crypto_ct_select(cond: i64, a: i64, b: i64) i64
+fn __vela_crypto_ct_compare(a: i64, b: i64, len: i64) i64
+
+fn str_cat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+fn i2s(n: i64) string {
+    return __vela_i64_to_string(n)
+}
+
+pub fn main() i64 {
+    println("=== crypto-intrinsics ===")
+
+    // --- Logical right shift ---
+    // Positive number: same as arithmetic
+    const lshr_pos = __vela_crypto_lshr(256, 3)
+    println(str_cat("lshr_pos=", i2s(lshr_pos)))
+
+    // Negative number: THIS is where arithmetic >> differs from logical >>>
+    // -1 (all bits set) >>> 1 = 0x7FFFFFFFFFFFFFFF = 9223372036854775807
+    // But let's test: -64 >>> 3 should give large positive number
+    // -64 = 0xFFFFFFFFFFFFFFC0, >>> 3 = 0x1FFFFFFFFFFFFFF8 = 2305843009213693944
+    // Simpler: -8 >>> 1 = 0x7FFFFFFFFFFFFFFC = 9223372036854775804
+    // Even simpler: -16 >>> 1
+    // -16 = 0xFFFFFFFFFFFFFFF0, >>> 1 = 0x7FFFFFFFFFFFFFF8 = 9223372036854775800
+    const lshr_neg = __vela_crypto_lshr(-16, 1)
+    println(str_cat("lshr_neg=", i2s(lshr_neg)))
+
+    // Shift by 63: any value >>> 63 should give 0 or 1
+    // -1 >>> 63 = 1 (only MSB contributes)
+    const lshr_big = __vela_crypto_lshr(-1, 63)
+    println(str_cat("lshr_big=", i2s(lshr_big)))
+
+    // --- 32-bit rotate right ---
+    // rotr32(0x12345678, 8) = 0x78123456
+    const rotr_val: i64 = 305419896
+    const rotr_result = __vela_crypto_rotr32(rotr_val, 8)
+    // 0x78123456 = 2014458966
+    var rotr32_ok: i64 = 0
+    if rotr_result == 2014458966 {
+        rotr32_ok = 1
+    }
+    println(str_cat("rotr32_ok=", i2s(rotr32_ok)))
+
+    // --- 64-bit rotate right ---
+    // rotr64(1, 1) = 0x8000000000000000 = -9223372036854775808
+    const rotr64_result = __vela_crypto_rotr64(1, 1)
+    var rotr64_ok: i64 = 0
+    if rotr64_result == -9223372036854775808 {
+        rotr64_ok = 1
+    }
+    println(str_cat("rotr64_ok=", i2s(rotr64_ok)))
+
+    // --- 64-bit rotate left ---
+    // rotl64(1, 63) = 0x8000000000000000 = -9223372036854775808
+    const rotl64_result = __vela_crypto_rotl64(1, 63)
+    var rotl64_ok: i64 = 0
+    if rotl64_result == -9223372036854775808 {
+        rotl64_ok = 1
+    }
+    println(str_cat("rotl64_ok=", i2s(rotl64_ok)))
+
+    // --- Byte swap ---
+    // bswap64(0x0102030405060708) = 0x0807060504030201
+    // 0x0102030405060708 = 72623859790382856
+    // 0x0807060504030201 = 578437695752307201
+    const bswap_result = __vela_crypto_bswap64(72623859790382856)
+    var bswap_ok: i64 = 0
+    if bswap_result == 578437695752307201 {
+        bswap_ok = 1
+    }
+    println(str_cat("bswap_ok=", i2s(bswap_ok)))
+
+    // --- Count leading zeros ---
+    // clz(1) = 63, clz(256) = 55, clz(0) = 64
+    const clz1 = __vela_crypto_clz(1)
+    const clz256 = __vela_crypto_clz(256)
+    const clz0 = __vela_crypto_clz(0)
+    var clz_ok: i64 = 0
+    if clz1 == 63 {
+        if clz256 == 55 {
+            if clz0 == 64 {
+                clz_ok = 1
+            }
+        }
+    }
+    println(str_cat("clz_ok=", i2s(clz_ok)))
+
+    // --- 32-bit logical right shift ---
+    // lshr32(0xFFFFFFFF, 4) = 0x0FFFFFFF = 268435455
+    const lshr32_result = __vela_crypto_lshr32(4294967295, 4)
+    var lshr32_ok: i64 = 0
+    if lshr32_result == 268435455 {
+        lshr32_ok = 1
+    }
+    println(str_cat("lshr32_ok=", i2s(lshr32_ok)))
+
+    // --- Secure wipe ---
+    const buf = calloc(8, 8)
+    // Fill with non-zero data
+    __vela_atomic_store_u64(buf, 12345678, 0)
+    __vela_atomic_store_u64(buf + 8, 87654321, 0)
+    __vela_atomic_store_u64(buf + 16, 99999999, 0)
+    // Wipe 24 bytes
+    __vela_crypto_wipe(buf, 24)
+    // Verify all zeroed (read as bytes via atomic load of 8-byte words)
+    const w0 = __vela_atomic_load_u64(buf, 0)
+    const w1 = __vela_atomic_load_u64(buf + 8, 0)
+    const w2 = __vela_atomic_load_u64(buf + 16, 0)
+    var wipe_ok: i64 = 0
+    if w0 == 0 {
+        if w1 == 0 {
+            if w2 == 0 {
+                wipe_ok = 1
+            }
+        }
+    }
+    println(str_cat("wipe_ok=", i2s(wipe_ok)))
+    free(buf)
+
+    // --- Constant-time select ---
+    const sel_a = __vela_crypto_ct_select(1, 42, 99)
+    const sel_b = __vela_crypto_ct_select(0, 42, 99)
+    var ct_select_ok: i64 = 0
+    if sel_a == 42 {
+        if sel_b == 99 {
+            ct_select_ok = 1
+        }
+    }
+    println(str_cat("ct_select_ok=", i2s(ct_select_ok)))
+
+    // --- Constant-time compare ---
+    // Equal buffers → 0
+    const buf_a = calloc(4, 8)
+    const buf_b = calloc(4, 8)
+    __vela_atomic_store_u64(buf_a, 100, 0)
+    __vela_atomic_store_u64(buf_a + 8, 200, 0)
+    __vela_atomic_store_u64(buf_b, 100, 0)
+    __vela_atomic_store_u64(buf_b + 8, 200, 0)
+    const cmp_eq = __vela_crypto_ct_compare(buf_a, buf_b, 16)
+
+    // Different buffers → non-zero
+    __vela_atomic_store_u64(buf_b + 8, 201, 0)
+    const cmp_ne = __vela_crypto_ct_compare(buf_a, buf_b, 16)
+
+    var ct_compare_ok: i64 = 0
+    if cmp_eq == 0 {
+        if cmp_ne != 0 {
+            ct_compare_ok = 1
+        }
+    }
+    println(str_cat("ct_compare_ok=", i2s(ct_compare_ok)))
+    free(buf_a)
+    free(buf_b)
+
+    println("PASS")
+    return 0
+}
