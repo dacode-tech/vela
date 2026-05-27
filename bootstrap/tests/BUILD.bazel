@@ -2007,6 +2007,39 @@ vela_test(
 )
 
 vela_test(
+    name = "t936_crypto_hmac",
+    size = "medium",
+    src = "velac2/t936_crypto_hmac.vl",
+    compiler = "//bootstrap/stage2:velac2_frozen",
+    runtime = [
+        "//bootstrap/stage2:stdlib_lib",
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+)
+
+vela_test(
+    name = "t937_crypto_wipe",
+    size = "medium",
+    src = "velac2/t937_crypto_wipe.vl",
+    compiler = "//bootstrap/stage2:velac2_frozen",
+    runtime = [
+        "//bootstrap/stage2:stdlib_lib",
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+)
+
+vela_test(
+    name = "t938_crypto_prng",
+    size = "medium",
+    src = "velac2/t938_crypto_prng.vl",
+    compiler = "//bootstrap/stage2:velac2_frozen",
+    runtime = [
+        "//bootstrap/stage2:stdlib_lib",
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+)
+
+vela_test(
     name = "t861_json_bench_10mb",
     size = "large",
     src = "velac2/t861_json_bench_10mb.vl",

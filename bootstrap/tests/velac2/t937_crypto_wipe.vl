@@ -1,0 +1,201 @@
+// t937_crypto_wipe.vl — Secure memory wipe (anti-optimization zeroing).
+//
+// Demonstrates secure memory clearing that cannot be elided by the optimizer.
+// Uses volatile/atomic stores to ensure the zeroing is preserved even if
+// the buffer is not read afterward.
+//
+// Also tests: memory fill patterns, verification of wipe correctness.
+//
+// EXPECT: === crypto-wipe ===
+// EXPECT: fill_ok=1
+// EXPECT: wipe_ok=1
+// EXPECT: wipe_large_ok=1
+// EXPECT: wipe_pattern_ok=1
+// EXPECT: partial_ok=1
+// EXPECT: PASS
+
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: i64) string
+fn println(s: string) void
+fn calloc(n: i64, size: i64) i64
+fn free(p: i64) void
+fn __vela_atomic_load_u64(ptr: i64, ord: i64) i64
+fn __vela_atomic_store_u64(ptr: i64, val: i64, ord: i64) void
+
+fn str_cat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+fn i2s(n: i64) string {
+    return __vela_i64_to_string(n)
+}
+
+// ===========================================================================
+// Memory helpers
+// ===========================================================================
+
+fn w_get(buf: i64, idx: i64) i64 {
+    return __vela_atomic_load_u64(buf + idx * 8, 0)
+}
+
+fn w_set(buf: i64, idx: i64, val: i64) void {
+    __vela_atomic_store_u64(buf + idx * 8, val, 0)
+}
+
+// ===========================================================================
+// Secure wipe: zero memory using atomic stores (cannot be optimized away).
+//
+// In a real crypto library, this would use:
+//   - volatile stores (preferred, maps to LLVM volatile store)
+//   - Or atomic stores with release ordering (guaranteed not elided)
+//   - Or platform-specific: explicit_bzero (Linux), SecureZeroMemory (Windows)
+//
+// We use atomic stores here since they're available in velac2_frozen and
+// provide the same anti-elision guarantee: the compiler cannot prove they're
+// dead because they have observable side effects (memory ordering).
+// ===========================================================================
+
+// Wipe `count` 8-byte words starting at buf[start_idx]
+fn secure_wipe(buf: i64, start_idx: i64, count: i64) void {
+    var i: i64 = 0
+    for i < count {
+        __vela_atomic_store_u64(buf + (start_idx + i) * 8, 0, 0)
+        i = i + 1
+    }
+}
+
+// Wipe entire buffer (count = number of 8-byte slots)
+fn secure_wipe_all(buf: i64, count: i64) void {
+    secure_wipe(buf, 0, count)
+}
+
+// Fill buffer with a pattern (for testing)
+fn mem_fill(buf: i64, count: i64, pattern: i64) void {
+    var i: i64 = 0
+    for i < count {
+        w_set(buf, i, pattern)
+        i = i + 1
+    }
+}
+
+// Verify all slots are zero
+fn verify_zero(buf: i64, count: i64) i64 {
+    var i: i64 = 0
+    for i < count {
+        if w_get(buf, i) != 0 {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+// Verify all slots match pattern
+fn verify_pattern(buf: i64, count: i64, pattern: i64) i64 {
+    var i: i64 = 0
+    for i < count {
+        if w_get(buf, i) != pattern {
+            return 0
+        }
+        i = i + 1
+    }
+    return 1
+}
+
+// ===========================================================================
+// Tests
+// ===========================================================================
+
+pub fn main() i64 {
+    println("=== crypto-wipe ===")
+
+    // Test 1: Fill and verify fill works
+    const buf1 = calloc(16, 8)
+    mem_fill(buf1, 16, 3735928559)
+    const fill_ok = verify_pattern(buf1, 16, 3735928559)
+    println(str_cat("fill_ok=", i2s(fill_ok)))
+    free(buf1)
+
+    // Test 2: Fill then wipe — verify all zeros
+    const buf2 = calloc(32, 8)
+    mem_fill(buf2, 32, 3405691582)
+    secure_wipe_all(buf2, 32)
+    const wipe_ok = verify_zero(buf2, 32)
+    println(str_cat("wipe_ok=", i2s(wipe_ok)))
+    free(buf2)
+
+    // Test 3: Large buffer wipe (simulating key material)
+    const buf3 = calloc(256, 8)
+    // Fill with pseudo-sensitive data (simulated key bytes)
+    var i: i64 = 0
+    for i < 256 {
+        w_set(buf3, i, (i * 7 + 13) & 255)
+        i = i + 1
+    }
+    secure_wipe_all(buf3, 256)
+    const wipe_large_ok = verify_zero(buf3, 256)
+    println(str_cat("wipe_large_ok=", i2s(wipe_large_ok)))
+    free(buf3)
+
+    // Test 4: Wipe with non-trivial previous pattern (alternating)
+    const buf4 = calloc(64, 8)
+    i = 0
+    for i < 64 {
+        const val = i * 257 + 12345
+        w_set(buf4, i, val)
+        i = i + 1
+    }
+    // Verify non-zero before wipe
+    var non_zero: i64 = 0
+    i = 0
+    for i < 64 {
+        if w_get(buf4, i) != 0 {
+            non_zero = non_zero + 1
+        }
+        i = i + 1
+    }
+    secure_wipe_all(buf4, 64)
+    const after_zero = verify_zero(buf4, 64)
+    // Both conditions: had non-zero data, now all zero
+    var wipe_pattern_ok: i64 = 0
+    if non_zero == 64 {
+        if after_zero == 1 {
+            wipe_pattern_ok = 1
+        }
+    }
+    println(str_cat("wipe_pattern_ok=", i2s(wipe_pattern_ok)))
+    free(buf4)
+
+    // Test 5: Partial wipe (only wipe middle portion)
+    const buf5 = calloc(16, 8)
+    mem_fill(buf5, 16, 255)
+    // Wipe only indices 4..11 (8 slots in the middle)
+    secure_wipe(buf5, 4, 8)
+    // Verify: first 4 still 255, middle 8 are 0, last 4 still 255
+    var partial_ok: i64 = 1
+    i = 0
+    for i < 4 {
+        if w_get(buf5, i) != 255 {
+            partial_ok = 0
+        }
+        i = i + 1
+    }
+    i = 4
+    for i < 12 {
+        if w_get(buf5, i) != 0 {
+            partial_ok = 0
+        }
+        i = i + 1
+    }
+    i = 12
+    for i < 16 {
+        if w_get(buf5, i) != 255 {
+            partial_ok = 0
+        }
+        i = i + 1
+    }
+    println(str_cat("partial_ok=", i2s(partial_ok)))
+    free(buf5)
+
+    println("PASS")
+    return 0
+}
