@@ -1,0 +1,543 @@
+// t948_crypto_p256_field.vl — P-256 field arithmetic (Fp) in Montgomery form.
+//
+// Implements modular arithmetic over the NIST P-256 prime:
+//   p = 2^256 - 2^224 + 2^192 + 2^96 - 1
+//     = 0xFFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFF
+//
+// Uses 4-limb (64-bit) Montgomery representation for constant-time
+// multiplication without expensive division.
+//
+// Key insight: P-256's Montgomery constant k0 = -p^{-1} mod 2^64 = 1,
+// which makes reduction nearly free (reduction factor = accumulator[0]).
+//
+// Relies on crypto_intrinsics.ll for:
+//   - __vela_crypto_umul_hi: upper 64 bits of 64×64 multiply
+//   - __vela_crypto_adc: add with carry
+//   - __vela_crypto_sbb: subtract with borrow
+//   - __vela_crypto_lshr: logical right shift
+//   - __vela_crypto_ct_select: constant-time conditional select
+//
+// EXPECT: === p256-field ===
+// EXPECT: add_ok=1
+// EXPECT: sub_ok=1
+// EXPECT: mul_ok=1
+// EXPECT: sqr_ok=1
+// EXPECT: from_mont_ok=1
+// EXPECT: inv_ok=1
+// EXPECT: sq6_ok=1
+// EXPECT: PASS
+
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: i64) string
+fn println(s: string) void
+fn calloc(n: i64, size: i64) i64
+fn free(p: i64) void
+fn __vela_atomic_load_u64(ptr: i64, ord: i64) i64
+fn __vela_atomic_store_u64(ptr: i64, val: i64, ord: i64) void
+
+// Crypto intrinsics
+fn __vela_crypto_umul_hi(a: i64, b: i64) i64
+fn __vela_crypto_adc(a: i64, b: i64, cin: i64, cout_ptr: i64) i64
+fn __vela_crypto_sbb(a: i64, b: i64, bin: i64, bout_ptr: i64) i64
+fn __vela_crypto_lshr(x: i64, n: i64) i64
+fn __vela_crypto_ct_select(cond: i64, a: i64, b: i64) i64
+fn __vela_crypto_wipe(ptr: i64, count: i64) void
+
+fn str_cat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+fn i2s(n: i64) string {
+    return __vela_i64_to_string(n)
+}
+
+// ===========================================================================
+// P-256 prime in 4 limbs (little-endian, 64 bits each)
+// p = 0xFFFFFFFF00000001 00000000 00000000 00000000FFFFFFFF FFFFFFFFFFFFFFFF
+// ===========================================================================
+const P0: i64 = -1                  // 0xFFFFFFFFFFFFFFFF
+const P1: i64 = 4294967295          // 0x00000000FFFFFFFF
+const P2: i64 = 0                   // 0x0000000000000000
+const P3: i64 = -4294967295         // 0xFFFFFFFF00000001
+
+// Montgomery constant: k0 = -p^{-1} mod 2^64 = 1 (remarkably simple for P-256!)
+const K0: i64 = 1
+
+// ===========================================================================
+// Field element: 4 i64 values stored at consecutive 8-byte slots.
+// fe[0] = limb 0 (least significant), ..., fe[3] = limb 3 (most significant)
+// All values are in Montgomery domain unless otherwise noted.
+// ===========================================================================
+
+fn fe_get(fe: i64, idx: i64) i64 {
+    return __vela_atomic_load_u64(fe + idx * 8, 0)
+}
+
+fn fe_set(fe: i64, idx: i64, val: i64) void {
+    __vela_atomic_store_u64(fe + idx * 8, val, 0)
+}
+
+// Allocate a field element (4 × 8 bytes = 32 bytes)
+fn fe_alloc() i64 {
+    return calloc(4, 8)
+}
+
+// Copy src → dst
+fn fe_copy(dst: i64, src: i64) void {
+    fe_set(dst, 0, fe_get(src, 0))
+    fe_set(dst, 1, fe_get(src, 1))
+    fe_set(dst, 2, fe_get(src, 2))
+    fe_set(dst, 3, fe_get(src, 3))
+}
+
+// Set from 4 limbs
+fn fe_set4(fe: i64, v0: i64, v1: i64, v2: i64, v3: i64) void {
+    fe_set(fe, 0, v0)
+    fe_set(fe, 1, v1)
+    fe_set(fe, 2, v2)
+    fe_set(fe, 3, v3)
+}
+
+// Check equality
+fn fe_eq(a: i64, b: i64) i64 {
+    const d0 = fe_get(a, 0) ^ fe_get(b, 0)
+    const d1 = fe_get(a, 1) ^ fe_get(b, 1)
+    const d2 = fe_get(a, 2) ^ fe_get(b, 2)
+    const d3 = fe_get(a, 3) ^ fe_get(b, 3)
+    const diff = d0 | d1 | d2 | d3
+    if diff == 0 { return 1 }
+    return 0
+}
+
+// ===========================================================================
+// Modular addition: r = (a + b) mod p
+// Constant-time: always compute both paths, select result.
+// ===========================================================================
+fn fp_add(r: i64, a: i64, b: i64) void {
+    // carry_buf stores carry/borrow for adc/sbb calls
+    const carry_buf = calloc(1, 8)
+
+    // Step 1: s = a + b (with carry propagation)
+    const s0 = __vela_crypto_adc(fe_get(a, 0), fe_get(b, 0), 0, carry_buf)
+    const c0 = __vela_atomic_load_u64(carry_buf, 0)
+    const s1 = __vela_crypto_adc(fe_get(a, 1), fe_get(b, 1), c0, carry_buf)
+    const c1 = __vela_atomic_load_u64(carry_buf, 0)
+    const s2 = __vela_crypto_adc(fe_get(a, 2), fe_get(b, 2), c1, carry_buf)
+    const c2 = __vela_atomic_load_u64(carry_buf, 0)
+    const s3 = __vela_crypto_adc(fe_get(a, 3), fe_get(b, 3), c2, carry_buf)
+    const c3 = __vela_atomic_load_u64(carry_buf, 0)
+
+    // Step 2: t = s - p (always compute, for constant-time)
+    const t0 = __vela_crypto_sbb(s0, P0, 0, carry_buf)
+    const b0 = __vela_atomic_load_u64(carry_buf, 0)
+    const t1 = __vela_crypto_sbb(s1, P1, b0, carry_buf)
+    const b1 = __vela_atomic_load_u64(carry_buf, 0)
+    const t2 = __vela_crypto_sbb(s2, P2, b1, carry_buf)
+    const b2 = __vela_atomic_load_u64(carry_buf, 0)
+    const t3 = __vela_crypto_sbb(s3, P3, b2, carry_buf)
+    const b3 = __vela_atomic_load_u64(carry_buf, 0)
+
+    // Step 3: if there was no carry from addition AND subtraction borrowed,
+    // then s < p, so result = s. Otherwise result = t = s - p.
+    // Borrow from (s - p): if b3==1 AND c3==0, we underflowed → use s.
+    // Combined: use t if (c3 == 1) OR (b3 == 0); use s otherwise.
+    // Simplified: mask = 0 if we need s (underflow), -1 if we need t
+    // Actually: c3 is carry from addition, b3 is borrow from subtraction
+    // If c3=1 (overflow past 256 bits) → definitely >= p → use t
+    // If c3=0 and b3=1 (subtraction underflowed) → s < p → use s
+    // If c3=0 and b3=0 → s >= p → use t
+    // select condition: use_t = c3 | (1 - b3)
+    // Constant-time: mask = -(c3 | (1 - b3)) would be -1 or 0... 
+    // Simpler: if borrow occurred (b3=1) and no carry (c3=0), keep s; else use t
+    // condition to use s: (c3 == 0) AND (b3 == 1)
+    // condition to use t (reduced): NOT that = c3 OR (NOT b3)
+    // For ct_select: cond != 0 → return a, cond == 0 → return b
+    // We want: cond = b3 & (1 - c3) → if true, use s; else use t
+    const use_s = b3 & (1 - c3)
+    fe_set(r, 0, __vela_crypto_ct_select(use_s, s0, t0))
+    fe_set(r, 1, __vela_crypto_ct_select(use_s, s1, t1))
+    fe_set(r, 2, __vela_crypto_ct_select(use_s, s2, t2))
+    fe_set(r, 3, __vela_crypto_ct_select(use_s, s3, t3))
+
+    free(carry_buf)
+}
+
+// ===========================================================================
+// Modular subtraction: r = (a - b) mod p
+// If a < b, wraps around by adding p.
+// ===========================================================================
+fn fp_sub(r: i64, a: i64, b: i64) void {
+    const carry_buf = calloc(1, 8)
+
+    // Step 1: d = a - b
+    const d0 = __vela_crypto_sbb(fe_get(a, 0), fe_get(b, 0), 0, carry_buf)
+    const bw0 = __vela_atomic_load_u64(carry_buf, 0)
+    const d1 = __vela_crypto_sbb(fe_get(a, 1), fe_get(b, 1), bw0, carry_buf)
+    const bw1 = __vela_atomic_load_u64(carry_buf, 0)
+    const d2 = __vela_crypto_sbb(fe_get(a, 2), fe_get(b, 2), bw1, carry_buf)
+    const bw2 = __vela_atomic_load_u64(carry_buf, 0)
+    const d3 = __vela_crypto_sbb(fe_get(a, 3), fe_get(b, 3), bw2, carry_buf)
+    const bw3 = __vela_atomic_load_u64(carry_buf, 0)
+
+    // Step 2: if borrow, add p back (constant-time: always compute)
+    const t0 = __vela_crypto_adc(d0, P0, 0, carry_buf)
+    const ca0 = __vela_atomic_load_u64(carry_buf, 0)
+    const t1 = __vela_crypto_adc(d1, P1, ca0, carry_buf)
+    const ca1 = __vela_atomic_load_u64(carry_buf, 0)
+    const t2 = __vela_crypto_adc(d2, P2, ca1, carry_buf)
+    const ca2 = __vela_atomic_load_u64(carry_buf, 0)
+    const t3 = __vela_crypto_adc(d3, P3, ca2, carry_buf)
+
+    // Select: if borrow (bw3=1), use t = d + p; else use d
+    fe_set(r, 0, __vela_crypto_ct_select(bw3, t0, d0))
+    fe_set(r, 1, __vela_crypto_ct_select(bw3, t1, d1))
+    fe_set(r, 2, __vela_crypto_ct_select(bw3, t2, d2))
+    fe_set(r, 3, __vela_crypto_ct_select(bw3, t3, d3))
+
+    free(carry_buf)
+}
+
+// ===========================================================================
+// Montgomery multiplication: r = (a * b * R^{-1}) mod p
+//
+// Uses word-by-word Montgomery method (4 rounds).
+// Since k0 = 1 for P-256, the reduction factor = accumulator[0].
+//
+// Algorithm: for each limb i of a:
+//   1. t += a[i] * b  (multiply-accumulate)
+//   2. m = t[0] * k0 = t[0]  (since k0=1)
+//   3. t += m * p     (reduction)
+//   4. t >>= 64       (shift out zeroed low limb)
+// Final conditional subtraction if t >= p.
+// ===========================================================================
+fn fp_mul(r: i64, a: i64, b: i64) void {
+    const carry_buf = calloc(1, 8)
+
+    // Accumulator: 6 limbs (5 working + 1 overflow safety)
+    const acc = calloc(6, 8)
+
+    var round: i64 = 0
+    for round < 4 {
+        const ai = fe_get(a, round)
+
+        // --- Step 1: acc += ai * b ---
+        // Use two-word carry to avoid overflow in carry = c1 + hi
+        var carry_lo: i64 = 0
+        var carry_hi: i64 = 0
+        var j: i64 = 0
+        for j < 4 {
+            const bj = fe_get(b, j)
+            const lo = ai * bj
+            const hi = __vela_crypto_umul_hi(ai, bj)
+            // acc[j] + lo + carry_lo (c1 can be 0, 1, or 2 when carry_lo is large)
+            const sum1 = __vela_crypto_adc(fe_get(acc, j), lo, carry_lo, carry_buf)
+            const c1 = __vela_atomic_load_u64(carry_buf, 0)
+            fe_set(acc, j, sum1)
+            // Next carry = hi + c1 + carry_hi (use adc to handle overflow)
+            carry_lo = __vela_crypto_adc(hi, c1, carry_hi, carry_buf)
+            carry_hi = __vela_atomic_load_u64(carry_buf, 0)
+            j = j + 1
+        }
+        // Add two-word carry to acc[4..5]
+        const step1_sum = __vela_crypto_adc(fe_get(acc, 4), carry_lo, 0, carry_buf)
+        fe_set(acc, 4, step1_sum)
+        fe_set(acc, 5, fe_get(acc, 5) + carry_hi + __vela_atomic_load_u64(carry_buf, 0))
+
+        // --- Step 2: m = acc[0] * k0 = acc[0] (since k0=1) ---
+        const m = fe_get(acc, 0)
+
+        // --- Step 3: acc += m * p ---
+        // P-256 p = [0xFFFFFFFFFFFFFFFF, 0xFFFFFFFF, 0, 0xFFFFFFFF00000001]
+        const mp0_lo = m * P0
+        const mp0_hi = __vela_crypto_umul_hi(m, P0)
+
+        // Add m*p[0] to acc[0] — result is 0 by construction
+        const a0 = __vela_crypto_adc(fe_get(acc, 0), mp0_lo, 0, carry_buf)
+        var mc: i64 = __vela_atomic_load_u64(carry_buf, 0)
+        mc = mc + mp0_hi
+
+        // m * p[1] = m * 0xFFFFFFFF
+        const mp1_lo = m * P1
+        const mp1_hi = __vela_crypto_umul_hi(m, P1)
+        const a1 = __vela_crypto_adc(fe_get(acc, 1), mp1_lo, mc, carry_buf)
+        mc = __vela_atomic_load_u64(carry_buf, 0)
+        mc = mc + mp1_hi
+        fe_set(acc, 0, a1)  // shift: acc[0] = old acc[1] result
+
+        // m * p[2] = m * 0 = 0
+        const a2 = __vela_crypto_adc(fe_get(acc, 2), 0, mc, carry_buf)
+        mc = __vela_atomic_load_u64(carry_buf, 0)
+        fe_set(acc, 1, a2)
+
+        // m * p[3] = m * 0xFFFFFFFF00000001
+        const mp3_lo = m * P3
+        const mp3_hi = __vela_crypto_umul_hi(m, P3)
+        const a3 = __vela_crypto_adc(fe_get(acc, 3), mp3_lo, mc, carry_buf)
+        mc = __vela_atomic_load_u64(carry_buf, 0)
+        mc = mc + mp3_hi
+        fe_set(acc, 2, a3)
+
+        // Final limb: use adc to capture overflow (acc[4] + mc can exceed 64 bits)
+        const a4_val = __vela_crypto_adc(fe_get(acc, 4), mc, 0, carry_buf)
+        fe_set(acc, 3, a4_val)
+        // acc[4] gets acc[5] + carry from above adc
+        fe_set(acc, 4, fe_get(acc, 5) + __vela_atomic_load_u64(carry_buf, 0))
+        fe_set(acc, 5, 0)
+
+        round = round + 1
+    }
+
+    // --- Final conditional subtraction ---
+    // If acc >= p, subtract p. Must include acc[4] in the borrow chain!
+    // After 4 Montgomery rounds, acc can be up to 2p-1, meaning acc[4] can be 0 or 1.
+    const d0 = __vela_crypto_sbb(fe_get(acc, 0), P0, 0, carry_buf)
+    const bw0 = __vela_atomic_load_u64(carry_buf, 0)
+    const d1 = __vela_crypto_sbb(fe_get(acc, 1), P1, bw0, carry_buf)
+    const bw1 = __vela_atomic_load_u64(carry_buf, 0)
+    const d2 = __vela_crypto_sbb(fe_get(acc, 2), P2, bw1, carry_buf)
+    const bw2 = __vela_atomic_load_u64(carry_buf, 0)
+    const d3 = __vela_crypto_sbb(fe_get(acc, 3), P3, bw2, carry_buf)
+    const bw3 = __vela_atomic_load_u64(carry_buf, 0)
+    // Extend subtraction to the 5th limb: acc[4] - 0 - bw3
+    const d4_unused = __vela_crypto_sbb(fe_get(acc, 4), 0, bw3, carry_buf)
+    const bw4 = __vela_atomic_load_u64(carry_buf, 0)
+
+    // bw4=1 means overall borrow (acc < p): keep acc. bw4=0: acc >= p, use d.
+    fe_set(r, 0, __vela_crypto_ct_select(bw4, fe_get(acc, 0), d0))
+    fe_set(r, 1, __vela_crypto_ct_select(bw4, fe_get(acc, 1), d1))
+    fe_set(r, 2, __vela_crypto_ct_select(bw4, fe_get(acc, 2), d2))
+    fe_set(r, 3, __vela_crypto_ct_select(bw4, fe_get(acc, 3), d3))
+
+    free(carry_buf)
+    free(acc)
+}
+
+// ===========================================================================
+// Montgomery squaring: r = (a * a * R^{-1}) mod p
+// (For now, just calls mul. Dedicated squaring can be added for ~30% speedup.)
+// ===========================================================================
+fn fp_sqr(r: i64, a: i64) void {
+    fp_mul(r, a, a)
+}
+
+// ===========================================================================
+// Convert from Montgomery domain: r = (a * 1) via Montgomery mul with 1.
+// Alternatively: multiply by R^{-1}, i.e., Montgomery reduce a with b=1.
+// ===========================================================================
+fn fp_from_mont(r: i64, a: i64) void {
+    // Multiply by 1 (not R-encoded 1, just literal 1) to cancel one R factor
+    const one = fe_alloc()
+    fe_set4(one, 1, 0, 0, 0)
+    fp_mul(r, a, one)
+    free(one)
+}
+
+// ===========================================================================
+// Convert to Montgomery domain: r = (a * R^2) via Montgomery mul with R^2 mod p.
+// ===========================================================================
+fn fp_to_mont(r: i64, a: i64) void {
+    // R^2 mod p (precomputed): 0x4FFFFFFFDFFFFFFFFFFFFFFFEFFFFFFFBFFFFFFFF0000000000000003
+    const r2 = fe_alloc()
+    fe_set4(r2, 3, -17179869185, -2, 21474836477)
+    fp_mul(r, a, r2)
+    free(r2)
+}
+
+// ===========================================================================
+// Modular inversion: r = a^{-1} mod p (in Montgomery form)
+// Uses Fermat's little theorem: a^{-1} = a^{p-2} mod p
+// Binary method scanning p-2 from MSB to LSB.
+// p-2 = 0xFFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFD
+// Limbs (LE): [0xFFFFFFFFFFFFFFFD, 0x00000000FFFFFFFF, 0, 0xFFFFFFFF00000001]
+// ===========================================================================
+fn fp_inv(r: i64, a: i64) void {
+    // Start with result = mont(1) = R mod p
+    const result = fe_alloc()
+    fe_set4(result, 1, -4294967296, -1, 4294967294)
+
+    const tmp = fe_alloc()
+
+    // Helper: extract bit i from val (unsigned):
+    //   shifted = lshr(val, i)
+    //   bit = shifted - lshr(shifted, 1) * 2
+    //
+    // p-2 limbs (LE, signed i64):
+    // limb3 = 0xFFFFFFFF00000001 (bits 255..192)
+    // limb2 = 0x0000000000000000 (bits 191..128)
+    // limb1 = 0x00000000FFFFFFFF (bits 127..64)
+    // limb0 = 0xFFFFFFFFFFFFFFFD (bits 63..0)
+    //
+    // Scan from bit 255 down to bit 0 (MSB to LSB)
+
+    // Process limb 3 (bits 255..192): 0xFFFFFFFF00000001
+    var bit: i64 = 63
+    const pm2_3: i64 = -4294967295
+    for bit >= 0 {
+        fp_sqr(tmp, result)
+        const shifted3 = __vela_crypto_lshr(pm2_3, bit)
+        const bit3: i64 = shifted3 - __vela_crypto_lshr(shifted3, 1) * 2
+        if bit3 == 1 {
+            fp_mul(result, tmp, a)
+        }
+        if bit3 == 0 {
+            fe_set4(result, fe_get(tmp, 0), fe_get(tmp, 1), fe_get(tmp, 2), fe_get(tmp, 3))
+        }
+        bit = bit - 1
+    }
+
+    // Process limb 2 (bits 191..128): all zeros — just square 64 times
+    var i: i64 = 0
+    for i < 64 {
+        fp_sqr(tmp, result)
+        fe_set4(result, fe_get(tmp, 0), fe_get(tmp, 1), fe_get(tmp, 2), fe_get(tmp, 3))
+        i = i + 1
+    }
+
+    // Process limb 1 (bits 127..64): 0x00000000FFFFFFFF
+    bit = 63
+    const pm2_1: i64 = 4294967295
+    for bit >= 0 {
+        fp_sqr(tmp, result)
+        const shifted1 = __vela_crypto_lshr(pm2_1, bit)
+        const bit1: i64 = shifted1 - __vela_crypto_lshr(shifted1, 1) * 2
+        if bit1 == 1 {
+            fp_mul(result, tmp, a)
+        }
+        if bit1 == 0 {
+            fe_set4(result, fe_get(tmp, 0), fe_get(tmp, 1), fe_get(tmp, 2), fe_get(tmp, 3))
+        }
+        bit = bit - 1
+    }
+
+    // Process limb 0 (bits 63..0): 0xFFFFFFFFFFFFFFFD
+    bit = 63
+    const pm2_0: i64 = -3
+    for bit >= 0 {
+        fp_sqr(tmp, result)
+        const shifted0 = __vela_crypto_lshr(pm2_0, bit)
+        const bit0: i64 = shifted0 - __vela_crypto_lshr(shifted0, 1) * 2
+        if bit0 == 1 {
+            fp_mul(result, tmp, a)
+        }
+        if bit0 == 0 {
+            fe_set4(result, fe_get(tmp, 0), fe_get(tmp, 1), fe_get(tmp, 2), fe_get(tmp, 3))
+        }
+        bit = bit - 1
+    }
+
+    fe_set4(r, fe_get(result, 0), fe_get(result, 1), fe_get(result, 2), fe_get(result, 3))
+    free(result)
+    free(tmp)
+}
+
+// ===========================================================================
+// Tests
+// ===========================================================================
+
+pub fn main() i64 {
+    println("=== p256-field ===")
+
+    // --- Test vectors computed with Python ---
+    // Montgomery form: val_mont = val * R mod p
+    // R = 2^256 mod p
+
+    // 2 in Montgomery form
+    const mont2 = fe_alloc()
+    fe_set4(mont2, 2, -8589934592, -1, 8589934589)
+
+    // 3 in Montgomery form
+    const mont3 = fe_alloc()
+    fe_set4(mont3, 3, -12884901888, -1, 12884901884)
+
+    // 5 in Montgomery form (expected: 2 + 3)
+    const mont5 = fe_alloc()
+    fe_set4(mont5, 5, -21474836480, -1, 21474836474)
+
+    // 6 in Montgomery form (expected: 2 * 3)
+    const mont6 = fe_alloc()
+    fe_set4(mont6, 6, -25769803776, -1, 25769803769)
+
+    // --- Test 1: fp_add(2, 3) = 5 ---
+    const result = fe_alloc()
+    fp_add(result, mont2, mont3)
+    const add_ok = fe_eq(result, mont5)
+    println(str_cat("add_ok=", i2s(add_ok)))
+
+    // --- Test 2: fp_sub(5, 3) = 2 ---
+    fp_sub(result, mont5, mont3)
+    const sub_ok = fe_eq(result, mont2)
+    println(str_cat("sub_ok=", i2s(sub_ok)))
+
+    // --- Test 3: fp_mul(2, 3) = 6 ---
+    fp_mul(result, mont2, mont3)
+    const mul_ok = fe_eq(result, mont6)
+    println(str_cat("mul_ok=", i2s(mul_ok)))
+
+    // --- Test 4: fp_sqr(2) = 4 ---
+    // 4 in Montgomery form
+    const mont4 = fe_alloc()
+    fe_set4(mont4, 4, -17179869184, -1, 17179869179)
+    fp_sqr(result, mont2)
+    const sqr_ok = fe_eq(result, mont4)
+    println(str_cat("sqr_ok=", i2s(sqr_ok)))
+
+    // --- Test 5: from_mont(mont2) should give {2, 0, 0, 0} ---
+    const plain = fe_alloc()
+    fp_from_mont(plain, mont2)
+    var from_mont_ok: i64 = 0
+    if fe_get(plain, 0) == 2 {
+        if fe_get(plain, 1) == 0 {
+            if fe_get(plain, 2) == 0 {
+                if fe_get(plain, 3) == 0 {
+                    from_mont_ok = 1
+                }
+            }
+        }
+    }
+    println(str_cat("from_mont_ok=", i2s(from_mont_ok)))
+
+    // --- Test 6: fp_inv(3) * 3 = 1 (in Montgomery form) ---
+    const inv3_mont = fe_alloc()
+    fp_inv(inv3_mont, mont3)
+    // Verify: mul(inv3, 3) should give R mod p = mont(1)
+    const mont_one = fe_alloc()
+    fe_set4(mont_one, 1, -4294967296, -1, 4294967294)
+    const check = fe_alloc()
+    fp_mul(check, inv3_mont, mont3)
+    const inv_ok = fe_eq(check, mont_one)
+    println(str_cat("inv_ok=", i2s(inv_ok)))
+
+    // --- Test 7: repeated squaring matches known Python vector ---
+    // mont3^(2^6) = mont(729) — tests the 5-limb conditional subtraction path
+    const sq_test = fe_alloc()
+    fe_set4(sq_test, fe_get(mont3, 0), fe_get(mont3, 1), fe_get(mont3, 2), fe_get(mont3, 3))
+    const sq_tmp = fe_alloc()
+    var sq_i: i64 = 0
+    for sq_i < 6 {
+        fp_sqr(sq_tmp, sq_test)
+        fe_set4(sq_test, fe_get(sq_tmp, 0), fe_get(sq_tmp, 1), fe_get(sq_tmp, 2), fe_get(sq_tmp, 3))
+        sq_i = sq_i + 1
+    }
+    // Python: mont(3^64) limbs = [-3456839148924509086, 959015797212360634, -6256818999213348636, 2497823537852521330]
+    const sq_expected = fe_alloc()
+    fe_set4(sq_expected, -3456839148924509086, 959015797212360634, -6256818999213348636, 2497823537852521330)
+    const sq_ok = fe_eq(sq_test, sq_expected)
+    println(str_cat("sq6_ok=", i2s(sq_ok)))
+
+    // Cleanup
+    free(mont2)
+    free(mont3)
+    free(mont4)
+    free(mont5)
+    free(mont6)
+    free(result)
+    free(plain)
+    free(inv3_mont)
+    free(mont_one)
+    free(check)
+    free(sq_test)
+    free(sq_tmp)
+    free(sq_expected)
+
+    println("PASS")
+    return 0
+}

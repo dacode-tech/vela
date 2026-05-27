@@ -174,3 +174,80 @@ ret_diff:
 ret_zero:
   ret i64 0
 }
+
+; ===========================================================================
+; 128-BIT ARITHMETIC — Required for efficient 4-limb (64-bit) ECC
+; ===========================================================================
+
+; ===========================================================================
+; Unsigned 64×64 → 128, return HIGH 64 bits.
+; Low 64 bits are simply (a * b) in velac2. This gives the upper half.
+; Essential for Montgomery multiplication (4-limb × 4-limb → 8-limb product).
+;
+; __vela_crypto_umul_hi(a, b) → upper 64 bits of (a * b) unsigned
+; ===========================================================================
+define i64 @__vela_crypto_umul_hi(i64 %a, i64 %b) {
+  %a128 = zext i64 %a to i128
+  %b128 = zext i64 %b to i128
+  %prod = mul i128 %a128, %b128
+  %hi128 = lshr i128 %prod, 64
+  %hi = trunc i128 %hi128 to i64
+  ret i64 %hi
+}
+
+; ===========================================================================
+; Add with carry: sum = a + b + carry_in, carry_out stored at ptr.
+; Returns the 64-bit sum. Carry out (0 or 1) written to carry_ptr.
+; Branchless; uses i128 arithmetic.
+;
+; __vela_crypto_adc(a, b, carry_in, carry_out_ptr) → sum
+; ===========================================================================
+define i64 @__vela_crypto_adc(i64 %a, i64 %b, i64 %cin, i64 %cout_raw) {
+  %a128 = zext i64 %a to i128
+  %b128 = zext i64 %b to i128
+  %c128 = zext i64 %cin to i128
+  %sum1 = add i128 %a128, %b128
+  %sum2 = add i128 %sum1, %c128
+  %lo = trunc i128 %sum2 to i64
+  %hi128 = lshr i128 %sum2, 64
+  %carry = trunc i128 %hi128 to i64
+  %cout_ptr = inttoptr i64 %cout_raw to ptr
+  store i64 %carry, ptr %cout_ptr
+  ret i64 %lo
+}
+
+; ===========================================================================
+; Subtract with borrow: diff = a - b - borrow_in, borrow_out stored at ptr.
+; Returns the 64-bit difference. Borrow out (0 or 1) written to borrow_ptr.
+;
+; __vela_crypto_sbb(a, b, borrow_in, borrow_out_ptr) → difference
+; ===========================================================================
+define i64 @__vela_crypto_sbb(i64 %a, i64 %b, i64 %bin, i64 %bout_raw) {
+  %a128 = zext i64 %a to i128
+  %b128 = zext i64 %b to i128
+  %bi128 = zext i64 %bin to i128
+  %sub1 = sub i128 %a128, %b128
+  %sub2 = sub i128 %sub1, %bi128
+  ; Borrow occurred if result is negative (bit 127 set)
+  %hi128 = lshr i128 %sub2, 127
+  %borrow_bit = trunc i128 %hi128 to i64
+  %lo = trunc i128 %sub2 to i64
+  %bout_ptr = inttoptr i64 %bout_raw to ptr
+  store i64 %borrow_bit, ptr %bout_ptr
+  ret i64 %lo
+}
+
+; ===========================================================================
+; Conditional move (64-bit): if mask == 0xFFFFFFFFFFFFFFFF, return b; else a.
+; This is the "cmov" pattern used in fiat-crypto: select on all-ones mask.
+;
+; __vela_crypto_cmov(mask, a, b) → (mask & b) | (~mask & a)
+; ===========================================================================
+define i64 @__vela_crypto_cmov(i64 %mask, i64 %a, i64 %b) {
+  %not_mask = xor i64 %mask, -1
+  %vb = and i64 %mask, %b
+  %va = and i64 %not_mask, %a
+  %result = or i64 %va, %vb
+  ret i64 %result
+}
+
