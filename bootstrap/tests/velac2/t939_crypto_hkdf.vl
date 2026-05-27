@@ -1,0 +1,509 @@
+// t939_crypto_hkdf.vl — HKDF (HMAC-based Key Derivation Function, RFC 5869).
+//
+// HKDF uses HMAC-SHA256 for both Extract and Expand phases.
+// Test vectors from RFC 5869 Test Cases 1 and 3.
+//
+// EXPECT: === hkdf-sha256 ===
+// EXPECT: prk1=077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5
+// EXPECT: okm1=3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865
+// EXPECT: prk3=19ef24a32c717b167f33a91d6f648bdf96596776afdb6377ac434c1c293ccb04
+// EXPECT: okm3=8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8
+// EXPECT: PASS
+
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: i64) string
+fn println(s: string) void
+fn strlen(s: string) i64
+fn byte_at(s: string, idx: i64) i64
+fn calloc(n: i64, size: i64) i64
+fn free(p: i64) void
+fn __vela_atomic_load_u64(ptr: i64, ord: i64) i64
+fn __vela_atomic_store_u64(ptr: i64, val: i64, ord: i64) void
+
+fn str_cat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+// ===========================================================================
+// Memory helpers
+// ===========================================================================
+
+fn w_get(buf: i64, idx: i64) i64 {
+    return __vela_atomic_load_u64(buf + idx * 8, 0)
+}
+
+fn w_set(buf: i64, idx: i64, val: i64) void {
+    __vela_atomic_store_u64(buf + idx * 8, val, 0)
+}
+
+// ===========================================================================
+// 32-bit Arithmetic Helpers
+// ===========================================================================
+
+const MASK32: i64 = 4294967295
+
+fn u32_add(a: i64, b: i64) i64 {
+    return (a + b) & MASK32
+}
+
+fn u32_rotr(val: i64, n: i64) i64 {
+    const v = val & MASK32
+    const r = n & 31
+    return ((v >> r) | (v << (32 - r))) & MASK32
+}
+
+fn u32_shr(val: i64, n: i64) i64 {
+    return (val & MASK32) >> n
+}
+
+fn u32_not(val: i64) i64 {
+    return (val ^ MASK32) & MASK32
+}
+
+// ===========================================================================
+// SHA-256 Core (compact)
+// ===========================================================================
+
+fn sha256_ch(x: i64, y: i64, z: i64) i64 {
+    return ((x & y) ^ (u32_not(x) & z)) & MASK32
+}
+fn sha256_maj(x: i64, y: i64, z: i64) i64 {
+    return ((x & y) ^ (x & z) ^ (y & z)) & MASK32
+}
+fn sha256_bsig0(x: i64) i64 {
+    return (u32_rotr(x, 2) ^ u32_rotr(x, 13) ^ u32_rotr(x, 22)) & MASK32
+}
+fn sha256_bsig1(x: i64) i64 {
+    return (u32_rotr(x, 6) ^ u32_rotr(x, 11) ^ u32_rotr(x, 25)) & MASK32
+}
+fn sha256_ssig0(x: i64) i64 {
+    return (u32_rotr(x, 7) ^ u32_rotr(x, 18) ^ u32_shr(x, 3)) & MASK32
+}
+fn sha256_ssig1(x: i64) i64 {
+    return (u32_rotr(x, 17) ^ u32_rotr(x, 19) ^ u32_shr(x, 10)) & MASK32
+}
+
+fn sha256_k(i: i64) i64 {
+    if i == 0 { return 1116352408 }
+    if i == 1 { return 1899447441 }
+    if i == 2 { return 3049323471 }
+    if i == 3 { return 3921009573 }
+    if i == 4 { return 961987163 }
+    if i == 5 { return 1508970993 }
+    if i == 6 { return 2453635748 }
+    if i == 7 { return 2870763221 }
+    if i == 8 { return 3624381080 }
+    if i == 9 { return 310598401 }
+    if i == 10 { return 607225278 }
+    if i == 11 { return 1426881987 }
+    if i == 12 { return 1925078388 }
+    if i == 13 { return 2162078206 }
+    if i == 14 { return 2614888103 }
+    if i == 15 { return 3248222580 }
+    if i == 16 { return 3835390401 }
+    if i == 17 { return 4022224774 }
+    if i == 18 { return 264347078 }
+    if i == 19 { return 604807628 }
+    if i == 20 { return 770255983 }
+    if i == 21 { return 1249150122 }
+    if i == 22 { return 1555081692 }
+    if i == 23 { return 1996064986 }
+    if i == 24 { return 2554220882 }
+    if i == 25 { return 2821834349 }
+    if i == 26 { return 2952996808 }
+    if i == 27 { return 3210313671 }
+    if i == 28 { return 3336571891 }
+    if i == 29 { return 3584528711 }
+    if i == 30 { return 113926993 }
+    if i == 31 { return 338241895 }
+    if i == 32 { return 666307205 }
+    if i == 33 { return 773529912 }
+    if i == 34 { return 1294757372 }
+    if i == 35 { return 1396182291 }
+    if i == 36 { return 1695183700 }
+    if i == 37 { return 1986661051 }
+    if i == 38 { return 2177026350 }
+    if i == 39 { return 2456956037 }
+    if i == 40 { return 2730485921 }
+    if i == 41 { return 2820302411 }
+    if i == 42 { return 3259730800 }
+    if i == 43 { return 3345764771 }
+    if i == 44 { return 3516065817 }
+    if i == 45 { return 3600352804 }
+    if i == 46 { return 4094571909 }
+    if i == 47 { return 275423344 }
+    if i == 48 { return 430227734 }
+    if i == 49 { return 506948616 }
+    if i == 50 { return 659060556 }
+    if i == 51 { return 883997877 }
+    if i == 52 { return 958139571 }
+    if i == 53 { return 1322822218 }
+    if i == 54 { return 1537002063 }
+    if i == 55 { return 1747873779 }
+    if i == 56 { return 1955562222 }
+    if i == 57 { return 2024104815 }
+    if i == 58 { return 2227730452 }
+    if i == 59 { return 2361852424 }
+    if i == 60 { return 2428436474 }
+    if i == 61 { return 2756734187 }
+    if i == 62 { return 3204031479 }
+    if i == 63 { return 3329325298 }
+    return 0
+}
+
+fn sha256_block(state: i64, block_buf: i64, block_start: i64) void {
+    const w = calloc(64, 8)
+    var t: i64 = 0
+    for t < 16 {
+        const base = block_start + t * 4
+        const b0 = w_get(block_buf, base)
+        const b1 = w_get(block_buf, base + 1)
+        const b2 = w_get(block_buf, base + 2)
+        const b3 = w_get(block_buf, base + 3)
+        const word = ((b0 & 255) << 24) | ((b1 & 255) << 16) | ((b2 & 255) << 8) | (b3 & 255)
+        w_set(w, t, word)
+        t = t + 1
+    }
+    for t < 64 {
+        const s0 = sha256_ssig0(w_get(w, t - 15))
+        const s1 = sha256_ssig1(w_get(w, t - 2))
+        const val = u32_add(u32_add(w_get(w, t - 16), s0), u32_add(w_get(w, t - 7), s1))
+        w_set(w, t, val)
+        t = t + 1
+    }
+    var a: i64 = w_get(state, 0)
+    var b: i64 = w_get(state, 1)
+    var c: i64 = w_get(state, 2)
+    var d: i64 = w_get(state, 3)
+    var e: i64 = w_get(state, 4)
+    var f: i64 = w_get(state, 5)
+    var g: i64 = w_get(state, 6)
+    var h: i64 = w_get(state, 7)
+    var r: i64 = 0
+    for r < 64 {
+        const t1 = u32_add(u32_add(h, sha256_bsig1(e)), u32_add(sha256_ch(e, f, g), u32_add(sha256_k(r), w_get(w, r))))
+        const t2 = u32_add(sha256_bsig0(a), sha256_maj(a, b, c))
+        h = g
+        g = f
+        f = e
+        e = u32_add(d, t1)
+        d = c
+        c = b
+        b = a
+        a = u32_add(t1, t2)
+        r = r + 1
+    }
+    w_set(state, 0, u32_add(w_get(state, 0), a))
+    w_set(state, 1, u32_add(w_get(state, 1), b))
+    w_set(state, 2, u32_add(w_get(state, 2), c))
+    w_set(state, 3, u32_add(w_get(state, 3), d))
+    w_set(state, 4, u32_add(w_get(state, 4), e))
+    w_set(state, 5, u32_add(w_get(state, 5), f))
+    w_set(state, 6, u32_add(w_get(state, 6), g))
+    w_set(state, 7, u32_add(w_get(state, 7), h))
+    free(w)
+}
+
+// SHA-256 over byte buffer, result in out_state (8 words)
+fn sha256_buf(buf_data: i64, data_len: i64, out_state: i64) void {
+    w_set(out_state, 0, 1779033703)
+    w_set(out_state, 1, 3144134277)
+    w_set(out_state, 2, 1013904242)
+    w_set(out_state, 3, 2773480762)
+    w_set(out_state, 4, 1359893119)
+    w_set(out_state, 5, 2600822924)
+    w_set(out_state, 6, 528734635)
+    w_set(out_state, 7, 1541459225)
+    var padded_len = data_len + 1 + 8
+    const rem = padded_len - ((padded_len / 64) * 64)
+    if rem != 0 {
+        padded_len = padded_len + (64 - rem)
+    }
+    const pbuf = calloc(padded_len, 8)
+    var i: i64 = 0
+    for i < data_len {
+        w_set(pbuf, i, w_get(buf_data, i))
+        i = i + 1
+    }
+    w_set(pbuf, data_len, 128)
+    const bit_len = data_len * 8
+    w_set(pbuf, padded_len - 8, (bit_len >> 56) & 255)
+    w_set(pbuf, padded_len - 7, (bit_len >> 48) & 255)
+    w_set(pbuf, padded_len - 6, (bit_len >> 40) & 255)
+    w_set(pbuf, padded_len - 5, (bit_len >> 32) & 255)
+    w_set(pbuf, padded_len - 4, (bit_len >> 24) & 255)
+    w_set(pbuf, padded_len - 3, (bit_len >> 16) & 255)
+    w_set(pbuf, padded_len - 2, (bit_len >> 8) & 255)
+    w_set(pbuf, padded_len - 1, bit_len & 255)
+    var block: i64 = 0
+    for block < padded_len {
+        sha256_block(out_state, pbuf, block)
+        block = block + 64
+    }
+    free(pbuf)
+}
+
+// ===========================================================================
+// HMAC-SHA256
+// ===========================================================================
+
+const BLOCK_SIZE: i64 = 64
+const DIGEST_SIZE: i64 = 32
+
+// HMAC-SHA256: result stored as 32 raw bytes in out_buf
+fn hmac_sha256(key_buf: i64, key_len: i64, msg_buf: i64, msg_len: i64, out_buf: i64) void {
+    const k_prime = calloc(BLOCK_SIZE, 8)
+    if key_len > BLOCK_SIZE {
+        const key_state = calloc(8, 8)
+        sha256_buf(key_buf, key_len, key_state)
+        var wi: i64 = 0
+        for wi < 8 {
+            const word = w_get(key_state, wi)
+            w_set(k_prime, wi * 4, (word >> 24) & 255)
+            w_set(k_prime, wi * 4 + 1, (word >> 16) & 255)
+            w_set(k_prime, wi * 4 + 2, (word >> 8) & 255)
+            w_set(k_prime, wi * 4 + 3, word & 255)
+            wi = wi + 1
+        }
+        free(key_state)
+    } else {
+        var i: i64 = 0
+        for i < key_len {
+            w_set(k_prime, i, w_get(key_buf, i))
+            i = i + 1
+        }
+    }
+    // Inner hash: H((K' XOR ipad) || msg)
+    const inner_len = BLOCK_SIZE + msg_len
+    const inner_buf = calloc(inner_len, 8)
+    var i: i64 = 0
+    for i < BLOCK_SIZE {
+        w_set(inner_buf, i, (w_get(k_prime, i) ^ 54) & 255)
+        i = i + 1
+    }
+    i = 0
+    for i < msg_len {
+        w_set(inner_buf, BLOCK_SIZE + i, w_get(msg_buf, i))
+        i = i + 1
+    }
+    const inner_state = calloc(8, 8)
+    sha256_buf(inner_buf, inner_len, inner_state)
+    free(inner_buf)
+    // Outer hash: H((K' XOR opad) || inner_digest)
+    const outer_len = BLOCK_SIZE + DIGEST_SIZE
+    const outer_buf = calloc(outer_len, 8)
+    i = 0
+    for i < BLOCK_SIZE {
+        w_set(outer_buf, i, (w_get(k_prime, i) ^ 92) & 255)
+        i = i + 1
+    }
+    var wi: i64 = 0
+    for wi < 8 {
+        const word = w_get(inner_state, wi)
+        w_set(outer_buf, BLOCK_SIZE + wi * 4, (word >> 24) & 255)
+        w_set(outer_buf, BLOCK_SIZE + wi * 4 + 1, (word >> 16) & 255)
+        w_set(outer_buf, BLOCK_SIZE + wi * 4 + 2, (word >> 8) & 255)
+        w_set(outer_buf, BLOCK_SIZE + wi * 4 + 3, word & 255)
+        wi = wi + 1
+    }
+    const outer_state = calloc(8, 8)
+    sha256_buf(outer_buf, outer_len, outer_state)
+    free(outer_buf)
+    free(inner_state)
+    free(k_prime)
+    // Write 32 bytes to out_buf
+    wi = 0
+    for wi < 8 {
+        const word = w_get(outer_state, wi)
+        w_set(out_buf, wi * 4, (word >> 24) & 255)
+        w_set(out_buf, wi * 4 + 1, (word >> 16) & 255)
+        w_set(out_buf, wi * 4 + 2, (word >> 8) & 255)
+        w_set(out_buf, wi * 4 + 3, word & 255)
+        wi = wi + 1
+    }
+    free(outer_state)
+}
+
+// ===========================================================================
+// HKDF (RFC 5869)
+// ===========================================================================
+
+// HKDF-Extract: PRK = HMAC-Hash(salt, IKM)
+// If salt is empty (salt_len == 0), uses HashLen zeros as salt.
+fn hkdf_extract(salt_buf: i64, salt_len: i64, ikm_buf: i64, ikm_len: i64, prk_out: i64) void {
+    if salt_len == 0 {
+        // Use 32 zero bytes as salt
+        const zero_salt = calloc(DIGEST_SIZE, 8)
+        hmac_sha256(zero_salt, DIGEST_SIZE, ikm_buf, ikm_len, prk_out)
+        free(zero_salt)
+    } else {
+        hmac_sha256(salt_buf, salt_len, ikm_buf, ikm_len, prk_out)
+    }
+}
+
+// HKDF-Expand: OKM = T(1) || T(2) || ... || T(N), truncated to length
+// T(i) = HMAC-Hash(PRK, T(i-1) || info || i)
+fn hkdf_expand(prk_buf: i64, info_buf: i64, info_len: i64, length: i64, okm_out: i64) void {
+    const n = (length + DIGEST_SIZE - 1) / DIGEST_SIZE
+    // T(i-1) is 32 bytes (0 for first iteration)
+    const t_prev = calloc(DIGEST_SIZE, 8)
+    var t_prev_len: i64 = 0
+    var offset: i64 = 0
+    var iter: i64 = 1
+    for iter <= n {
+        // Build input: T(i-1) || info || iter_byte
+        const input_len = t_prev_len + info_len + 1
+        const input_buf = calloc(input_len, 8)
+        // Copy T(i-1)
+        var j: i64 = 0
+        for j < t_prev_len {
+            w_set(input_buf, j, w_get(t_prev, j))
+            j = j + 1
+        }
+        // Copy info
+        j = 0
+        for j < info_len {
+            w_set(input_buf, t_prev_len + j, w_get(info_buf, j))
+            j = j + 1
+        }
+        // Append counter byte
+        w_set(input_buf, t_prev_len + info_len, iter & 255)
+        // T(i) = HMAC(PRK, input)
+        const t_cur = calloc(DIGEST_SIZE, 8)
+        hmac_sha256(prk_buf, DIGEST_SIZE, input_buf, input_len, t_cur)
+        free(input_buf)
+        // Copy to output (may be partial for last block)
+        var remaining = length - offset
+        if remaining > DIGEST_SIZE {
+            remaining = DIGEST_SIZE
+        }
+        j = 0
+        for j < remaining {
+            w_set(okm_out, offset + j, w_get(t_cur, j))
+            j = j + 1
+        }
+        // Save T(i) as T(i-1) for next iteration
+        j = 0
+        for j < DIGEST_SIZE {
+            w_set(t_prev, j, w_get(t_cur, j))
+            j = j + 1
+        }
+        free(t_cur)
+        t_prev_len = DIGEST_SIZE
+        offset = offset + remaining
+        iter = iter + 1
+    }
+    free(t_prev)
+}
+
+// ===========================================================================
+// Hex output
+// ===========================================================================
+
+fn hex_nibble(n: i64) string {
+    if n == 0 { return "0" }
+    if n == 1 { return "1" }
+    if n == 2 { return "2" }
+    if n == 3 { return "3" }
+    if n == 4 { return "4" }
+    if n == 5 { return "5" }
+    if n == 6 { return "6" }
+    if n == 7 { return "7" }
+    if n == 8 { return "8" }
+    if n == 9 { return "9" }
+    if n == 10 { return "a" }
+    if n == 11 { return "b" }
+    if n == 12 { return "c" }
+    if n == 13 { return "d" }
+    if n == 14 { return "e" }
+    if n == 15 { return "f" }
+    return "?"
+}
+
+fn bytes_to_hex(buf: i64, len: i64) string {
+    var result: string = ""
+    var i: i64 = 0
+    for i < len {
+        const b = w_get(buf, i) & 255
+        const hi = (b >> 4) & 15
+        const lo = b & 15
+        result = str_cat(result, str_cat(hex_nibble(hi), hex_nibble(lo)))
+        i = i + 1
+    }
+    return result
+}
+
+// ===========================================================================
+// Tests
+// ===========================================================================
+
+pub fn main() i64 {
+    println("=== hkdf-sha256 ===")
+
+    // RFC 5869 Test Case 1
+    // IKM = 0x0b * 22, Salt = 0x000102...0c (13 bytes), Info = 0xf0f1...f9 (10 bytes)
+    const ikm1_len: i64 = 22
+    const ikm1 = calloc(ikm1_len, 8)
+    var i: i64 = 0
+    for i < ikm1_len {
+        w_set(ikm1, i, 11)
+        i = i + 1
+    }
+    const salt1_len: i64 = 13
+    const salt1 = calloc(salt1_len, 8)
+    i = 0
+    for i < salt1_len {
+        w_set(salt1, i, i)
+        i = i + 1
+    }
+    const info1_len: i64 = 10
+    const info1 = calloc(info1_len, 8)
+    i = 0
+    for i < info1_len {
+        w_set(info1, i, 240 + i)
+        i = i + 1
+    }
+
+    // Extract
+    const prk1 = calloc(DIGEST_SIZE, 8)
+    hkdf_extract(salt1, salt1_len, ikm1, ikm1_len, prk1)
+    println(str_cat("prk1=", bytes_to_hex(prk1, DIGEST_SIZE)))
+
+    // Expand
+    const okm1_len: i64 = 42
+    const okm1 = calloc(okm1_len, 8)
+    hkdf_expand(prk1, info1, info1_len, okm1_len, okm1)
+    println(str_cat("okm1=", bytes_to_hex(okm1, okm1_len)))
+    free(ikm1)
+    free(salt1)
+    free(info1)
+    free(prk1)
+    free(okm1)
+
+    // RFC 5869 Test Case 3
+    // IKM = 0x0b * 22, Salt = "" (empty), Info = "" (empty), L = 42
+    const ikm3_len: i64 = 22
+    const ikm3 = calloc(ikm3_len, 8)
+    i = 0
+    for i < ikm3_len {
+        w_set(ikm3, i, 11)
+        i = i + 1
+    }
+
+    // Extract with empty salt (uses 32 zero bytes internally)
+    const prk3 = calloc(DIGEST_SIZE, 8)
+    hkdf_extract(0, 0, ikm3, ikm3_len, prk3)
+    println(str_cat("prk3=", bytes_to_hex(prk3, DIGEST_SIZE)))
+
+    // Expand with empty info
+    const okm3_len: i64 = 42
+    const okm3 = calloc(okm3_len, 8)
+    hkdf_expand(prk3, 0, 0, okm3_len, okm3)
+    println(str_cat("okm3=", bytes_to_hex(okm3, okm3_len)))
+    free(ikm3)
+    free(prk3)
+    free(okm3)
+
+    println("PASS")
+    return 0
+}
