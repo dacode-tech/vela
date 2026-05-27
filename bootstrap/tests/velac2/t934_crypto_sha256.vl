@@ -12,6 +12,12 @@
 // EXPECT: empty=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 // EXPECT: abc=ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
 // EXPECT: long=248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1
+// EXPECT: a=ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb
+// EXPECT: ab=fb8e20fc2e4c3f248c60c39bd652f3c1347298bb977b8b4d5903b85055620603
+// EXPECT: alpha=71c480df93d6ae2f1efad1447c66c9525e316218cf51fc8d9ed832f2daf18b73
+// EXPECT: 55b=f34d5a0f80c0cbf84c8c0b90218c22637abd199965249da736a20143c8c9c9d9
+// EXPECT: 56b=83aa034bda83e458a0dc9cbce0d4e354716aa0ff770ed37ac0ed2b292052e4af
+// EXPECT: 64b=9674d9e078535b7cec43284387a6ee39956188e735a85452b0050b55341cda56
 // EXPECT: PASS
 
 fn __vela_string_concat(a: string, b: string) string
@@ -366,6 +372,31 @@ pub fn main() i64 {
     // Test vector 3: 448-bit message (56 bytes)
     const h3 = sha256("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")
     println(str_cat("long=", h3))
+
+    // Test vector 4: single char "a" (from Go crypto/sha256 golden)
+    const h4 = sha256("a")
+    println(str_cat("a=", h4))
+
+    // Test vector 5: "ab"
+    const h5 = sha256("ab")
+    println(str_cat("ab=", h5))
+
+    // Test vector 6: full lowercase alphabet
+    const h6 = sha256("abcdefghijklmnopqrstuvwxyz")
+    println(str_cat("alpha=", h6))
+
+    // Padding edge cases:
+    // 55 bytes — fits in one block with 0x80 + 8-byte length (55+1+8=64)
+    const h7 = sha256("0123456789012345678901234567890123456789012345678901234")
+    println(str_cat("55b=", h7))
+
+    // 56 bytes — requires second block (56+1+8=65 > 64)
+    const h8 = sha256("01234567890123456789012345678901234567890123456789012345")
+    println(str_cat("56b=", h8))
+
+    // 64 bytes — exactly one block, padding is entire new block
+    const h9 = sha256("0123456789012345678901234567890123456789012345678901234567890123")
+    println(str_cat("64b=", h9))
 
     println("PASS")
     return 0

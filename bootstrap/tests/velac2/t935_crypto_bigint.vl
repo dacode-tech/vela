@@ -1,0 +1,728 @@
+// t935_crypto_bigint.vl — Multi-precision integer arithmetic.
+//
+// Implements big integers as arrays of 32-bit limbs (stored in i64).
+// Base 2^32 representation, little-endian limb order (limb 0 = least significant).
+// Essential for RSA and ECC cryptography.
+//
+// Test vectors from Go math/big test suite.
+//
+// EXPECT: === bigint_basic ===
+// EXPECT: zero=0
+// EXPECT: one=1
+// EXPECT: max32=ffffffff
+// EXPECT: 2pow32=100000000
+// EXPECT: === bigint_add ===
+// EXPECT: 0+0=0
+// EXPECT: 1+0=1
+// EXPECT: 1+1=2
+// EXPECT: ff+1=100
+// EXPECT: ffffffff+1=100000000
+// EXPECT: large_add=1000000000000000000000000
+// EXPECT: === bigint_sub ===
+// EXPECT: 1-0=1
+// EXPECT: 2-1=1
+// EXPECT: 100-1=ff
+// EXPECT: 100000000-1=ffffffff
+// EXPECT: === bigint_mul ===
+// EXPECT: 0*1=0
+// EXPECT: 1*1=1
+// EXPECT: ff*ff=fe01
+// EXPECT: ffff*ffff=fffe0001
+// EXPECT: ffffffff*ffffffff=fffffffe00000001
+// EXPECT: 12345678*9abcdef0=b00ea4e242d2080
+// EXPECT: === bigint_cmp ===
+// EXPECT: cmp(0,0)=0
+// EXPECT: cmp(1,0)=1
+// EXPECT: cmp(0,1)=-1
+// EXPECT: cmp(ff,ff)=0
+// EXPECT: cmp(100,ff)=1
+// EXPECT: cmp(ff,100)=-1
+// EXPECT: === bigint_shift ===
+// EXPECT: 1<<1=2
+// EXPECT: 1<<32=100000000
+// EXPECT: ff<<8=ff00
+// EXPECT: 100000000>>32=1
+// EXPECT: ff00>>8=ff
+// EXPECT: === bigint_modexp ===
+// EXPECT: 2^10 mod 1000=24
+// EXPECT: 375^249 mod 388=175
+// EXPECT: 5^7 mod 72=5
+// EXPECT: 2^32 mod 65537=1
+// EXPECT: PASS
+
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: i64) string
+fn println(s: string) void
+fn calloc(n: i64, size: i64) i64
+fn free(p: i64) void
+fn __vela_atomic_load_u64(ptr: i64, ord: i64) i64
+fn __vela_atomic_store_u64(ptr: i64, val: i64, ord: i64) void
+
+fn str_cat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+fn i2s(n: i64) string {
+    return __vela_i64_to_string(n)
+}
+
+// ===========================================================================
+// BigInt representation:
+//   - buf: pointer to calloc'd array of i64 values (each holds one 32-bit limb)
+//   - len: number of limbs (in first slot: buf[0] = len, buf[1..len] = limbs)
+//   Header layout: [len, limb0, limb1, ..., limb_{len-1}]
+//   limb0 = least significant
+// ===========================================================================
+
+const MASK32: i64 = 4294967295
+const BASE: i64 = 4294967296
+
+fn w_get(buf: i64, idx: i64) i64 {
+    return __vela_atomic_load_u64(buf + idx * 8, 0)
+}
+
+fn w_set(buf: i64, idx: i64, val: i64) void {
+    __vela_atomic_store_u64(buf + idx * 8, val, 0)
+}
+
+// Maximum limbs we support (enough for 2048-bit numbers)
+const MAX_LIMBS: i64 = 64
+
+// Create a bigint with value 0
+fn bi_zero() i64 {
+    const buf = calloc(MAX_LIMBS + 1, 8)
+    w_set(buf, 0, 0)
+    return buf
+}
+
+// Create a bigint from a single i64 value (up to 64 bits)
+fn bi_from_i64(val: i64) i64 {
+    const buf = calloc(MAX_LIMBS + 1, 8)
+    if val == 0 {
+        w_set(buf, 0, 0)
+        return buf
+    }
+    const lo = val & MASK32
+    const hi = (val >> 32) & MASK32
+    if hi == 0 {
+        w_set(buf, 0, 1)
+        w_set(buf, 1, lo)
+    } else {
+        w_set(buf, 0, 2)
+        w_set(buf, 1, lo)
+        w_set(buf, 2, hi)
+    }
+    return buf
+}
+
+// Get length (number of limbs)
+fn bi_len(a: i64) i64 {
+    return w_get(a, 0)
+}
+
+// Get limb at index (0-based, limb 0 = least significant)
+fn bi_limb(a: i64, idx: i64) i64 {
+    if idx >= bi_len(a) { return 0 }
+    return w_get(a, idx + 1)
+}
+
+// Set limb at index
+fn bi_set_limb(a: i64, idx: i64, val: i64) void {
+    w_set(a, idx + 1, val)
+}
+
+// Set length
+fn bi_set_len(a: i64, len: i64) void {
+    w_set(a, 0, len)
+}
+
+// Normalize: remove leading zero limbs
+fn bi_normalize(a: i64) void {
+    var len = bi_len(a)
+    for len > 0 {
+        if bi_limb(a, len - 1) != 0 {
+            bi_set_len(a, len)
+            return
+        }
+        len = len - 1
+    }
+    bi_set_len(a, 0)
+}
+
+// Copy a into dst
+fn bi_copy(dst: i64, src: i64) void {
+    const len = bi_len(src)
+    bi_set_len(dst, len)
+    var i: i64 = 0
+    for i < len {
+        bi_set_limb(dst, i, bi_limb(src, i))
+        i = i + 1
+    }
+}
+
+// ===========================================================================
+// Comparison
+// ===========================================================================
+
+// Returns 1 if a > b, -1 if a < b, 0 if equal
+fn bi_cmp(a: i64, b: i64) i64 {
+    const la = bi_len(a)
+    const lb = bi_len(b)
+    if la > lb { return 1 }
+    if la < lb { return 0 - 1 }
+    // Same length — compare from most significant limb
+    var i = la - 1
+    for i >= 0 {
+        const al = bi_limb(a, i)
+        const bl = bi_limb(b, i)
+        if al > bl { return 1 }
+        if al < bl { return 0 - 1 }
+        i = i - 1
+    }
+    return 0
+}
+
+// ===========================================================================
+// Addition: c = a + b
+// ===========================================================================
+
+fn bi_add(c: i64, a: i64, b: i64) void {
+    const la = bi_len(a)
+    const lb = bi_len(b)
+    var max_len = la
+    if lb > max_len { max_len = lb }
+
+    var carry: i64 = 0
+    var i: i64 = 0
+    for i < max_len {
+        const sum = bi_limb(a, i) + bi_limb(b, i) + carry
+        bi_set_limb(c, i, sum & MASK32)
+        carry = sum >> 32
+        i = i + 1
+    }
+    if carry != 0 {
+        bi_set_limb(c, max_len, carry)
+        bi_set_len(c, max_len + 1)
+    } else {
+        bi_set_len(c, max_len)
+    }
+    bi_normalize(c)
+}
+
+// ===========================================================================
+// Subtraction: c = a - b (assumes a >= b)
+// ===========================================================================
+
+fn bi_sub(c: i64, a: i64, b: i64) void {
+    const la = bi_len(a)
+    var borrow: i64 = 0
+    var i: i64 = 0
+    for i < la {
+        const diff = bi_limb(a, i) - bi_limb(b, i) - borrow
+        if diff < 0 {
+            bi_set_limb(c, i, (diff + BASE) & MASK32)
+            borrow = 1
+        } else {
+            bi_set_limb(c, i, diff & MASK32)
+            borrow = 0
+        }
+        i = i + 1
+    }
+    bi_set_len(c, la)
+    bi_normalize(c)
+}
+
+// ===========================================================================
+// Multiplication: c = a * b (schoolbook)
+// ===========================================================================
+
+fn bi_mul(c: i64, a: i64, b: i64) void {
+    const la = bi_len(a)
+    const lb = bi_len(b)
+    if la == 0 {
+        bi_set_len(c, 0)
+        return
+    }
+    if lb == 0 {
+        bi_set_len(c, 0)
+        return
+    }
+
+    const result_len = la + lb
+    // Clear result area
+    var k: i64 = 0
+    for k < result_len {
+        bi_set_limb(c, k, 0)
+        k = k + 1
+    }
+    bi_set_len(c, result_len)
+
+    var i: i64 = 0
+    for i < la {
+        var carry: i64 = 0
+        var j: i64 = 0
+        for j < lb {
+            const cur = bi_limb(c, i + j) + bi_limb(a, i) * bi_limb(b, j) + carry
+            bi_set_limb(c, i + j, cur & MASK32)
+            carry = cur >> 32
+            j = j + 1
+        }
+        if carry != 0 {
+            bi_set_limb(c, i + lb, bi_limb(c, i + lb) + carry)
+        }
+        i = i + 1
+    }
+    bi_normalize(c)
+}
+
+// ===========================================================================
+// Left shift: c = a << n (bit shift)
+// ===========================================================================
+
+fn bi_shl(c: i64, a: i64, n: i64) void {
+    const la = bi_len(a)
+    if la == 0 {
+        bi_set_len(c, 0)
+        return
+    }
+
+    const word_shift = n / 32
+    const bit_shift = n - (word_shift * 32)
+
+    const new_len = la + word_shift + 1
+    // Clear
+    var k: i64 = 0
+    for k < new_len {
+        bi_set_limb(c, k, 0)
+        k = k + 1
+    }
+
+    var i: i64 = 0
+    var carry: i64 = 0
+    for i < la {
+        const val = bi_limb(a, i)
+        const shifted = (val << bit_shift) | carry
+        bi_set_limb(c, i + word_shift, shifted & MASK32)
+        carry = shifted >> 32
+        i = i + 1
+    }
+    if carry != 0 {
+        bi_set_limb(c, la + word_shift, carry & MASK32)
+    }
+    bi_set_len(c, new_len)
+    bi_normalize(c)
+}
+
+// ===========================================================================
+// Right shift: c = a >> n (bit shift)
+// ===========================================================================
+
+fn bi_shr(c: i64, a: i64, n: i64) void {
+    const la = bi_len(a)
+    const word_shift = n / 32
+    const bit_shift = n - (word_shift * 32)
+
+    if word_shift >= la {
+        bi_set_len(c, 0)
+        return
+    }
+
+    const new_len = la - word_shift
+    var i: i64 = 0
+    for i < new_len {
+        const cur = bi_limb(a, i + word_shift)
+        const next_val = bi_limb(a, i + word_shift + 1)
+        var shifted = cur >> bit_shift
+        if bit_shift > 0 {
+            shifted = shifted | ((next_val << (32 - bit_shift)) & MASK32)
+        }
+        bi_set_limb(c, i, shifted & MASK32)
+        i = i + 1
+    }
+    bi_set_len(c, new_len)
+    bi_normalize(c)
+}
+
+// ===========================================================================
+// Division: q = a / b, r = a mod b (long division, single-limb divisor)
+// For general division, we use repeated subtraction for small values
+// ===========================================================================
+
+// Single-limb division: q = a / d, returns remainder
+fn bi_div_limb(q: i64, a: i64, d: i64) i64 {
+    const la = bi_len(a)
+    var rem: i64 = 0
+    var i = la - 1
+    for i >= 0 {
+        const cur = rem * BASE + bi_limb(a, i)
+        bi_set_limb(q, i, cur / d)
+        rem = cur - (cur / d) * d
+        i = i - 1
+    }
+    bi_set_len(q, la)
+    bi_normalize(q)
+    return rem
+}
+
+// General modulus: r = a mod m (using repeated subtraction for correctness)
+// For large numbers this is slow but correct — used in modexp
+fn bi_mod(r: i64, a: i64, m: i64) void {
+    bi_copy(r, a)
+    // If a < m, done
+    if bi_cmp(r, m) < 0 { return }
+
+    // Trial subtraction approach with shift optimization
+    const tmp = bi_zero()
+    const shift_m = bi_zero()
+
+    // Find how much to shift m to align with a
+    var shift: i64 = (bi_len(r) - bi_len(m)) * 32
+    bi_shl(shift_m, m, shift)
+    if bi_cmp(shift_m, r) > 0 {
+        shift = shift - 32
+        if shift < 0 { shift = 0 }
+        bi_shl(shift_m, m, shift)
+    }
+
+    for shift >= 0 {
+        bi_shl(shift_m, m, shift)
+        for bi_cmp(r, shift_m) >= 0 {
+            bi_sub(tmp, r, shift_m)
+            bi_copy(r, tmp)
+        }
+        shift = shift - 1
+    }
+
+    free(tmp)
+    free(shift_m)
+}
+
+// ===========================================================================
+// Modular Exponentiation: result = base^exp mod m (binary method)
+// ===========================================================================
+
+fn bi_modexp(result: i64, base_val: i64, exp_val: i64, m: i64) void {
+    // result = 1
+    bi_set_len(result, 1)
+    bi_set_limb(result, 0, 1)
+
+    const cur_base = bi_zero()
+    const tmp = bi_zero()
+    const tmp2 = bi_zero()
+    const exp_copy = bi_zero()
+
+    // cur_base = base mod m
+    bi_mod(cur_base, base_val, m)
+
+    // Copy exp for shifting
+    bi_copy(exp_copy, exp_val)
+
+    // Binary exponentiation: scan bits of exp from LSB
+    for bi_len(exp_copy) > 0 {
+        // If lowest bit set: result = (result * cur_base) mod m
+        const low_limb = bi_limb(exp_copy, 0)
+        if (low_limb & 1) != 0 {
+            bi_mul(tmp, result, cur_base)
+            bi_mod(result, tmp, m)
+        }
+
+        // cur_base = (cur_base * cur_base) mod m
+        bi_mul(tmp, cur_base, cur_base)
+        bi_mod(cur_base, tmp, m)
+
+        // exp >>= 1
+        bi_shr(tmp2, exp_copy, 1)
+        bi_copy(exp_copy, tmp2)
+    }
+
+    free(cur_base)
+    free(tmp)
+    free(tmp2)
+    free(exp_copy)
+}
+
+// ===========================================================================
+// Hex output for bigints
+// ===========================================================================
+
+fn hex_nibble(n: i64) string {
+    if n == 0 { return "0" }
+    if n == 1 { return "1" }
+    if n == 2 { return "2" }
+    if n == 3 { return "3" }
+    if n == 4 { return "4" }
+    if n == 5 { return "5" }
+    if n == 6 { return "6" }
+    if n == 7 { return "7" }
+    if n == 8 { return "8" }
+    if n == 9 { return "9" }
+    if n == 10 { return "a" }
+    if n == 11 { return "b" }
+    if n == 12 { return "c" }
+    if n == 13 { return "d" }
+    if n == 14 { return "e" }
+    if n == 15 { return "f" }
+    return "?"
+}
+
+fn bi_to_hex(a: i64) string {
+    const len = bi_len(a)
+    if len == 0 { return "0" }
+
+    var result: string = ""
+    var started: i64 = 0
+    var i = len - 1
+    for i >= 0 {
+        const limb = bi_limb(a, i)
+        // Each limb is 8 hex digits
+        var j: i64 = 7
+        for j >= 0 {
+            const nibble = (limb >> (j * 4)) & 15
+            if nibble != 0 { started = 1 }
+            if started != 0 {
+                result = str_cat(result, hex_nibble(nibble))
+            }
+            j = j - 1
+        }
+        i = i - 1
+    }
+    if started == 0 { return "0" }
+    return result
+}
+
+// ===========================================================================
+// Tests
+// ===========================================================================
+
+pub fn main() i64 {
+    const a = bi_zero()
+    const b = bi_zero()
+    const c = bi_zero()
+    const d = bi_zero()
+
+    println("=== bigint_basic ===")
+    println(str_cat("zero=", bi_to_hex(a)))
+
+    bi_set_len(b, 1)
+    bi_set_limb(b, 0, 1)
+    println(str_cat("one=", bi_to_hex(b)))
+
+    bi_set_limb(b, 0, MASK32)
+    println(str_cat("max32=", bi_to_hex(b)))
+
+    bi_set_len(b, 2)
+    bi_set_limb(b, 0, 0)
+    bi_set_limb(b, 1, 1)
+    println(str_cat("2pow32=", bi_to_hex(b)))
+
+    println("=== bigint_add ===")
+    // 0 + 0 = 0
+    bi_set_len(a, 0)
+    bi_set_len(b, 0)
+    bi_add(c, a, b)
+    println(str_cat("0+0=", bi_to_hex(c)))
+
+    // 1 + 0 = 1
+    bi_set_len(a, 1)
+    bi_set_limb(a, 0, 1)
+    bi_set_len(b, 0)
+    bi_add(c, a, b)
+    println(str_cat("1+0=", bi_to_hex(c)))
+
+    // 1 + 1 = 2
+    bi_set_len(b, 1)
+    bi_set_limb(b, 0, 1)
+    bi_add(c, a, b)
+    println(str_cat("1+1=", bi_to_hex(c)))
+
+    // 0xFF + 1 = 0x100
+    bi_set_limb(a, 0, 255)
+    bi_set_limb(b, 0, 1)
+    bi_add(c, a, b)
+    println(str_cat("ff+1=", bi_to_hex(c)))
+
+    // 0xFFFFFFFF + 1 = 0x100000000 (carry into next limb)
+    bi_set_limb(a, 0, MASK32)
+    bi_add(c, a, b)
+    println(str_cat("ffffffff+1=", bi_to_hex(c)))
+
+    // 0x800000000000000000000000 + 0x800000000000000000000000 = 0x1000000000000000000000000
+    bi_set_len(a, 3)
+    bi_set_limb(a, 0, 0)
+    bi_set_limb(a, 1, 0)
+    bi_set_limb(a, 2, 2147483648)
+    bi_add(c, a, a)
+    println(str_cat("large_add=", bi_to_hex(c)))
+
+    println("=== bigint_sub ===")
+    // 1 - 0 = 1
+    bi_set_len(a, 1)
+    bi_set_limb(a, 0, 1)
+    bi_set_len(b, 0)
+    bi_sub(c, a, b)
+    println(str_cat("1-0=", bi_to_hex(c)))
+
+    // 2 - 1 = 1
+    bi_set_limb(a, 0, 2)
+    bi_set_len(b, 1)
+    bi_set_limb(b, 0, 1)
+    bi_sub(c, a, b)
+    println(str_cat("2-1=", bi_to_hex(c)))
+
+    // 0x100 - 1 = 0xFF (borrow)
+    bi_set_limb(a, 0, 256)
+    bi_sub(c, a, b)
+    println(str_cat("100-1=", bi_to_hex(c)))
+
+    // 0x100000000 - 1 = 0xFFFFFFFF (borrow across limb)
+    bi_set_len(a, 2)
+    bi_set_limb(a, 0, 0)
+    bi_set_limb(a, 1, 1)
+    bi_set_len(b, 1)
+    bi_set_limb(b, 0, 1)
+    bi_sub(c, a, b)
+    println(str_cat("100000000-1=", bi_to_hex(c)))
+
+    println("=== bigint_mul ===")
+    // 0 * 1 = 0
+    bi_set_len(a, 0)
+    bi_set_len(b, 1)
+    bi_set_limb(b, 0, 1)
+    bi_mul(c, a, b)
+    println(str_cat("0*1=", bi_to_hex(c)))
+
+    // 1 * 1 = 1
+    bi_set_len(a, 1)
+    bi_set_limb(a, 0, 1)
+    bi_mul(c, a, b)
+    println(str_cat("1*1=", bi_to_hex(c)))
+
+    // 0xFF * 0xFF = 0xFE01
+    bi_set_limb(a, 0, 255)
+    bi_set_limb(b, 0, 255)
+    bi_mul(c, a, b)
+    println(str_cat("ff*ff=", bi_to_hex(c)))
+
+    // 0xFFFF * 0xFFFF = 0xFFFE0001
+    bi_set_limb(a, 0, 65535)
+    bi_set_limb(b, 0, 65535)
+    bi_mul(c, a, b)
+    println(str_cat("ffff*ffff=", bi_to_hex(c)))
+
+    // 0xFFFFFFFF * 0xFFFFFFFF = 0xFFFFFFFE00000001
+    bi_set_limb(a, 0, MASK32)
+    bi_set_limb(b, 0, MASK32)
+    bi_mul(c, a, b)
+    println(str_cat("ffffffff*ffffffff=", bi_to_hex(c)))
+
+    // 0x12345678 * 0x9ABCDEF0 = 0xB00EA4E242D208
+    bi_set_limb(a, 0, 305419896)
+    bi_set_limb(b, 0, 2596069104)
+    bi_mul(c, a, b)
+    println(str_cat("12345678*9abcdef0=", bi_to_hex(c)))
+
+    println("=== bigint_cmp ===")
+    bi_set_len(a, 0)
+    bi_set_len(b, 0)
+    println(str_cat("cmp(0,0)=", i2s(bi_cmp(a, b))))
+
+    bi_set_len(a, 1)
+    bi_set_limb(a, 0, 1)
+    println(str_cat("cmp(1,0)=", i2s(bi_cmp(a, b))))
+
+    bi_set_len(a, 0)
+    bi_set_len(b, 1)
+    bi_set_limb(b, 0, 1)
+    println(str_cat("cmp(0,1)=", i2s(bi_cmp(a, b))))
+
+    bi_set_len(a, 1)
+    bi_set_limb(a, 0, 255)
+    bi_set_limb(b, 0, 255)
+    println(str_cat("cmp(ff,ff)=", i2s(bi_cmp(a, b))))
+
+    bi_set_limb(a, 0, 256)
+    println(str_cat("cmp(100,ff)=", i2s(bi_cmp(a, b))))
+
+    bi_set_limb(a, 0, 255)
+    bi_set_limb(b, 0, 256)
+    println(str_cat("cmp(ff,100)=", i2s(bi_cmp(a, b))))
+
+    println("=== bigint_shift ===")
+    // 1 << 1 = 2
+    bi_set_len(a, 1)
+    bi_set_limb(a, 0, 1)
+    bi_shl(c, a, 1)
+    println(str_cat("1<<1=", bi_to_hex(c)))
+
+    // 1 << 32 = 0x100000000
+    bi_shl(c, a, 32)
+    println(str_cat("1<<32=", bi_to_hex(c)))
+
+    // 0xFF << 8 = 0xFF00
+    bi_set_limb(a, 0, 255)
+    bi_shl(c, a, 8)
+    println(str_cat("ff<<8=", bi_to_hex(c)))
+
+    // 0x100000000 >> 32 = 1
+    bi_set_len(a, 2)
+    bi_set_limb(a, 0, 0)
+    bi_set_limb(a, 1, 1)
+    bi_shr(c, a, 32)
+    println(str_cat("100000000>>32=", bi_to_hex(c)))
+
+    // 0xFF00 >> 8 = 0xFF
+    bi_set_len(a, 1)
+    bi_set_limb(a, 0, 65280)
+    bi_shr(c, a, 8)
+    println(str_cat("ff00>>8=", bi_to_hex(c)))
+
+    println("=== bigint_modexp ===")
+    // 2^10 mod 1000 = 1024 mod 1000 = 24
+    const base_v = bi_from_i64(2)
+    const exp_v = bi_from_i64(10)
+    const mod_v = bi_from_i64(1000)
+    bi_modexp(c, base_v, exp_v, mod_v)
+    // Convert to decimal for small numbers
+    const r1 = bi_limb(c, 0)
+    println(str_cat("2^10 mod 1000=", i2s(r1)))
+
+    // 375^249 mod 388 = 175 (from Go expNNTests)
+    free(base_v)
+    free(exp_v)
+    free(mod_v)
+    const base2 = bi_from_i64(375)
+    const exp2 = bi_from_i64(249)
+    const mod2 = bi_from_i64(388)
+    bi_modexp(c, base2, exp2, mod2)
+    println(str_cat("375^249 mod 388=", i2s(bi_limb(c, 0))))
+
+    // 5^7 mod 72 = 78125 mod 72 = 5
+    free(base2)
+    free(exp2)
+    free(mod2)
+    const base3 = bi_from_i64(5)
+    const exp3 = bi_from_i64(7)
+    const mod3 = bi_from_i64(72)
+    bi_modexp(c, base3, exp3, mod3)
+    println(str_cat("5^7 mod 72=", i2s(bi_limb(c, 0))))
+
+    // 2^32 mod 65537 = 1 (Fermat prime: 65537 = 2^16 + 1)
+    free(base3)
+    free(exp3)
+    free(mod3)
+    const base4 = bi_from_i64(2)
+    const exp4 = bi_from_i64(32)
+    const mod4 = bi_from_i64(65537)
+    bi_modexp(c, base4, exp4, mod4)
+    println(str_cat("2^32 mod 65537=", i2s(bi_limb(c, 0))))
+
+    free(base4)
+    free(exp4)
+    free(mod4)
+    free(a)
+    free(b)
+    free(c)
+    free(d)
+
+    println("PASS")
+    return 0
+}
