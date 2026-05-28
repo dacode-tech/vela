@@ -1,0 +1,556 @@
+// t958_crypto_rsa.vl — RSA encrypt/decrypt/sign/verify with PKCS#1 v1.5.
+//
+// Uses 28-bit limbs to avoid overflow in multiplication (max product
+// (2^28-1)^2 ≈ 2^56, well within i64 range). Tests with a 509-bit key.
+//
+// EXPECT: === rsa ===
+// EXPECT: raw_enc_ok=1
+// EXPECT: raw_dec_ok=1
+// EXPECT: sign_verify_ok=1
+// EXPECT: bad_sig_reject=1
+// EXPECT: PASS
+
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: i64) string
+fn println(s: string) void
+fn calloc(n: i64, size: i64) i64
+fn free(p: i64) void
+fn __vela_atomic_load_u64(ptr: i64, ord: i64) i64
+fn __vela_atomic_store_u64(ptr: i64, val: i64, ord: i64) void
+fn __vela_crypto_lshr(x: i64, n: i64) i64
+
+fn str_cat(a: string, b: string) string { return __vela_string_concat(a, b) }
+fn i2s(v: i64) string { return __vela_i64_to_string(v) }
+fn w_get(buf: i64, idx: i64) i64 { return __vela_atomic_load_u64(buf + idx * 8, 0) }
+fn w_set(buf: i64, idx: i64, val: i64) void { __vela_atomic_store_u64(buf + idx * 8, val, 0) }
+
+// ===========================================================================
+// BigInt with 28-bit limbs (overflow-safe for RSA)
+// ===========================================================================
+// Layout: [len (slot 0)] [limb0 (slot 1)] [limb1 (slot 2)] ...
+// Max capacity: 64 limbs = 1792 bits (enough for RSA-1024)
+
+const LIMB_BITS: i64 = 28
+const LIMB_MASK: i64 = 268435455
+
+fn bi_alloc() i64 { return calloc(65, 8) }
+fn bi_len(a: i64) i64 { return w_get(a, 0) }
+fn bi_set_len(a: i64, len: i64) void { w_set(a, 0, len) }
+fn bi_limb(a: i64, idx: i64) i64 { return w_get(a, idx + 1) }
+fn bi_set_limb(a: i64, idx: i64, val: i64) void { w_set(a, idx + 1, val) }
+
+fn bi_normalize(a: i64) void {
+    var len = bi_len(a)
+    for len > 0 {
+        if bi_limb(a, len - 1) != 0 {
+            bi_set_len(a, len)
+            return
+        }
+        len = len - 1
+    }
+    bi_set_len(a, len)
+}
+
+fn bi_copy(dst: i64, src: i64) void {
+    const len = bi_len(src)
+    bi_set_len(dst, len)
+    var i: i64 = 0
+    for i < len {
+        bi_set_limb(dst, i, bi_limb(src, i))
+        i = i + 1
+    }
+}
+
+fn bi_cmp(a: i64, b: i64) i64 {
+    const la = bi_len(a)
+    const lb = bi_len(b)
+    if la > lb { return 1 }
+    if la < lb { return -1 }
+    var i = la - 1
+    for i >= 0 {
+        const av = bi_limb(a, i)
+        const bv = bi_limb(b, i)
+        if av > bv { return 1 }
+        if av < bv { return -1 }
+        i = i - 1
+    }
+    return 0
+}
+
+fn bi_add(c: i64, a: i64, b: i64) void {
+    const la = bi_len(a)
+    const lb = bi_len(b)
+    var max_len = la
+    if lb > la { max_len = lb }
+    var carry: i64 = 0
+    var i: i64 = 0
+    for i < max_len {
+        var av: i64 = 0
+        if i < la { av = bi_limb(a, i) }
+        var bv: i64 = 0
+        if i < lb { bv = bi_limb(b, i) }
+        const sum = av + bv + carry
+        bi_set_limb(c, i, sum & LIMB_MASK)
+        carry = __vela_crypto_lshr(sum, LIMB_BITS)
+        i = i + 1
+    }
+    if carry != 0 {
+        bi_set_limb(c, max_len, carry)
+        bi_set_len(c, max_len + 1)
+    }
+    if carry == 0 {
+        bi_set_len(c, max_len)
+    }
+    bi_normalize(c)
+}
+
+fn bi_sub(c: i64, a: i64, b: i64) void {
+    const la = bi_len(a)
+    const lb = bi_len(b)
+    var borrow: i64 = 0
+    var i: i64 = 0
+    for i < la {
+        var bv: i64 = 0
+        if i < lb { bv = bi_limb(b, i) }
+        const diff = bi_limb(a, i) - bv - borrow
+        if diff < 0 {
+            bi_set_limb(c, i, (diff + (1 << LIMB_BITS)) & LIMB_MASK)
+            borrow = 1
+        }
+        if diff >= 0 {
+            bi_set_limb(c, i, diff & LIMB_MASK)
+            borrow = 0
+        }
+        i = i + 1
+    }
+    bi_set_len(c, la)
+    bi_normalize(c)
+}
+
+fn bi_mul(c: i64, a: i64, b: i64) void {
+    const la = bi_len(a)
+    const lb = bi_len(b)
+    if la == 0 {
+        bi_set_len(c, 0)
+        return
+    }
+    if lb == 0 {
+        bi_set_len(c, 0)
+        return
+    }
+    const result_len = la + lb
+    // Clear result_len + 1 for carry overflow safety
+    var k: i64 = 0
+    for k < result_len + 1 {
+        bi_set_limb(c, k, 0)
+        k = k + 1
+    }
+    bi_set_len(c, result_len + 1)
+    var i: i64 = 0
+    for i < la {
+        var carry: i64 = 0
+        var j: i64 = 0
+        for j < lb {
+            const cur = bi_limb(c, i + j) + bi_limb(a, i) * bi_limb(b, j) + carry
+            bi_set_limb(c, i + j, cur & LIMB_MASK)
+            carry = __vela_crypto_lshr(cur, LIMB_BITS)
+            j = j + 1
+        }
+        // Propagate carry through remaining positions
+        var pos = i + lb
+        for carry != 0 {
+            const sum = bi_limb(c, pos) + carry
+            bi_set_limb(c, pos, sum & LIMB_MASK)
+            carry = __vela_crypto_lshr(sum, LIMB_BITS)
+            pos = pos + 1
+        }
+        i = i + 1
+    }
+    bi_normalize(c)
+}
+
+fn bi_shl(c: i64, a: i64, n: i64) void {
+    const la = bi_len(a)
+    if la == 0 {
+        bi_set_len(c, 0)
+        return
+    }
+    const word_shift = n / LIMB_BITS
+    const bit_shift = n - (word_shift * LIMB_BITS)
+    const new_len = la + word_shift + 1
+    var k: i64 = 0
+    for k < new_len {
+        bi_set_limb(c, k, 0)
+        k = k + 1
+    }
+    var i: i64 = 0
+    for i < la {
+        const val = bi_limb(a, i)
+        const dst = i + word_shift
+        const shifted = val << bit_shift
+        bi_set_limb(c, dst, (bi_limb(c, dst) | (shifted & LIMB_MASK)) & LIMB_MASK)
+        if bit_shift > 0 {
+            bi_set_limb(c, dst + 1, (bi_limb(c, dst + 1) | __vela_crypto_lshr(shifted, LIMB_BITS)) & LIMB_MASK)
+        }
+        i = i + 1
+    }
+    bi_set_len(c, new_len)
+    bi_normalize(c)
+}
+
+fn bi_shr(c: i64, a: i64, n: i64) void {
+    const la = bi_len(a)
+    if la == 0 {
+        bi_set_len(c, 0)
+        return
+    }
+    const word_shift = n / LIMB_BITS
+    const bit_shift = n - (word_shift * LIMB_BITS)
+    if word_shift >= la {
+        bi_set_len(c, 0)
+        return
+    }
+    const new_len = la - word_shift
+    var i: i64 = 0
+    for i < new_len {
+        const src = i + word_shift
+        var val = __vela_crypto_lshr(bi_limb(a, src), bit_shift)
+        if bit_shift > 0 {
+            if (src + 1) < la {
+                val = val | ((bi_limb(a, src + 1) << (LIMB_BITS - bit_shift)) & LIMB_MASK)
+            }
+        }
+        bi_set_limb(c, i, val & LIMB_MASK)
+        i = i + 1
+    }
+    bi_set_len(c, new_len)
+    bi_normalize(c)
+}
+
+// Count total bits in a bigint
+fn bi_bit_len(a: i64) i64 {
+    const la = bi_len(a)
+    if la == 0 { return 0 }
+    var top = bi_limb(a, la - 1)
+    var bits: i64 = 0
+    for top > 0 {
+        bits = bits + 1
+        top = __vela_crypto_lshr(top, 1)
+    }
+    return (la - 1) * LIMB_BITS + bits
+}
+
+// Division: q = a / d (single limb divisor), returns remainder
+fn bi_div_limb(q: i64, a: i64, d: i64) i64 {
+    const la = bi_len(a)
+    var rem: i64 = 0
+    var i = la - 1
+    for i >= 0 {
+        const cur = rem * (1 << LIMB_BITS) + bi_limb(a, i)
+        bi_set_limb(q, i, cur / d)
+        rem = cur - (cur / d) * d
+        i = i - 1
+    }
+    bi_set_len(q, la)
+    bi_normalize(q)
+    return rem
+}
+
+// Modular reduction: r = a mod m (using repeated subtraction with shifts)
+fn bi_mod(r: i64, a: i64, m: i64) void {
+    const tmp = bi_alloc()
+    const shifted_m = bi_alloc()
+    bi_copy(r, a)
+    const a_bits = bi_bit_len(r)
+    const m_bits = bi_bit_len(m)
+    if m_bits == 0 { return }
+    if a_bits < m_bits {
+        free(tmp)
+        free(shifted_m)
+        return
+    }
+    var shift = a_bits - m_bits
+    for shift >= 0 {
+        bi_shl(shifted_m, m, shift)
+        if bi_cmp(r, shifted_m) >= 0 {
+            bi_sub(tmp, r, shifted_m)
+            bi_copy(r, tmp)
+        }
+        shift = shift - 1
+    }
+    free(tmp)
+    free(shifted_m)
+}
+
+// Modular exponentiation: result = base^exp mod m
+fn bi_modexp(result: i64, base_val: i64, exp_val: i64, m: i64) void {
+    bi_set_len(result, 1)
+    bi_set_limb(result, 0, 1)
+    const cur_base = bi_alloc()
+    const tmp = bi_alloc()
+    const tmp2 = bi_alloc()
+    const exp_copy = bi_alloc()
+    bi_mod(cur_base, base_val, m)
+    bi_copy(exp_copy, exp_val)
+    for bi_len(exp_copy) > 0 {
+        const low_limb = bi_limb(exp_copy, 0)
+        if (low_limb & 1) != 0 {
+            bi_mul(tmp, result, cur_base)
+            bi_mod(result, tmp, m)
+        }
+        bi_mul(tmp, cur_base, cur_base)
+        bi_mod(cur_base, tmp, m)
+        bi_shr(tmp2, exp_copy, 1)
+        bi_copy(exp_copy, tmp2)
+    }
+    free(cur_base)
+    free(tmp)
+    free(tmp2)
+    free(exp_copy)
+}
+
+// ===========================================================================
+// RSA operations
+// ===========================================================================
+
+// Raw RSA: out = msg^exp mod n
+fn rsa_raw(out: i64, msg: i64, exp_val: i64, n_val: i64) void {
+    bi_modexp(out, msg, exp_val, n_val)
+}
+
+// ===========================================================================
+// Test key (509-bit RSA, generated with known primes)
+// n = p*q, e = 65537, d = e^-1 mod (p-1)(q-1)
+// ===========================================================================
+
+fn load_n(n_val: i64) void {
+    bi_set_limb(n_val, 0, 19532017)
+    bi_set_limb(n_val, 1, 178920407)
+    bi_set_limb(n_val, 2, 123067351)
+    bi_set_limb(n_val, 3, 238106799)
+    bi_set_limb(n_val, 4, 139805572)
+    bi_set_limb(n_val, 5, 111901951)
+    bi_set_limb(n_val, 6, 215586333)
+    bi_set_limb(n_val, 7, 246231425)
+    bi_set_limb(n_val, 8, 54430609)
+    bi_set_limb(n_val, 9, 92115974)
+    bi_set_limb(n_val, 10, 9721761)
+    bi_set_limb(n_val, 11, 150641666)
+    bi_set_limb(n_val, 12, 113942346)
+    bi_set_limb(n_val, 13, 262040616)
+    bi_set_limb(n_val, 14, 77696493)
+    bi_set_limb(n_val, 15, 204477439)
+    bi_set_limb(n_val, 16, 248947239)
+    bi_set_limb(n_val, 17, 25072292)
+    bi_set_limb(n_val, 18, 21)
+    bi_set_len(n_val, 19)
+}
+
+fn load_e(e_val: i64) void {
+    bi_set_limb(e_val, 0, 65537)
+    bi_set_len(e_val, 1)
+}
+
+fn load_d(d_val: i64) void {
+    bi_set_limb(d_val, 0, 42056541)
+    bi_set_limb(d_val, 1, 93357613)
+    bi_set_limb(d_val, 2, 197468738)
+    bi_set_limb(d_val, 3, 194454399)
+    bi_set_limb(d_val, 4, 23996613)
+    bi_set_limb(d_val, 5, 243332448)
+    bi_set_limb(d_val, 6, 33433989)
+    bi_set_limb(d_val, 7, 99970145)
+    bi_set_limb(d_val, 8, 91586427)
+    bi_set_limb(d_val, 9, 14750436)
+    bi_set_limb(d_val, 10, 48960666)
+    bi_set_limb(d_val, 11, 131666374)
+    bi_set_limb(d_val, 12, 73009781)
+    bi_set_limb(d_val, 13, 229917066)
+    bi_set_limb(d_val, 14, 165616954)
+    bi_set_limb(d_val, 15, 239970249)
+    bi_set_limb(d_val, 16, 2412860)
+    bi_set_limb(d_val, 17, 75181073)
+    bi_set_limb(d_val, 18, 19)
+    bi_set_len(d_val, 19)
+}
+
+// Expected ciphertext of m=42 under this key
+fn load_expected_ct(c: i64) void {
+    bi_set_limb(c, 0, 171807072)
+    bi_set_limb(c, 1, 251462100)
+    bi_set_limb(c, 2, 230376603)
+    bi_set_limb(c, 3, 65502316)
+    bi_set_limb(c, 4, 82417075)
+    bi_set_limb(c, 5, 123937098)
+    bi_set_limb(c, 6, 152630795)
+    bi_set_limb(c, 7, 130069598)
+    bi_set_limb(c, 8, 15639863)
+    bi_set_limb(c, 9, 43468882)
+    bi_set_limb(c, 10, 222032742)
+    bi_set_limb(c, 11, 86707)
+    bi_set_limb(c, 12, 263225519)
+    bi_set_limb(c, 13, 116694640)
+    bi_set_limb(c, 14, 227243423)
+    bi_set_limb(c, 15, 174054815)
+    bi_set_limb(c, 16, 119753545)
+    bi_set_limb(c, 17, 70633108)
+    bi_set_limb(c, 18, 7)
+    bi_set_len(c, 19)
+}
+
+// PKCS#1 v1.5 padded message (SHA-256 of "test")
+// EM = 0x00 0x01 [FF*10] 0x00 [DigestInfo+Hash]
+fn load_pkcs1_em(em_val: i64) void {
+    bi_set_limb(em_val, 0, 15731208)
+    bi_set_limb(em_val, 1, 97960283)
+    bi_set_limb(em_val, 2, 193080529)
+    bi_set_limb(em_val, 3, 82948784)
+    bi_set_limb(em_val, 4, 1418175)
+    bi_set_limb(em_val, 5, 168580525)
+    bi_set_limb(em_val, 6, 93990890)
+    bi_set_limb(em_val, 7, 142919638)
+    bi_set_limb(em_val, 8, 260493441)
+    bi_set_limb(em_val, 9, 16905)
+    bi_set_limb(em_val, 10, 67240197)
+    bi_set_limb(em_val, 11, 1462320)
+    bi_set_limb(em_val, 12, 157320776)
+    bi_set_limb(em_val, 13, 50384992)
+    bi_set_limb(em_val, 14, 251670577)
+    bi_set_limb(em_val, 15, 268435455)
+    bi_set_limb(em_val, 16, 268435455)
+    bi_set_limb(em_val, 17, 2097151)
+    bi_set_len(em_val, 18)
+}
+
+// Expected signature of PKCS1 padded message
+fn load_expected_sig(sig_val: i64) void {
+    bi_set_limb(sig_val, 0, 246939223)
+    bi_set_limb(sig_val, 1, 106355085)
+    bi_set_limb(sig_val, 2, 184172603)
+    bi_set_limb(sig_val, 3, 50236289)
+    bi_set_limb(sig_val, 4, 234078040)
+    bi_set_limb(sig_val, 5, 89417904)
+    bi_set_limb(sig_val, 6, 204726605)
+    bi_set_limb(sig_val, 7, 51341090)
+    bi_set_limb(sig_val, 8, 51763255)
+    bi_set_limb(sig_val, 9, 20095128)
+    bi_set_limb(sig_val, 10, 68322581)
+    bi_set_limb(sig_val, 11, 230820338)
+    bi_set_limb(sig_val, 12, 70223864)
+    bi_set_limb(sig_val, 13, 75000056)
+    bi_set_limb(sig_val, 14, 158189348)
+    bi_set_limb(sig_val, 15, 106272192)
+    bi_set_limb(sig_val, 16, 151207742)
+    bi_set_limb(sig_val, 17, 206227588)
+    bi_set_limb(sig_val, 18, 20)
+    bi_set_len(sig_val, 19)
+}
+
+// ===========================================================================
+// Tests
+// ===========================================================================
+
+fn test_raw_encrypt_decrypt() void {
+    const n_val = bi_alloc()
+    const e_val = bi_alloc()
+    const d_val = bi_alloc()
+    load_n(n_val)
+    load_e(e_val)
+    load_d(d_val)
+
+    // Encrypt m=42: c = 42^e mod n (e=65537, only 17 bits)
+    const m_val = bi_alloc()
+    bi_set_limb(m_val, 0, 42)
+    bi_set_len(m_val, 1)
+
+    const c_val = bi_alloc()
+    rsa_raw(c_val, m_val, e_val, n_val)
+
+    // Compare with expected ciphertext
+    const expected_c = bi_alloc()
+    load_expected_ct(expected_c)
+    var enc_ok: i64 = 1
+    if bi_cmp(c_val, expected_c) != 0 { enc_ok = 0 }
+    println(str_cat("raw_enc_ok=", i2s(enc_ok)))
+
+    // Decrypt: m2 = c^d mod n (d has 509 bits — heavier computation)
+    const m2_val = bi_alloc()
+    rsa_raw(m2_val, c_val, d_val, n_val)
+
+    // Should recover 42
+    var dec_ok: i64 = 1
+    if bi_len(m2_val) != 1 { dec_ok = 0 }
+    if dec_ok == 1 {
+        if bi_limb(m2_val, 0) != 42 { dec_ok = 0 }
+    }
+    if dec_ok == 0 {
+        // Print debugging info
+        println(str_cat("  dec_len=", i2s(bi_len(m2_val))))
+        if bi_len(m2_val) > 0 {
+            println(str_cat("  dec_l0=", i2s(bi_limb(m2_val, 0))))
+        }
+    }
+    println(str_cat("raw_dec_ok=", i2s(dec_ok)))
+
+    free(n_val)
+    free(e_val)
+    free(d_val)
+    free(m_val)
+    free(c_val)
+    free(expected_c)
+    free(m2_val)
+}
+
+fn test_pkcs1_sign_verify() void {
+    const n_val = bi_alloc()
+    const e_val = bi_alloc()
+    const d_val = bi_alloc()
+    load_n(n_val)
+    load_e(e_val)
+    load_d(d_val)
+
+    // Load PKCS#1 v1.5 padded message (SHA-256 of "test")
+    const em_val = bi_alloc()
+    load_pkcs1_em(em_val)
+
+    // Sign: sig = em^d mod n
+    const sig_val = bi_alloc()
+    rsa_raw(sig_val, em_val, d_val, n_val)
+
+    // Compare with expected signature
+    const expected_sig = bi_alloc()
+    load_expected_sig(expected_sig)
+    var sign_ok: i64 = 1
+    if bi_cmp(sig_val, expected_sig) != 0 { sign_ok = 0 }
+
+    // Also verify: sig^e mod n should equal em
+    const verify_val = bi_alloc()
+    rsa_raw(verify_val, sig_val, e_val, n_val)
+    if bi_cmp(verify_val, em_val) != 0 { sign_ok = 0 }
+    println(str_cat("sign_verify_ok=", i2s(sign_ok)))
+
+    // Tamper signature — verify should fail
+    bi_set_limb(sig_val, 0, bi_limb(sig_val, 0) + 1)
+    const bad_verify = bi_alloc()
+    rsa_raw(bad_verify, sig_val, e_val, n_val)
+    var bad_rejected: i64 = 1
+    if bi_cmp(bad_verify, em_val) == 0 { bad_rejected = 0 }
+    println(str_cat("bad_sig_reject=", i2s(bad_rejected)))
+
+    free(n_val)
+    free(e_val)
+    free(d_val)
+    free(em_val)
+    free(sig_val)
+    free(expected_sig)
+    free(verify_val)
+    free(bad_verify)
+}
+
+pub fn main() i64 {
+    println("=== rsa ===")
+    test_raw_encrypt_decrypt()
+    test_pkcs1_sign_verify()
+    println("PASS")
+    return 0
+}
