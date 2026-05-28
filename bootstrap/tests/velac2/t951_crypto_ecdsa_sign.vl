@@ -1,0 +1,782 @@
+// t951_crypto_ecdsa_sign.vl — ECDSA signing on P-256 with mod-n arithmetic.
+//
+// Implements full ECDSA sign: s = k^{-1} * (z + r*d) mod n
+// Where n is the P-256 curve order, using Montgomery multiplication mod n.
+//
+// Tests:
+//   1. fn_mul_mod_n(a, b) correctness
+//   2. fn_inv_mod_n(k) for k=42
+//   3. Full ECDSA sign: given (d, z, k), produce (r, s) and verify matches Python
+//
+// EXPECT: === ecdsa-sign ===
+// EXPECT: mul_n_ok=1
+// EXPECT: inv_n_ok=1
+// EXPECT: sign_r_ok=1
+// EXPECT: sign_s_ok=1
+// EXPECT: PASS
+
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: i64) string
+fn println(s: string) void
+fn calloc(n: i64, size: i64) i64
+fn free(p: i64) void
+fn __vela_atomic_load_u64(ptr: i64, ord: i64) i64
+fn __vela_atomic_store_u64(ptr: i64, val: i64, ord: i64) void
+
+fn __vela_crypto_umul_hi(a: i64, b: i64) i64
+fn __vela_crypto_adc(a: i64, b: i64, cin: i64, cout_ptr: i64) i64
+fn __vela_crypto_sbb(a: i64, b: i64, bin: i64, bout_ptr: i64) i64
+fn __vela_crypto_lshr(x: i64, n: i64) i64
+fn __vela_crypto_ct_select(cond: i64, a: i64, b: i64) i64
+
+fn str_cat(a: string, b: string) string { return __vela_string_concat(a, b) }
+fn i2s(n: i64) string { return __vela_i64_to_string(n) }
+
+// ===========================================================================
+// Field element helpers
+// ===========================================================================
+fn fe_get(fe: i64, idx: i64) i64 { return __vela_atomic_load_u64(fe + idx * 8, 0) }
+fn fe_set(fe: i64, idx: i64, val: i64) void { __vela_atomic_store_u64(fe + idx * 8, val, 0) }
+fn fe_alloc() i64 { return calloc(4, 8) }
+
+fn fe_copy(dst: i64, src: i64) void {
+    fe_set(dst, 0, fe_get(src, 0))
+    fe_set(dst, 1, fe_get(src, 1))
+    fe_set(dst, 2, fe_get(src, 2))
+    fe_set(dst, 3, fe_get(src, 3))
+}
+
+fn fe_set4(fe: i64, v0: i64, v1: i64, v2: i64, v3: i64) void {
+    fe_set(fe, 0, v0)
+    fe_set(fe, 1, v1)
+    fe_set(fe, 2, v2)
+    fe_set(fe, 3, v3)
+}
+
+fn fe_eq(a: i64, b: i64) i64 {
+    const d = (fe_get(a, 0) ^ fe_get(b, 0)) | (fe_get(a, 1) ^ fe_get(b, 1)) | (fe_get(a, 2) ^ fe_get(b, 2)) | (fe_get(a, 3) ^ fe_get(b, 3))
+    if d == 0 { return 1 }
+    return 0
+}
+
+// ===========================================================================
+// P-256 curve order n (for scalar arithmetic)
+// n = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
+// ===========================================================================
+const N0: i64 = -884452912994769583
+const N1: i64 = -4834901526196019580
+const N2: i64 = -1
+const N3: i64 = -4294967296
+
+// Montgomery constant: k0_n = -n^{-1} mod 2^64
+const K0_N: i64 = -3687945983376704433
+
+// ===========================================================================
+// Montgomery multiplication mod n
+// Same algorithm as fp_mul but using N instead of P, and K0_N instead of 1.
+// ===========================================================================
+fn fn_mul(r: i64, a: i64, b: i64) void {
+    const cb = calloc(1, 8)
+    const acc = calloc(6, 8)
+    var round: i64 = 0
+    for round < 4 {
+        const ai = fe_get(a, round)
+        // Step 1: acc += ai * b
+        var carry_lo: i64 = 0
+        var carry_hi: i64 = 0
+        var j: i64 = 0
+        for j < 4 {
+            const bj = fe_get(b, j)
+            const lo = ai * bj
+            const hi = __vela_crypto_umul_hi(ai, bj)
+            const sum1 = __vela_crypto_adc(fe_get(acc, j), lo, carry_lo, cb)
+            const c1 = __vela_atomic_load_u64(cb, 0)
+            fe_set(acc, j, sum1)
+            carry_lo = __vela_crypto_adc(hi, c1, carry_hi, cb)
+            carry_hi = __vela_atomic_load_u64(cb, 0)
+            j = j + 1
+        }
+        const s1s = __vela_crypto_adc(fe_get(acc, 4), carry_lo, 0, cb)
+        fe_set(acc, 4, s1s)
+        fe_set(acc, 5, fe_get(acc, 5) + carry_hi + __vela_atomic_load_u64(cb, 0))
+
+        // Step 2: m = acc[0] * k0_n (lower 64 bits)
+        const m = fe_get(acc, 0) * K0_N
+
+        // Step 3: acc += m * n, then shift right by 64 bits
+        const mn0_lo = m * N0
+        const mn0_hi = __vela_crypto_umul_hi(m, N0)
+        const a0 = __vela_crypto_adc(fe_get(acc, 0), mn0_lo, 0, cb)
+        var mc: i64 = __vela_atomic_load_u64(cb, 0) + mn0_hi
+
+        const mn1_lo = m * N1
+        const mn1_hi = __vela_crypto_umul_hi(m, N1)
+        const a1 = __vela_crypto_adc(fe_get(acc, 1), mn1_lo, mc, cb)
+        mc = __vela_atomic_load_u64(cb, 0) + mn1_hi
+        fe_set(acc, 0, a1)
+
+        const mn2_lo = m * N2
+        const mn2_hi = __vela_crypto_umul_hi(m, N2)
+        const a2 = __vela_crypto_adc(fe_get(acc, 2), mn2_lo, mc, cb)
+        mc = __vela_atomic_load_u64(cb, 0) + mn2_hi
+        fe_set(acc, 1, a2)
+
+        const mn3_lo = m * N3
+        const mn3_hi = __vela_crypto_umul_hi(m, N3)
+        const a3 = __vela_crypto_adc(fe_get(acc, 3), mn3_lo, mc, cb)
+        mc = __vela_atomic_load_u64(cb, 0) + mn3_hi
+        fe_set(acc, 2, a3)
+
+        const a4v = __vela_crypto_adc(fe_get(acc, 4), mc, 0, cb)
+        fe_set(acc, 3, a4v)
+        fe_set(acc, 4, fe_get(acc, 5) + __vela_atomic_load_u64(cb, 0))
+        fe_set(acc, 5, 0)
+
+        round = round + 1
+    }
+
+    // Final conditional subtraction (5-limb chain)
+    const d0 = __vela_crypto_sbb(fe_get(acc, 0), N0, 0, cb)
+    const bw0 = __vela_atomic_load_u64(cb, 0)
+    const d1 = __vela_crypto_sbb(fe_get(acc, 1), N1, bw0, cb)
+    const bw1 = __vela_atomic_load_u64(cb, 0)
+    const d2 = __vela_crypto_sbb(fe_get(acc, 2), N2, bw1, cb)
+    const bw2 = __vela_atomic_load_u64(cb, 0)
+    const d3 = __vela_crypto_sbb(fe_get(acc, 3), N3, bw2, cb)
+    const bw3 = __vela_atomic_load_u64(cb, 0)
+    const d4u = __vela_crypto_sbb(fe_get(acc, 4), 0, bw3, cb)
+    const bw4 = __vela_atomic_load_u64(cb, 0)
+
+    fe_set(r, 0, __vela_crypto_ct_select(bw4, fe_get(acc, 0), d0))
+    fe_set(r, 1, __vela_crypto_ct_select(bw4, fe_get(acc, 1), d1))
+    fe_set(r, 2, __vela_crypto_ct_select(bw4, fe_get(acc, 2), d2))
+    fe_set(r, 3, __vela_crypto_ct_select(bw4, fe_get(acc, 3), d3))
+
+    free(cb)
+    free(acc)
+}
+
+fn fn_sqr(r: i64, a: i64) void { fn_mul(r, a, a) }
+
+// Convert plain scalar to Montgomery form mod n: r = (a * R^2) mod n via Montgomery mul
+fn fn_to_mont(r: i64, a: i64) void {
+    // R^2 mod n (precomputed)
+    const r2n = fe_alloc()
+    fe_set4(r2n, -8996981949549908318, 5087230966250696614, 2901921493521525849, 7413256579398063648)
+    fn_mul(r, a, r2n)
+    free(r2n)
+}
+
+// Convert from Montgomery: r = (a * 1) via Montgomery mul
+fn fn_from_mont(r: i64, a: i64) void {
+    const one = fe_alloc()
+    fe_set4(one, 1, 0, 0, 0)
+    fn_mul(r, a, one)
+    free(one)
+}
+
+// Modular inversion mod n via Fermat: a^{n-2} mod n
+// n-2 limbs: [-884452912994769585, -4834901526196019580, -1, -4294967296]
+fn fn_inv(r: i64, a: i64) void {
+    // R mod n = mont(1)
+    const result = fe_alloc()
+    fe_set4(result, 884452912994769583, 4834901526196019579, 0, 4294967295)
+
+    const tmp = fe_alloc()
+
+    // n-2 limb 3 (bits 255..192): 0xFFFFFFFF00000000 = -4294967296
+    var bit: i64 = 63
+    const nm2_3: i64 = -4294967296
+    for bit >= 0 {
+        fn_sqr(tmp, result)
+        const sh = __vela_crypto_lshr(nm2_3, bit)
+        const bv: i64 = sh - __vela_crypto_lshr(sh, 1) * 2
+        if bv == 1 { fn_mul(result, tmp, a) }
+        if bv == 0 { fe_copy(result, tmp) }
+        bit = bit - 1
+    }
+
+    // n-2 limb 2 (bits 191..128): 0xFFFFFFFFFFFFFFFF = -1 (all bits set)
+    bit = 63
+    for bit >= 0 {
+        fn_sqr(tmp, result)
+        fn_mul(result, tmp, a)
+        bit = bit - 1
+    }
+
+    // n-2 limb 1 (bits 127..64): 0xBCE6FAADA7179E84 - wait no.
+    // n-2 = n - 2. Let me recompute:
+    // n   = FFFFFFFF00000000 FFFFFFFFFFFFFFFF BCE6FAADA7179E84 F3B9CAC2FC632551
+    // n-2 = FFFFFFFF00000000 FFFFFFFFFFFFFFFF BCE6FAADA7179E84 F3B9CAC2FC63254F
+    // limb0 = 0xF3B9CAC2FC63254F = -884452912994769585
+    // limb1 = 0xBCE6FAADA7179E84 = -4834901526196019580
+    // limb2 = 0xFFFFFFFFFFFFFFFF = -1
+    // limb3 = 0xFFFFFFFF00000000 = -4294967296
+    // So limb1 bits:
+    bit = 63
+    const nm2_1: i64 = -4834901526196019580
+    for bit >= 0 {
+        fn_sqr(tmp, result)
+        const sh1 = __vela_crypto_lshr(nm2_1, bit)
+        const bv1: i64 = sh1 - __vela_crypto_lshr(sh1, 1) * 2
+        if bv1 == 1 { fn_mul(result, tmp, a) }
+        if bv1 == 0 { fe_copy(result, tmp) }
+        bit = bit - 1
+    }
+
+    // n-2 limb 0 (bits 63..0): 0xF3B9CAC2FC63254F = -884452912994769585
+    bit = 63
+    const nm2_0: i64 = -884452912994769585
+    for bit >= 0 {
+        fn_sqr(tmp, result)
+        const sh0 = __vela_crypto_lshr(nm2_0, bit)
+        const bv0: i64 = sh0 - __vela_crypto_lshr(sh0, 1) * 2
+        if bv0 == 1 { fn_mul(result, tmp, a) }
+        if bv0 == 0 { fe_copy(result, tmp) }
+        bit = bit - 1
+    }
+
+    fe_copy(r, result)
+    free(result)
+    free(tmp)
+}
+
+// Modular addition mod n: r = (a + b) mod n (plain domain, not Montgomery)
+fn fn_add_plain(r: i64, a: i64, b: i64) void {
+    const cb = calloc(1, 8)
+    const s0 = __vela_crypto_adc(fe_get(a, 0), fe_get(b, 0), 0, cb)
+    const c0 = __vela_atomic_load_u64(cb, 0)
+    const s1 = __vela_crypto_adc(fe_get(a, 1), fe_get(b, 1), c0, cb)
+    const c1 = __vela_atomic_load_u64(cb, 0)
+    const s2 = __vela_crypto_adc(fe_get(a, 2), fe_get(b, 2), c1, cb)
+    const c2 = __vela_atomic_load_u64(cb, 0)
+    const s3 = __vela_crypto_adc(fe_get(a, 3), fe_get(b, 3), c2, cb)
+    const c3 = __vela_atomic_load_u64(cb, 0)
+    // Subtract n
+    const t0 = __vela_crypto_sbb(s0, N0, 0, cb)
+    const b0 = __vela_atomic_load_u64(cb, 0)
+    const t1 = __vela_crypto_sbb(s1, N1, b0, cb)
+    const b1 = __vela_atomic_load_u64(cb, 0)
+    const t2 = __vela_crypto_sbb(s2, N2, b1, cb)
+    const b2 = __vela_atomic_load_u64(cb, 0)
+    const t3 = __vela_crypto_sbb(s3, N3, b2, cb)
+    const b3 = __vela_atomic_load_u64(cb, 0)
+    // Extend to 5th limb
+    const d4u = __vela_crypto_sbb(c3, 0, b3, cb)
+    const b4 = __vela_atomic_load_u64(cb, 0)
+    // If borrow (b4=1), sum < n, keep sum; else keep sum-n
+    fe_set(r, 0, __vela_crypto_ct_select(b4, s0, t0))
+    fe_set(r, 1, __vela_crypto_ct_select(b4, s1, t1))
+    fe_set(r, 2, __vela_crypto_ct_select(b4, s2, t2))
+    fe_set(r, 3, __vela_crypto_ct_select(b4, s3, t3))
+    free(cb)
+}
+
+// ===========================================================================
+// P-256 field arithmetic (for point ops) — same as t950 but minimal
+// ===========================================================================
+const P0: i64 = -1
+const P1: i64 = 4294967295
+const P2: i64 = 0
+const P3: i64 = -4294967295
+
+fn fp_add(r: i64, a: i64, b: i64) void {
+    const cb = calloc(1, 8)
+    const s0 = __vela_crypto_adc(fe_get(a, 0), fe_get(b, 0), 0, cb)
+    const c0 = __vela_atomic_load_u64(cb, 0)
+    const s1 = __vela_crypto_adc(fe_get(a, 1), fe_get(b, 1), c0, cb)
+    const c1 = __vela_atomic_load_u64(cb, 0)
+    const s2 = __vela_crypto_adc(fe_get(a, 2), fe_get(b, 2), c1, cb)
+    const c2 = __vela_atomic_load_u64(cb, 0)
+    const s3 = __vela_crypto_adc(fe_get(a, 3), fe_get(b, 3), c2, cb)
+    const c3 = __vela_atomic_load_u64(cb, 0)
+    const t0 = __vela_crypto_sbb(s0, P0, 0, cb)
+    const b0 = __vela_atomic_load_u64(cb, 0)
+    const t1 = __vela_crypto_sbb(s1, P1, b0, cb)
+    const b1 = __vela_atomic_load_u64(cb, 0)
+    const t2 = __vela_crypto_sbb(s2, P2, b1, cb)
+    const b2 = __vela_atomic_load_u64(cb, 0)
+    const t3 = __vela_crypto_sbb(s3, P3, b2, cb)
+    const b3 = __vela_atomic_load_u64(cb, 0)
+    const use_s = b3 & (1 - c3)
+    fe_set(r, 0, __vela_crypto_ct_select(use_s, s0, t0))
+    fe_set(r, 1, __vela_crypto_ct_select(use_s, s1, t1))
+    fe_set(r, 2, __vela_crypto_ct_select(use_s, s2, t2))
+    fe_set(r, 3, __vela_crypto_ct_select(use_s, s3, t3))
+    free(cb)
+}
+
+fn fp_sub(r: i64, a: i64, b: i64) void {
+    const cb = calloc(1, 8)
+    const d0 = __vela_crypto_sbb(fe_get(a, 0), fe_get(b, 0), 0, cb)
+    const bw0 = __vela_atomic_load_u64(cb, 0)
+    const d1 = __vela_crypto_sbb(fe_get(a, 1), fe_get(b, 1), bw0, cb)
+    const bw1 = __vela_atomic_load_u64(cb, 0)
+    const d2 = __vela_crypto_sbb(fe_get(a, 2), fe_get(b, 2), bw1, cb)
+    const bw2 = __vela_atomic_load_u64(cb, 0)
+    const d3 = __vela_crypto_sbb(fe_get(a, 3), fe_get(b, 3), bw2, cb)
+    const bw3 = __vela_atomic_load_u64(cb, 0)
+    const t0 = __vela_crypto_adc(d0, P0, 0, cb)
+    const ca0 = __vela_atomic_load_u64(cb, 0)
+    const t1 = __vela_crypto_adc(d1, P1, ca0, cb)
+    const ca1 = __vela_atomic_load_u64(cb, 0)
+    const t2 = __vela_crypto_adc(d2, P2, ca1, cb)
+    const ca2 = __vela_atomic_load_u64(cb, 0)
+    const t3 = __vela_crypto_adc(d3, P3, ca2, cb)
+    fe_set(r, 0, __vela_crypto_ct_select(bw3, t0, d0))
+    fe_set(r, 1, __vela_crypto_ct_select(bw3, t1, d1))
+    fe_set(r, 2, __vela_crypto_ct_select(bw3, t2, d2))
+    fe_set(r, 3, __vela_crypto_ct_select(bw3, t3, d3))
+    free(cb)
+}
+
+fn fp_mul(r: i64, a: i64, b: i64) void {
+    const cb = calloc(1, 8)
+    const acc = calloc(6, 8)
+    var round: i64 = 0
+    for round < 4 {
+        const ai = fe_get(a, round)
+        var carry_lo: i64 = 0
+        var carry_hi: i64 = 0
+        var j: i64 = 0
+        for j < 4 {
+            const bj = fe_get(b, j)
+            const lo = ai * bj
+            const hi = __vela_crypto_umul_hi(ai, bj)
+            const sum1 = __vela_crypto_adc(fe_get(acc, j), lo, carry_lo, cb)
+            const c1 = __vela_atomic_load_u64(cb, 0)
+            fe_set(acc, j, sum1)
+            carry_lo = __vela_crypto_adc(hi, c1, carry_hi, cb)
+            carry_hi = __vela_atomic_load_u64(cb, 0)
+            j = j + 1
+        }
+        const s1s = __vela_crypto_adc(fe_get(acc, 4), carry_lo, 0, cb)
+        fe_set(acc, 4, s1s)
+        fe_set(acc, 5, fe_get(acc, 5) + carry_hi + __vela_atomic_load_u64(cb, 0))
+        const m = fe_get(acc, 0)
+        const mp0_lo = m * P0
+        const mp0_hi = __vela_crypto_umul_hi(m, P0)
+        const a0 = __vela_crypto_adc(fe_get(acc, 0), mp0_lo, 0, cb)
+        var mc: i64 = __vela_atomic_load_u64(cb, 0) + mp0_hi
+        const mp1_lo = m * P1
+        const mp1_hi = __vela_crypto_umul_hi(m, P1)
+        const a1 = __vela_crypto_adc(fe_get(acc, 1), mp1_lo, mc, cb)
+        mc = __vela_atomic_load_u64(cb, 0) + mp1_hi
+        fe_set(acc, 0, a1)
+        const a2 = __vela_crypto_adc(fe_get(acc, 2), 0, mc, cb)
+        mc = __vela_atomic_load_u64(cb, 0)
+        fe_set(acc, 1, a2)
+        const mp3_lo = m * P3
+        const mp3_hi = __vela_crypto_umul_hi(m, P3)
+        const a3 = __vela_crypto_adc(fe_get(acc, 3), mp3_lo, mc, cb)
+        mc = __vela_atomic_load_u64(cb, 0) + mp3_hi
+        fe_set(acc, 2, a3)
+        const a4v = __vela_crypto_adc(fe_get(acc, 4), mc, 0, cb)
+        fe_set(acc, 3, a4v)
+        fe_set(acc, 4, fe_get(acc, 5) + __vela_atomic_load_u64(cb, 0))
+        fe_set(acc, 5, 0)
+        round = round + 1
+    }
+    const d0 = __vela_crypto_sbb(fe_get(acc, 0), P0, 0, cb)
+    const bw0 = __vela_atomic_load_u64(cb, 0)
+    const d1 = __vela_crypto_sbb(fe_get(acc, 1), P1, bw0, cb)
+    const bw1 = __vela_atomic_load_u64(cb, 0)
+    const d2 = __vela_crypto_sbb(fe_get(acc, 2), P2, bw1, cb)
+    const bw2 = __vela_atomic_load_u64(cb, 0)
+    const d3 = __vela_crypto_sbb(fe_get(acc, 3), P3, bw2, cb)
+    const bw3 = __vela_atomic_load_u64(cb, 0)
+    const d4u = __vela_crypto_sbb(fe_get(acc, 4), 0, bw3, cb)
+    const bw4 = __vela_atomic_load_u64(cb, 0)
+    fe_set(r, 0, __vela_crypto_ct_select(bw4, fe_get(acc, 0), d0))
+    fe_set(r, 1, __vela_crypto_ct_select(bw4, fe_get(acc, 1), d1))
+    fe_set(r, 2, __vela_crypto_ct_select(bw4, fe_get(acc, 2), d2))
+    fe_set(r, 3, __vela_crypto_ct_select(bw4, fe_get(acc, 3), d3))
+    free(cb)
+    free(acc)
+}
+
+fn fp_sqr(r: i64, a: i64) void { fp_mul(r, a, a) }
+
+fn fp_inv(r: i64, a: i64) void {
+    const result = fe_alloc()
+    fe_set4(result, 1, -4294967296, -1, 4294967294)
+    const tmp = fe_alloc()
+    var bit: i64 = 63
+    const pm2_3: i64 = -4294967295
+    for bit >= 0 {
+        fp_sqr(tmp, result)
+        const sh = __vela_crypto_lshr(pm2_3, bit)
+        const bv: i64 = sh - __vela_crypto_lshr(sh, 1) * 2
+        if bv == 1 { fp_mul(result, tmp, a) }
+        if bv == 0 { fe_copy(result, tmp) }
+        bit = bit - 1
+    }
+    var i: i64 = 0
+    for i < 64 {
+        fp_sqr(tmp, result)
+        fe_copy(result, tmp)
+        i = i + 1
+    }
+    bit = 63
+    const pm2_1: i64 = 4294967295
+    for bit >= 0 {
+        fp_sqr(tmp, result)
+        const sh1 = __vela_crypto_lshr(pm2_1, bit)
+        const bv1: i64 = sh1 - __vela_crypto_lshr(sh1, 1) * 2
+        if bv1 == 1 { fp_mul(result, tmp, a) }
+        if bv1 == 0 { fe_copy(result, tmp) }
+        bit = bit - 1
+    }
+    bit = 63
+    const pm2_0: i64 = -3
+    for bit >= 0 {
+        fp_sqr(tmp, result)
+        const sh0 = __vela_crypto_lshr(pm2_0, bit)
+        const bv0: i64 = sh0 - __vela_crypto_lshr(sh0, 1) * 2
+        if bv0 == 1 { fp_mul(result, tmp, a) }
+        if bv0 == 0 { fe_copy(result, tmp) }
+        bit = bit - 1
+    }
+    fe_copy(r, result)
+    free(result)
+    free(tmp)
+}
+
+// ===========================================================================
+// Point operations (minimal for computing k*G)
+// ===========================================================================
+fn fe_is_zero(a: i64) i64 {
+    if (fe_get(a, 0) | fe_get(a, 1) | fe_get(a, 2) | fe_get(a, 3)) == 0 { return 1 }
+    return 0
+}
+
+fn pt_alloc() i64 { return calloc(12, 8) }
+fn pt_x(pt: i64) i64 { return pt }
+fn pt_y(pt: i64) i64 { return pt + 32 }
+fn pt_z(pt: i64) i64 { return pt + 64 }
+
+fn pt_set_affine(pt: i64, x: i64, y: i64) void {
+    fe_copy(pt_x(pt), x)
+    fe_copy(pt_y(pt), y)
+    fe_set4(pt_z(pt), 1, -4294967296, -1, 4294967294)
+}
+
+fn pt_set_infinity(pt: i64) void {
+    fe_set4(pt_x(pt), 0, 0, 0, 0)
+    fe_set4(pt_y(pt), 0, 0, 0, 0)
+    fe_set4(pt_z(pt), 0, 0, 0, 0)
+}
+
+fn pt_is_infinity(pt: i64) i64 { return fe_is_zero(pt_z(pt)) }
+
+fn pt_copy(dst: i64, src: i64) void {
+    fe_copy(pt_x(dst), pt_x(src))
+    fe_copy(pt_y(dst), pt_y(src))
+    fe_copy(pt_z(dst), pt_z(src))
+}
+
+fn pt_double(r: i64, p_pt: i64) void {
+    const t0 = fe_alloc()
+    const t1 = fe_alloc()
+    const t2 = fe_alloc()
+    const t3 = fe_alloc()
+    const t4 = fe_alloc()
+    fp_sqr(t0, pt_z(p_pt))
+    fp_sub(t1, pt_x(p_pt), t0)
+    fp_add(t2, pt_x(p_pt), t0)
+    fp_mul(t3, t1, t2)
+    fp_add(t4, t3, t3)
+    fp_add(t3, t4, t3)
+    fp_sqr(t0, pt_y(p_pt))
+    fp_mul(t1, pt_x(p_pt), t0)
+    fp_add(t1, t1, t1)
+    fp_add(t1, t1, t1)
+    fp_sqr(t2, t3)
+    fp_sub(t4, t2, t1)
+    fp_sub(t4, t4, t1)
+    fe_copy(pt_x(r), t4)
+    fp_sub(t2, t1, t4)
+    fp_mul(t2, t3, t2)
+    fp_sqr(t1, t0)
+    fp_add(t1, t1, t1)
+    fp_add(t1, t1, t1)
+    fp_add(t1, t1, t1)
+    fp_sub(t2, t2, t1)
+    fe_copy(pt_y(r), t2)
+    fp_mul(t0, pt_y(p_pt), pt_z(p_pt))
+    fp_add(t0, t0, t0)
+    fe_copy(pt_z(r), t0)
+    free(t0)
+    free(t1)
+    free(t2)
+    free(t3)
+    free(t4)
+}
+
+fn pt_add_mixed(r: i64, p_pt: i64, q_pt: i64) void {
+    if pt_is_infinity(p_pt) == 1 {
+        pt_copy(r, q_pt)
+        return
+    }
+    if pt_is_infinity(q_pt) == 1 {
+        pt_copy(r, p_pt)
+        return
+    }
+    const t0 = fe_alloc()
+    const t1 = fe_alloc()
+    const t2 = fe_alloc()
+    const t3 = fe_alloc()
+    const t4 = fe_alloc()
+    const t5 = fe_alloc()
+    const t6 = fe_alloc()
+    fp_sqr(t0, pt_z(p_pt))
+    fp_mul(t1, t0, pt_z(p_pt))
+    fp_mul(t2, pt_x(q_pt), t0)
+    fp_mul(t3, pt_y(q_pt), t1)
+    fp_sub(t4, t2, pt_x(p_pt))
+    if fe_is_zero(t4) == 1 {
+        fp_sub(t5, t3, pt_y(p_pt))
+        if fe_is_zero(t5) == 1 { pt_double(r, p_pt) }
+        if fe_is_zero(t5) == 0 { pt_set_infinity(r) }
+        free(t0)
+        free(t1)
+        free(t2)
+        free(t3)
+        free(t4)
+        free(t5)
+        free(t6)
+        return
+    }
+    fp_sub(t5, t3, pt_y(p_pt))
+    fp_sqr(t0, t4)
+    fp_mul(t1, t0, t4)
+    fp_mul(t2, pt_x(p_pt), t0)
+    fp_sqr(t3, t5)
+    fp_sub(t3, t3, t1)
+    fp_sub(t6, t3, t2)
+    fp_sub(t6, t6, t2)
+    fe_copy(pt_x(r), t6)
+    fp_sub(t3, t2, t6)
+    fp_mul(t3, t5, t3)
+    fp_mul(t0, pt_y(p_pt), t1)
+    fp_sub(t3, t3, t0)
+    fe_copy(pt_y(r), t3)
+    fp_mul(t0, t4, pt_z(p_pt))
+    fe_copy(pt_z(r), t0)
+    free(t0)
+    free(t1)
+    free(t2)
+    free(t3)
+    free(t4)
+    free(t5)
+    free(t6)
+}
+
+fn pt_scalar_mul(r: i64, k: i64, p_pt: i64) void {
+    pt_set_infinity(r)
+    const tmp = pt_alloc()
+    var limb_idx: i64 = 3
+    var found_msb: i64 = 0
+    for limb_idx >= 0 {
+        const limb_val = fe_get(k, limb_idx)
+        var bit_idx: i64 = 63
+        for bit_idx >= 0 {
+            if found_msb == 1 {
+                pt_double(tmp, r)
+                pt_copy(r, tmp)
+                const shifted = __vela_crypto_lshr(limb_val, bit_idx)
+                const bval: i64 = shifted - __vela_crypto_lshr(shifted, 1) * 2
+                if bval == 1 {
+                    pt_add_mixed(tmp, r, p_pt)
+                    pt_copy(r, tmp)
+                }
+            }
+            if found_msb == 0 {
+                const shifted2 = __vela_crypto_lshr(limb_val, bit_idx)
+                const bval2: i64 = shifted2 - __vela_crypto_lshr(shifted2, 1) * 2
+                if bval2 == 1 {
+                    pt_copy(r, p_pt)
+                    found_msb = 1
+                }
+            }
+            bit_idx = bit_idx - 1
+        }
+        limb_idx = limb_idx - 1
+    }
+    free(tmp)
+}
+
+fn pt_to_affine_x(ax: i64, pt: i64) void {
+    const zinv = fe_alloc()
+    const z2 = fe_alloc()
+    fp_inv(zinv, pt_z(pt))
+    fp_sqr(z2, zinv)
+    fp_mul(ax, pt_x(pt), z2)
+    free(zinv)
+    free(z2)
+}
+
+fn fp_from_mont(r: i64, a: i64) void {
+    const one = fe_alloc()
+    fe_set4(one, 1, 0, 0, 0)
+    fp_mul(r, a, one)
+    free(one)
+}
+
+// ===========================================================================
+// ECDSA Sign: given private key d, message hash z, nonce k
+//   R = k*G
+//   r = R.x mod n (we assume R.x < n for this test)
+//   s = k^{-1} * (z + r*d) mod n
+// ===========================================================================
+
+pub fn main() i64 {
+    println("=== ecdsa-sign ===")
+
+    // --- Test 1: Montgomery multiplication mod n ---
+    // Verify: mont_n(7) * mont_n(6) = mont_n(42)
+    const a7 = fe_alloc()
+    const a6 = fe_alloc()
+    const a42 = fe_alloc()
+    fe_set4(a7, 7, 0, 0, 0)
+    fe_set4(a6, 6, 0, 0, 0)
+    fe_set4(a42, 42, 0, 0, 0)
+
+    const m7 = fe_alloc()
+    const m6 = fe_alloc()
+    const m42_expected = fe_alloc()
+    fn_to_mont(m7, a7)
+    fn_to_mont(m6, a6)
+    fn_to_mont(m42_expected, a42)
+
+    const m_product = fe_alloc()
+    fn_mul(m_product, m7, m6)
+
+    // Verify product in plain form
+    const product_plain = fe_alloc()
+    fn_from_mont(product_plain, m_product)
+
+    const mul_n_ok = fe_eq(product_plain, a42)
+    println(str_cat("mul_n_ok=", i2s(mul_n_ok)))
+
+    // --- Test 2: Modular inverse mod n ---
+    // k=42, verify k * k^{-1} = 1 (mod n) in Montgomery form
+    const k_mont = fe_alloc()
+    fn_to_mont(k_mont, a42)
+    const k_inv_mont = fe_alloc()
+    fn_inv(k_inv_mont, k_mont)
+
+    // Check: k * k_inv = R mod n (Montgomery form of 1)
+    const check = fe_alloc()
+    fn_mul(check, k_mont, k_inv_mont)
+    // R mod n = mont(1)
+    const mont_one_n = fe_alloc()
+    fe_set4(mont_one_n, 884452912994769583, 4834901526196019579, 0, 4294967295)
+    const inv_n_ok = fe_eq(check, mont_one_n)
+    println(str_cat("inv_n_ok=", i2s(inv_n_ok)))
+
+    // --- Test 3: Full ECDSA sign ---
+    // d=7, z=SHA-256("test"), k=42
+    // Expected: r, s (from Python)
+
+    // Step 1: R = k*G → r = R.x
+    const gx_mont = fe_alloc()
+    const gy_mont = fe_alloc()
+    fe_set4(gx_mont, 8784043285714375740, 8483257759279461889, 8789745728267363600, 1770019616739251654)
+    fe_set4(gy_mont, -2453807210370345462, -8409706061646666660, -3249199208764148955, -8830996915122840187)
+    const g_pt = pt_alloc()
+    pt_set_affine(g_pt, gx_mont, gy_mont)
+
+    const k_scalar = fe_alloc()
+    fe_set4(k_scalar, 42, 0, 0, 0)
+    const r_pt = pt_alloc()
+    pt_scalar_mul(r_pt, k_scalar, g_pt)
+
+    // r = R.x (convert to plain)
+    const rx_mont = fe_alloc()
+    pt_to_affine_x(rx_mont, r_pt)
+    const r_val = fe_alloc()
+    fp_from_mont(r_val, rx_mont)
+
+    // Expected r
+    const r_expected = fe_alloc()
+    fe_set4(r_expected, -6325776175081196276, -2401003985985962177, 8097930521259782516, 7458178670929600044)
+    const sign_r_ok = fe_eq(r_val, r_expected)
+    println(str_cat("sign_r_ok=", i2s(sign_r_ok)))
+
+    // Step 2: s = k^{-1} * (z + r*d) mod n
+    // All in Montgomery form mod n:
+    const z_plain = fe_alloc()
+    fe_set4(z_plain, -3360410906529887736, -6647507546870676948, -7336387291736518635, -6951639720043709083)
+
+    const d_plain = fe_alloc()
+    fe_set4(d_plain, 7, 0, 0, 0)
+
+    // Convert to Montgomery mod n
+    const z_mont = fe_alloc()
+    const d_mont = fe_alloc()
+    const r_mont_n = fe_alloc()
+    fn_to_mont(z_mont, z_plain)
+    fn_to_mont(d_mont, d_plain)
+    fn_to_mont(r_mont_n, r_val)
+
+    // r*d mod n (Montgomery)
+    const rd = fe_alloc()
+    fn_mul(rd, r_mont_n, d_mont)
+
+    // z + r*d mod n: need to add in Montgomery domain
+    // In Montgomery: mont(a) + mont(b) = mont(a+b) if we do modular add
+    const zrd = fe_alloc()
+    // Montgomery addition: just add and reduce mod n (same as plain add mod n on the Montgomery representations)
+    fn_add_plain(zrd, z_mont, rd)
+
+    // k^{-1} mod n (Montgomery) — already computed as k_inv_mont
+    // s = k^{-1} * (z + r*d) mod n
+    const s_mont = fe_alloc()
+    fn_mul(s_mont, k_inv_mont, zrd)
+
+    // Convert s to plain
+    const s_plain = fe_alloc()
+    fn_from_mont(s_plain, s_mont)
+
+    // Expected s
+    const s_expected = fe_alloc()
+    fe_set4(s_expected, 556333483918453010, 6780546228996257264, -2338686338871296523, -6389024723325669080)
+    const sign_s_ok = fe_eq(s_plain, s_expected)
+    println(str_cat("sign_s_ok=", i2s(sign_s_ok)))
+
+    // Cleanup
+    free(a7)
+    free(a6)
+    free(a42)
+    free(m7)
+    free(m6)
+    free(m42_expected)
+    free(m_product)
+    free(product_plain)
+    free(k_mont)
+    free(k_inv_mont)
+    free(check)
+    free(mont_one_n)
+    free(gx_mont)
+    free(gy_mont)
+    free(g_pt)
+    free(k_scalar)
+    free(r_pt)
+    free(rx_mont)
+    free(r_val)
+    free(r_expected)
+    free(z_plain)
+    free(d_plain)
+    free(z_mont)
+    free(d_mont)
+    free(r_mont_n)
+    free(rd)
+    free(zrd)
+    free(s_mont)
+    free(s_plain)
+    free(s_expected)
+
+    println("PASS")
+    return 0
+}
