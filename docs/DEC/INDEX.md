@@ -295,6 +295,12 @@
 | DEC-131 | Multi-Language FFI Binding Generation (C, C++, Rust) | PROPOSED |
 | DEC-132 | Runtime Sanitizer Integration (ASan, TSan, MSan, Vela-native) | PROPOSED |
 
+### Type Layout Intrinsics & Pointer-Width Integers — [36.md](36.md)
+
+| DEC | Topic | Status |
+|-----|-------|--------|
+| DEC-133 | Type Layout Intrinsics (`size_of`, `align_of`, `offset_of`, `stride_of`) & `usize`/`isize` | PROPOSED |
+
 ---
 
 ## Research Documents & Strategic Designs
