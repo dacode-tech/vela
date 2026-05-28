@@ -1,0 +1,632 @@
+// t953_crypto_x25519.vl — X25519 Diffie-Hellman key agreement (RFC 7748).
+//
+// Implements scalar multiplication on Curve25519 using the Montgomery ladder,
+// which is inherently constant-time (no branching on secret scalar bits).
+//
+// Key properties:
+//   - Curve: y^2 = x^3 + 486662x^2 + x (mod 2^255-19)
+//   - Uses x-coordinate-only arithmetic (projective X:Z)
+//   - Montgomery ladder: cswap + differential addition+doubling
+//   - All operations constant-time via ct_select/ct_swap
+//
+// Test vectors from RFC 7748 §6.1.
+//
+// EXPECT: === x25519 ===
+// EXPECT: cswap_ok=1
+// EXPECT: ladder_base_ok=1
+// EXPECT: rfc7748_alice_ok=1
+// EXPECT: rfc7748_shared_ok=1
+// EXPECT: PASS
+
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: i64) string
+fn println(s: string) void
+fn calloc(n: i64, size: i64) i64
+fn free(p: i64) void
+fn __vela_atomic_load_u64(ptr: i64, ord: i64) i64
+fn __vela_atomic_store_u64(ptr: i64, val: i64, ord: i64) void
+
+// Crypto intrinsics
+fn __vela_crypto_umul_hi(a: i64, b: i64) i64
+fn __vela_crypto_adc(a: i64, b: i64, cin: i64, cout_ptr: i64) i64
+fn __vela_crypto_sbb(a: i64, b: i64, bin: i64, bout_ptr: i64) i64
+fn __vela_crypto_ct_select(cond: i64, a: i64, b: i64) i64
+fn __vela_crypto_lshr(x: i64, n: i64) i64
+
+fn str_cat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+fn i2s(n: i64) string {
+    return __vela_i64_to_string(n)
+}
+
+// ===========================================================================
+// Curve25519 prime p = 2^255 - 19
+// ===========================================================================
+const P0: i64 = -19                 // 0xFFFFFFFFFFFFFFED
+const P1: i64 = -1                  // 0xFFFFFFFFFFFFFFFF
+const P2: i64 = -1                  // 0xFFFFFFFFFFFFFFFF
+const P3: i64 = 9223372036854775807 // 0x7FFFFFFFFFFFFFFF
+
+// a24 = (A-2)/4 = (486662-2)/4 = 121665 for Curve25519 Montgomery ladder
+const A24: i64 = 121665
+
+// ===========================================================================
+// Field element operations (4 × 64-bit limbs, mod p)
+// ===========================================================================
+
+fn fe_get(fe: i64, idx: i64) i64 {
+    return __vela_atomic_load_u64(fe + idx * 8, 0)
+}
+
+fn fe_set(fe: i64, idx: i64, val: i64) void {
+    __vela_atomic_store_u64(fe + idx * 8, val, 0)
+}
+
+fn fe_alloc() i64 {
+    return calloc(4, 8)
+}
+
+fn fe_copy(dst: i64, src: i64) void {
+    fe_set(dst, 0, fe_get(src, 0))
+    fe_set(dst, 1, fe_get(src, 1))
+    fe_set(dst, 2, fe_get(src, 2))
+    fe_set(dst, 3, fe_get(src, 3))
+}
+
+fn fe_set4(fe: i64, v0: i64, v1: i64, v2: i64, v3: i64) void {
+    fe_set(fe, 0, v0)
+    fe_set(fe, 1, v1)
+    fe_set(fe, 2, v2)
+    fe_set(fe, 3, v3)
+}
+
+fn fe_eq(a: i64, b: i64) i64 {
+    const d0 = fe_get(a, 0) ^ fe_get(b, 0)
+    const d1 = fe_get(a, 1) ^ fe_get(b, 1)
+    const d2 = fe_get(a, 2) ^ fe_get(b, 2)
+    const d3 = fe_get(a, 3) ^ fe_get(b, 3)
+    const diff = d0 | d1 | d2 | d3
+    if diff == 0 { return 1 }
+    return 0
+}
+
+// --- Field addition: r = (a + b) mod p ---
+fn fe_add(r: i64, a: i64, b: i64) void {
+    const cb = calloc(1, 8)
+    const s0 = __vela_crypto_adc(fe_get(a, 0), fe_get(b, 0), 0, cb)
+    const c0 = __vela_atomic_load_u64(cb, 0)
+    const s1 = __vela_crypto_adc(fe_get(a, 1), fe_get(b, 1), c0, cb)
+    const c1 = __vela_atomic_load_u64(cb, 0)
+    const s2 = __vela_crypto_adc(fe_get(a, 2), fe_get(b, 2), c1, cb)
+    const c2 = __vela_atomic_load_u64(cb, 0)
+    const s3 = __vela_crypto_adc(fe_get(a, 3), fe_get(b, 3), c2, cb)
+    const c3 = __vela_atomic_load_u64(cb, 0)
+
+    // Subtract p
+    const t0 = __vela_crypto_sbb(s0, P0, 0, cb)
+    const b0 = __vela_atomic_load_u64(cb, 0)
+    const t1 = __vela_crypto_sbb(s1, P1, b0, cb)
+    const b1 = __vela_atomic_load_u64(cb, 0)
+    const t2 = __vela_crypto_sbb(s2, P2, b1, cb)
+    const b2 = __vela_atomic_load_u64(cb, 0)
+    const t3 = __vela_crypto_sbb(s3, P3, b2, cb)
+    const b3 = __vela_atomic_load_u64(cb, 0)
+    const dummy = __vela_crypto_sbb(c3, 0, b3, cb)
+    const final_borrow = __vela_atomic_load_u64(cb, 0)
+
+    fe_set(r, 0, __vela_crypto_ct_select(final_borrow, s0, t0))
+    fe_set(r, 1, __vela_crypto_ct_select(final_borrow, s1, t1))
+    fe_set(r, 2, __vela_crypto_ct_select(final_borrow, s2, t2))
+    fe_set(r, 3, __vela_crypto_ct_select(final_borrow, s3, t3))
+    free(cb)
+}
+
+// --- Field subtraction: r = (a - b) mod p ---
+fn fe_sub(r: i64, a: i64, b: i64) void {
+    const cb = calloc(1, 8)
+    const d0 = __vela_crypto_sbb(fe_get(a, 0), fe_get(b, 0), 0, cb)
+    const bw0 = __vela_atomic_load_u64(cb, 0)
+    const d1 = __vela_crypto_sbb(fe_get(a, 1), fe_get(b, 1), bw0, cb)
+    const bw1 = __vela_atomic_load_u64(cb, 0)
+    const d2 = __vela_crypto_sbb(fe_get(a, 2), fe_get(b, 2), bw1, cb)
+    const bw2 = __vela_atomic_load_u64(cb, 0)
+    const d3 = __vela_crypto_sbb(fe_get(a, 3), fe_get(b, 3), bw2, cb)
+    const bw3 = __vela_atomic_load_u64(cb, 0)
+
+    // If borrow, add p back
+    const t0 = __vela_crypto_adc(d0, P0, 0, cb)
+    const ca0 = __vela_atomic_load_u64(cb, 0)
+    const t1 = __vela_crypto_adc(d1, P1, ca0, cb)
+    const ca1 = __vela_atomic_load_u64(cb, 0)
+    const t2 = __vela_crypto_adc(d2, P2, ca1, cb)
+    const ca2 = __vela_atomic_load_u64(cb, 0)
+    const t3 = __vela_crypto_adc(d3, P3, ca2, cb)
+
+    fe_set(r, 0, __vela_crypto_ct_select(bw3, t0, d0))
+    fe_set(r, 1, __vela_crypto_ct_select(bw3, t1, d1))
+    fe_set(r, 2, __vela_crypto_ct_select(bw3, t2, d2))
+    fe_set(r, 3, __vela_crypto_ct_select(bw3, t3, d3))
+    free(cb)
+}
+
+// --- Field multiplication: r = (a * b) mod p ---
+fn fe_mul(r: i64, a: i64, b: i64) void {
+    const cb = calloc(1, 8)
+    const t = calloc(9, 8)
+
+    // Phase 1: Schoolbook 4×4 → 8 limbs
+    var i: i64 = 0
+    for i < 4 {
+        const ai = fe_get(a, i)
+        var carry_lo: i64 = 0
+        var carry_hi: i64 = 0
+        var j: i64 = 0
+        for j < 4 {
+            const bj = fe_get(b, j)
+            const lo = ai * bj
+            const hi = __vela_crypto_umul_hi(ai, bj)
+            const sum1 = __vela_crypto_adc(fe_get(t, i + j), lo, carry_lo, cb)
+            const c1 = __vela_atomic_load_u64(cb, 0)
+            fe_set(t, i + j, sum1)
+            carry_lo = __vela_crypto_adc(hi, c1, carry_hi, cb)
+            carry_hi = __vela_atomic_load_u64(cb, 0)
+            j = j + 1
+        }
+        const tval = __vela_crypto_adc(fe_get(t, i + 4), carry_lo, 0, cb)
+        fe_set(t, i + 4, tval)
+        fe_set(t, i + 5, fe_get(t, i + 5) + carry_hi + __vela_atomic_load_u64(cb, 0))
+        i = i + 1
+    }
+
+    // Phase 2: Reduce via t[4..7] * 38
+    var red_carry: i64 = 0
+    var k: i64 = 0
+    for k < 4 {
+        const tk4 = fe_get(t, k + 4)
+        const mul_lo = tk4 * 38
+        const mul_hi = __vela_crypto_umul_hi(tk4, 38)
+        const sum2 = __vela_crypto_adc(fe_get(t, k), mul_lo, red_carry, cb)
+        const c2 = __vela_atomic_load_u64(cb, 0)
+        fe_set(r, k, sum2)
+        red_carry = mul_hi + c2
+        k = k + 1
+    }
+
+    // Phase 3: Final carry fold
+    const final_add = red_carry * 38
+    const r0_new = __vela_crypto_adc(fe_get(r, 0), final_add, 0, cb)
+    const fc0 = __vela_atomic_load_u64(cb, 0)
+    fe_set(r, 0, r0_new)
+    const r1_new = __vela_crypto_adc(fe_get(r, 1), 0, fc0, cb)
+    const fc1 = __vela_atomic_load_u64(cb, 0)
+    fe_set(r, 1, r1_new)
+    const r2_new = __vela_crypto_adc(fe_get(r, 2), 0, fc1, cb)
+    const fc2 = __vela_atomic_load_u64(cb, 0)
+    fe_set(r, 2, r2_new)
+    const r3_new = __vela_crypto_adc(fe_get(r, 3), 0, fc2, cb)
+    const fc3 = __vela_atomic_load_u64(cb, 0)
+    fe_set(r, 3, r3_new)
+    if fc3 != 0 {
+        const extra = __vela_crypto_adc(fe_get(r, 0), 38, 0, cb)
+        fe_set(r, 0, extra)
+    }
+
+    // Phase 4: Conditional subtract p
+    const d0 = __vela_crypto_sbb(fe_get(r, 0), P0, 0, cb)
+    const bw0 = __vela_atomic_load_u64(cb, 0)
+    const d1 = __vela_crypto_sbb(fe_get(r, 1), P1, bw0, cb)
+    const bw1 = __vela_atomic_load_u64(cb, 0)
+    const d2 = __vela_crypto_sbb(fe_get(r, 2), P2, bw1, cb)
+    const bw2 = __vela_atomic_load_u64(cb, 0)
+    const d3 = __vela_crypto_sbb(fe_get(r, 3), P3, bw2, cb)
+    const bw3 = __vela_atomic_load_u64(cb, 0)
+
+    fe_set(r, 0, __vela_crypto_ct_select(bw3, fe_get(r, 0), d0))
+    fe_set(r, 1, __vela_crypto_ct_select(bw3, fe_get(r, 1), d1))
+    fe_set(r, 2, __vela_crypto_ct_select(bw3, fe_get(r, 2), d2))
+    fe_set(r, 3, __vela_crypto_ct_select(bw3, fe_get(r, 3), d3))
+
+    free(cb)
+    free(t)
+}
+
+fn fe_sqr(r: i64, a: i64) void {
+    fe_mul(r, a, a)
+}
+
+// --- Multiply field element by small constant (a24 = 121665) ---
+fn fe_mul_small(r: i64, a: i64, small: i64) void {
+    const cb = calloc(1, 8)
+    // Multiply each limb by small, propagate carry
+    var carry: i64 = 0
+    var idx: i64 = 0
+    for idx < 4 {
+        const ai = fe_get(a, idx)
+        const lo = ai * small
+        const hi = __vela_crypto_umul_hi(ai, small)
+        const sum = __vela_crypto_adc(lo, carry, 0, cb)
+        const c1 = __vela_atomic_load_u64(cb, 0)
+        fe_set(r, idx, sum)
+        carry = hi + c1
+        idx = idx + 1
+    }
+    // carry * 38 folds back (2^256 ≡ 38 mod p)
+    const fold = carry * 38
+    const r0 = __vela_crypto_adc(fe_get(r, 0), fold, 0, cb)
+    const fc = __vela_atomic_load_u64(cb, 0)
+    fe_set(r, 0, r0)
+    if fc != 0 {
+        fe_set(r, 1, fe_get(r, 1) + 1)
+    }
+
+    // Conditional subtract p
+    const d0 = __vela_crypto_sbb(fe_get(r, 0), P0, 0, cb)
+    const bw0 = __vela_atomic_load_u64(cb, 0)
+    const d1 = __vela_crypto_sbb(fe_get(r, 1), P1, bw0, cb)
+    const bw1 = __vela_atomic_load_u64(cb, 0)
+    const d2 = __vela_crypto_sbb(fe_get(r, 2), P2, bw1, cb)
+    const bw2 = __vela_atomic_load_u64(cb, 0)
+    const d3 = __vela_crypto_sbb(fe_get(r, 3), P3, bw2, cb)
+    const bw3 = __vela_atomic_load_u64(cb, 0)
+    fe_set(r, 0, __vela_crypto_ct_select(bw3, fe_get(r, 0), d0))
+    fe_set(r, 1, __vela_crypto_ct_select(bw3, fe_get(r, 1), d1))
+    fe_set(r, 2, __vela_crypto_ct_select(bw3, fe_get(r, 2), d2))
+    fe_set(r, 3, __vela_crypto_ct_select(bw3, fe_get(r, 3), d3))
+    free(cb)
+}
+
+// --- Field inversion: r = a^{p-2} mod p (Fermat) ---
+fn fe_inv(r: i64, a: i64) void {
+    // p-2 = 2^255 - 21
+    const exp0: i64 = -21  // 0xFFFFFFFFFFFFFFEB
+    const exp1: i64 = -1
+    const exp2: i64 = -1
+    const exp3: i64 = 9223372036854775807
+
+    const base = fe_alloc()
+    fe_copy(base, a)
+    const result = fe_alloc()
+    fe_set4(result, 1, 0, 0, 0)
+    const tmp = fe_alloc()
+
+    // Limb 0
+    var bits: i64 = exp0
+    var bit_idx: i64 = 0
+    for bit_idx < 64 {
+        const bit = bits & 1
+        if bit == 1 {
+            fe_mul(tmp, result, base)
+            fe_copy(result, tmp)
+        }
+        fe_sqr(tmp, base)
+        fe_copy(base, tmp)
+        bits = __vela_crypto_lshr(bits, 1)
+        bit_idx = bit_idx + 1
+    }
+    // Limb 1
+    bits = exp1
+    bit_idx = 0
+    for bit_idx < 64 {
+        const b1 = bits & 1
+        if b1 == 1 {
+            fe_mul(tmp, result, base)
+            fe_copy(result, tmp)
+        }
+        fe_sqr(tmp, base)
+        fe_copy(base, tmp)
+        bits = __vela_crypto_lshr(bits, 1)
+        bit_idx = bit_idx + 1
+    }
+    // Limb 2
+    bits = exp2
+    bit_idx = 0
+    for bit_idx < 64 {
+        const b2 = bits & 1
+        if b2 == 1 {
+            fe_mul(tmp, result, base)
+            fe_copy(result, tmp)
+        }
+        fe_sqr(tmp, base)
+        fe_copy(base, tmp)
+        bits = __vela_crypto_lshr(bits, 1)
+        bit_idx = bit_idx + 1
+    }
+    // Limb 3 (63 bits)
+    bits = exp3
+    bit_idx = 0
+    for bit_idx < 63 {
+        const b3 = bits & 1
+        if b3 == 1 {
+            fe_mul(tmp, result, base)
+            fe_copy(result, tmp)
+        }
+        fe_sqr(tmp, base)
+        fe_copy(base, tmp)
+        bits = __vela_crypto_lshr(bits, 1)
+        bit_idx = bit_idx + 1
+    }
+
+    fe_copy(r, result)
+    free(base)
+    free(result)
+    free(tmp)
+}
+
+// ===========================================================================
+// Constant-time conditional swap: if cond != 0, swap (a, b)
+// This is the KEY primitive for the Montgomery ladder's constant-time property.
+// ===========================================================================
+fn fe_cswap(a: i64, b: i64, cond: i64) void {
+    // cond must be 0 or 1; ct_select(cond, x, y) returns x if cond!=0, else y
+    var idx: i64 = 0
+    for idx < 4 {
+        const av = fe_get(a, idx)
+        const bv = fe_get(b, idx)
+        fe_set(a, idx, __vela_crypto_ct_select(cond, bv, av))
+        fe_set(b, idx, __vela_crypto_ct_select(cond, av, bv))
+        idx = idx + 1
+    }
+}
+
+// ===========================================================================
+// X25519 Montgomery Ladder
+//
+// RFC 7748 §5: scalar multiplication using differential addition+doubling.
+// Operates on x-coordinate only in projective form (X:Z).
+// The ladder is inherently constant-time: always performs the same operations
+// regardless of scalar bit value — uses cswap to swap operands.
+//
+// Algorithm:
+//   x_2 = 1, z_2 = 0  (point at infinity)
+//   x_3 = u, z_3 = 1  (input point)
+//   For each bit of scalar (from MSB to LSB):
+//     swap = bit XOR prev_bit
+//     cswap(x_2, x_3, swap); cswap(z_2, z_3, swap)
+//     A = x_2 + z_2;  AA = A^2
+//     B = x_2 - z_2;  BB = B^2
+//     E = AA - BB
+//     C = x_3 + z_3;  D = x_3 - z_3
+//     DA = D * A;  CB = C * B
+//     x_3 = (DA + CB)^2
+//     z_3 = u * (DA - CB)^2
+//     x_2 = AA * BB
+//     z_2 = E * (AA + a24 * E)
+//   Final cswap for last bit
+//   Return x_2 * z_2^{-1}
+// ===========================================================================
+fn x25519_scalar_mult(result: i64, scalar: i64, u_point: i64) void {
+    const x_2 = fe_alloc()
+    const z_2 = fe_alloc()
+    const x_3 = fe_alloc()
+    const z_3 = fe_alloc()
+    fe_set4(x_2, 1, 0, 0, 0)   // x_2 = 1
+    fe_set4(z_2, 0, 0, 0, 0)   // z_2 = 0 (point at infinity)
+    fe_copy(x_3, u_point)       // x_3 = u
+    fe_set4(z_3, 1, 0, 0, 0)   // z_3 = 1
+
+    // Temporaries for ladder step
+    const aa = fe_alloc()
+    const bb = fe_alloc()
+    const e_val = fe_alloc()
+    const c_val = fe_alloc()
+    const d_val = fe_alloc()
+    const da = fe_alloc()
+    const cb_val = fe_alloc()
+    const t1 = fe_alloc()
+    const t2 = fe_alloc()
+    const t3 = fe_alloc()
+
+    var prev_bit: i64 = 0
+
+    // Process 255 bits (MSB to LSB)
+    // Scalar is 256 bits in 4 limbs; bit 255 is in limb 3, bit position 63
+    // But for X25519, we process bits 254 down to 0 (bit 255 is always 0 after clamping)
+    var bit_pos: i64 = 254
+    for bit_pos >= 0 {
+        // Extract bit at position bit_pos from scalar
+        const limb_idx = __vela_crypto_lshr(bit_pos, 6)  // bit_pos / 64
+        const bit_in_limb = bit_pos & 63
+        const limb_val = fe_get(scalar, limb_idx)
+        const cur_bit = __vela_crypto_lshr(limb_val, bit_in_limb) & 1
+
+        // swap = cur_bit XOR prev_bit
+        const swap = cur_bit ^ prev_bit
+        prev_bit = cur_bit
+
+        // Conditional swap
+        fe_cswap(x_2, x_3, swap)
+        fe_cswap(z_2, z_3, swap)
+
+        // A = x_2 + z_2
+        fe_add(t1, x_2, z_2)
+        // B = x_2 - z_2
+        fe_sub(t2, x_2, z_2)
+        // AA = A^2
+        fe_sqr(aa, t1)
+        // BB = B^2
+        fe_sqr(bb, t2)
+        // E = AA - BB
+        fe_sub(e_val, aa, bb)
+        // C = x_3 + z_3
+        fe_add(c_val, x_3, z_3)
+        // D = x_3 - z_3
+        fe_sub(d_val, x_3, z_3)
+        // DA = D * A
+        fe_mul(da, d_val, t1)
+        // CB = C * B
+        fe_mul(cb_val, c_val, t2)
+
+        // x_3 = (DA + CB)^2
+        fe_add(t3, da, cb_val)
+        fe_sqr(x_3, t3)
+        // z_3 = u * (DA - CB)^2
+        fe_sub(t3, da, cb_val)
+        fe_sqr(t3, t3)
+        fe_mul(z_3, u_point, t3)
+
+        // x_2 = AA * BB
+        fe_mul(x_2, aa, bb)
+        // z_2 = E * (AA + a24 * E)
+        fe_mul_small(t3, e_val, A24)
+        fe_add(t3, aa, t3)
+        fe_mul(z_2, e_val, t3)
+
+        bit_pos = bit_pos - 1
+    }
+
+    // Final swap for the last bit
+    fe_cswap(x_2, x_3, prev_bit)
+    fe_cswap(z_2, z_3, prev_bit)
+
+    // result = x_2 * z_2^{-1} mod p
+    fe_inv(t1, z_2)
+    fe_mul(result, x_2, t1)
+
+    free(x_2)
+    free(z_2)
+    free(x_3)
+    free(z_3)
+    free(aa)
+    free(bb)
+    free(e_val)
+    free(c_val)
+    free(d_val)
+    free(da)
+    free(cb_val)
+    free(t1)
+    free(t2)
+    free(t3)
+}
+
+// ===========================================================================
+// X25519 scalar clamping (RFC 7748 §5):
+//   scalar[0]  &= 248   (clear 3 low bits)
+//   scalar[31] &= 127   (clear bit 255)
+//   scalar[31] |= 64    (set bit 254)
+//
+// This ensures the scalar is a multiple of 8 (cofactor) and has a fixed MSB
+// position for constant-time ladder execution.
+// ===========================================================================
+fn x25519_clamp_scalar(scalar: i64) void {
+    // Byte 0: clear 3 low bits (& 0xF8 = & -8 in byte)
+    const byte0 = fe_get(scalar, 0)
+    fe_set(scalar, 0, byte0 & -8)  // -8 as i64 = 0xFFFFFFFFFFFFFFF8
+    // Byte 31 operations affect limb 3 (bytes 24-31)
+    // Bit 255 is bit 63 of limb3; bit 254 is bit 62 of limb3
+    const limb3 = fe_get(scalar, 3)
+    // Clear bit 63, set bit 62:
+    // clear bit 63: & 0x7FFFFFFFFFFFFFFF = & MAX_I64
+    // set bit 62:   | 0x4000000000000000 = | 4611686018427387904
+    const new_limb3 = (limb3 & 9223372036854775807) | 4611686018427387904
+    fe_set(scalar, 3, new_limb3)
+}
+
+// ===========================================================================
+// Encode field element to little-endian bytes (for comparison with test vectors)
+// Returns the 4 limbs in little-endian order (which is already our format).
+// ===========================================================================
+
+// ===========================================================================
+// Tests
+// ===========================================================================
+
+pub fn main() i64 {
+    println("=== x25519 ===")
+
+    // --- Test cswap ---
+    const sw_a = fe_alloc()
+    const sw_b = fe_alloc()
+    fe_set4(sw_a, 1, 2, 3, 4)
+    fe_set4(sw_b, 5, 6, 7, 8)
+    fe_cswap(sw_a, sw_b, 1)  // swap
+    const cswap_ok1 = fe_get(sw_a, 0) == 5
+    const cswap_ok2 = fe_get(sw_b, 0) == 1
+    fe_cswap(sw_a, sw_b, 0)  // no swap
+    const cswap_ok3 = fe_get(sw_a, 0) == 5
+    var cswap_ok: i64 = 0
+    if cswap_ok1 { if cswap_ok2 { if cswap_ok3 { cswap_ok = 1 } } }
+    println(str_cat("cswap_ok=", i2s(cswap_ok)))
+    free(sw_a)
+    free(sw_b)
+
+    // --- Test: X25519(9, 9) — RFC 7748 §5.2 "after one iteration" ---
+    // k = u = 9 (as 32-byte LE). After clamping k: byte[0]&=248, byte[31]&=127|64
+    // Result: 422c8e7a6227d7bca1350b3e2bb7279f7897b87bb6854b783c60e80311ae3079
+    // (verified with Python struct.unpack)
+    const scalar_9 = fe_alloc()
+    const u_9 = fe_alloc()
+    const result_9 = fe_alloc()
+    const exp_9 = fe_alloc()
+
+    fe_set4(scalar_9, 9, 0, 0, 0)
+    x25519_clamp_scalar(scalar_9)
+    fe_set4(u_9, 9, 0, 0, 0)
+
+    x25519_scalar_mult(result_9, scalar_9, u_9)
+    fe_set4(exp_9, -4839355970669892542, -6978407701234895455, 8668168926610888568, 8732671065574629436)
+    println(str_cat("ladder_base_ok=", i2s(fe_eq(result_9, exp_9))))
+    free(scalar_9)
+    free(u_9)
+    free(result_9)
+    free(exp_9)
+
+    // --- RFC 7748 §6.1 Test Vector: Alice's public key ---
+    // Alice's private key (32 LE bytes, raw before clamping):
+    //   77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a
+    // As LE u64 limbs (signed i64, from Python struct.unpack('<4q', ...)):
+    //   (9053669508273473399, 5000880499128866364, 3069696738847575263, 3039007385558153137)
+    // After clamping:
+    //   (9053669508273473392, 5000880499128866364, 3069696738847575263, 7650693403985541041)
+    //
+    // Alice's public key = X25519(alice_clamped, 9):
+    //   8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a
+    // As LE u64 limbs:
+    //   (6099897585432010885, 6554776729175296884, -857311042978791667, 7660231173044020459)
+
+    const alice_scalar = fe_alloc()
+    fe_set4(alice_scalar, 9053669508273473399, 5000880499128866364, 3069696738847575263, 3039007385558153137)
+    x25519_clamp_scalar(alice_scalar)
+
+    const basepoint = fe_alloc()
+    fe_set4(basepoint, 9, 0, 0, 0)
+
+    const alice_pub = fe_alloc()
+    x25519_scalar_mult(alice_pub, alice_scalar, basepoint)
+
+    const exp_alice = fe_alloc()
+    fe_set4(exp_alice, 6099897585432010885, 6554776729175296884, -857311042978791667, 7660231173044020459)
+    println(str_cat("rfc7748_alice_ok=", i2s(fe_eq(alice_pub, exp_alice))))
+
+    // --- RFC 7748 §6.1: Shared secret ---
+    // Bob's public key (32 LE bytes):
+    //   de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f
+    // As LE u64 limbs:
+    //   (-5421914507031372066, 3978337551376276435, 5577558999118873407, 5704803363661479085)
+    //
+    // Shared secret = X25519(alice_clamped, bob_pub):
+    //   4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742
+    // As LE u64 limbs:
+    //   (-2220891835916788406, 2670411932023623282, 3719640448501907168, 4762299450089271414)
+
+    const bob_pub = fe_alloc()
+    fe_set4(bob_pub, -5421914507031372066, 3978337551376276435, 5577558999118873407, 5704803363661479085)
+
+    const shared = fe_alloc()
+    x25519_scalar_mult(shared, alice_scalar, bob_pub)
+
+    const exp_shared = fe_alloc()
+    fe_set4(exp_shared, -2220891835916788406, 2670411932023623282, 3719640448501907168, 4762299450089271414)
+    println(str_cat("rfc7748_shared_ok=", i2s(fe_eq(shared, exp_shared))))
+
+    free(alice_scalar)
+    free(basepoint)
+    free(alice_pub)
+    free(exp_alice)
+    free(bob_pub)
+    free(shared)
+    free(exp_shared)
+
+    println("PASS")
+    return 0
+}

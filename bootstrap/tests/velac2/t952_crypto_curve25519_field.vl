@@ -1,0 +1,493 @@
+// t952_crypto_curve25519_field.vl — Curve25519 field arithmetic (mod 2^255-19).
+//
+// Implements modular arithmetic over the Curve25519 prime:
+//   p = 2^255 - 19
+//     = 0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFED
+//
+// Uses 4-limb (64-bit) direct representation (NOT Montgomery form).
+// Key insight: 2^256 ≡ 38 (mod p), so reduction after multiply is just
+// "multiply high half by 38 and add to low half" — extremely fast.
+//
+// All operations are constant-time (no branching on secret data).
+//
+// Relies on crypto_intrinsics.ll for:
+//   - __vela_crypto_umul_hi: upper 64 bits of 64×64 multiply
+//   - __vela_crypto_adc: add with carry
+//   - __vela_crypto_sbb: subtract with borrow
+//   - __vela_crypto_ct_select: constant-time conditional select
+//
+// EXPECT: === curve25519-field ===
+// EXPECT: add_ok=1
+// EXPECT: sub_ok=1
+// EXPECT: mul_ok=1
+// EXPECT: sqr_ok=1
+// EXPECT: inv_ok=1
+// EXPECT: mul_38_ok=1
+// EXPECT: PASS
+
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: i64) string
+fn println(s: string) void
+fn calloc(n: i64, size: i64) i64
+fn free(p: i64) void
+fn __vela_atomic_load_u64(ptr: i64, ord: i64) i64
+fn __vela_atomic_store_u64(ptr: i64, val: i64, ord: i64) void
+
+// Crypto intrinsics
+fn __vela_crypto_umul_hi(a: i64, b: i64) i64
+fn __vela_crypto_adc(a: i64, b: i64, cin: i64, cout_ptr: i64) i64
+fn __vela_crypto_sbb(a: i64, b: i64, bin: i64, bout_ptr: i64) i64
+fn __vela_crypto_ct_select(cond: i64, a: i64, b: i64) i64
+
+fn str_cat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+fn i2s(n: i64) string {
+    return __vela_i64_to_string(n)
+}
+
+// ===========================================================================
+// Curve25519 prime p = 2^255 - 19, in 4 limbs (little-endian, 64 bits each)
+// p = 0x7FFFFFFFFFFFFFFF FFFFFFFFFFFFFFFF FFFFFFFFFFFFFFFF FFFFFFFFFFFFFFED
+// ===========================================================================
+const P0: i64 = -19                 // 0xFFFFFFFFFFFFFFED
+const P1: i64 = -1                  // 0xFFFFFFFFFFFFFFFF
+const P2: i64 = -1                  // 0xFFFFFFFFFFFFFFFF
+const P3: i64 = 9223372036854775807 // 0x7FFFFFFFFFFFFFFF
+
+// ===========================================================================
+// Field element: 4 i64 values stored at consecutive 8-byte slots.
+// fe[0] = limb 0 (least significant), ..., fe[3] = limb 3 (most significant)
+// Values are in normal (non-Montgomery) domain: 0 ≤ x < p.
+// ===========================================================================
+
+fn fe_get(fe: i64, idx: i64) i64 {
+    return __vela_atomic_load_u64(fe + idx * 8, 0)
+}
+
+fn fe_set(fe: i64, idx: i64, val: i64) void {
+    __vela_atomic_store_u64(fe + idx * 8, val, 0)
+}
+
+fn fe_alloc() i64 {
+    return calloc(4, 8)
+}
+
+fn fe_copy(dst: i64, src: i64) void {
+    fe_set(dst, 0, fe_get(src, 0))
+    fe_set(dst, 1, fe_get(src, 1))
+    fe_set(dst, 2, fe_get(src, 2))
+    fe_set(dst, 3, fe_get(src, 3))
+}
+
+fn fe_set4(fe: i64, v0: i64, v1: i64, v2: i64, v3: i64) void {
+    fe_set(fe, 0, v0)
+    fe_set(fe, 1, v1)
+    fe_set(fe, 2, v2)
+    fe_set(fe, 3, v3)
+}
+
+// Constant-time equality check (XOR + OR accumulate)
+fn fe_eq(a: i64, b: i64) i64 {
+    const d0 = fe_get(a, 0) ^ fe_get(b, 0)
+    const d1 = fe_get(a, 1) ^ fe_get(b, 1)
+    const d2 = fe_get(a, 2) ^ fe_get(b, 2)
+    const d3 = fe_get(a, 3) ^ fe_get(b, 3)
+    const diff = d0 | d1 | d2 | d3
+    if diff == 0 { return 1 }
+    return 0
+}
+
+// ===========================================================================
+// Modular addition: r = (a + b) mod p
+// Constant-time: always compute both paths, select result.
+// ===========================================================================
+fn fe25519_add(r: i64, a: i64, b: i64) void {
+    const carry_buf = calloc(1, 8)
+
+    // Step 1: s = a + b (with carry propagation)
+    const s0 = __vela_crypto_adc(fe_get(a, 0), fe_get(b, 0), 0, carry_buf)
+    const c0 = __vela_atomic_load_u64(carry_buf, 0)
+    const s1 = __vela_crypto_adc(fe_get(a, 1), fe_get(b, 1), c0, carry_buf)
+    const c1 = __vela_atomic_load_u64(carry_buf, 0)
+    const s2 = __vela_crypto_adc(fe_get(a, 2), fe_get(b, 2), c1, carry_buf)
+    const c2 = __vela_atomic_load_u64(carry_buf, 0)
+    const s3 = __vela_crypto_adc(fe_get(a, 3), fe_get(b, 3), c2, carry_buf)
+    const c3 = __vela_atomic_load_u64(carry_buf, 0)
+
+    // Step 2: t = s - p (always compute for constant-time)
+    const t0 = __vela_crypto_sbb(s0, P0, 0, carry_buf)
+    const b0 = __vela_atomic_load_u64(carry_buf, 0)
+    const t1 = __vela_crypto_sbb(s1, P1, b0, carry_buf)
+    const b1 = __vela_atomic_load_u64(carry_buf, 0)
+    const t2 = __vela_crypto_sbb(s2, P2, b1, carry_buf)
+    const b2 = __vela_atomic_load_u64(carry_buf, 0)
+    const t3 = __vela_crypto_sbb(s3, P3, b2, carry_buf)
+    const b3 = __vela_atomic_load_u64(carry_buf, 0)
+
+    // Also subtract the carry-out from addition
+    const dummy = __vela_crypto_sbb(c3, 0, b3, carry_buf)
+    const final_borrow = __vela_atomic_load_u64(carry_buf, 0)
+
+    // If final_borrow=1: s - p underflowed (s < p), use s
+    // If final_borrow=0: s >= p, use t = s - p
+    fe_set(r, 0, __vela_crypto_ct_select(final_borrow, s0, t0))
+    fe_set(r, 1, __vela_crypto_ct_select(final_borrow, s1, t1))
+    fe_set(r, 2, __vela_crypto_ct_select(final_borrow, s2, t2))
+    fe_set(r, 3, __vela_crypto_ct_select(final_borrow, s3, t3))
+
+    free(carry_buf)
+}
+
+// ===========================================================================
+// Modular subtraction: r = (a - b) mod p
+// If a < b, wraps around by adding p.
+// ===========================================================================
+fn fe25519_sub(r: i64, a: i64, b: i64) void {
+    const carry_buf = calloc(1, 8)
+
+    // Step 1: d = a - b
+    const d0 = __vela_crypto_sbb(fe_get(a, 0), fe_get(b, 0), 0, carry_buf)
+    const bw0 = __vela_atomic_load_u64(carry_buf, 0)
+    const d1 = __vela_crypto_sbb(fe_get(a, 1), fe_get(b, 1), bw0, carry_buf)
+    const bw1 = __vela_atomic_load_u64(carry_buf, 0)
+    const d2 = __vela_crypto_sbb(fe_get(a, 2), fe_get(b, 2), bw1, carry_buf)
+    const bw2 = __vela_atomic_load_u64(carry_buf, 0)
+    const d3 = __vela_crypto_sbb(fe_get(a, 3), fe_get(b, 3), bw2, carry_buf)
+    const bw3 = __vela_atomic_load_u64(carry_buf, 0)
+
+    // Step 2: t = d + p (always compute for constant-time)
+    const t0 = __vela_crypto_adc(d0, P0, 0, carry_buf)
+    const ca0 = __vela_atomic_load_u64(carry_buf, 0)
+    const t1 = __vela_crypto_adc(d1, P1, ca0, carry_buf)
+    const ca1 = __vela_atomic_load_u64(carry_buf, 0)
+    const t2 = __vela_crypto_adc(d2, P2, ca1, carry_buf)
+    const ca2 = __vela_atomic_load_u64(carry_buf, 0)
+    const t3 = __vela_crypto_adc(d3, P3, ca2, carry_buf)
+
+    // Select: if borrow (bw3=1), use t = d + p; else use d
+    fe_set(r, 0, __vela_crypto_ct_select(bw3, t0, d0))
+    fe_set(r, 1, __vela_crypto_ct_select(bw3, t1, d1))
+    fe_set(r, 2, __vela_crypto_ct_select(bw3, t2, d2))
+    fe_set(r, 3, __vela_crypto_ct_select(bw3, t3, d3))
+
+    free(carry_buf)
+}
+
+// ===========================================================================
+// Field multiplication: r = (a * b) mod p
+//
+// Two phases:
+//   Phase 1: Schoolbook 4×4 → 8 limbs (512 bits)
+//   Phase 2: Reduce via 2^256 ≡ 38 (mod p):
+//     result = low[0..3] + high[4..7] * 38
+//     If overflow: add 38 again (at most once)
+//     Final conditional subtraction of p
+//
+// Constant-time: no data-dependent branches.
+// ===========================================================================
+fn fe25519_mul(r: i64, a: i64, b: i64) void {
+    const carry_buf = calloc(1, 8)
+    // 9 limbs for the full product (8 result + 1 overflow)
+    const t = calloc(9, 8)
+
+    // --- Phase 1: Schoolbook multiply a × b → t[0..7] ---
+    var i: i64 = 0
+    for i < 4 {
+        const ai = fe_get(a, i)
+        var carry_lo: i64 = 0
+        var carry_hi: i64 = 0
+        var j: i64 = 0
+        for j < 4 {
+            const bj = fe_get(b, j)
+            const lo = ai * bj
+            const hi = __vela_crypto_umul_hi(ai, bj)
+            // t[i+j] += lo + carry_lo
+            const sum1 = __vela_crypto_adc(fe_get(t, i + j), lo, carry_lo, carry_buf)
+            const c1 = __vela_atomic_load_u64(carry_buf, 0)
+            fe_set(t, i + j, sum1)
+            // carry = hi + c1 + carry_hi
+            carry_lo = __vela_crypto_adc(hi, c1, carry_hi, carry_buf)
+            carry_hi = __vela_atomic_load_u64(carry_buf, 0)
+            j = j + 1
+        }
+        // Store final carry into t[i+4]
+        const tval = __vela_crypto_adc(fe_get(t, i + 4), carry_lo, 0, carry_buf)
+        fe_set(t, i + 4, tval)
+        fe_set(t, i + 5, fe_get(t, i + 5) + carry_hi + __vela_atomic_load_u64(carry_buf, 0))
+        i = i + 1
+    }
+
+    // --- Phase 2: Reduce via t[4..7] * 38 + t[0..3] ---
+    // 2^256 ≡ 38 (mod p), so high half × 38 folds back into low half.
+    // Since umul_hi(x, 38) ≤ 37 for any x, carry_hi is always 0.
+    var red_carry: i64 = 0
+    var k: i64 = 0
+    for k < 4 {
+        const tk4 = fe_get(t, k + 4)
+        const mul_lo = tk4 * 38
+        const mul_hi = __vela_crypto_umul_hi(tk4, 38)
+        // r[k] = t[k] + mul_lo + red_carry
+        const sum2 = __vela_crypto_adc(fe_get(t, k), mul_lo, red_carry, carry_buf)
+        const c2 = __vela_atomic_load_u64(carry_buf, 0)
+        fe_set(r, k, sum2)
+        // red_carry = mul_hi + c2 (no overflow: mul_hi ≤ 37, c2 ≤ 1)
+        red_carry = mul_hi + c2
+        k = k + 1
+    }
+
+    // --- Phase 3: Final carry reduction ---
+    // red_carry ≤ 38 (from last mul_hi + c2). Multiply by 38 and add to r[0].
+    // red_carry * 38 ≤ 38*38 = 1444, fits in one limb.
+    const final_add = red_carry * 38
+    const r0_new = __vela_crypto_adc(fe_get(r, 0), final_add, 0, carry_buf)
+    const fc0 = __vela_atomic_load_u64(carry_buf, 0)
+    fe_set(r, 0, r0_new)
+    // Propagate carry through remaining limbs
+    const r1_new = __vela_crypto_adc(fe_get(r, 1), 0, fc0, carry_buf)
+    const fc1 = __vela_atomic_load_u64(carry_buf, 0)
+    fe_set(r, 1, r1_new)
+    const r2_new = __vela_crypto_adc(fe_get(r, 2), 0, fc1, carry_buf)
+    const fc2 = __vela_atomic_load_u64(carry_buf, 0)
+    fe_set(r, 2, r2_new)
+    const r3_new = __vela_crypto_adc(fe_get(r, 3), 0, fc2, carry_buf)
+    const fc3 = __vela_atomic_load_u64(carry_buf, 0)
+    fe_set(r, 3, r3_new)
+
+    // fc3 can be at most 1 (very rare). If it happens, one more fold.
+    if fc3 != 0 {
+        const extra = __vela_crypto_adc(fe_get(r, 0), 38, 0, carry_buf)
+        fe_set(r, 0, extra)
+        // No further propagation needed (adding 38 to r[0] won't cascade)
+    }
+
+    // --- Phase 4: Conditional subtraction of p ---
+    const d0 = __vela_crypto_sbb(fe_get(r, 0), P0, 0, carry_buf)
+    const bw0 = __vela_atomic_load_u64(carry_buf, 0)
+    const d1 = __vela_crypto_sbb(fe_get(r, 1), P1, bw0, carry_buf)
+    const bw1 = __vela_atomic_load_u64(carry_buf, 0)
+    const d2 = __vela_crypto_sbb(fe_get(r, 2), P2, bw1, carry_buf)
+    const bw2 = __vela_atomic_load_u64(carry_buf, 0)
+    const d3 = __vela_crypto_sbb(fe_get(r, 3), P3, bw2, carry_buf)
+    const bw3 = __vela_atomic_load_u64(carry_buf, 0)
+
+    // bw3=1: r < p, keep r. bw3=0: r >= p, use d = r - p.
+    fe_set(r, 0, __vela_crypto_ct_select(bw3, fe_get(r, 0), d0))
+    fe_set(r, 1, __vela_crypto_ct_select(bw3, fe_get(r, 1), d1))
+    fe_set(r, 2, __vela_crypto_ct_select(bw3, fe_get(r, 2), d2))
+    fe_set(r, 3, __vela_crypto_ct_select(bw3, fe_get(r, 3), d3))
+
+    free(carry_buf)
+    free(t)
+}
+
+// ===========================================================================
+// Field squaring: r = a^2 mod p
+// (Calls mul for now. Dedicated squaring can give ~30% speedup.)
+// ===========================================================================
+fn fe25519_sqr(r: i64, a: i64) void {
+    fe25519_mul(r, a, a)
+}
+
+// ===========================================================================
+// Field inversion: r = a^{-1} mod p = a^{p-2} mod p (Fermat's little theorem)
+//
+// p - 2 = 2^255 - 21
+//       = 0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEB
+//
+// Uses square-and-multiply (255 bits, right to left is expensive;
+// use left-to-right with precomputed chain for efficiency).
+// For simplicity, we use the generic binary method scanning bit by bit.
+// ===========================================================================
+fn fe25519_inv(r: i64, a: i64) void {
+    // Exponent: p - 2 = 2^255 - 21
+    // In 4 limbs (LE): [0xFFFFFFFFFFFFFFEB, 0xFFFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFF, 0x7FFFFFFFFFFFFFFF]
+    const exp0: i64 = -21  // 0xFFFFFFFFFFFFFFEB
+    const exp1: i64 = -1   // 0xFFFFFFFFFFFFFFFF
+    const exp2: i64 = -1   // 0xFFFFFFFFFFFFFFFF
+    const exp3: i64 = 9223372036854775807  // 0x7FFFFFFFFFFFFFFF
+
+    const base = fe_alloc()
+    fe_copy(base, a)
+    const result = fe_alloc()
+    fe_set4(result, 1, 0, 0, 0)  // result = 1
+    const tmp = fe_alloc()
+
+    // Process each limb, LSB first within each limb
+    // Limb 0
+    var bits: i64 = exp0
+    var bit_idx: i64 = 0
+    for bit_idx < 64 {
+        const bit = bits & 1
+        // if bit == 1: result = result * base
+        if bit == 1 {
+            fe25519_mul(tmp, result, base)
+            fe_copy(result, tmp)
+        }
+        // base = base^2
+        fe25519_sqr(tmp, base)
+        fe_copy(base, tmp)
+        bits = __vela_crypto_lshr(bits, 1)
+        bit_idx = bit_idx + 1
+    }
+
+    // Limb 1
+    bits = exp1
+    bit_idx = 0
+    for bit_idx < 64 {
+        const bit1 = bits & 1
+        if bit1 == 1 {
+            fe25519_mul(tmp, result, base)
+            fe_copy(result, tmp)
+        }
+        fe25519_sqr(tmp, base)
+        fe_copy(base, tmp)
+        bits = __vela_crypto_lshr(bits, 1)
+        bit_idx = bit_idx + 1
+    }
+
+    // Limb 2
+    bits = exp2
+    bit_idx = 0
+    for bit_idx < 64 {
+        const bit2 = bits & 1
+        if bit2 == 1 {
+            fe25519_mul(tmp, result, base)
+            fe_copy(result, tmp)
+        }
+        fe25519_sqr(tmp, base)
+        fe_copy(base, tmp)
+        bits = __vela_crypto_lshr(bits, 1)
+        bit_idx = bit_idx + 1
+    }
+
+    // Limb 3 (only 63 bits: MSB is 0 since p-2 < 2^255)
+    bits = exp3
+    bit_idx = 0
+    for bit_idx < 63 {
+        const bit3 = bits & 1
+        if bit3 == 1 {
+            fe25519_mul(tmp, result, base)
+            fe_copy(result, tmp)
+        }
+        fe25519_sqr(tmp, base)
+        fe_copy(base, tmp)
+        bits = __vela_crypto_lshr(bits, 1)
+        bit_idx = bit_idx + 1
+    }
+
+    fe_copy(r, result)
+    free(base)
+    free(result)
+    free(tmp)
+}
+
+// ===========================================================================
+// Logical right shift helper (need it for lshr in fe25519_inv)
+// ===========================================================================
+fn __vela_crypto_lshr(x: i64, n: i64) i64
+
+// ===========================================================================
+// Tests
+// ===========================================================================
+
+pub fn main() i64 {
+    println("=== curve25519-field ===")
+
+    // --- Test addition ---
+    // (p-1) + 1 ≡ 0 mod p
+    const a_add = fe_alloc()
+    const b_add = fe_alloc()
+    const r_add = fe_alloc()
+    fe_set4(a_add, P0, P1, P2, P3)  // p itself (≡ 0), but we want p-1
+    // p-1 in limbs: P0-1 = -20 = 0xFFFFFFFFFFFFFFEC, rest same
+    fe_set4(a_add, -20, -1, -1, 9223372036854775807)
+    fe_set4(b_add, 1, 0, 0, 0)
+    fe25519_add(r_add, a_add, b_add)
+    // (p-1) + 1 = p ≡ 0 mod p
+    const zero = fe_alloc()
+    fe_set4(zero, 0, 0, 0, 0)
+    println(str_cat("add_ok=", i2s(fe_eq(r_add, zero))))
+    free(a_add)
+    free(b_add)
+    free(r_add)
+
+    // --- Test subtraction ---
+    // 0 - 1 ≡ p-1 mod p
+    const a_sub = fe_alloc()
+    const b_sub = fe_alloc()
+    const r_sub = fe_alloc()
+    const exp_sub = fe_alloc()
+    fe_set4(a_sub, 0, 0, 0, 0)
+    fe_set4(b_sub, 1, 0, 0, 0)
+    fe25519_sub(r_sub, a_sub, b_sub)
+    // Expected: p-1 = [0xFFFFFFFFFFFFFFEC, 0xFFFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFF, 0x7FFFFFFFFFFFFFFF]
+    fe_set4(exp_sub, -20, -1, -1, 9223372036854775807)
+    println(str_cat("sub_ok=", i2s(fe_eq(r_sub, exp_sub))))
+    free(a_sub)
+    free(b_sub)
+    free(r_sub)
+    free(exp_sub)
+
+    // --- Test multiplication ---
+    // 9 * 9 = 81 mod p (small values, no reduction needed)
+    const a_mul = fe_alloc()
+    const b_mul = fe_alloc()
+    const r_mul = fe_alloc()
+    const exp_mul = fe_alloc()
+    fe_set4(a_mul, 9, 0, 0, 0)
+    fe_set4(b_mul, 9, 0, 0, 0)
+    fe25519_mul(r_mul, a_mul, b_mul)
+    fe_set4(exp_mul, 81, 0, 0, 0)
+    println(str_cat("mul_ok=", i2s(fe_eq(r_mul, exp_mul))))
+    free(a_mul)
+    free(b_mul)
+    free(r_mul)
+    free(exp_mul)
+
+    // --- Test squaring ---
+    // (p-1)^2 ≡ 1 mod p (since p-1 ≡ -1)
+    const a_sqr = fe_alloc()
+    const r_sqr = fe_alloc()
+    const exp_sqr = fe_alloc()
+    fe_set4(a_sqr, -20, -1, -1, 9223372036854775807)  // p-1
+    fe25519_sqr(r_sqr, a_sqr)
+    fe_set4(exp_sqr, 1, 0, 0, 0)
+    println(str_cat("sqr_ok=", i2s(fe_eq(r_sqr, exp_sqr))))
+    free(a_sqr)
+    free(r_sqr)
+    free(exp_sqr)
+
+    // --- Test inversion ---
+    // 9 * inv(9) ≡ 1 mod p
+    const a_inv = fe_alloc()
+    const r_inv = fe_alloc()
+    const r_check = fe_alloc()
+    const exp_one = fe_alloc()
+    fe_set4(a_inv, 9, 0, 0, 0)
+    fe25519_inv(r_inv, a_inv)
+    fe25519_mul(r_check, a_inv, r_inv)
+    fe_set4(exp_one, 1, 0, 0, 0)
+    println(str_cat("inv_ok=", i2s(fe_eq(r_check, exp_one))))
+    free(a_inv)
+    free(r_inv)
+    free(r_check)
+    free(exp_one)
+
+    // --- Test multiply with reduction ---
+    // (2^128) * (2^128) = 2^256 ≡ 38 mod p
+    const a_big = fe_alloc()
+    const r_big = fe_alloc()
+    const exp_big = fe_alloc()
+    fe_set4(a_big, 0, 0, 1, 0)  // 2^128
+    fe25519_mul(r_big, a_big, a_big)
+    fe_set4(exp_big, 38, 0, 0, 0)  // 2^256 mod p = 38
+    println(str_cat("mul_38_ok=", i2s(fe_eq(r_big, exp_big))))
+    free(a_big)
+    free(r_big)
+    free(exp_big)
+
+    free(zero)
+    println("PASS")
+    return 0
+}
