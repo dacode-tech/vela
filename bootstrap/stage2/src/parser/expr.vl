@@ -200,7 +200,9 @@ impl Parser {
                     arg_steps += 1
                 }
                 const rp = self.expect_pos(TokenKind.RParen)
-                expr = Expr.Call(CallExpr{ func: expr, lp_pos: lp, args: args, rp_pos: rp, type_args: List<TypeExpr>.new() })
+                const call_targs = self.pending_type_args
+                self.pending_type_args = List<TypeExpr>.new()
+                expr = Expr.Call(CallExpr{ func: expr, lp_pos: lp, args: args, rp_pos: rp, type_args: call_targs })
             } else if self.check(TokenKind.LBracket) {
                 const lb = self.advance_pos()
                 const index = self.parse_expr()
@@ -417,38 +419,33 @@ impl Parser {
             return
         }
 
-        depth = 0
-        steps = 0
-        while not self.at_end() {
-            if steps >= 1024 {
+        // Phase 2: actually parse type arguments and store them
+        self.expect(TokenKind.Lt)
+        var targs = List<TypeExpr>.new()
+        var arg_steps: u64 = 0
+        while not self.check(TokenKind.Gt) and not self.at_end() {
+            if arg_steps >= 512 {
                 self.error(self.cur_pos(), "expression type argument parser exceeded step budget")
                 break
             }
-            if self.check(TokenKind.Lt) {
-                depth += 1
-                self.advance()
-            } else if self.check(TokenKind.Gt) {
-                if depth == 0 {
+            if targs.len() > 0 {
+                self.expect(TokenKind.Comma)
+                if self.check(TokenKind.Gt) {
                     break
                 }
-                depth -= 1
-                self.advance()
-                if depth == 0 {
-                    break
-                }
-            } else if self.check(TokenKind.Shr) {
-                if depth == 0 {
-                    break
-                }
-                self.advance()
-                break
-            } else if self.check(TokenKind.Newline) or self.check(TokenKind.EOF) {
-                break
-            } else {
-                self.advance()
             }
-            steps += 1
+            const before = self.pos
+            targs.push(self.parse_type())
+            if self.pos == before {
+                self.error(self.cur_pos(), "expected type argument")
+                if not self.at_end() and not self.check(TokenKind.Gt) {
+                    self.advance()
+                }
+            }
+            arg_steps += 1
         }
+        self.expect(TokenKind.Gt)
+        self.pending_type_args = targs
     }
 
     fn token_kind_at(self: &Parser, i: u64) TokenKind {

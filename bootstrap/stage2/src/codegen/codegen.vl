@@ -554,6 +554,8 @@ pub struct CodegenCtx {
         if name == "u32" { return self.ty_i32 }
         if name == "i64" { return self.ty_i64 }
         if name == "u64" { return self.ty_i64 }
+        if name == "usize" { return self.get_ty_size() }
+        if name == "isize" { return self.get_ty_size() }
         if name == "f32" { return self.ty_f32 }
         if name == "f64" { return self.ty_f64 }
         // 3b-5/3b-6 migration: legacy untyped-ABI path. Strings + opaque

@@ -9,6 +9,7 @@
 use ast {
     Expr,
     IdentExpr, CallExpr, FieldExpr,
+    TypeExpr, NamedTypeExpr,
 }
 
 fn println(s: string) void
@@ -36,6 +37,7 @@ fn byte_at(s: string, idx: u64) u64
 fn __expr_str_eq(a: string, b: string) bool
 fn abi_is_typed() u64
 fn codegen_target_ty_size(ctx: &CodegenCtx) u64
+fn codegen_target_ptr_bits(ctx: &CodegenCtx) u64
 fn codegen_expr(ctx: &mut CodegenCtx, e: &Expr) u64
 fn LLVMBuildTrunc(b: u64, val: u64, ty: u64, name: string) u64
 fn LLVMBuildLShr(b: u64, lhs: u64, rhs: u64, name: string) u64
@@ -349,5 +351,122 @@ pub fn codegen_enable_stack(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     stackless_pre_stack_set(0)
 
     return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
+}
+
+// ============================================================
+// DEC-133: size_of<T>() and align_of<T>() intrinsics
+// ============================================================
+
+// Compute byte size of a primitive type given its name.
+// Returns 0 for unknown types (structs handled separately).
+fn prim_byte_size(name: string, ptr_bytes: u64) u64 {
+    if __expr_str_eq(name, "i8") or __expr_str_eq(name, "u8") or __expr_str_eq(name, "byte") or __expr_str_eq(name, "bool") { return 1 }
+    if __expr_str_eq(name, "i16") or __expr_str_eq(name, "u16") { return 2 }
+    if __expr_str_eq(name, "i32") or __expr_str_eq(name, "u32") or __expr_str_eq(name, "f32") { return 4 }
+    if __expr_str_eq(name, "i64") or __expr_str_eq(name, "u64") or __expr_str_eq(name, "f64") { return 8 }
+    if __expr_str_eq(name, "usize") or __expr_str_eq(name, "isize") { return ptr_bytes }
+    if __expr_str_eq(name, "string") { return ptr_bytes }
+    return 0
+}
+
+// Compute alignment of a primitive type given its name.
+// Returns 0 for unknown types (structs handled separately).
+fn prim_alignment(name: string, ptr_bytes: u64) u64 {
+    if __expr_str_eq(name, "i8") or __expr_str_eq(name, "u8") or __expr_str_eq(name, "byte") or __expr_str_eq(name, "bool") { return 1 }
+    if __expr_str_eq(name, "i16") or __expr_str_eq(name, "u16") { return 2 }
+    if __expr_str_eq(name, "i32") or __expr_str_eq(name, "u32") or __expr_str_eq(name, "f32") { return 4 }
+    if __expr_str_eq(name, "i64") or __expr_str_eq(name, "u64") or __expr_str_eq(name, "f64") { return 8 }
+    if __expr_str_eq(name, "usize") or __expr_str_eq(name, "isize") { return ptr_bytes }
+    if __expr_str_eq(name, "string") { return ptr_bytes }
+    return 0
+}
+
+// DEC-133: codegen size_of<T>() — returns compile-time constant.
+pub fn codegen_size_of(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
+    // Validate: exactly 1 type arg, 0 value args
+    const type_args = e.type_args
+    const ta_count = List.len(type_args)
+    if ta_count == 0 {
+        ctx.error("size_of: missing type argument")
+        return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
+    }
+    if ta_count > 1 {
+        ctx.error("size_of: expected exactly 1 type argument")
+        return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
+    }
+    const val_args = e.args
+    if List.len(val_args) > 0 {
+        ctx.error("size_of: expected 0 value arguments")
+        return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
+    }
+    const ta = type_args[0]
+    var type_name = ""
+    match ta {
+        TypeExpr.Named(n) => {
+            type_name = NamedTypeExpr.__field_get_name(n)
+        }
+        _ => {
+            ctx.error("size_of: only named types supported (not generic/ref/slice)")
+            return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
+        }
+    }
+    const ptr_bytes = codegen_target_ptr_bits(ctx) / 8
+    // Check primitives first
+    const prim_sz = prim_byte_size(type_name, ptr_bytes)
+    if prim_sz != 0 {
+        return LLVMConstInt(codegen_target_ty_size(ctx), prim_sz, 0)
+    }
+    // Struct: check #size assertion registry
+    const asserted = ctx.lookup_struct_size_assert(type_name)
+    if asserted != 0 {
+        return LLVMConstInt(codegen_target_ty_size(ctx), asserted, 0)
+    }
+    // Struct without #size: count registered fields × pointer width
+    const field_count = ctx.lookup_struct_field_count(type_name)
+    if field_count > 0 {
+        const struct_size = field_count * ptr_bytes
+        return LLVMConstInt(codegen_target_ty_size(ctx), struct_size, 0)
+    }
+    // Unknown type: return pointer width as default
+    return LLVMConstInt(codegen_target_ty_size(ctx), ptr_bytes, 0)
+}
+
+// DEC-133: codegen align_of<T>() — returns compile-time constant.
+pub fn codegen_align_of(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
+    // Validate: exactly 1 type arg, 0 value args
+    const type_args = e.type_args
+    const ta_count = List.len(type_args)
+    if ta_count == 0 {
+        ctx.error("align_of: missing type argument")
+        return LLVMConstInt(codegen_target_ty_size(ctx), 1, 0)
+    }
+    if ta_count > 1 {
+        ctx.error("align_of: expected exactly 1 type argument")
+        return LLVMConstInt(codegen_target_ty_size(ctx), 1, 0)
+    }
+    const val_args = e.args
+    if List.len(val_args) > 0 {
+        ctx.error("align_of: expected 0 value arguments")
+        return LLVMConstInt(codegen_target_ty_size(ctx), 1, 0)
+    }
+    const ta = type_args[0]
+    var type_name = ""
+    match ta {
+        TypeExpr.Named(n) => {
+            type_name = NamedTypeExpr.__field_get_name(n)
+        }
+        _ => {
+            ctx.error("align_of: only named types supported (not generic/ref/slice)")
+            return LLVMConstInt(codegen_target_ty_size(ctx), 1, 0)
+        }
+    }
+    const ptr_bytes = codegen_target_ptr_bits(ctx) / 8
+    // Check primitives
+    const prim_al = prim_alignment(type_name, ptr_bytes)
+    if prim_al != 0 {
+        return LLVMConstInt(codegen_target_ty_size(ctx), prim_al, 0)
+    }
+    // Struct: alignment = max field alignment = pointer width (all fields are word-sized)
+    return LLVMConstInt(codegen_target_ty_size(ctx), ptr_bytes, 0)
 }
 

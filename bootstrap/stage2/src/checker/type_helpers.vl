@@ -20,3 +20,5 @@ pub fn mk_f64() Type { return Type.Prim(PrimType{ name: "f64" }) }
 pub fn mk_bool() Type { return Type.Prim(PrimType{ name: "bool" }) }
 pub fn mk_string() Type { return Type.Prim(PrimType{ name: "string" }) }
 pub fn mk_byte() Type { return Type.Prim(PrimType{ name: "byte" }) }
+pub fn mk_usize() Type { return Type.Prim(PrimType{ name: "usize" }) }
+pub fn mk_isize() Type { return Type.Prim(PrimType{ name: "isize" }) }

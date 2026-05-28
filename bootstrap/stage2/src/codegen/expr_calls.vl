@@ -118,6 +118,9 @@ fn codegen_isolated_call(ctx: &mut CodegenCtx, fname: string, e: &CallExpr) u64
 // DEC-038 sw-5d: defined in codegen/ffi_capabilities.vl.
 fn codegen_capabilities_trap_call(ctx: &mut CodegenCtx, fname: string, e: &CallExpr) u64
 fn is_capabilities_trap_foreign_fn(fname: string) bool
+// DEC-133: layout intrinsics (from codegen/expr_intrinsics.vl).
+fn codegen_size_of(ctx: &mut CodegenCtx, e: &CallExpr) u64
+fn codegen_align_of(ctx: &mut CodegenCtx, e: &CallExpr) u64
 
 // ============================================================
 // Call expressions
@@ -145,6 +148,13 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
             // DEC-045: __vela_enable_stack() intrinsic — arch-specific SP write
             if __expr_str_eq(fn_name, "__vela_enable_stack") {
                 return codegen_enable_stack(ctx, e)
+            }
+            // DEC-133: size_of<T>() and align_of<T>() layout intrinsics
+            if __expr_str_eq(fn_name, "size_of") {
+                return codegen_size_of(ctx, e)
+            }
+            if __expr_str_eq(fn_name, "align_of") {
+                return codegen_align_of(ctx, e)
             }
             // DEC-038 sw-5d: capabilities trap-mode foreign call. Must
             // check BEFORE isolated and generic foreign-fn dispatch.

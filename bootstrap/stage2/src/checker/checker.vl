@@ -29,6 +29,7 @@ use type_helpers {
     mk_i8, mk_i16, mk_i32, mk_i64,
     mk_u8, mk_u16, mk_u32, mk_u64,
     mk_f32, mk_f64, mk_bool, mk_string, mk_byte,
+    mk_usize, mk_isize,
 }
 use ffi.core { ForeignModule, FfiFuncDecl, FfiParam }
 
@@ -182,7 +183,11 @@ pub struct Checker {
         self.types.set("bool", mk_bool())
         self.types.set("string", mk_string())
         self.types.set("byte", mk_byte())
+        self.types.set("usize", mk_usize())
+        self.types.set("isize", mk_isize())
         self.types.set("void", mk_void())
+        // DEC-133: Register layout intrinsics as builtin functions
+        self.register_layout_intrinsics()
         // Register core traits (DEC-013): Eq, Ord, Hash, Format, Clone, Copy
         self.register_core_trait("Eq")
         self.register_core_trait("Ord")
@@ -202,6 +207,28 @@ pub struct Checker {
         const ti = TraitTypeInfo{ name: name, methods: methods, type_params: tparams }
         self.traits.set(name, ti)
         self.types.set(name, Type.Trait(ti))
+    }
+
+    // DEC-133: Register size_of<T>() and align_of<T>() as builtin functions.
+    fn register_layout_intrinsics(self: &mut Checker) void {
+        var no_params = List<Type>.new()
+        var tp = List<string>.new()
+        tp.push("T")
+        var no_effects = List<string>.new()
+        const size_of_fi = FuncTypeInfo{
+            name: "size_of", params: no_params, ret: mk_usize(),
+            type_params: tp, effects: no_effects,
+        }
+        self.funcs.set("size_of", size_of_fi)
+        var tp2 = List<string>.new()
+        tp2.push("T")
+        var no_params2 = List<Type>.new()
+        var no_effects2 = List<string>.new()
+        const align_of_fi = FuncTypeInfo{
+            name: "align_of", params: no_params2, ret: mk_usize(),
+            type_params: tp2, effects: no_effects2,
+        }
+        self.funcs.set("align_of", align_of_fi)
     }
 
     pub fn get_errors(self: &Checker) List<string> {

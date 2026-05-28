@@ -1,0 +1,69 @@
+// DEC-133: Test size_of<T>(), align_of<T>(), usize, isize types.
+
+fn println(s: string) void
+fn __vela_i64_to_string(n: i64) string
+
+struct Point {
+    x: i64
+    y: i64
+}
+
+struct Triple {
+    a: i64
+    b: i64
+    c: i64
+}
+
+fn main() void {
+    // size_of for primitive types
+    const sz_i8: usize = size_of<i8>()
+    const sz_i16: usize = size_of<i16>()
+    const sz_i32: usize = size_of<i32>()
+    const sz_i64: usize = size_of<i64>()
+    const sz_u8: usize = size_of<u8>()
+    const sz_u64: usize = size_of<u64>()
+    const sz_f64: usize = size_of<f64>()
+    const sz_bool: usize = size_of<bool>()
+
+    println(__vela_i64_to_string(sz_i8))    // EXPECT: 1
+    println(__vela_i64_to_string(sz_i16))   // EXPECT: 2
+    println(__vela_i64_to_string(sz_i32))   // EXPECT: 4
+    println(__vela_i64_to_string(sz_i64))   // EXPECT: 8
+    println(__vela_i64_to_string(sz_u8))    // EXPECT: 1
+    println(__vela_i64_to_string(sz_u64))   // EXPECT: 8
+    println(__vela_i64_to_string(sz_f64))   // EXPECT: 8
+    println(__vela_i64_to_string(sz_bool))  // EXPECT: 1
+
+    // size_of for pointer-width types (8 on 64-bit)
+    const sz_usize: usize = size_of<usize>()
+    const sz_isize: usize = size_of<isize>()
+    println(__vela_i64_to_string(sz_usize)) // EXPECT: 8
+    println(__vela_i64_to_string(sz_isize)) // EXPECT: 8
+
+    // size_of for structs (field_count × 8 on 64-bit)
+    const sz_point: usize = size_of<Point>()
+    const sz_triple: usize = size_of<Triple>()
+    println(__vela_i64_to_string(sz_point))  // EXPECT: 16
+    println(__vela_i64_to_string(sz_triple)) // EXPECT: 24
+
+    // align_of for primitive types
+    const al_i8: usize = align_of<i8>()
+    const al_i32: usize = align_of<i32>()
+    const al_i64: usize = align_of<i64>()
+    const al_usize: usize = align_of<usize>()
+    println(__vela_i64_to_string(al_i8))    // EXPECT: 1
+    println(__vela_i64_to_string(al_i32))   // EXPECT: 4
+    println(__vela_i64_to_string(al_i64))   // EXPECT: 8
+    println(__vela_i64_to_string(al_usize)) // EXPECT: 8
+
+    // usize/isize arithmetic
+    var counter: usize = 0
+    counter = counter + 10
+    const half: usize = counter / 2
+    println(__vela_i64_to_string(half))     // EXPECT: 5
+
+    var signed_val: isize = 0 - 42
+    println(__vela_i64_to_string(signed_val)) // EXPECT: -42
+
+    println("done")                          // EXPECT: done
+}

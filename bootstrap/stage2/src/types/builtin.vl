@@ -230,6 +230,7 @@ pub fn is_signed(t: &Type) bool {
             if p.name == "i16" { return true }
             if p.name == "i32" { return true }
             if p.name == "i64" { return true }
+            if p.name == "isize" { return true }
             if p.name == "f32" { return true }
             if p.name == "f64" { return true }
             return false
@@ -329,6 +330,8 @@ fn is_integer_name(name: string) bool {
     if name == "u16" { return true }
     if name == "u32" { return true }
     if name == "u64" { return true }
+    if name == "usize" { return true }
+    if name == "isize" { return true }
     return false
 }
 
@@ -351,4 +354,6 @@ pub const TYPE_F64 = Type.Prim(PrimType{ name: "f64" })
 pub const TYPE_BOOL = Type.Prim(PrimType{ name: "bool" })
 pub const TYPE_STRING = Type.Prim(PrimType{ name: "string" })
 pub const TYPE_BYTE = Type.Prim(PrimType{ name: "byte" })
+pub const TYPE_USIZE = Type.Prim(PrimType{ name: "usize" })
+pub const TYPE_ISIZE = Type.Prim(PrimType{ name: "isize" })
 pub const TYPE_VOID = Type.Void

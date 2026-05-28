@@ -68,6 +68,10 @@ pub fn typed_param_to_i64(builder: u64, val: u64, type_name: string, ty_native: 
         if target_bits < 64 { return LLVMBuildTrunc(builder, val, ty_native, "p.nat") }
         return val
     }
+    // usize/isize: already native width — identity
+    if __typed_str_eq(type_name, "usize") or __typed_str_eq(type_name, "isize") {
+        return val
+    }
     // f64: bitcast to native (only valid when target_bits == 64)
     if __typed_str_eq(type_name, "f64") {
         return LLVMBuildBitCast(builder, val, ty_native, "p.nat")
@@ -120,6 +124,10 @@ pub fn i64_to_typed_ret(builder: u64, val: u64, type_name: string, ty_i1: u64, t
     }
     if __typed_str_eq(type_name, "u64") {
         if target_bits < 64 { return LLVMBuildZExt(builder, val, ty_i64, "r.i64") }
+        return val
+    }
+    // usize/isize: already native width — identity
+    if __typed_str_eq(type_name, "usize") or __typed_str_eq(type_name, "isize") {
         return val
     }
     // f64: bitcast from native (only valid when target_bits == 64)
@@ -191,6 +199,10 @@ pub fn i64_to_typed_arg(builder: u64, val: u64, type_name: string, ty_i1: u64, t
     }
     if __typed_str_eq(type_name, "u64") {
         if target_bits < 64 { return LLVMBuildZExt(builder, val, ty_i64, "a.i64") }
+        return val
+    }
+    // usize/isize: already native width — identity
+    if __typed_str_eq(type_name, "usize") or __typed_str_eq(type_name, "isize") {
         return val
     }
     // f64: bitcast from native (only valid when target_bits == 64)
