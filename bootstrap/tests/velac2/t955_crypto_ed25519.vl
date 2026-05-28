@@ -2,6 +2,8 @@
 // EXPECT: === ed25519 ===
 // EXPECT: pk_ok=1
 // EXPECT: sig_ok=1
+// EXPECT: verify_ok=1
+// EXPECT: verify_bad=0
 // EXPECT: PASS
 
 fn __vela_string_concat(a: string, b: string) string
@@ -1001,6 +1003,104 @@ fn ed25519_sign(sig: i64, msg: string, msg_len: i64, sk: i64) void {
     free(s_sc)
 }
 
+fn sc_lt_L(s: i64) i64 {
+    // Check s < L (group order). Returns 1 if valid, 0 otherwise.
+    const cb = calloc(1, 8)
+    const d0 = __vela_crypto_sbb(w_get(s, 0), L0, 0, cb)
+    const b0 = w_get(cb, 0)
+    const d1 = __vela_crypto_sbb(w_get(s, 8), L1, b0, cb)
+    const b1 = w_get(cb, 0)
+    const d2 = __vela_crypto_sbb(w_get(s, 16), L2, b1, cb)
+    const b2 = w_get(cb, 0)
+    const d3 = __vela_crypto_sbb(w_get(s, 24), L3, b2, cb)
+    const b3 = w_get(cb, 0)
+    free(cb)
+    return b3
+}
+
+fn ge_neg(r: i64, p: i64) void {
+    // Negate an extended point: (-X, Y, Z, -T)
+    fe25519_neg(r, p)
+    fe_copy(r + 32, p + 32)
+    fe_copy(r + 64, p + 64)
+    fe25519_neg(r + 96, p + 96)
+}
+
+fn ed25519_verify(sig: i64, msg: string, msg_len: i64, pk: i64) i64 {
+    // 1. Decode R from sig[0..31]
+    const R = ge_alloc()
+    if ge_decode(R, sig) == 0 {
+        free(R)
+        return 0
+    }
+    // 2. Decode A from public key
+    const A = ge_alloc()
+    if ge_decode(A, pk) == 0 {
+        free(R)
+        free(A)
+        return 0
+    }
+    // 3. Get s from sig[32..63], check s < L
+    const s_bytes = calloc(32, 8)
+    var i: i64 = 0
+    for i < 32 {
+        w_set(s_bytes, i, w_get(sig, i + 32))
+        i = i + 1
+    }
+    if sc_lt_L(s_bytes) == 0 {
+        free(R)
+        free(A)
+        free(s_bytes)
+        return 0
+    }
+    // 4. h = SHA-512(R_enc || pk || msg) mod L
+    const hram_in = calloc(64 + msg_len, 8)
+    i = 0
+    for i < 32 {
+        w_set(hram_in, i, w_get(sig, i))
+        w_set(hram_in, i + 32, w_get(pk, i))
+        i = i + 1
+    }
+    i = 0
+    for i < msg_len {
+        w_set(hram_in, i + 64, byte_at(msg, i))
+        i = i + 1
+    }
+    const hram_hash = calloc(64, 8)
+    sha512_raw(hram_in, 64 + msg_len, hram_hash)
+    const h_bytes = calloc(32, 8)
+    sc_reduce(h_bytes, hram_hash)
+    // 5. Compute [s]B
+    const base = ge_alloc()
+    ge_set_base(base)
+    const sB = ge_alloc()
+    ge_scalarmult(sB, s_bytes, base)
+    // 6. Compute [h]A + R
+    const hA = ge_alloc()
+    ge_scalarmult(hA, h_bytes, A)
+    const hA_plus_R = ge_alloc()
+    ge_add(hA_plus_R, hA, R)
+    // 7. Encode both and compare
+    const enc_sB = calloc(32, 8)
+    const enc_hAR = calloc(32, 8)
+    ge_encode(enc_sB, sB)
+    ge_encode(enc_hAR, hA_plus_R)
+    const result = bytes_eq(enc_sB, enc_hAR, 32)
+    free(R)
+    free(A)
+    free(s_bytes)
+    free(hram_in)
+    free(hram_hash)
+    free(h_bytes)
+    free(base)
+    free(sB)
+    free(hA)
+    free(hA_plus_R)
+    free(enc_sB)
+    free(enc_hAR)
+    return result
+}
+
 pub fn main() i64 {
     println("=== ed25519 ===")
     const sk = calloc(32, 8)
@@ -1028,7 +1128,26 @@ pub fn main() i64 {
     ed25519_sign(sig, "", 0, sk)
     println(str_cat("pk_ok=", i2s(bytes_eq(pk, pk_exp, 32))))
     println(str_cat("sig_ok=", i2s(bytes_eq(sig, sig_exp, 64))))
+    // Verify the signature we just produced
+    const pk_buf = calloc(32, 8)
+    var j: i64 = 0
+    for j < 32 {
+        w_set(pk_buf, j, w_get(pk, j))
+        j = j + 1
+    }
+    const sig_buf = calloc(64, 8)
+    j = 0
+    for j < 64 {
+        w_set(sig_buf, j, w_get(sig, j))
+        j = j + 1
+    }
+    println(str_cat("verify_ok=", i2s(ed25519_verify(sig_buf, "", 0, pk_buf))))
+    // Tamper with signature and verify it rejects
+    w_set(sig_buf, 33, (w_get(sig_buf, 33) + 1) & 255)
+    println(str_cat("verify_bad=", i2s(ed25519_verify(sig_buf, "", 0, pk_buf))))
     println("PASS")
+    free(pk_buf)
+    free(sig_buf)
     free(sk)
     free(pk)
     free(pk_exp)
