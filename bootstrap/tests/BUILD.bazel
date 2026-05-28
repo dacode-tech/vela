@@ -2205,6 +2205,28 @@ vela_test(
 )
 
 vela_test(
+    name = "t954_crypto_sha512",
+    size = "large",
+    src = "velac2/t954_crypto_sha512.vl",
+    compiler = "//bootstrap/stage2:velac2_frozen",
+    runtime = [
+        "//bootstrap/stage2:stdlib_lib",
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+)
+
+vela_test(
+    name = "t955_crypto_ed25519",
+    size = "large",
+    src = "velac2/t955_crypto_ed25519.vl",
+    compiler = "//bootstrap/stage2:velac2_frozen",
+    runtime = [
+        "//bootstrap/stage2:stdlib_lib",
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+)
+
+vela_test(
     name = "t861_json_bench_10mb",
     size = "large",
     src = "velac2/t861_json_bench_10mb.vl",
