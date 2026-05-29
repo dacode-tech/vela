@@ -1,0 +1,49 @@
+// t970_cast_as.vl — Test `as` cast operator (DEC-025).
+// Validates: ptr<->int, int narrowing/widening, float<->int casts.
+
+fn println(s: string) void
+fn __vela_i64_to_string(n: i64) string
+fn malloc(size: i64) *const u8
+
+fn main() void {
+    // Integer narrowing: i64 → i32
+    const big: i64 = 258
+    const narrow = big as i32
+    println(__vela_i64_to_string(narrow as i64))
+
+    // Integer → pointer → integer round-trip
+    const addr: i64 = 12345678
+    const ptr = addr as *const u8
+    const back = ptr as i64
+    println(__vela_i64_to_string(back))
+
+    // Float → int
+    const pi: f64 = 3.14
+    const pi_int = pi as i64
+    println(__vela_i64_to_string(pi_int))
+
+    // Int → float → int (via explicit variable types)
+    const val: i64 = 42
+    const fval: f64 = val as f64
+    const ival = fval as i64
+    println(__vela_i64_to_string(ival))
+
+    // Inline float cast arithmetic: (val as f64) + 1.0 should use fadd
+    const sum: f64 = (val as f64) + 8.0
+    const sum_int = sum as i64
+    println(__vela_i64_to_string(sum_int))
+
+    // Pointer from malloc, cast to i64 (non-zero)
+    const mem = malloc(64)
+    const mem_addr = mem as i64
+    if mem_addr > 0 {
+        println("alloc_ok")
+    }
+}
+
+// EXPECT: 258
+// EXPECT: 12345678
+// EXPECT: 3
+// EXPECT: 42
+// EXPECT: 50
+// EXPECT: alloc_ok

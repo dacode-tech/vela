@@ -12,7 +12,7 @@ use ast {
     PropagateExpr, FallbackExpr, StructLitExpr, FieldInit,
     ArrayLitExpr, IfExpr, MatchExpr, MatchArm, ClosureExpr,
     RangeExpr, SpreadExpr, SliceExpr, ClosureParam, ExprStmt,
-    UnsafeExpr, AwaitExpr,
+    UnsafeExpr, AwaitExpr, CastExpr,
 }
 use hir {
     HirExpr, IdentHirExpr, IntLitHirExpr, FloatLitHirExpr,
@@ -99,6 +99,11 @@ impl Lowerer {
                 // points. async-codegen will flip this to real lowering.
                 const inner = AwaitExpr.__field_get_inner(x)
                 return self.lower_expr(&inner)
+            }
+            Expr.Cast(x) => {
+                // Codegen operates on AST directly; return placeholder
+                const cp = CastExpr.__field_get_pos(x)
+                return hir_int_lit(0, TYPE_I64, cp)
             }
         }
     }
@@ -532,6 +537,7 @@ fn pattern_pos(e: &Expr) Pos {
         Expr.Spread(x) => { return SpreadExpr.__field_get_pos(x) }
         Expr.Await(x) => { return AwaitExpr.__field_get_pos(x) }
         Expr.InterpStr(x) => { return InterpStrExpr.__field_get_pos(x) }
+        Expr.Cast(x) => { return CastExpr.__field_get_pos(x) }
     }
 }
 

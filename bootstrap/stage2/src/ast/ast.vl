@@ -403,6 +403,7 @@ pub enum Expr {
     Unsafe(UnsafeExpr)
     Await(AwaitExpr)
     InterpStr(InterpStrExpr)
+    Cast(CastExpr)
 }
 
 pub struct IdentExpr {
@@ -585,5 +586,12 @@ pub struct UnsafeExpr {
 // DEC-020/021: postfix `await` operator. Awaits a Future/Task value.
 pub struct AwaitExpr {
     inner: Expr
+    pos: Pos
+}
+
+// DEC-025: `as` cast expression (val as TargetType)
+pub struct CastExpr {
+    expr: Expr
+    target_type: TypeExpr
     pos: Pos
 }

@@ -8,7 +8,7 @@ use ast {
     PropagateExpr, FallbackExpr, StructLitExpr, ArrayLitExpr,
     IfExpr, MatchExpr, MatchArm, RangeExpr,
     ClosureExpr, ClosureParam, SpreadExpr, FieldInit,
-    BitSliceExpr, UnsafeExpr, AwaitExpr,
+    BitSliceExpr, UnsafeExpr, AwaitExpr, CastExpr,
 }
 use parser { Parser }
 
@@ -117,12 +117,22 @@ impl Parser {
     }
 
     fn parse_mul_div(self: &mut Parser) Expr {
-        var left = self.parse_unary()
+        var left = self.parse_as_cast()
         while self.check(TokenKind.Star) or self.check(TokenKind.Slash) or self.check(TokenKind.Percent) or self.check(TokenKind.StarPercent) or self.check(TokenKind.StarPipe) {
             const op = self.cur_kind()
             const op_pos = self.advance_pos()
-            const right = self.parse_unary()
+            const right = self.parse_as_cast()
             left = Expr.Binary(BinaryExpr{ left: left, op: op, op_pos: op_pos, right: right })
+        }
+        return left
+    }
+
+    fn parse_as_cast(self: &mut Parser) Expr {
+        var left = self.parse_unary()
+        while self.check(TokenKind.KwAs) {
+            const as_pos = self.advance_pos()
+            const target = self.parse_type()
+            left = Expr.Cast(CastExpr{ expr: left, target_type: target, pos: as_pos })
         }
         return left
     }

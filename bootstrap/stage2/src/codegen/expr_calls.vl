@@ -367,6 +367,18 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                                 }
                             }
                         }
+                        // ptr.offset(n): pointer arithmetic via ptrtoint + add
+                        if __expr_str_eq(fe_field, "offset") and List.len(e.args) == 1 {
+                            if is_ptr_type(sym_type) or __expr_str_eq(sym_type, "&ptr") {
+                                var ptr_val = codegen_ident(ctx, id)
+                                // Convert to integer for arithmetic
+                                if LLVMTypeOf(ptr_val) == ctx.ty_ptr {
+                                    ptr_val = LLVMBuildPtrToInt(ctx.builder, ptr_val, codegen_target_ty_size(ctx), "off.i")
+                                }
+                                const offset_val = codegen_expr(ctx, &e.args[0])
+                                return LLVMBuildAdd(ctx.builder, ptr_val, offset_val, "ptr.off")
+                            }
+                        }
                         const method_name = vela_str_concat3(sym_type, ".", fe_field)
                         const mfn = LLVMGetNamedFunction(ctx.module, method_name)
                         if mfn != 0 {

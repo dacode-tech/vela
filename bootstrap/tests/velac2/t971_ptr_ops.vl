@@ -1,0 +1,52 @@
+// Test: pointer dereference, store, and offset
+
+fn println(s: string) void
+fn __vela_i64_to_string(n: i64) string
+fn malloc(size: i64) *const u8
+fn free(ptr: *const u8) void
+
+fn test_ptr_deref() {
+    var x: i64 = 42
+    const p = &x
+    const val = *p
+    println(__vela_i64_to_string(val))
+}
+
+fn test_ptr_store() {
+    var x: i64 = 10
+    const p = &x
+    *p = 99
+    println(__vela_i64_to_string(x))
+}
+
+fn test_ptr_offset() {
+    // Allocate 32 bytes, write at offset 8 and 16, read back
+    const buf = malloc(32)
+    const p0 = buf as i64
+    // Write 111 at byte 0
+    const ptr0 = p0 as *const u8
+    *ptr0 = 111
+    // Write 222 at byte 8
+    const ptr8 = ptr0.offset(8)
+    const p8 = ptr8 as *const u8
+    *p8 = 222
+    // Read back byte 0
+    const v0 = *ptr0
+    println(__vela_i64_to_string(v0))
+    // Read back byte 8
+    const v8 = *p8
+    println(__vela_i64_to_string(v8))
+    free(buf)
+}
+
+fn main() i32 {
+    test_ptr_deref()
+    test_ptr_store()
+    test_ptr_offset()
+    return 0
+}
+
+// EXPECT: 42
+// EXPECT: 99
+// EXPECT: 111
+// EXPECT: 222

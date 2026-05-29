@@ -6,13 +6,13 @@
 // Compiled by velac1; all LLVM handles are u64.
 
 use ast {
-    Expr, Block,
+    Expr, Block, TypeExpr, NamedTypeExpr,
     IdentExpr, IntLitExpr, FloatLitExpr, StringLitExpr, BoolLitExpr,
     InterpStrExpr,
     BinaryExpr, UnaryExpr, CallExpr, FieldExpr, IndexExpr,
     PropagateExpr, FallbackExpr, StructLitExpr, ArrayLitExpr,
     IfExpr, MatchExpr, MatchArm, ClosureExpr, ClosureParam, RangeExpr, SpreadExpr,
-    SliceExpr, FieldInit, BitSliceExpr, UnsafeExpr, AwaitExpr,
+    SliceExpr, FieldInit, BitSliceExpr, UnsafeExpr, AwaitExpr, CastExpr,
 }
 use token { TokenKind, pos_line, pos_file }
 use types { str_eq }
@@ -74,6 +74,8 @@ fn LLVMBuildBitCast(b: u64, val: u64, ty: u64, name: string) u64
 fn LLVMBuildZExt(b: u64, val: u64, ty: u64, name: string) u64
 fn LLVMBuildSExt(b: u64, val: u64, ty: u64, name: string) u64
 fn LLVMBuildTrunc(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildFPToSI(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildSIToFP(b: u64, val: u64, ty: u64, name: string) u64
 fn vela_make_struct_type_i64(ctx: u64, count: u64) u64
 fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string) u64
 fn vela_str_concat3(a: string, b: string, c: string) string
@@ -103,6 +105,7 @@ fn vela_fn_type_get_param_type(fn_ty: u64, idx: u64) u64
 // Typed ABI helpers (from typed_abi.vl and abi_flags.ll)
 fn abi_is_typed() u64
 fn is_ptr_type(name: string) bool
+fn resolve_type_expr_to_llvm(ctx: &CodegenCtx, te: &TypeExpr) u64
 fn abi_set_fn_ret(name: string) void
 fn abi_get_fn_ret() string
 fn typed_result_to_i64(builder: u64, val: u64, type_name: string, ty_native: u64, ty_ptr: u64, target_bits: u64) u64
@@ -191,6 +194,9 @@ pub fn codegen_expr(ctx: &mut CodegenCtx, expr: &Expr) u64 {
             // Real suspension/resumption lands when the executor wires in.
             const inner = AwaitExpr.__field_get_inner(e)
             return codegen_expr(ctx, &inner)
+        }
+        Expr.Cast(e) => {
+            return codegen_cast(ctx, &e)
         }
     }
     return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
@@ -417,6 +423,18 @@ pub fn expr_is_float(ctx: &CodegenCtx, expr: &Expr) bool {
             if expr_is_float(ctx, &left) { return true }
             const right = BinaryExpr.__field_get_right(be)
             if expr_is_float(ctx, &right) { return true }
+            return false
+        }
+        Expr.Cast(ce) => {
+            const target = CastExpr.__field_get_target_type(ce)
+            match target {
+                TypeExpr.Named(nt) => {
+                    const tname = NamedTypeExpr.__field_get_name(nt)
+                    if __expr_str_eq(tname, "f64") { return true }
+                    if __expr_str_eq(tname, "f32") { return true }
+                }
+                _ => {}
+            }
             return false
         }
         _ => { return false }
@@ -689,8 +707,25 @@ fn codegen_unary(ctx: &mut CodegenCtx, e: &UnaryExpr) u64 {
             return LLVMBuildZExt(b, cmp, codegen_target_ty_size(ctx), "not")
         }
         TokenKind.Amp => {
-            // Address-of: operand should be an alloca
+            // Address-of: return the alloca pointer, not the loaded value
+            match e_x {
+                Expr.Ident(id) => {
+                    const alloca_ptr = lookup_sym(ctx, IdentExpr.__field_get_name(id))
+                    if alloca_ptr != 0 {
+                        return alloca_ptr
+                    }
+                }
+                _ => {}
+            }
             return operand
+        }
+        TokenKind.Star => {
+            // Pointer dereference: *ptr → load from pointer
+            var ptr_val = operand
+            if LLVMTypeOf(ptr_val) != ctx.ty_ptr {
+                ptr_val = LLVMBuildIntToPtr(b, ptr_val, ctx.ty_ptr, "deref.p")
+            }
+            return LLVMBuildLoad2(b, codegen_target_ty_size(ctx), ptr_val, "deref")
         }
         _ => {
             ctx.error("unsupported unary operator in codegen")
@@ -704,6 +739,96 @@ fn codegen_unary(ctx: &mut CodegenCtx, e: &UnaryExpr) u64 {
 // ============================================================
 // Tests
 // ============================================================
+
+// ============================================================
+// Cast: val as TargetType
+// ============================================================
+
+fn codegen_cast(ctx: &CodegenCtx, e: &CastExpr) u64 {
+    const inner = CastExpr.__field_get_expr(e)
+    const src_val = codegen_expr(ctx, &inner)
+    const target_ty = CastExpr.__field_get_target_type(e)
+    const dest_llvm_ty = resolve_type_expr_to_llvm(ctx, &target_ty)
+    const b = ctx.builder
+
+    // Determine source type semantics
+    const src_is_float = expr_is_float(ctx, &inner)
+    const src_llvm_ty = LLVMTypeOf(src_val)
+    const dest_is_ptr = (dest_llvm_ty == ctx.ty_ptr)
+    const src_is_ptr = (src_llvm_ty == ctx.ty_ptr)
+
+    // Determine if dest is float
+    var dest_is_float = false
+    match target_ty {
+        TypeExpr.Named(n) => {
+            if __expr_str_eq(n.name, "f64") or __expr_str_eq(n.name, "f32") {
+                dest_is_float = true
+            }
+        }
+        _ => {}
+    }
+
+    // Float → int
+    if src_is_float and not dest_is_float and not dest_is_ptr {
+        // In velac2, floats are stored as i64 bit patterns
+        var fval = src_val
+        if src_llvm_ty != ctx.ty_f64 {
+            fval = LLVMBuildBitCast(b, src_val, ctx.ty_f64, "cast.f")
+        }
+        return LLVMBuildFPToSI(b, fval, dest_llvm_ty, "cast.fp2i")
+    }
+
+    // Int → float
+    if not src_is_float and dest_is_float {
+        var ival = src_val
+        if src_is_ptr {
+            ival = LLVMBuildPtrToInt(b, src_val, codegen_target_ty_size(ctx), "cast.p2i")
+        }
+        const fval = LLVMBuildSIToFP(b, ival, ctx.ty_f64, "cast.i2fp")
+        return LLVMBuildBitCast(b, fval, codegen_target_ty_size(ctx), "cast.f2i")
+    }
+
+    // Ptr → int
+    if src_is_ptr and not dest_is_ptr {
+        return LLVMBuildPtrToInt(b, src_val, dest_llvm_ty, "cast.p2i")
+    }
+
+    // Int → ptr
+    if not src_is_ptr and dest_is_ptr {
+        return LLVMBuildIntToPtr(b, src_val, ctx.ty_ptr, "cast.i2p")
+    }
+
+    // Ptr → ptr (raw ptr cast): no-op
+    if src_is_ptr and dest_is_ptr {
+        return src_val
+    }
+
+    // Same type: no-op
+    if src_llvm_ty == dest_llvm_ty {
+        return src_val
+    }
+
+    // Int narrowing or widening
+    const src_width = llvm_int_type_width(src_llvm_ty, ctx)
+    const dest_width = llvm_int_type_width(dest_llvm_ty, ctx)
+    if dest_width < src_width {
+        return LLVMBuildTrunc(b, src_val, dest_llvm_ty, "cast.trunc")
+    }
+    if dest_width > src_width {
+        return LLVMBuildZExt(b, src_val, dest_llvm_ty, "cast.zext")
+    }
+
+    return src_val
+}
+
+fn llvm_int_type_width(ty: u64, ctx: &CodegenCtx) u64 {
+    if ty == ctx.ty_i64 { return 64 }
+    if ty == ctx.ty_i32 { return 32 }
+    if ty == ctx.ty_i16 { return 16 }
+    if ty == ctx.ty_i8 { return 8 }
+    if ty == ctx.ty_i1 { return 1 }
+    return 64
+}
 
 test "ICMP predicates match LLVM" {
     assert_eq(ICMP_EQ, 32)

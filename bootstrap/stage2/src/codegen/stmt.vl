@@ -11,6 +11,7 @@ use ast {
     VarDeclStmt, ConstDeclStmt, ForStmt, ForRange, ForIter,
     BreakStmt, ContinueStmt, DeferStmt, ErrdeferStmt,
     StructLitExpr, FieldExpr, IdentExpr, CallExpr, ArrayLitExpr,
+    UnaryExpr, CastExpr,
     TypeExpr, NamedTypeExpr, GenericTypeExpr, RefTypeExpr,
     BitSliceExpr,
 }
@@ -680,6 +681,17 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
                 }
             }
         }
+        Expr.Unary(ue) => {
+            // *ptr = val → store through pointer
+            if UnaryExpr.__field_get_op(ue) == TokenKind.Star {
+                const ptr_expr = UnaryExpr.__field_get_x(ue)
+                var ptr_val = codegen_expr(ctx, &ptr_expr)
+                if LLVMTypeOf(ptr_val) != ctx.ty_ptr {
+                    ptr_val = LLVMBuildIntToPtr(ctx.builder, ptr_val, ctx.ty_ptr, "store.p")
+                }
+                LLVMBuildStore(ctx.builder, effective_rhs, ptr_val)
+            }
+        }
         _ => {
             // Index/complex assignment — evaluate both sides to keep IR valid
             const _target = codegen_expr(ctx, &s.target)
@@ -848,6 +860,15 @@ pub fn detect_expr_type(ctx: &CodegenCtx, expr: &Expr) string {
                 if byte_at(xt, 0) == 76 and byte_at(xt, 1) == 105 and byte_at(xt, 2) == 115 and byte_at(xt, 3) == 116 and byte_at(xt, 4) == 60 and byte_at(xt, n - 1) == 62 {
                     return xt.slice(5, n - 1)
                 }
+            }
+        }
+        Expr.Cast(ce) => {
+            // Cast expr: determine type from target_type
+            const target = CastExpr.__field_get_target_type(ce)
+            match target {
+                TypeExpr.RawPtr(_) => { return "&ptr" }
+                TypeExpr.Named(nt) => { return NamedTypeExpr.__field_get_name(nt) }
+                _ => {}
             }
         }
         Expr.Binary(be) => {

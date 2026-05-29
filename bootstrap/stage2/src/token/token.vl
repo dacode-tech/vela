@@ -101,6 +101,9 @@ pub enum TokenKind {
     KwBlocking
     KwAlloc
 
+    // Keywords — cast
+    KwAs
+
     // Keywords — concurrency (DEC-020/021)
     KwAwait
 
@@ -185,6 +188,7 @@ pub fn keyword_lookup(name: string) TokenKind {
     if len == 2 {
         const c0 = byte_at(name, 0)
         const c1 = byte_at(name, 1)
+        if c0 == 'a' and c1 == 's' { return TokenKind.KwAs }
         if c0 == 'f' and c1 == 'n' { return TokenKind.KwFn }
         if c0 == 'i' and c1 == 'f' { return TokenKind.KwIf }
         if c0 == 'i' and c1 == 'n' { return TokenKind.KwIn }
@@ -340,6 +344,7 @@ pub fn token_name(kind: TokenKind) string {
         TokenKind.KwBlocking => { return "blocking" }
         TokenKind.KwAlloc => { return "alloc" }
         TokenKind.KwAwait => { return "await" }
+        TokenKind.KwAs => { return "as" }
         TokenKind.LParen => { return "(" }
         TokenKind.RParen => { return ")" }
         TokenKind.LBrace => { return r"{" }
@@ -455,6 +460,7 @@ pub fn is_keyword(kind: TokenKind) bool {
         TokenKind.KwType => { return true }
         TokenKind.KwUnsafe => { return true }
         TokenKind.KwWhere => { return true }
+        TokenKind.KwAs => { return true }
         _ => { return false }
     }
     return false
