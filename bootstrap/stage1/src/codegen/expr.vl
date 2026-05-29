@@ -931,7 +931,7 @@ impl Emitter {
                     Expr.Ident(id) => {
                         const fn_name = __vela_ident_cstr(id.name)
                         const arg_count = __list_len(__callexpr_args(c))
-                        if __expr_string_eq(fn_name, "u8") or __expr_string_eq(fn_name, "u16") or __expr_string_eq(fn_name, "u32") or __expr_string_eq(fn_name, "u64") or __expr_string_eq(fn_name, "i8") or __expr_string_eq(fn_name, "i16") or __expr_string_eq(fn_name, "i32") or __expr_string_eq(fn_name, "i64") or __expr_string_eq(fn_name, "usize") {
+                        if __expr_string_eq(fn_name, "u8") or __expr_string_eq(fn_name, "u16") or __expr_string_eq(fn_name, "u32") or __expr_string_eq(fn_name, "u64") or __expr_string_eq(fn_name, "i8") or __expr_string_eq(fn_name, "i16") or __expr_string_eq(fn_name, "i32") or __expr_string_eq(fn_name, "i64") or __expr_string_eq(fn_name, "usize") or __expr_string_eq(fn_name, "isize") {
                             if arg_count > 0 {
                                 return self.call_arg_at(c, 0)
                             }

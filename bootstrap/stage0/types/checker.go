@@ -31,7 +31,7 @@ func NewChecker() *Checker {
 
 func (c *Checker) defineBuiltins() {
 	// Register primitive type names
-	for _, name := range []string{"i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f64", "bool", "string", "byte", "void"} {
+	for _, name := range []string{"i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f64", "bool", "string", "byte", "usize", "isize", "void"} {
 		c.types[name] = c.resolveBuiltinType(name)
 	}
 }
@@ -62,6 +62,10 @@ func (c *Checker) resolveBuiltinType(name string) Type {
 		return String_
 	case "byte":
 		return Byte
+	case "usize":
+		return Usize
+	case "isize":
+		return Isize
 	case "void":
 		return Void
 	default:
@@ -175,6 +179,7 @@ func isNumericType(t Type) bool {
 	return isPrimNamed(t,
 		"i8", "i16", "i32", "i64",
 		"u8", "u16", "u32", "u64",
+		"usize", "isize",
 		"f64", "byte",
 	)
 }

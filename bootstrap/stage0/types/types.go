@@ -85,6 +85,8 @@ var (
 	Bool    = &PrimType{"bool"}
 	String_ = &PrimType{"string"}
 	Byte    = &PrimType{"byte"}
+	Usize   = &PrimType{"usize"}
+	Isize   = &PrimType{"isize"}
 	Void    = &VoidType{}
 )
 

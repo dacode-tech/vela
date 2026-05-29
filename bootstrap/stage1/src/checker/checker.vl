@@ -109,6 +109,8 @@ pub struct Checker {
         self.types.set("bool", TYPE_BOOL)
         self.types.set("string", TYPE_STRING)
         self.types.set("byte", TYPE_BYTE)
+        self.types.set("usize", TYPE_USIZE)
+        self.types.set("isize", TYPE_ISIZE)
         self.types.set("void", TYPE_VOID)
     }
 

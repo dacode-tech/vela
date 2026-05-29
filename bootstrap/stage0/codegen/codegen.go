@@ -579,7 +579,7 @@ func (e *Emitter) EmitFile(file *ast.File) string {
 			}
 			// Skip built-in type conversions and functions
 			switch name {
-			case "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "usize",
+			case "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "usize", "isize",
 				"bool", "f32", "f64", "string", "is_some",
 				"Option", "Result", "Some", "None", "Ok", "Err":
 				continue

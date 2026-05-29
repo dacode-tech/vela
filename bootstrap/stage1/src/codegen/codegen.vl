@@ -1002,7 +1002,7 @@ pub struct Emitter {
         if __local_string_eq(kind, "i8") or __local_string_eq(kind, "u8") or __local_string_eq(kind, "byte") { return "i8" }
         if __local_string_eq(kind, "i16") or __local_string_eq(kind, "u16") { return "i16" }
         if __local_string_eq(kind, "i32") or __local_string_eq(kind, "u32") { return "i32" }
-        if __local_string_eq(kind, "i64") or __local_string_eq(kind, "u64") or __local_string_eq(kind, "usize") { return "i64" }
+        if __local_string_eq(kind, "i64") or __local_string_eq(kind, "u64") or __local_string_eq(kind, "usize") or __local_string_eq(kind, "isize") { return "i64" }
         if __local_string_eq(kind, "f32") { return "float" }
         if __local_string_eq(kind, "f64") { return "double" }
         if __local_string_eq(kind, "string") { return "ptr" }

@@ -1,7 +1,7 @@
 // collections/list.vl — Dynamic array (List) for stage1 bootstrap.
 // Compiled by velac0 with --runtime-abi (replaces hand-written list.ll).
 //
-// Layout: { data: ptr, len: i64, cap: i64 } = 24 bytes.
+// Layout: { data: ptr, len: usize, cap: usize } = 24 bytes on 64-bit.
 // Fields accessed via ptr[idx]: [0]=data, [1]=len, [2]=cap.
 // All elements are i64 (8 bytes) in the bootstrap's uniform representation.
 // Option encoding: None = 0, Some(val) = (val << 8) | 1.
@@ -16,8 +16,8 @@
 
 pub struct List {
     data: &u8
-    len: u64
-    cap: u64
+    len: usize
+    cap: usize
 }
 
 impl List {
@@ -165,5 +165,5 @@ pub fn get(self_i64: i64, index: i64) i64 {
     return List.get(self_i64, index)
 }
 
-fn malloc(size: u64) &u8
-fn memcpy(dst: &u8, src: &u8, n: u64) &u8
+fn malloc(size: usize) &u8
+fn memcpy(dst: &u8, src: &u8, n: usize) &u8

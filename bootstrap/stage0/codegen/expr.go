@@ -338,7 +338,7 @@ func (e *Emitter) emitCallExpr(expr *ast.CallExpr) string {
 	case *ast.Ident:
 		// Type conversion builtins: u64(val), u8(val), i32(val), etc.
 		switch fn.Name {
-		case "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "usize":
+		case "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "usize", "isize":
 			if len(expr.Args) > 0 {
 				val := e.emitExpr(expr.Args[0])
 				srcType := e.inferExprType(expr.Args[0])
