@@ -124,6 +124,7 @@ fn lookup_sym_type(ctx: &CodegenCtx, name: string) string
 
 // DEC-133 Phase 2: typed list codegen (from codegen/list_typed.vl + list_elem_types.vl)
 fn lookup_sym_list_elem_type(ctx: &CodegenCtx, name: string) string
+fn lookup_struct_field_list_elem_type(ctx: &CodegenCtx, type_name: string, field_name: string) string
 fn codegen_typed_list_get(ctx: &mut CodegenCtx, list_val: u64, idx_val: u64, elem_type: string) u64
 fn codegen_typed_array_lit(ctx: &mut CodegenCtx, e: &ArrayLitExpr, elem_type: string) u64
 
@@ -477,6 +478,22 @@ pub fn codegen_index(ctx: &mut CodegenCtx, e: &IndexExpr) u64 {
             const idx_elem_t = lookup_sym_list_elem_type(ctx, IdentExpr.__field_get_name(id))
             if idx_elem_t != "" {
                 return codegen_typed_list_get(ctx, arr, idx, idx_elem_t)
+            }
+        }
+        Expr.Field(fe) => {
+            const fe_field = FieldExpr.__field_get_field(fe)
+            match FieldExpr.__field_get_x(fe) {
+                Expr.Ident(recv_id) => {
+                    const recv_name = IdentExpr.__field_get_name(recv_id)
+                    const recv_type = lookup_sym_type(ctx, recv_name)
+                    if recv_type != "" {
+                        const fld_elem_t = lookup_struct_field_list_elem_type(ctx, recv_type, fe_field)
+                        if fld_elem_t != "" {
+                            return codegen_typed_list_get(ctx, arr, idx, fld_elem_t)
+                        }
+                    }
+                }
+                _ => {}
             }
         }
         _ => {}

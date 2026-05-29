@@ -242,6 +242,20 @@ fn codegen_for_iter(ctx: &mut CodegenCtx, iter: &ForIter, body: &Block) u64 {
             Expr.Ident(id) => {
                 coll_elem_type = lookup_sym_list_elem_type(ctx, IdentExpr.__field_get_name(id))
             }
+            Expr.Field(fe) => {
+                const fx = FieldExpr.__field_get_x(fe)
+                const ff = FieldExpr.__field_get_field(fe)
+                match fx {
+                    Expr.Ident(recv_id) => {
+                        const recv_name = IdentExpr.__field_get_name(recv_id)
+                        const recv_type = lookup_sym_type(ctx, recv_name)
+                        if recv_type != "" {
+                            coll_elem_type = lookup_struct_field_list_elem_type(ctx, recv_type, ff)
+                        }
+                    }
+                    _ => {}
+                }
+            }
             _ => {}
         }
     }

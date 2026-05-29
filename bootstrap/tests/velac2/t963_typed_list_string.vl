@@ -1,0 +1,59 @@
+// t963_typed_list_string.vl — Phase 3: List<string> typed list test.
+//
+// Verifies that List<string> uses typed list runtime with 8-byte
+// pointer-sized elements. Strings are stored as pointers (i64 on 64-bit).
+
+fn println(s: string) void
+fn __vela_i64_to_string(v: i64) string
+fn __vela_string_concat(a: string, b: string) string
+
+fn main() i64 {
+    // Test 1: List<string> array literal + index + len
+    var names: List<string> = ["alpha", "beta", "gamma"]
+    println(__vela_i64_to_string(names.len()))
+    // EXPECT: 3
+    println(names[0])
+    // EXPECT: alpha
+    println(names[1])
+    // EXPECT: beta
+    println(names[2])
+    // EXPECT: gamma
+
+    // Test 2: Push strings
+    names.push("delta")
+    names.push("epsilon")
+    println(__vela_i64_to_string(names.len()))
+    // EXPECT: 5
+    println(names[3])
+    // EXPECT: delta
+    println(names[4])
+    // EXPECT: epsilon
+
+    // Test 3: For-in iteration over List<string>
+    var count: i64 = 0
+    for name in names {
+        count = count + 1
+    }
+    println(__vela_i64_to_string(count))
+    // EXPECT: 5
+
+    // Test 4: String operations on retrieved elements
+    const first: string = names[0]
+    const last: string = names[4]
+    const combined: string = __vela_string_concat(first, "-")
+    const result: string = __vela_string_concat(combined, last)
+    println(result)
+    // EXPECT: alpha-epsilon
+
+    // Test 5: Empty list creation and push
+    var empty: List<string> = []
+    println(__vela_i64_to_string(empty.len()))
+    // EXPECT: 0
+    empty.push("first")
+    println(empty[0])
+    // EXPECT: first
+    println(__vela_i64_to_string(empty.len()))
+    // EXPECT: 1
+
+    return 0
+}

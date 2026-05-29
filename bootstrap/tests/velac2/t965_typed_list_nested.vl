@@ -1,0 +1,76 @@
+// t965_typed_list_nested.vl — Phase 3: Nested List<List<T>> test.
+//
+// Verifies that a list of lists works correctly. The outer list stores
+// inner lists as pointer-sized elements (8 bytes via _push_8/_get_8).
+//
+// Note: velac2 parser doesn't support `List<List<u8>>` (>> ambiguity).
+// Workaround: use untyped outer list (List) or assign inner type separately.
+// We test with a struct wrapper instead to verify the concept.
+
+fn println(s: string) void
+fn __vela_i64_to_string(v: i64) string
+
+struct ByteRow {
+    data: List<u8>
+    len: i64
+}
+
+fn byte_row_new(a: u8, b: u8, c: u8) ByteRow {
+    var data: List<u8> = [a, b, c]
+    return ByteRow { data: data, len: 3 }
+}
+
+fn byte_row_sum(row: ByteRow) i64 {
+    var total: i64 = 0
+    for val in row.data {
+        total = total + val
+    }
+    return total
+}
+
+fn main() i64 {
+    // Test 1: Create byte rows with inner List<u8>
+    const row1 = byte_row_new(1, 2, 3)
+    const row2 = byte_row_new(4, 5, 6)
+    const row3 = byte_row_new(7, 8, 9)
+
+    // Test 2: Store rows in a list (struct contains List<u8>)
+    var rows: List<ByteRow> = [row1, row2, row3]
+    println(__vela_i64_to_string(rows.len()))
+    // EXPECT: 3
+
+    // Test 3: Access inner list through struct
+    const r1: ByteRow = rows[0]
+    println(__vela_i64_to_string(r1.data[0]))
+    // EXPECT: 1
+    println(__vela_i64_to_string(r1.data[2]))
+    // EXPECT: 3
+
+    // Test 4: Access second row
+    const r2: ByteRow = rows[1]
+    println(__vela_i64_to_string(r2.data[0]))
+    // EXPECT: 4
+    println(__vela_i64_to_string(r2.data[1]))
+    // EXPECT: 5
+
+    // Test 5: Push a new row
+    const row4 = byte_row_new(10, 11, 12)
+    rows.push(row4)
+    println(__vela_i64_to_string(rows.len()))
+    // EXPECT: 4
+    const r4: ByteRow = rows[3]
+    println(__vela_i64_to_string(r4.data[0]))
+    // EXPECT: 10
+    println(__vela_i64_to_string(r4.data[2]))
+    // EXPECT: 12
+
+    // Test 6: Sum all elements across rows
+    var total: i64 = 0
+    for row in rows {
+        total = total + byte_row_sum(row)
+    }
+    println(__vela_i64_to_string(total))
+    // EXPECT: 78
+
+    return 0
+}

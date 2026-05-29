@@ -1,0 +1,65 @@
+// t964_typed_list_struct.vl — Phase 3: List with struct elements.
+//
+// Verifies that List<StructType> uses typed list runtime with 8-byte
+// pointer-sized elements (structs are passed as i64 pointers in velac2 ABI).
+
+fn println(s: string) void
+fn __vela_i64_to_string(v: i64) string
+
+struct Point {
+    x: i64
+    y: i64
+}
+
+fn point_sum(p: Point) i64 {
+    return p.x + p.y
+}
+
+fn main() i64 {
+    // Test 1: List<Point> with array literal
+    const p1 = Point { x: 10, y: 20 }
+    const p2 = Point { x: 30, y: 40 }
+    const p3 = Point { x: 50, y: 60 }
+
+    var points: List<Point> = [p1, p2, p3]
+    println(__vela_i64_to_string(points.len()))
+    // EXPECT: 3
+
+    // Test 2: Access struct fields through list index
+    const first: Point = points[0]
+    println(__vela_i64_to_string(first.x))
+    // EXPECT: 10
+    println(__vela_i64_to_string(first.y))
+    // EXPECT: 20
+
+    const second: Point = points[1]
+    println(__vela_i64_to_string(second.x))
+    // EXPECT: 30
+    println(__vela_i64_to_string(second.y))
+    // EXPECT: 40
+
+    // Test 3: Push struct to list
+    const p4 = Point { x: 70, y: 80 }
+    points.push(p4)
+    println(__vela_i64_to_string(points.len()))
+    // EXPECT: 4
+    const pushed: Point = points[3]
+    println(__vela_i64_to_string(pushed.x))
+    // EXPECT: 70
+    println(__vela_i64_to_string(pushed.y))
+    // EXPECT: 80
+
+    // Test 4: For-in iteration with struct access
+    var total: i64 = 0
+    for p in points {
+        total = total + point_sum(p)
+    }
+    println(__vela_i64_to_string(total))
+    // EXPECT: 360
+
+    // Test 5: Struct with function call on element
+    println(__vela_i64_to_string(point_sum(points[2])))
+    // EXPECT: 110
+
+    return 0
+}
