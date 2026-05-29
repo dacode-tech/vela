@@ -1,0 +1,39 @@
+// runtime/typed_map.vl — Forward declarations for typed HashMap runtime.
+//
+// These functions implement HashMap<string, V> with open-addressing
+// (linear probing) and FNV-1a hashing. Values are stored at native
+// size: 1 byte (u8/bool), 4 bytes (i32/u32), 8 bytes (i64/string/ptr).
+
+// Create a new hash map. elem_size = byte size of values (1, 4, or 8).
+// initial_cap is rounded up to power of 2 (minimum 8).
+fn __typed_map_new(elem_size: i64, initial_cap: i64) i64
+
+// Return the number of entries in the map.
+fn __typed_map_len(map: i64) i64
+
+// Insert or update (8-byte values: i64, string, pointers)
+fn __typed_map_set_8(map: i64, key: i64, val: i64) void
+
+// Insert or update (4-byte values: i32, u32)
+fn __typed_map_set_4(map: i64, key: i64, val: i64) void
+
+// Insert or update (1-byte values: u8, bool)
+fn __typed_map_set_1(map: i64, key: i64, val: i64) void
+
+// Lookup (8-byte values). Returns 0 if not found.
+fn __typed_map_get_8(map: i64, key: i64) i64
+
+// Lookup (4-byte values). Returns 0 if not found.
+fn __typed_map_get_4(map: i64, key: i64) i64
+
+// Lookup (1-byte values). Returns 0 if not found.
+fn __typed_map_get_1(map: i64, key: i64) i64
+
+// Check if key exists. Returns 0 or 1.
+fn __typed_map_has(map: i64, key: i64) i64
+
+// Delete a key. Returns 1 if found and deleted, 0 otherwise.
+fn __typed_map_delete(map: i64, key: i64) i64
+
+// Copy all keys into an output typed list (8-byte elem). Returns count.
+fn __typed_map_keys(map: i64, out_list: i64) i64

@@ -1,0 +1,126 @@
+// t968_typed_map_codegen.vl — Integration test: Map<string, V> via codegen.
+//
+// Tests that Map<string, i64> variables use the typed map runtime
+// (__typed_map_*) through the codegen interception path.
+//
+// EXPECT: test_map_new: ok
+// EXPECT: test_map_set_get: ok
+// EXPECT: test_map_has: ok
+// EXPECT: test_map_delete: ok
+// EXPECT: test_map_len: ok
+// EXPECT: test_map_overwrite: ok
+// EXPECT: test_map_grow: ok
+// EXPECT: PASS
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
+
+fn fail(msg: string) void {
+    println(__vela_string_concat("FAIL: ", msg))
+}
+
+fn assert_eq(actual: i64, expected: i64, msg: string) void {
+    if actual != expected {
+        const s1 = __vela_string_concat(msg, ": expected ")
+        const s2 = __vela_string_concat(s1, __vela_i64_to_string(expected))
+        const s3 = __vela_string_concat(s2, " got ")
+        const s4 = __vela_string_concat(s3, __vela_i64_to_string(actual))
+        fail(s4)
+    }
+}
+
+fn test_map_new() void {
+    var m: Map<string, i64> = Map.new()
+    const length = m.len()
+    assert_eq(length, 0, "new map len")
+    println("test_map_new: ok")
+}
+
+fn test_map_set_get() void {
+    var m: Map<string, i64> = Map.new()
+    m.set("alpha", 42)
+    m.set("beta", 99)
+    const v1 = m.get("alpha")
+    const v2 = m.get("beta")
+    assert_eq(v1, 42, "get alpha")
+    assert_eq(v2, 99, "get beta")
+    println("test_map_set_get: ok")
+}
+
+fn test_map_has() void {
+    var m: Map<string, i64> = Map.new()
+    m.set("hello", 1)
+    const h1 = m.has("hello")
+    const h2 = m.has("world")
+    assert_eq(h1, 1, "has hello")
+    assert_eq(h2, 0, "has world")
+    println("test_map_has: ok")
+}
+
+fn test_map_delete() void {
+    var m: Map<string, i64> = Map.new()
+    m.set("key1", 10)
+    m.set("key2", 20)
+    m.delete("key1")
+    const h = m.has("key1")
+    assert_eq(h, 0, "deleted key1")
+    const v = m.get("key2")
+    assert_eq(v, 20, "key2 still there")
+    const length = m.len()
+    assert_eq(length, 1, "len after delete")
+    println("test_map_delete: ok")
+}
+
+fn test_map_len() void {
+    var m: Map<string, i64> = Map.new()
+    assert_eq(m.len(), 0, "initial len")
+    m.set("a", 1)
+    assert_eq(m.len(), 1, "len after 1")
+    m.set("b", 2)
+    assert_eq(m.len(), 2, "len after 2")
+    m.set("c", 3)
+    assert_eq(m.len(), 3, "len after 3")
+    println("test_map_len: ok")
+}
+
+fn test_map_overwrite() void {
+    var m: Map<string, i64> = Map.new()
+    m.set("x", 100)
+    m.set("x", 200)
+    const v = m.get("x")
+    assert_eq(v, 200, "overwritten value")
+    assert_eq(m.len(), 1, "len after overwrite")
+    println("test_map_overwrite: ok")
+}
+
+fn test_map_grow() void {
+    var m: Map<string, i64> = Map.new()
+    m.set("k0", 0)
+    m.set("k1", 1)
+    m.set("k2", 2)
+    m.set("k3", 3)
+    m.set("k4", 4)
+    m.set("k5", 5)
+    m.set("k6", 6)
+    m.set("k7", 7)
+    m.set("k8", 8)
+    m.set("k9", 9)
+    assert_eq(m.len(), 10, "len after grow")
+    assert_eq(m.get("k0"), 0, "k0 after grow")
+    assert_eq(m.get("k5"), 5, "k5 after grow")
+    assert_eq(m.get("k9"), 9, "k9 after grow")
+    println("test_map_grow: ok")
+}
+
+pub fn main() i64 {
+    test_map_new()
+    test_map_set_get()
+    test_map_has()
+    test_map_delete()
+    test_map_len()
+    test_map_overwrite()
+    test_map_grow()
+    println("PASS")
+    return 0
+}

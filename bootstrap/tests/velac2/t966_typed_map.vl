@@ -1,0 +1,170 @@
+// t966_typed_map.vl — Basic functional tests for typed HashMap<string, V> runtime.
+//
+// Tests: new, set, get, has, delete, len, grow/rehash.
+//
+// EXPECT: test_new_map: ok
+// EXPECT: test_set_get_i64: ok
+// EXPECT: test_set_get_string: ok
+// EXPECT: test_has: ok
+// EXPECT: test_delete: ok
+// EXPECT: test_overwrite: ok
+// EXPECT: test_grow: ok
+// EXPECT: test_many_entries: ok
+// EXPECT: PASS
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
+fn str_eq(a: string, b: string) i64
+
+fn __typed_map_new(elem_size: i64, initial_cap: i64) i64
+fn __typed_map_len(map: i64) i64
+fn __typed_map_set_8(map: i64, key: i64, val: i64) void
+fn __typed_map_get_8(map: i64, key: i64) i64
+fn __typed_map_has(map: i64, key: i64) i64
+fn __typed_map_delete(map: i64, key: i64) i64
+
+fn fail(msg: string) void {
+    println(__vela_string_concat("FAIL: ", msg))
+}
+
+fn assert_eq_i64(actual: i64, expected: i64, msg: string) void {
+    if actual != expected {
+        const s1 = __vela_string_concat(msg, ": expected ")
+        const s2 = __vela_string_concat(s1, __vela_i64_to_string(expected))
+        const s3 = __vela_string_concat(s2, " got ")
+        const s4 = __vela_string_concat(s3, __vela_i64_to_string(actual))
+        fail(s4)
+    }
+}
+
+fn test_new_map() void {
+    const m = __typed_map_new(8, 8)
+    assert_eq_i64(__typed_map_len(m), 0, "new map len")
+    println("test_new_map: ok")
+}
+
+fn test_set_get_i64() void {
+    const m = __typed_map_new(8, 8)
+    __typed_map_set_8(m, "alpha", 42)
+    __typed_map_set_8(m, "beta", 99)
+    const v1 = __typed_map_get_8(m, "alpha")
+    const v2 = __typed_map_get_8(m, "beta")
+    assert_eq_i64(v1, 42, "get alpha")
+    assert_eq_i64(v2, 99, "get beta")
+    assert_eq_i64(__typed_map_len(m), 2, "len after 2 sets")
+    println("test_set_get_i64: ok")
+}
+
+fn test_set_get_string() void {
+    // String values are pointers (8 bytes)
+    const m = __typed_map_new(8, 8)
+    const val1 = "hello"
+    const val2 = "world"
+    __typed_map_set_8(m, "key1", val1)
+    __typed_map_set_8(m, "key2", val2)
+    const got1 = __typed_map_get_8(m, "key1")
+    const got2 = __typed_map_get_8(m, "key2")
+    if str_eq(got1, "hello") == 0 {
+        fail("string get key1")
+    }
+    if str_eq(got2, "world") == 0 {
+        fail("string get key2")
+    }
+    println("test_set_get_string: ok")
+}
+
+fn test_has() void {
+    const m = __typed_map_new(8, 8)
+    __typed_map_set_8(m, "exists", 1)
+    assert_eq_i64(__typed_map_has(m, "exists"), 1, "has existing")
+    assert_eq_i64(__typed_map_has(m, "nope"), 0, "has missing")
+    println("test_has: ok")
+}
+
+fn test_delete() void {
+    const m = __typed_map_new(8, 8)
+    __typed_map_set_8(m, "a", 10)
+    __typed_map_set_8(m, "b", 20)
+    __typed_map_set_8(m, "c", 30)
+    assert_eq_i64(__typed_map_len(m), 3, "len before delete")
+
+    const del_result = __typed_map_delete(m, "b")
+    assert_eq_i64(del_result, 1, "delete found")
+    assert_eq_i64(__typed_map_len(m), 2, "len after delete")
+    assert_eq_i64(__typed_map_has(m, "b"), 0, "has after delete")
+
+    // Other entries still accessible
+    assert_eq_i64(__typed_map_get_8(m, "a"), 10, "get a after delete b")
+    assert_eq_i64(__typed_map_get_8(m, "c"), 30, "get c after delete b")
+
+    // Delete non-existent returns 0
+    const del2 = __typed_map_delete(m, "zzz")
+    assert_eq_i64(del2, 0, "delete non-existent")
+    println("test_delete: ok")
+}
+
+fn test_overwrite() void {
+    const m = __typed_map_new(8, 8)
+    __typed_map_set_8(m, "x", 100)
+    assert_eq_i64(__typed_map_get_8(m, "x"), 100, "before overwrite")
+
+    __typed_map_set_8(m, "x", 200)
+    assert_eq_i64(__typed_map_get_8(m, "x"), 200, "after overwrite")
+    assert_eq_i64(__typed_map_len(m), 1, "len after overwrite")
+    println("test_overwrite: ok")
+}
+
+fn test_grow() void {
+    // Initial cap 8, load factor 75% = grow at 6 entries
+    const m = __typed_map_new(8, 8)
+    __typed_map_set_8(m, "k1", 1)
+    __typed_map_set_8(m, "k2", 2)
+    __typed_map_set_8(m, "k3", 3)
+    __typed_map_set_8(m, "k4", 4)
+    __typed_map_set_8(m, "k5", 5)
+    __typed_map_set_8(m, "k6", 6)
+    // This should trigger grow
+    __typed_map_set_8(m, "k7", 7)
+    __typed_map_set_8(m, "k8", 8)
+
+    // All values still accessible after grow
+    assert_eq_i64(__typed_map_get_8(m, "k1"), 1, "after grow k1")
+    assert_eq_i64(__typed_map_get_8(m, "k4"), 4, "after grow k4")
+    assert_eq_i64(__typed_map_get_8(m, "k8"), 8, "after grow k8")
+    assert_eq_i64(__typed_map_len(m), 8, "len after grow")
+    println("test_grow: ok")
+}
+
+fn test_many_entries() void {
+    const m = __typed_map_new(8, 8)
+    // Insert 50 entries (will trigger multiple grows: 8->16->32->64)
+    var i: i64 = 0
+    for i < 50 {
+        const key = __vela_string_concat("item_", __vela_i64_to_string(i))
+        __typed_map_set_8(m, key, i * 10)
+        i = i + 1
+    }
+    assert_eq_i64(__typed_map_len(m), 50, "50 entries len")
+
+    // Verify a few
+    assert_eq_i64(__typed_map_get_8(m, "item_0"), 0, "many item_0")
+    assert_eq_i64(__typed_map_get_8(m, "item_25"), 250, "many item_25")
+    assert_eq_i64(__typed_map_get_8(m, "item_49"), 490, "many item_49")
+
+    // Non-existent
+    assert_eq_i64(__typed_map_has(m, "item_50"), 0, "many no item_50")
+    println("test_many_entries: ok")
+}
+
+fn main() void {
+    test_new_map()
+    test_set_get_i64()
+    test_set_get_string()
+    test_has()
+    test_delete()
+    test_overwrite()
+    test_grow()
+    test_many_entries()
+    println("PASS")
+}

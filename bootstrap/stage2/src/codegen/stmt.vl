@@ -99,6 +99,16 @@ fn codegen_target_ptr_bits(ctx: &CodegenCtx) u64
 fn extract_list_elem_type_annotation(te_opt: &Option<TypeExpr>) string
 fn set_sym_list_elem_type(ctx: &mut CodegenCtx, name: string, elem_type: string) void
 
+// Map<string, V> value-type helpers (codegen/map_val_types.vl).
+fn extract_map_val_type_annotation(te_opt: &Option<TypeExpr>) string
+fn set_sym_map_val_type(ctx: &mut CodegenCtx, name: string, val_type: string) void
+
+// Typed map codegen (codegen/map_typed.vl).
+fn codegen_typed_map_new(ctx: &mut CodegenCtx, val_type: string) u64
+
+// String equality helper (from expr_intrinsics.vl)
+fn __expr_str_eq(a: string, b: string) bool
+
 // H-S2-005 Layer 2: list[i] element-type recovery for var x = list[i].
 // Defined in codegen/expr.vl.
 fn infer_index_elem_type(ctx: &CodegenCtx, ie: &IndexExpr) string
@@ -216,6 +226,10 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
         if stk_elem_t != "" {
             set_sym_list_elem_type(ctx, s.name, stk_elem_t)
         }
+        const stk_map_vt = extract_map_val_type_annotation(&s.type_expr)
+        if stk_map_vt != "" {
+            set_sym_map_val_type(ctx, s.name, stk_map_vt)
+        }
         return val
     }
 
@@ -245,10 +259,14 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
     // If there's an initializer, store it
     // DEC-133 Phase 2: extract elem type before codegen so array lit can use typed path
     const var_pre_elem_t = extract_list_elem_type_annotation(&s.type_expr)
+    const var_pre_map_vt = extract_map_val_type_annotation(&s.type_expr)
     match s.value {
         Option.Some(init_expr) => {
             var init_val: u64 = 0
-            if var_pre_elem_t != "" {
+            if var_pre_map_vt != "" and is_map_new_call(&init_expr) {
+                // Map<string, V> with Map.new() init: use typed map runtime
+                init_val = codegen_typed_map_new(ctx, var_pre_map_vt)
+            } else if var_pre_elem_t != "" {
                 match init_expr {
                     Expr.ArrayLiteral(arr) => {
                         init_val = codegen_typed_array_lit(ctx, &arr, var_pre_elem_t)
@@ -306,6 +324,12 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
         set_sym_list_elem_type(ctx, s.name, var_pre_elem_t)
     }
 
+    // Record Map<string, V> value type.
+    const var_map_vt = extract_map_val_type_annotation(&s.type_expr)
+    if var_map_vt != "" {
+        set_sym_map_val_type(ctx, s.name, var_map_vt)
+    }
+
     // Emit DWARF debug variable info (DILocalVariable + InsertDeclare)
     emit_var_debug(ctx, s.name, alloca, pos_line(s.pos))
 
@@ -317,8 +341,12 @@ fn codegen_const_decl(ctx: &mut CodegenCtx, s: &ConstDeclStmt) u64 {
     // No alloca needed since const can't be reassigned.
     // DEC-133 Phase 2: check for typed array lit before codegen
     const cst_pre_elem_t = extract_list_elem_type_annotation(&s.type_expr)
+    const cst_pre_map_vt = extract_map_val_type_annotation(&s.type_expr)
     var val: u64 = 0
-    if cst_pre_elem_t != "" {
+    if cst_pre_map_vt != "" and is_map_new_call(&s.value) {
+        // Map<string, V> with Map.new() init: use typed map runtime
+        val = codegen_typed_map_new(ctx, cst_pre_map_vt)
+    } else if cst_pre_elem_t != "" {
         match s.value {
             Expr.ArrayLiteral(arr) => {
                 val = codegen_typed_array_lit(ctx, &arr, cst_pre_elem_t)
@@ -345,6 +373,12 @@ fn codegen_const_decl(ctx: &mut CodegenCtx, s: &ConstDeclStmt) u64 {
     // P-LIVE-050 Phase 4: also record element type when annotation is List<T>.
     if cst_pre_elem_t != "" {
         set_sym_list_elem_type(ctx, s.name, cst_pre_elem_t)
+    }
+
+    // Record Map<string, V> value type.
+    const cst_map_vt = extract_map_val_type_annotation(&s.type_expr)
+    if cst_map_vt != "" {
+        set_sym_map_val_type(ctx, s.name, cst_map_vt)
     }
 
     // Emit DWARF debug info: create a debug-only alloca for the const value
@@ -905,6 +939,34 @@ pub fn extract_type_annotation(te_opt: &Option<TypeExpr>) string {
 
 // P-LIVE-050 Phase 4: List-elem type extractors (extract_list_elem_type_*)
 // live in codegen/list_elem_types.vl.
+
+// Check if an expression is a Map.new() call (for typed map init interception).
+pub fn is_map_new_call(e: &Expr) bool {
+    match e {
+        Expr.Call(call) => {
+            const func = CallExpr.__field_get_func(call)
+            match func {
+                Expr.Field(fe) => {
+                    const field_name = FieldExpr.__field_get_field(fe)
+                    if not __expr_str_eq(field_name, "new") { return false }
+                    const x = FieldExpr.__field_get_x(fe)
+                    match x {
+                        Expr.Ident(id) => {
+                            const name = IdentExpr.__field_get_name(id)
+                            return __expr_str_eq(name, "Map")
+                        }
+                        _ => { return false }
+                    }
+                    return false
+                }
+                _ => { return false }
+            }
+            return false
+        }
+        _ => { return false }
+    }
+    return false
+}
 
 // Get existing function or forward-declare it with given arg count.
 pub fn stmt_get_or_declare_fn(ctx: &mut CodegenCtx, name: string, arg_count: u64) u64 {

@@ -1,0 +1,68 @@
+// map_val_types.vl — Map<string, V> value-type registries (free functions).
+//
+// Parallel to list_elem_types.vl. Tracks the value type V for variables
+// declared as Map<string, V>. Each slot is lockstepped with sym_names by
+// pushing "" in define_sym / define_sym_typed, then overwriting via
+// set_sym_map_val_type when a Map<string, V> annotation is present.
+
+// Extract value type `V` from a `Map<string, V>` annotation.
+// Returns "" for any other shape. Only supports Map<string, V> (string keys).
+pub fn extract_map_val_type_annotation(te_opt: &Option<TypeExpr>) string {
+    match te_opt {
+        Option.Some(te) => {
+            return extract_map_val_type_from_te(&te)
+        }
+        Option.None => { return "" }
+    }
+    return ""
+}
+
+pub fn extract_map_val_type_from_te(te: &TypeExpr) string {
+    match te {
+        TypeExpr.Generic(g) => {
+            if g.name == "Map" {
+                if g.type_args.len() == 2 {
+                    const val_arg = g.type_args[1]
+                    match val_arg {
+                        TypeExpr.Named(n) => { return n.name }
+                        TypeExpr.Generic(gg) => { return gg.name }
+                        _ => { return "" }
+                    }
+                }
+            }
+            return ""
+        }
+        TypeExpr.Ref(r) => {
+            const inner = RefTypeExpr.__field_get_elem(r)
+            return extract_map_val_type_from_te(&inner)
+        }
+        _ => { return "" }
+    }
+    return ""
+}
+
+// ============================================================
+// Symbol map-val-type registry
+// ============================================================
+
+pub fn set_sym_map_val_type(ctx: &mut CodegenCtx, name: string, val_type: string) void {
+    var i = ctx.sym_names.len()
+    for i > 0 {
+        i = i - 1
+        if ctx.sym_names[i] == name {
+            ctx.sym_map_val_types = list_set_at_str(ctx.sym_map_val_types, i, val_type)
+            return
+        }
+    }
+}
+
+pub fn lookup_sym_map_val_type(ctx: &CodegenCtx, name: string) string {
+    var i = ctx.sym_names.len()
+    for i > 0 {
+        i = i - 1
+        if ctx.sym_names[i] == name {
+            return ctx.sym_map_val_types[i]
+        }
+    }
+    return ""
+}

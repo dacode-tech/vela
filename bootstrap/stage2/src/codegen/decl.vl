@@ -65,6 +65,10 @@ fn extract_list_elem_type_from_te(te: &TypeExpr) string
 fn set_sym_list_elem_type(ctx: &mut CodegenCtx, name: string, elem_type: string) void
 fn set_fn_ret_list_elem_type(ctx: &mut CodegenCtx, fn_name: string, elem_type: string) void
 
+// Map<string, V> value-type tracking (codegen/map_val_types.vl)
+fn extract_map_val_type_from_te(te: &TypeExpr) string
+fn set_sym_map_val_type(ctx: &mut CodegenCtx, name: string, val_type: string) void
+
 // Typed ABI shims (s217-fn-sigs)
 fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
 fn vela_make_named_struct_typed(ctx: u64, name: string, types_list: u64, packed: u64) u64
@@ -394,6 +398,11 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
         // so &List<T> still yields the correct T here.
         if param_elem_t != "" {
             set_sym_list_elem_type(ctx, param_name, param_elem_t)
+        }
+        // Also record Map<string, V> value type for params declared as Map<K,V>.
+        const param_map_vt = extract_map_val_type_from_te(&pte)
+        if param_map_vt != "" {
+            set_sym_map_val_type(ctx, param_name, param_map_vt)
         }
     }
 

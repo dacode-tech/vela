@@ -1,0 +1,150 @@
+// codegen/map_typed.vl — Typed HashMap<string, V> codegen (intercept map ops).
+//
+// When a HashMap<string, V> variable has a known value type (u8, i32, i64,
+// string, etc.), emit calls to the typed map runtime (__typed_map_*).
+//
+// ABI: all LLVM values are i64; runtime functions accept/return i64.
+// Compiled by velac1.
+
+use ast {
+    Expr, Block,
+    IdentExpr, IntLitExpr, FloatLitExpr, StringLitExpr, BoolLitExpr,
+    BinaryExpr, UnaryExpr, CallExpr, FieldExpr, IndexExpr,
+    PropagateExpr, FallbackExpr, StructLitExpr, ArrayLitExpr,
+    IfExpr, MatchExpr, MatchArm, ClosureExpr, ClosureParam, RangeExpr, SpreadExpr,
+    SliceExpr, FieldInit,
+}
+use token { TokenKind, pos_line, pos_file }
+use types { str_eq }
+
+fn println(s: string) void
+fn eprintln(s: string) void
+
+// -- LLVM C API (link-time resolved) --
+fn LLVMConstInt(ty: u64, val: u64, sign: u64) u64
+fn LLVMBuildAdd(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMGetNamedFunction(m: u64, name: string) u64
+fn LLVMTypeOf(v: u64) u64
+fn vela_build_call(builder: u64, fn_ty: u64, callee: u64, args_list: u64, name: string) u64
+fn vela_make_fn_type_i64(ret: u64, params: u64, count: u64, vararg: u64) u64
+
+// -- Codegen helpers (from other files) --
+fn codegen_target_ty_size(ctx: &CodegenCtx) u64
+fn codegen_target_ptr_bits(ctx: &CodegenCtx) u64
+fn codegen_expr(ctx: &mut CodegenCtx, e: &Expr) u64
+fn get_or_declare_fn(ctx: &mut CodegenCtx, name: string, arg_count: u64) u64
+fn prim_byte_size(name: string, ptr_bytes: u64) u64
+fn __expr_str_eq(a: string, b: string) bool
+
+// ============================================================
+// Value size resolution (reuses prim_byte_size from list_typed)
+// ============================================================
+
+pub fn typed_map_value_size(ctx: &CodegenCtx, val_type: string) u64 {
+    const ptr_bytes = codegen_target_ptr_bits(ctx) / 8
+    const sz = prim_byte_size(val_type, ptr_bytes)
+    if sz == 0 { return 8 }
+    if sz == 2 { return 4 }
+    return sz
+}
+
+fn typed_map_set_fn_name(val_size: u64) string {
+    if val_size == 1 { return "__typed_map_set_1" }
+    if val_size == 4 { return "__typed_map_set_4" }
+    return "__typed_map_set_8"
+}
+
+fn typed_map_get_fn_name(val_size: u64) string {
+    if val_size == 1 { return "__typed_map_get_1" }
+    if val_size == 4 { return "__typed_map_get_4" }
+    return "__typed_map_get_8"
+}
+
+// ============================================================
+// HashMap creation
+// ============================================================
+
+// Create a new typed map: __typed_map_new(elem_size, initial_cap)
+pub fn codegen_typed_map_new(ctx: &mut CodegenCtx, val_type: string) u64 {
+    const val_size = typed_map_value_size(ctx, val_type)
+    const new_fn = get_or_declare_fn(ctx, "__typed_map_new", 2)
+    const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
+    var new_args = List<u64>.new()
+    new_args.push(LLVMConstInt(codegen_target_ty_size(ctx), val_size, 0))
+    new_args.push(LLVMConstInt(codegen_target_ty_size(ctx), 8, 0))
+    return vela_build_call(ctx.builder, fn_ty, new_fn, new_args, "tmap")
+}
+
+// ============================================================
+// HashMap set (insert/update)
+// ============================================================
+
+// Emit: __typed_map_set_N(map, key, val)
+pub fn codegen_typed_map_set(ctx: &mut CodegenCtx, map_val: u64, key_val: u64, arg_val: u64, val_type: string) u64 {
+    const val_size = typed_map_value_size(ctx, val_type)
+    const set_name = typed_map_set_fn_name(val_size)
+    const set_fn = get_or_declare_fn(ctx, set_name, 3)
+    const set_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 3, 0)
+    var set_args = List<u64>.new()
+    set_args.push(map_val)
+    set_args.push(key_val)
+    set_args.push(arg_val)
+    return vela_build_call(ctx.builder, set_ty, set_fn, set_args, "")
+}
+
+// ============================================================
+// HashMap get (lookup)
+// ============================================================
+
+// Emit: __typed_map_get_N(map, key) -> val
+pub fn codegen_typed_map_get(ctx: &mut CodegenCtx, map_val: u64, key_val: u64, val_type: string) u64 {
+    const val_size = typed_map_value_size(ctx, val_type)
+    const get_name = typed_map_get_fn_name(val_size)
+    const get_fn = get_or_declare_fn(ctx, get_name, 2)
+    const get_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
+    var get_args = List<u64>.new()
+    get_args.push(map_val)
+    get_args.push(key_val)
+    return vela_build_call(ctx.builder, get_ty, get_fn, get_args, "mget")
+}
+
+// ============================================================
+// HashMap has (existence check)
+// ============================================================
+
+// Emit: __typed_map_has(map, key) -> i64 (0 or 1)
+pub fn codegen_typed_map_has(ctx: &mut CodegenCtx, map_val: u64, key_val: u64) u64 {
+    const has_fn = get_or_declare_fn(ctx, "__typed_map_has", 2)
+    const has_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
+    var has_args = List<u64>.new()
+    has_args.push(map_val)
+    has_args.push(key_val)
+    return vela_build_call(ctx.builder, has_ty, has_fn, has_args, "mhas")
+}
+
+// ============================================================
+// HashMap delete
+// ============================================================
+
+// Emit: __typed_map_delete(map, key) -> i64 (0 or 1)
+pub fn codegen_typed_map_delete(ctx: &mut CodegenCtx, map_val: u64, key_val: u64) u64 {
+    const del_fn = get_or_declare_fn(ctx, "__typed_map_delete", 2)
+    const del_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
+    var del_args = List<u64>.new()
+    del_args.push(map_val)
+    del_args.push(key_val)
+    return vela_build_call(ctx.builder, del_ty, del_fn, del_args, "mdel")
+}
+
+// ============================================================
+// HashMap len
+// ============================================================
+
+// Emit: __typed_map_len(map) -> i64
+pub fn codegen_typed_map_len(ctx: &mut CodegenCtx, map_val: u64) u64 {
+    const len_fn = get_or_declare_fn(ctx, "__typed_map_len", 1)
+    const len_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 1, 0)
+    var len_args = List<u64>.new()
+    len_args.push(map_val)
+    return vela_build_call(ctx.builder, len_ty, len_fn, len_args, "mlen")
+}

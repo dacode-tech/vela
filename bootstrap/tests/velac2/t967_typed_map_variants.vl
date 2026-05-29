@@ -1,0 +1,120 @@
+// t967_typed_map_variants.vl — Tests for typed map with i32 and u8 value sizes.
+//
+// EXPECT: test_map_i32: ok
+// EXPECT: test_map_u8: ok
+// EXPECT: test_map_delete_reinsert: ok
+// EXPECT: test_map_collision: ok
+// EXPECT: PASS
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
+
+fn __typed_map_new(elem_size: i64, initial_cap: i64) i64
+fn __typed_map_len(map: i64) i64
+fn __typed_map_set_4(map: i64, key: i64, val: i64) void
+fn __typed_map_set_1(map: i64, key: i64, val: i64) void
+fn __typed_map_get_4(map: i64, key: i64) i64
+fn __typed_map_get_1(map: i64, key: i64) i64
+fn __typed_map_has(map: i64, key: i64) i64
+fn __typed_map_delete(map: i64, key: i64) i64
+fn __typed_map_set_8(map: i64, key: i64, val: i64) void
+fn __typed_map_get_8(map: i64, key: i64) i64
+
+fn fail(msg: string) void {
+    println(__vela_string_concat("FAIL: ", msg))
+}
+
+fn assert_eq_i64(actual: i64, expected: i64, msg: string) void {
+    if actual != expected {
+        const s1 = __vela_string_concat(msg, ": expected ")
+        const s2 = __vela_string_concat(s1, __vela_i64_to_string(expected))
+        const s3 = __vela_string_concat(s2, " got ")
+        const s4 = __vela_string_concat(s3, __vela_i64_to_string(actual))
+        fail(s4)
+    }
+}
+
+fn test_map_i32() void {
+    const m = __typed_map_new(4, 8)
+    __typed_map_set_4(m, "width", 1920)
+    __typed_map_set_4(m, "height", 1080)
+    __typed_map_set_4(m, "depth", 32)
+
+    assert_eq_i64(__typed_map_get_4(m, "width"), 1920, "i32 width")
+    assert_eq_i64(__typed_map_get_4(m, "height"), 1080, "i32 height")
+    assert_eq_i64(__typed_map_get_4(m, "depth"), 32, "i32 depth")
+    assert_eq_i64(__typed_map_len(m), 3, "i32 len")
+    println("test_map_i32: ok")
+}
+
+fn test_map_u8() void {
+    const m = __typed_map_new(1, 8)
+    __typed_map_set_1(m, "red", 255)
+    __typed_map_set_1(m, "green", 128)
+    __typed_map_set_1(m, "blue", 0)
+
+    assert_eq_i64(__typed_map_get_1(m, "red"), 255, "u8 red")
+    assert_eq_i64(__typed_map_get_1(m, "green"), 128, "u8 green")
+    assert_eq_i64(__typed_map_get_1(m, "blue"), 0, "u8 blue")
+    assert_eq_i64(__typed_map_len(m), 3, "u8 len")
+    println("test_map_u8: ok")
+}
+
+fn test_map_delete_reinsert() void {
+    const m = __typed_map_new(8, 8)
+    __typed_map_set_8(m, "key1", 100)
+    __typed_map_set_8(m, "key2", 200)
+    __typed_map_set_8(m, "key3", 300)
+
+    // Delete key2 (creates tombstone)
+    __typed_map_delete(m, "key2")
+    assert_eq_i64(__typed_map_has(m, "key2"), 0, "deleted key2")
+
+    // key3 should still be findable (probes past tombstone)
+    assert_eq_i64(__typed_map_get_8(m, "key3"), 300, "key3 past tombstone")
+
+    // Re-insert key2 (should reuse tombstone slot)
+    __typed_map_set_8(m, "key2", 999)
+    assert_eq_i64(__typed_map_get_8(m, "key2"), 999, "reinserted key2")
+    assert_eq_i64(__typed_map_len(m), 3, "len after reinsert")
+    println("test_map_delete_reinsert: ok")
+}
+
+fn test_map_collision() void {
+    // Test with many keys that may collide (stress linear probing)
+    const m = __typed_map_new(8, 8)
+    __typed_map_set_8(m, "aa", 1)
+    __typed_map_set_8(m, "ab", 2)
+    __typed_map_set_8(m, "ba", 3)
+    __typed_map_set_8(m, "bb", 4)
+    __typed_map_set_8(m, "ca", 5)
+    __typed_map_set_8(m, "cb", 6)
+
+    assert_eq_i64(__typed_map_get_8(m, "aa"), 1, "collision aa")
+    assert_eq_i64(__typed_map_get_8(m, "ab"), 2, "collision ab")
+    assert_eq_i64(__typed_map_get_8(m, "ba"), 3, "collision ba")
+    assert_eq_i64(__typed_map_get_8(m, "bb"), 4, "collision bb")
+    assert_eq_i64(__typed_map_get_8(m, "ca"), 5, "collision ca")
+    assert_eq_i64(__typed_map_get_8(m, "cb"), 6, "collision cb")
+    assert_eq_i64(__typed_map_len(m), 6, "collision len")
+
+    // Delete middle entries
+    __typed_map_delete(m, "ba")
+    __typed_map_delete(m, "bb")
+
+    // Remaining entries still work
+    assert_eq_i64(__typed_map_get_8(m, "aa"), 1, "after del aa")
+    assert_eq_i64(__typed_map_get_8(m, "ca"), 5, "after del ca")
+    assert_eq_i64(__typed_map_get_8(m, "cb"), 6, "after del cb")
+    assert_eq_i64(__typed_map_len(m), 4, "after del len")
+    println("test_map_collision: ok")
+}
+
+fn main() void {
+    test_map_i32()
+    test_map_u8()
+    test_map_delete_reinsert()
+    test_map_collision()
+    println("PASS")
+}

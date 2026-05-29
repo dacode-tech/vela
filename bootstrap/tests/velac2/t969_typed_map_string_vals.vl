@@ -1,0 +1,113 @@
+// t969_typed_map_string_vals.vl — Map<string, string> via codegen.
+//
+// Tests that Map<string, string> correctly stores and retrieves
+// pointer-sized values (string pointers are 8 bytes on 64-bit).
+//
+// EXPECT: test_string_vals: ok
+// EXPECT: test_string_overwrite: ok
+// EXPECT: test_string_delete: ok
+// EXPECT: test_string_many: ok
+// EXPECT: PASS
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(n: i64) string
+fn str_eq(a: string, b: string) i64
+
+fn fail(msg: string) void {
+    println(__vela_string_concat("FAIL: ", msg))
+}
+
+fn test_string_vals() void {
+    var m: Map<string, string> = Map.new()
+    m.set("name", "Alice")
+    m.set("city", "Berlin")
+    const n: string = m.get("name")
+    const c: string = m.get("city")
+    if str_eq(n, "Alice") == 0 {
+        fail("name != Alice")
+        return
+    }
+    if str_eq(c, "Berlin") == 0 {
+        fail("city != Berlin")
+        return
+    }
+    println("test_string_vals: ok")
+}
+
+fn test_string_overwrite() void {
+    var m: Map<string, string> = Map.new()
+    m.set("key", "first")
+    m.set("key", "second")
+    const v: string = m.get("key")
+    if str_eq(v, "second") == 0 {
+        fail("overwrite failed")
+        return
+    }
+    assert_len(m, 1, "overwrite len")
+    println("test_string_overwrite: ok")
+}
+
+fn test_string_delete() void {
+    var m: Map<string, string> = Map.new()
+    m.set("x", "hello")
+    m.set("y", "world")
+    m.delete("x")
+    const h = m.has("x")
+    if h != 0 {
+        fail("x not deleted")
+        return
+    }
+    const v: string = m.get("y")
+    if str_eq(v, "world") == 0 {
+        fail("y lost after delete")
+        return
+    }
+    println("test_string_delete: ok")
+}
+
+fn test_string_many() void {
+    var m: Map<string, string> = Map.new()
+    m.set("k0", "v0")
+    m.set("k1", "v1")
+    m.set("k2", "v2")
+    m.set("k3", "v3")
+    m.set("k4", "v4")
+    m.set("k5", "v5")
+    m.set("k6", "v6")
+    m.set("k7", "v7")
+    m.set("k8", "v8")
+    m.set("k9", "v9")
+    assert_len(m, 10, "10 entries")
+    const v0: string = m.get("k0")
+    const v9: string = m.get("k9")
+    if str_eq(v0, "v0") == 0 {
+        fail("k0 != v0")
+        return
+    }
+    if str_eq(v9, "v9") == 0 {
+        fail("k9 != v9")
+        return
+    }
+    println("test_string_many: ok")
+}
+
+fn assert_len(m: Map<string, string>, expected: i64, msg: string) void {
+    const actual = m.len()
+    if actual != expected {
+        const s1 = __vela_string_concat(msg, ": expected len ")
+        const s2 = __vela_string_concat(s1, __vela_i64_to_string(expected))
+        const s3 = __vela_string_concat(s2, " got ")
+        const s4 = __vela_string_concat(s3, __vela_i64_to_string(actual))
+        fail(s4)
+    }
+}
+
+pub fn main() i64 {
+    test_string_vals()
+    test_string_overwrite()
+    test_string_delete()
+    test_string_many()
+    println("PASS")
+    return 0
+}

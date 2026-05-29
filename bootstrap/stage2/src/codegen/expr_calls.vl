@@ -135,6 +135,14 @@ fn lookup_sym_list_elem_type(ctx: &CodegenCtx, name: string) string
 fn codegen_typed_list_push(ctx: &mut CodegenCtx, list_val: u64, arg_val: u64, elem_type: string) u64
 fn codegen_typed_list_len(ctx: &mut CodegenCtx, list_val: u64) u64
 
+// Typed Map<string, V> codegen (codegen/map_val_types.vl + map_typed.vl)
+fn lookup_sym_map_val_type(ctx: &CodegenCtx, name: string) string
+fn codegen_typed_map_set(ctx: &mut CodegenCtx, map_val: u64, key_val: u64, arg_val: u64, val_type: string) u64
+fn codegen_typed_map_get(ctx: &mut CodegenCtx, map_val: u64, key_val: u64, val_type: string) u64
+fn codegen_typed_map_has(ctx: &mut CodegenCtx, map_val: u64, key_val: u64) u64
+fn codegen_typed_map_delete(ctx: &mut CodegenCtx, map_val: u64, key_val: u64) u64
+fn codegen_typed_map_len(ctx: &mut CodegenCtx, map_val: u64) u64
+
 pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     // DEC-045: intercept __vela_asm synthetic calls (from parser asm block lowering)
     match e.func {
@@ -328,6 +336,37 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                                 }
                             }
                         }
+                        // Typed Map<string, V>: intercept set/get/has/delete/remove/len
+                        if __expr_str_eq(sym_type, "Map") {
+                            const tm_vt = lookup_sym_map_val_type(ctx, id_name)
+                            if tm_vt != "" {
+                                if __expr_str_eq(fe_field, "set") and List.len(e.args) == 2 {
+                                    const tm_recv = codegen_ident(ctx, id)
+                                    const tm_key = codegen_expr(ctx, &e.args[0])
+                                    const tm_val = codegen_expr(ctx, &e.args[1])
+                                    return codegen_typed_map_set(ctx, tm_recv, tm_key, tm_val, tm_vt)
+                                }
+                                if __expr_str_eq(fe_field, "get") and List.len(e.args) == 1 {
+                                    const tm_recv = codegen_ident(ctx, id)
+                                    const tm_key = codegen_expr(ctx, &e.args[0])
+                                    return codegen_typed_map_get(ctx, tm_recv, tm_key, tm_vt)
+                                }
+                                if __expr_str_eq(fe_field, "has") and List.len(e.args) == 1 {
+                                    const tm_recv = codegen_ident(ctx, id)
+                                    const tm_key = codegen_expr(ctx, &e.args[0])
+                                    return codegen_typed_map_has(ctx, tm_recv, tm_key)
+                                }
+                                if (__expr_str_eq(fe_field, "delete") or __expr_str_eq(fe_field, "remove")) and List.len(e.args) == 1 {
+                                    const tm_recv = codegen_ident(ctx, id)
+                                    const tm_key = codegen_expr(ctx, &e.args[0])
+                                    return codegen_typed_map_delete(ctx, tm_recv, tm_key)
+                                }
+                                if __expr_str_eq(fe_field, "len") and List.len(e.args) == 0 {
+                                    const tm_recv = codegen_ident(ctx, id)
+                                    return codegen_typed_map_len(ctx, tm_recv)
+                                }
+                            }
+                        }
                         const method_name = vela_str_concat3(sym_type, ".", fe_field)
                         const mfn = LLVMGetNamedFunction(ctx.module, method_name)
                         if mfn != 0 {
@@ -343,6 +382,35 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                     // PascalCase names (Type.method) are always qualified static calls.
                     const id_first = byte_at(id_name, 0)
                     if id_first < 65 or id_first > 90 {
+                        // Check if untyped var has a map val type (typed map interception)
+                        const gm_vt = lookup_sym_map_val_type(ctx, id_name)
+                        if gm_vt != "" {
+                            if __expr_str_eq(fe_field, "set") and List.len(e.args) == 2 {
+                                const gm_recv = codegen_ident(ctx, id)
+                                const gm_key = codegen_expr(ctx, &e.args[0])
+                                const gm_val = codegen_expr(ctx, &e.args[1])
+                                return codegen_typed_map_set(ctx, gm_recv, gm_key, gm_val, gm_vt)
+                            }
+                            if __expr_str_eq(fe_field, "get") and List.len(e.args) == 1 {
+                                const gm_recv = codegen_ident(ctx, id)
+                                const gm_key = codegen_expr(ctx, &e.args[0])
+                                return codegen_typed_map_get(ctx, gm_recv, gm_key, gm_vt)
+                            }
+                            if __expr_str_eq(fe_field, "has") and List.len(e.args) == 1 {
+                                const gm_recv = codegen_ident(ctx, id)
+                                const gm_key = codegen_expr(ctx, &e.args[0])
+                                return codegen_typed_map_has(ctx, gm_recv, gm_key)
+                            }
+                            if (__expr_str_eq(fe_field, "delete") or __expr_str_eq(fe_field, "remove")) and List.len(e.args) == 1 {
+                                const gm_recv = codegen_ident(ctx, id)
+                                const gm_key = codegen_expr(ctx, &e.args[0])
+                                return codegen_typed_map_delete(ctx, gm_recv, gm_key)
+                            }
+                            if __expr_str_eq(fe_field, "len") and List.len(e.args) == 0 {
+                                const gm_recv = codegen_ident(ctx, id)
+                                return codegen_typed_map_len(ctx, gm_recv)
+                            }
+                        }
                         const guessed = guess_receiver_type(ctx, fe_field, List.len(e.args))
                         if not __expr_str_eq(guessed, "") {
                             const g_method = vela_str_concat3(guessed, ".", fe_field)
