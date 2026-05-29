@@ -359,7 +359,7 @@ pub fn codegen_enable_stack(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
 
 // Compute byte size of a primitive type given its name.
 // Returns 0 for unknown types (structs handled separately).
-fn prim_byte_size(name: string, ptr_bytes: u64) u64 {
+pub fn prim_byte_size(name: string, ptr_bytes: u64) u64 {
     if __expr_str_eq(name, "i8") or __expr_str_eq(name, "u8") or __expr_str_eq(name, "byte") or __expr_str_eq(name, "bool") { return 1 }
     if __expr_str_eq(name, "i16") or __expr_str_eq(name, "u16") { return 2 }
     if __expr_str_eq(name, "i32") or __expr_str_eq(name, "u32") or __expr_str_eq(name, "f32") { return 4 }

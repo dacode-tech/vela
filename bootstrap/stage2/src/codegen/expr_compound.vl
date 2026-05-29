@@ -122,6 +122,11 @@ fn pop_scope(ctx: &mut CodegenCtx) void
 fn lookup_sym(ctx: &CodegenCtx, name: string) u64
 fn lookup_sym_type(ctx: &CodegenCtx, name: string) string
 
+// DEC-133 Phase 2: typed list codegen (from codegen/list_typed.vl + list_elem_types.vl)
+fn lookup_sym_list_elem_type(ctx: &CodegenCtx, name: string) string
+fn codegen_typed_list_get(ctx: &mut CodegenCtx, list_val: u64, idx_val: u64, elem_type: string) u64
+fn codegen_typed_array_lit(ctx: &mut CodegenCtx, e: &ArrayLitExpr, elem_type: string) u64
+
 pub fn codegen_if(ctx: &mut CodegenCtx, e: &IfExpr) u64 {
     const cond_raw = codegen_expr(ctx, &e.cond)
     if cond_raw == 0 { return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
@@ -466,6 +471,16 @@ pub fn codegen_index(ctx: &mut CodegenCtx, e: &IndexExpr) u64 {
     var index_args = List<u64>.new()
     index_args.push(arr)
     index_args.push(idx)
+    // DEC-133 Phase 2: typed list indexing when elem type is known
+    match e.x {
+        Expr.Ident(id) => {
+            const idx_elem_t = lookup_sym_list_elem_type(ctx, IdentExpr.__field_get_name(id))
+            if idx_elem_t != "" {
+                return codegen_typed_list_get(ctx, arr, idx, idx_elem_t)
+            }
+        }
+        _ => {}
+    }
     const fn_ref = get_or_declare_fn(ctx, "List.__index", 2)
     const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
     return vela_build_call(ctx.builder, fn_ty, fn_ref, index_args, "idx")

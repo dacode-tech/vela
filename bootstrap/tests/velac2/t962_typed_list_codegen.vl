@@ -1,0 +1,78 @@
+// t962_typed_list_codegen.vl — DEC-133 Phase 2: typed list codegen integration test.
+//
+// Verifies that when using List<T> with type annotations, the compiler
+// emits calls to the typed list runtime (__typed_list_*) instead of the
+// untyped List.* functions.
+//
+// Tests: array literal creation, push, index, len, for-in iteration.
+
+fn println(s: string) void
+fn __vela_i64_to_string(v: i64) string
+
+fn main() i64 {
+    // Test 1: List<u8> array literal + index + len
+    var bytes: List<u8> = [10, 20, 30, 40, 50]
+    println(__vela_i64_to_string(bytes.len()))
+    // EXPECT: 5
+    println(__vela_i64_to_string(bytes[0]))
+    // EXPECT: 10
+    println(__vela_i64_to_string(bytes[4]))
+    // EXPECT: 50
+
+    // Test 2: List<u8> push
+    bytes.push(60)
+    println(__vela_i64_to_string(bytes.len()))
+    // EXPECT: 6
+    println(__vela_i64_to_string(bytes[5]))
+    // EXPECT: 60
+
+    // Test 3: List<i32> array literal + operations
+    var nums: List<i32> = [100, 200, 300]
+    println(__vela_i64_to_string(nums.len()))
+    // EXPECT: 3
+    println(__vela_i64_to_string(nums[0]))
+    // EXPECT: 100
+    println(__vela_i64_to_string(nums[2]))
+    // EXPECT: 300
+    nums.push(400)
+    println(__vela_i64_to_string(nums[3]))
+    // EXPECT: 400
+
+    // Test 4: List<i64> (same width as untyped, verifies path still works)
+    var big: List<i64> = [1000000, 2000000, 3000000]
+    println(__vela_i64_to_string(big.len()))
+    // EXPECT: 3
+    println(__vela_i64_to_string(big[1]))
+    // EXPECT: 2000000
+    big.push(4000000)
+    println(__vela_i64_to_string(big[3]))
+    // EXPECT: 4000000
+
+    // Test 5: for-in iteration over typed list
+    var sum: i64 = 0
+    for b in bytes {
+        sum = sum + b
+    }
+    println(__vela_i64_to_string(sum))
+    // EXPECT: 210
+
+    // Test 6: for-in over List<i32>
+    var num_sum: i64 = 0
+    for n in nums {
+        num_sum = num_sum + n
+    }
+    println(__vela_i64_to_string(num_sum))
+    // EXPECT: 1000
+
+    // Test 7: empty typed list
+    var empty: List<u8> = []
+    println(__vela_i64_to_string(empty.len()))
+    // EXPECT: 0
+    empty.push(42)
+    println(__vela_i64_to_string(empty.len()))
+    // EXPECT: 1
+    println(__vela_i64_to_string(empty[0]))
+    // EXPECT: 42
+
+    return 0
+}

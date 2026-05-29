@@ -130,6 +130,11 @@ fn codegen_align_of(ctx: &mut CodegenCtx, e: &CallExpr) u64
 // p3-codegen-ctx-decomp wave 3: free fns extracted from CodegenCtx.
 fn lookup_sym_type(ctx: &CodegenCtx, name: string) string
 
+// DEC-133 Phase 2: typed list codegen (from codegen/list_typed.vl + list_elem_types.vl)
+fn lookup_sym_list_elem_type(ctx: &CodegenCtx, name: string) string
+fn codegen_typed_list_push(ctx: &mut CodegenCtx, list_val: u64, arg_val: u64, elem_type: string) u64
+fn codegen_typed_list_len(ctx: &mut CodegenCtx, list_val: u64) u64
+
 pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     // DEC-045: intercept __vela_asm synthetic calls (from parser asm block lowering)
     match e.func {
@@ -307,6 +312,21 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                             // String methods use bare names: @method(self, args)
                             const smfn = get_or_declare_fn(ctx, fe_field, List.len(e.args) + 1)
                             return codegen_method_call(ctx, smfn, fe_field, id, e)
+                        }
+                        // DEC-133 Phase 2: intercept List.push/len for typed lists
+                        if __expr_str_eq(sym_type, "List") {
+                            const tl_elem = lookup_sym_list_elem_type(ctx, id_name)
+                            if tl_elem != "" {
+                                if __expr_str_eq(fe_field, "push") and List.len(e.args) == 1 {
+                                    const tl_recv = codegen_ident(ctx, id)
+                                    const tl_arg = codegen_expr(ctx, &e.args[0])
+                                    return codegen_typed_list_push(ctx, tl_recv, tl_arg, tl_elem)
+                                }
+                                if __expr_str_eq(fe_field, "len") and List.len(e.args) == 0 {
+                                    const tl_recv = codegen_ident(ctx, id)
+                                    return codegen_typed_list_len(ctx, tl_recv)
+                                }
+                            }
                         }
                         const method_name = vela_str_concat3(sym_type, ".", fe_field)
                         const mfn = LLVMGetNamedFunction(ctx.module, method_name)

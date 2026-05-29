@@ -193,6 +193,8 @@ _SRC_ONLY_EXCLUDES = [
     # fields, so exclude this file from the legacy bootstrap_chain build.
     # The production velac2 (compiler_ll, built by velac2_frozen) sees it.
     "src/codegen/list_elem_types.vl",
+    # DEC-133 Phase 2: typed list codegen (references prim_byte_size, get_or_declare_fn)
+    "src/codegen/list_typed.vl",
     # DEC-054: profiling runtime files reference __vela_prof_* symbols
     # only available in the test runtime .ll, not velac1's linker context.
     "src/stdlib/prof_accum.vl",

@@ -1,0 +1,168 @@
+// codegen/list_typed.vl — Typed List<T> codegen (Phase 2: intercept list ops).
+//
+// When a List<T> variable has a known element type (u8, i32, i64, string, etc.),
+// emit calls to the typed list runtime (__typed_list_*) instead of the untyped
+// List.* runtime. This stores elements at their native size (1/4/8 bytes).
+//
+// ABI: all LLVM values are i64; runtime functions accept/return i64.
+// Compiled by velac1.
+
+use ast {
+    Expr, Block,
+    IdentExpr, IntLitExpr, FloatLitExpr, StringLitExpr, BoolLitExpr,
+    BinaryExpr, UnaryExpr, CallExpr, FieldExpr, IndexExpr,
+    PropagateExpr, FallbackExpr, StructLitExpr, ArrayLitExpr,
+    IfExpr, MatchExpr, MatchArm, ClosureExpr, ClosureParam, RangeExpr, SpreadExpr,
+    SliceExpr, FieldInit,
+}
+use token { TokenKind, pos_line, pos_file }
+use types { str_eq }
+
+fn println(s: string) void
+fn eprintln(s: string) void
+
+// -- LLVM C API (link-time resolved) --
+fn LLVMConstInt(ty: u64, val: u64, sign: u64) u64
+fn LLVMBuildAdd(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildStore(b: u64, val: u64, ptr: u64) u64
+fn LLVMBuildLoad2(b: u64, ty: u64, ptr: u64, name: string) u64
+fn LLVMGetNamedFunction(m: u64, name: string) u64
+fn LLVMBuildPtrToInt(b: u64, v: u64, ty: u64, n: string) u64
+fn LLVMBuildIntToPtr(b: u64, v: u64, ty: u64, n: string) u64
+fn LLVMBuildTrunc(b: u64, v: u64, ty: u64, n: string) u64
+fn LLVMBuildZExt(b: u64, v: u64, ty: u64, n: string) u64
+fn LLVMBuildSExt(b: u64, v: u64, ty: u64, n: string) u64
+fn LLVMTypeOf(v: u64) u64
+fn LLVMFunctionType(ret: u64, params: u64, count: u64, vararg: u64) u64
+fn vela_build_call(builder: u64, fn_ty: u64, callee: u64, args_list: u64, name: string) u64
+fn vela_make_fn_type_i64(ret: u64, params: u64, count: u64, vararg: u64) u64
+
+// -- Codegen helpers (from other files) --
+fn codegen_target_ty_size(ctx: &CodegenCtx) u64
+fn codegen_target_ptr_bits(ctx: &CodegenCtx) u64
+fn codegen_expr(ctx: &mut CodegenCtx, e: &Expr) u64
+fn get_or_declare_fn(ctx: &mut CodegenCtx, name: string, arg_count: u64) u64
+fn prim_byte_size(name: string, ptr_bytes: u64) u64
+fn __expr_str_eq(a: string, b: string) bool
+
+// ============================================================
+// Element size resolution
+// ============================================================
+
+// Returns the element byte size for a given type name (1, 2, 4, or 8).
+// Returns 8 for unknown types (treat as pointer-sized).
+pub fn typed_list_elem_size(ctx: &CodegenCtx, elem_type: string) u64 {
+    const ptr_bytes = codegen_target_ptr_bits(ctx) / 8
+    const sz = prim_byte_size(elem_type, ptr_bytes)
+    if sz == 0 { return 8 }
+    // Sizes 1, 2, 4, 8 are valid; round 2 up to 4 (no push_2 variant)
+    if sz == 2 { return 4 }
+    return sz
+}
+
+// Returns the runtime function suffix: "1", "4", or "8"
+fn typed_list_size_suffix(elem_size: u64) string {
+    if elem_size == 1 { return "1" }
+    if elem_size == 4 { return "4" }
+    return "8"
+}
+
+// ============================================================
+// Typed array literal creation
+// ============================================================
+
+// Create a typed list from an array literal [e0, e1, ...] when elem type is known.
+// Emits: __typed_list_new(elem_size, count) + __typed_list_push_N for each element.
+pub fn codegen_typed_array_lit(ctx: &mut CodegenCtx, e: &ArrayLitExpr, elem_type: string) u64 {
+    const elems = e.elems
+    const count = List.len(elems)
+    const elem_size = typed_list_elem_size(ctx, elem_type)
+
+    // Call __typed_list_new(elem_size, count)
+    const new_fn = get_or_declare_fn(ctx, "__typed_list_new", 2)
+    const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
+    var new_args = List<u64>.new()
+    new_args.push(LLVMConstInt(codegen_target_ty_size(ctx), elem_size, 0))
+    new_args.push(LLVMConstInt(codegen_target_ty_size(ctx), count, 0))
+    const list_val = vela_build_call(ctx.builder, fn_ty, new_fn, new_args, "tlist")
+
+    if count == 0 { return list_val }
+
+    // Push each element
+    const push_name = typed_list_push_fn_name(elem_size)
+    const push_fn = get_or_declare_fn(ctx, push_name, 2)
+    const push_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
+
+    for ei in 0..count {
+        var elem_val = codegen_expr(ctx, &elems[ei])
+        if elem_val == 0 {
+            elem_val = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
+        }
+        var push_args = List<u64>.new()
+        push_args.push(list_val)
+        push_args.push(elem_val)
+        const _p = vela_build_call(ctx.builder, push_ty, push_fn, push_args, "")
+    }
+    return list_val
+}
+
+// ============================================================
+// Typed list push
+// ============================================================
+
+// Emit a typed push: __typed_list_push_N(list, val)
+pub fn codegen_typed_list_push(ctx: &mut CodegenCtx, list_val: u64, arg_val: u64, elem_type: string) u64 {
+    const elem_size = typed_list_elem_size(ctx, elem_type)
+    const push_name = typed_list_push_fn_name(elem_size)
+    const push_fn = get_or_declare_fn(ctx, push_name, 2)
+    const push_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
+    var push_args = List<u64>.new()
+    push_args.push(list_val)
+    push_args.push(arg_val)
+    return vela_build_call(ctx.builder, push_ty, push_fn, push_args, "")
+}
+
+// ============================================================
+// Typed list get (index)
+// ============================================================
+
+// Emit a typed index: __typed_list_get_N(list, idx)
+pub fn codegen_typed_list_get(ctx: &mut CodegenCtx, list_val: u64, idx_val: u64, elem_type: string) u64 {
+    const elem_size = typed_list_elem_size(ctx, elem_type)
+    const get_name = typed_list_get_fn_name(elem_size)
+    const get_fn = get_or_declare_fn(ctx, get_name, 2)
+    const get_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
+    var get_args = List<u64>.new()
+    get_args.push(list_val)
+    get_args.push(idx_val)
+    return vela_build_call(ctx.builder, get_ty, get_fn, get_args, "tget")
+}
+
+// ============================================================
+// Typed list len
+// ============================================================
+
+// Emit __typed_list_len(list) -> i64
+pub fn codegen_typed_list_len(ctx: &mut CodegenCtx, list_val: u64) u64 {
+    const len_fn = get_or_declare_fn(ctx, "__typed_list_len", 1)
+    const len_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 1, 0)
+    var len_args = List<u64>.new()
+    len_args.push(list_val)
+    return vela_build_call(ctx.builder, len_ty, len_fn, len_args, "tlen")
+}
+
+// ============================================================
+// Function name helpers
+// ============================================================
+
+fn typed_list_push_fn_name(elem_size: u64) string {
+    if elem_size == 1 { return "__typed_list_push_1" }
+    if elem_size == 4 { return "__typed_list_push_4" }
+    return "__typed_list_push_8"
+}
+
+fn typed_list_get_fn_name(elem_size: u64) string {
+    if elem_size == 1 { return "__typed_list_get_1" }
+    if elem_size == 4 { return "__typed_list_get_4" }
+    return "__typed_list_get_8"
+}

@@ -93,6 +93,10 @@ fn detect_callee_name(ctx: &CodegenCtx, ce: &CallExpr) string
 fn infer_field_expr_type(ctx: &CodegenCtx, expr: &Expr) string
 fn __expr_str_eq(a: string, b: string) bool
 
+// DEC-133 Phase 2: typed list codegen (from codegen/list_typed.vl)
+fn codegen_typed_list_len(ctx: &mut CodegenCtx, list_val: u64) u64
+fn codegen_typed_list_get(ctx: &mut CodegenCtx, list_val: u64, idx_val: u64, elem_type: string) u64
+
 // Recover element type T from a collection expression evaluating to List<T>.
 // Mirrors infer_index_elem_type's expression coverage: Ident, Field, Call.
 // Returns "" when the type cannot be recovered (caller falls back to untyped
@@ -231,22 +235,38 @@ fn codegen_for_iter(ctx: &mut CodegenCtx, iter: &ForIter, body: &Block) u64 {
         _ => {}
     }
 
-    // Get collection length
-    var len_fn_name = "List.len"
-    if coll_is_str { len_fn_name = "strlen" }
-    const len_fn = stmt_get_or_declare_fn(ctx, len_fn_name, 1)
-    var len_args = List<u64>.new()
-    len_args.push(coll_val)
-    var len_val: u64 = 0
-    if coll_is_str and abi_is_typed() != 0 {
-        var len_ptypes = List<u64>.new()
-        len_ptypes.push(ctx.ty_ptr)
-        const typed_len_ty = vela_make_fn_type_typed(codegen_target_ty_size(ctx), len_ptypes, 0)
-        len_val = vela_build_call(b, typed_len_ty, len_fn, len_args, "len")
+    // DEC-133 Phase 2: detect typed list collection (for typed len/get)
+    var coll_elem_type = ""
+    if not coll_is_str {
+        match iter.expr {
+            Expr.Ident(id) => {
+                coll_elem_type = lookup_sym_list_elem_type(ctx, IdentExpr.__field_get_name(id))
+            }
+            _ => {}
+        }
     }
-    if len_val == 0 {
-        const len_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 1, 0)
-        len_val = vela_build_call(b, len_ty, len_fn, len_args, "len")
+
+    // Get collection length
+    var len_val: u64 = 0
+    if coll_elem_type != "" {
+        // Typed list path: __typed_list_len
+        len_val = codegen_typed_list_len(ctx, coll_val)
+    } else {
+        var len_fn_name = "List.len"
+        if coll_is_str { len_fn_name = "strlen" }
+        const len_fn = stmt_get_or_declare_fn(ctx, len_fn_name, 1)
+        var len_args = List<u64>.new()
+        len_args.push(coll_val)
+        if coll_is_str and abi_is_typed() != 0 {
+            var len_ptypes = List<u64>.new()
+            len_ptypes.push(ctx.ty_ptr)
+            const typed_len_ty = vela_make_fn_type_typed(codegen_target_ty_size(ctx), len_ptypes, 0)
+            len_val = vela_build_call(b, typed_len_ty, len_fn, len_args, "len")
+        }
+        if len_val == 0 {
+            const len_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 1, 0)
+            len_val = vela_build_call(b, len_ty, len_fn, len_args, "len")
+        }
     }
 
     // Index counter + loop variable (allocas before loop to avoid stack growth)
@@ -275,23 +295,28 @@ fn codegen_for_iter(ctx: &mut CodegenCtx, iter: &ForIter, body: &Block) u64 {
     push_scope(ctx)
 
     const i_cur = LLVMBuildLoad2(b, codegen_target_ty_size(ctx), i_alloca, "i.cur")
-    var idx_fn_name = "List.__index"
-    if coll_is_str { idx_fn_name = "byte_at" }
-    const idx_fn = stmt_get_or_declare_fn(ctx, idx_fn_name, 2)
-    var idx_args = List<u64>.new()
-    idx_args.push(coll_val)
-    idx_args.push(i_cur)
     var elem_val: u64 = 0
-    if coll_is_str and abi_is_typed() != 0 {
-        var ba_ptypes = List<u64>.new()
-        ba_ptypes.push(ctx.ty_ptr)
-        ba_ptypes.push(codegen_target_ty_size(ctx))
-        const typed_ba_ty = vela_make_fn_type_typed(codegen_target_ty_size(ctx), ba_ptypes, 0)
-        elem_val = vela_build_call(b, typed_ba_ty, idx_fn, idx_args, "elem")
-    }
-    if elem_val == 0 {
-        const idx_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
-        elem_val = vela_build_call(b, idx_ty, idx_fn, idx_args, "elem")
+    if coll_elem_type != "" {
+        // DEC-133 Phase 2: typed list get
+        elem_val = codegen_typed_list_get(ctx, coll_val, i_cur, coll_elem_type)
+    } else {
+        var idx_fn_name = "List.__index"
+        if coll_is_str { idx_fn_name = "byte_at" }
+        const idx_fn = stmt_get_or_declare_fn(ctx, idx_fn_name, 2)
+        var idx_args = List<u64>.new()
+        idx_args.push(coll_val)
+        idx_args.push(i_cur)
+        if coll_is_str and abi_is_typed() != 0 {
+            var ba_ptypes = List<u64>.new()
+            ba_ptypes.push(ctx.ty_ptr)
+            ba_ptypes.push(codegen_target_ty_size(ctx))
+            const typed_ba_ty = vela_make_fn_type_typed(codegen_target_ty_size(ctx), ba_ptypes, 0)
+            elem_val = vela_build_call(b, typed_ba_ty, idx_fn, idx_args, "elem")
+        }
+        if elem_val == 0 {
+            const idx_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
+            elem_val = vela_build_call(b, idx_ty, idx_fn, idx_args, "elem")
+        }
     }
 
     // Bind loop variable (alloca hoisted before loop)

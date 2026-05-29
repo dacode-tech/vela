@@ -10,7 +10,7 @@ use ast {
     ExprStmt, ReturnStmt, AssignStmt,
     VarDeclStmt, ConstDeclStmt, ForStmt, ForRange, ForIter,
     BreakStmt, ContinueStmt, DeferStmt, ErrdeferStmt,
-    StructLitExpr, FieldExpr, IdentExpr, CallExpr,
+    StructLitExpr, FieldExpr, IdentExpr, CallExpr, ArrayLitExpr,
     TypeExpr, NamedTypeExpr, GenericTypeExpr, RefTypeExpr,
     BitSliceExpr,
 }
@@ -103,6 +103,9 @@ fn set_sym_list_elem_type(ctx: &mut CodegenCtx, name: string, elem_type: string)
 // Defined in codegen/expr.vl.
 fn infer_index_elem_type(ctx: &CodegenCtx, ie: &IndexExpr) string
 
+// DEC-133 Phase 2: typed list codegen (from codegen/list_typed.vl)
+fn codegen_typed_array_lit(ctx: &mut CodegenCtx, e: &ArrayLitExpr, elem_type: string) u64
+
 // A2: ptr-type classification (from typed_abi.vl)
 fn is_ptr_type(name: string) bool
 
@@ -175,10 +178,24 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
     // DEC-045: @stackless register-only mode — no alloca, SSA-direct
     if stackless_pre_stack_get() != 0 {
         var val: u64 = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
+        // DEC-133 Phase 2: typed array lit in stackless mode
+        const stk_pre_elem_t = extract_list_elem_type_annotation(&s.type_expr)
         match s.value {
             Option.Some(init_expr) => {
-                const init_val = codegen_expr(ctx, &init_expr)
-                if init_val != 0 { val = init_val }
+                if stk_pre_elem_t != "" {
+                    match init_expr {
+                        Expr.ArrayLiteral(arr) => {
+                            val = codegen_typed_array_lit(ctx, &arr, stk_pre_elem_t)
+                        }
+                        _ => {
+                            const init_val = codegen_expr(ctx, &init_expr)
+                            if init_val != 0 { val = init_val }
+                        }
+                    }
+                } else {
+                    const init_val = codegen_expr(ctx, &init_expr)
+                    if init_val != 0 { val = init_val }
+                }
             }
             Option.None => {}
         }
@@ -226,9 +243,23 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
     const is_struct_alloca = abi_is_typed() != 0 and is_ptr_type(type_name)
 
     // If there's an initializer, store it
+    // DEC-133 Phase 2: extract elem type before codegen so array lit can use typed path
+    const var_pre_elem_t = extract_list_elem_type_annotation(&s.type_expr)
     match s.value {
         Option.Some(init_expr) => {
-            const init_val = codegen_expr(ctx, &init_expr)
+            var init_val: u64 = 0
+            if var_pre_elem_t != "" {
+                match init_expr {
+                    Expr.ArrayLiteral(arr) => {
+                        init_val = codegen_typed_array_lit(ctx, &arr, var_pre_elem_t)
+                    }
+                    _ => {
+                        init_val = codegen_expr(ctx, &init_expr)
+                    }
+                }
+            } else {
+                init_val = codegen_expr(ctx, &init_expr)
+            }
             if init_val != 0 {
                 if is_struct_alloca {
                     // A3: if value is already ptr (from typed call or load), store directly.
@@ -271,9 +302,8 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
     }
 
     // P-LIVE-050 Phase 4: also record element type when annotation is List<T>.
-    const var_elem_t = extract_list_elem_type_annotation(&s.type_expr)
-    if var_elem_t != "" {
-        set_sym_list_elem_type(ctx, s.name, var_elem_t)
+    if var_pre_elem_t != "" {
+        set_sym_list_elem_type(ctx, s.name, var_pre_elem_t)
     }
 
     // Emit DWARF debug variable info (DILocalVariable + InsertDeclare)
@@ -285,7 +315,21 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
 fn codegen_const_decl(ctx: &mut CodegenCtx, s: &ConstDeclStmt) u64 {
     // Const bindings: evaluate the initializer, store directly as value.
     // No alloca needed since const can't be reassigned.
-    const val = codegen_expr(ctx, &s.value)
+    // DEC-133 Phase 2: check for typed array lit before codegen
+    const cst_pre_elem_t = extract_list_elem_type_annotation(&s.type_expr)
+    var val: u64 = 0
+    if cst_pre_elem_t != "" {
+        match s.value {
+            Expr.ArrayLiteral(arr) => {
+                val = codegen_typed_array_lit(ctx, &arr, cst_pre_elem_t)
+            }
+            _ => {
+                val = codegen_expr(ctx, &s.value)
+            }
+        }
+    } else {
+        val = codegen_expr(ctx, &s.value)
+    }
 
     // Track struct type from initializer or annotation
     var type_name = detect_expr_type(ctx, &s.value)
@@ -299,9 +343,8 @@ fn codegen_const_decl(ctx: &mut CodegenCtx, s: &ConstDeclStmt) u64 {
     }
 
     // P-LIVE-050 Phase 4: also record element type when annotation is List<T>.
-    const cst_elem_t = extract_list_elem_type_annotation(&s.type_expr)
-    if cst_elem_t != "" {
-        set_sym_list_elem_type(ctx, s.name, cst_elem_t)
+    if cst_pre_elem_t != "" {
+        set_sym_list_elem_type(ctx, s.name, cst_pre_elem_t)
     }
 
     // Emit DWARF debug info: create a debug-only alloca for the const value
