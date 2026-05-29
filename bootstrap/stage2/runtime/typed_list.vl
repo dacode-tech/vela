@@ -1,0 +1,15 @@
+// runtime/typed_list.vl — Header for typed_list.ll (DEC-133 typed List<T>).
+// These are the runtime functions used by velac2's codegen when emitting
+// typed list operations for user programs.
+
+fn __typed_list_new(elem_size: i64, initial_cap: i64) &u8
+fn __typed_list_grow(list_ptr: &u8, elem_size: i64) void
+fn __typed_list_push_1(list_ptr: &u8, val: u8) void
+fn __typed_list_push_4(list_ptr: &u8, val: i32) void
+fn __typed_list_push_8(list_ptr: &u8, val: i64) void
+fn __typed_list_get_1(list_ptr: &u8, index: i64) u8
+fn __typed_list_get_4(list_ptr: &u8, index: i64) i32
+fn __typed_list_get_8(list_ptr: &u8, index: i64) i64
+fn __typed_list_len(list_ptr: &u8) i64
+fn __typed_list_cap(list_ptr: &u8) i64
+fn __typed_list_data_ptr(list_ptr: &u8) &u8

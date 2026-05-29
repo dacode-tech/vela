@@ -1,0 +1,114 @@
+// t960_typed_list.vl — Verify typed List<T> runtime with different element sizes.
+// Tests memory layout: List<u8> uses 1 byte/elem, List<i32> uses 4 bytes/elem,
+// List<i64> uses 8 bytes/elem. Header is always { ptr, i64, i64 } = 24 bytes on 64-bit.
+
+fn println(s: string) void
+fn __vela_i64_to_string(v: i64) string
+
+// Typed list runtime functions
+fn __typed_list_new(elem_size: i64, initial_cap: i64) i64
+fn __typed_list_grow(list_ptr: i64, elem_size: i64) void
+fn __typed_list_push_1(list_ptr: i64, val: i64) void
+fn __typed_list_push_4(list_ptr: i64, val: i64) void
+fn __typed_list_push_8(list_ptr: i64, val: i64) void
+fn __typed_list_get_1(list_ptr: i64, index: i64) i64
+fn __typed_list_get_4(list_ptr: i64, index: i64) i64
+fn __typed_list_get_8(list_ptr: i64, index: i64) i64
+fn __typed_list_len(list_ptr: i64) i64
+fn __typed_list_cap(list_ptr: i64) i64
+
+pub fn main() i64 {
+    // Test 1: List<u8> — 1 byte per element
+    println("--- List<u8> ---")
+    const list8 = __typed_list_new(1, 8)
+    __typed_list_push_1(list8, 65)
+    __typed_list_push_1(list8, 66)
+    __typed_list_push_1(list8, 67)
+    println(__vela_i64_to_string(__typed_list_len(list8)))
+    println(__vela_i64_to_string(__typed_list_get_1(list8, 0)))
+    println(__vela_i64_to_string(__typed_list_get_1(list8, 1)))
+    println(__vela_i64_to_string(__typed_list_get_1(list8, 2)))
+    println(__vela_i64_to_string(__typed_list_cap(list8)))
+
+    // Test 2: List<i32> — 4 bytes per element
+    println("--- List<i32> ---")
+    const list32 = __typed_list_new(4, 4)
+    __typed_list_push_4(list32, 100)
+    __typed_list_push_4(list32, 200)
+    __typed_list_push_4(list32, 300)
+    __typed_list_push_4(list32, 400)
+    println(__vela_i64_to_string(__typed_list_len(list32)))
+    println(__vela_i64_to_string(__typed_list_get_4(list32, 0)))
+    println(__vela_i64_to_string(__typed_list_get_4(list32, 1)))
+    println(__vela_i64_to_string(__typed_list_get_4(list32, 2)))
+    println(__vela_i64_to_string(__typed_list_get_4(list32, 3)))
+    println(__vela_i64_to_string(__typed_list_cap(list32)))
+
+    // Test 3: List<i64> — 8 bytes per element (same as current)
+    println("--- List<i64> ---")
+    const list64 = __typed_list_new(8, 2)
+    __typed_list_push_8(list64, 1000)
+    __typed_list_push_8(list64, 2000)
+    __typed_list_push_8(list64, 3000)
+    println(__vela_i64_to_string(__typed_list_len(list64)))
+    println(__vela_i64_to_string(__typed_list_get_8(list64, 0)))
+    println(__vela_i64_to_string(__typed_list_get_8(list64, 1)))
+    println(__vela_i64_to_string(__typed_list_get_8(list64, 2)))
+    println(__vela_i64_to_string(__typed_list_cap(list64)))
+
+    // Test 4: Growth — push beyond initial capacity
+    println("--- Growth ---")
+    const grow_list = __typed_list_new(4, 2)
+    __typed_list_push_4(grow_list, 10)
+    __typed_list_push_4(grow_list, 20)
+    __typed_list_push_4(grow_list, 30)
+    __typed_list_push_4(grow_list, 40)
+    __typed_list_push_4(grow_list, 50)
+    println(__vela_i64_to_string(__typed_list_len(grow_list)))
+    println(__vela_i64_to_string(__typed_list_get_4(grow_list, 0)))
+    println(__vela_i64_to_string(__typed_list_get_4(grow_list, 4)))
+    println(__vela_i64_to_string(__typed_list_cap(grow_list)))
+
+    // Test 5: Zero initial cap (lazy allocation)
+    println("--- Zero cap ---")
+    const lazy = __typed_list_new(8, 0)
+    println(__vela_i64_to_string(__typed_list_len(lazy)))
+    println(__vela_i64_to_string(__typed_list_cap(lazy)))
+    __typed_list_push_8(lazy, 999)
+    println(__vela_i64_to_string(__typed_list_len(lazy)))
+    println(__vela_i64_to_string(__typed_list_cap(lazy)))
+    println(__vela_i64_to_string(__typed_list_get_8(lazy, 0)))
+
+    return 0
+}
+
+// EXPECT: --- List<u8> ---
+// EXPECT: 3
+// EXPECT: 65
+// EXPECT: 66
+// EXPECT: 67
+// EXPECT: 8
+// EXPECT: --- List<i32> ---
+// EXPECT: 4
+// EXPECT: 100
+// EXPECT: 200
+// EXPECT: 300
+// EXPECT: 400
+// EXPECT: 4
+// EXPECT: --- List<i64> ---
+// EXPECT: 3
+// EXPECT: 1000
+// EXPECT: 2000
+// EXPECT: 3000
+// EXPECT: 4
+// EXPECT: --- Growth ---
+// EXPECT: 5
+// EXPECT: 10
+// EXPECT: 50
+// EXPECT: 8
+// EXPECT: --- Zero cap ---
+// EXPECT: 0
+// EXPECT: 0
+// EXPECT: 1
+// EXPECT: 4
+// EXPECT: 999

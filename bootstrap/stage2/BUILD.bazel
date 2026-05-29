@@ -645,6 +645,7 @@ llc_object(
     "dual_buffer_helpers.ll",
     "f64_format.ll",
     "crypto_intrinsics.ll",
+    "typed_list.ll",
 ]]
 
 # Platform-specific fs_helpers (struct stat / dirent layout, errno location)
@@ -1036,6 +1037,7 @@ filegroup(
         # need the real dispatcher use stage2_lib + stage2_runtime_objs.
         ":s2rt_isolated_dispatch_shims",
         ":s2rt_isolated_worker_main_shim",
+        ":s2rt_typed_list",
     ],
     visibility = ["//bootstrap:__subpackages__"],
 )

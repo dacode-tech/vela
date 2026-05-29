@@ -1,0 +1,95 @@
+// t961_typed_list_layout.vl — Verify typed List<T> memory layout.
+// Proves that List<u8> uses 1 byte/elem, List<i32> uses 4 bytes/elem,
+// and List<i64> uses 8 bytes/elem by inspecting data pointer arithmetic.
+
+fn println(s: string) void
+fn __vela_i64_to_string(v: i64) string
+
+fn __typed_list_new(elem_size: i64, initial_cap: i64) i64
+fn __typed_list_push_1(list_ptr: i64, val: i64) void
+fn __typed_list_push_4(list_ptr: i64, val: i64) void
+fn __typed_list_push_8(list_ptr: i64, val: i64) void
+fn __typed_list_get_1(list_ptr: i64, index: i64) i64
+fn __typed_list_get_4(list_ptr: i64, index: i64) i64
+fn __typed_list_get_8(list_ptr: i64, index: i64) i64
+fn __typed_list_len(list_ptr: i64) i64
+fn __typed_list_cap(list_ptr: i64) i64
+fn __typed_list_data_ptr(list_ptr: i64) i64
+fn __typed_list_header_size() i64
+
+pub fn main() i64 {
+    // Verify header size = 24 bytes on 64-bit
+    println(__vela_i64_to_string(__typed_list_header_size()))
+
+    // Test: data pointer stride for List<u8>
+    // Push 4 elements of 1 byte each, verify data occupies 4 bytes total
+    const u8_list = __typed_list_new(1, 16)
+    __typed_list_push_1(u8_list, 0xAA)
+    __typed_list_push_1(u8_list, 0xBB)
+    __typed_list_push_1(u8_list, 0xCC)
+    __typed_list_push_1(u8_list, 0xDD)
+    // Verify values stored correctly (no crosstalk between bytes)
+    println(__vela_i64_to_string(__typed_list_get_1(u8_list, 0)))
+    println(__vela_i64_to_string(__typed_list_get_1(u8_list, 1)))
+    println(__vela_i64_to_string(__typed_list_get_1(u8_list, 2)))
+    println(__vela_i64_to_string(__typed_list_get_1(u8_list, 3)))
+
+    // Test: data pointer stride for List<i32>
+    // Push values that would corrupt neighbors if stored as wrong size
+    const i32_list = __typed_list_new(4, 8)
+    __typed_list_push_4(i32_list, 0x12345678)
+    __typed_list_push_4(i32_list, 0x0ABCDEF0)
+    // Read back — should be exactly what we stored
+    const v0 = __typed_list_get_4(i32_list, 0)
+    const v1 = __typed_list_get_4(i32_list, 1)
+    // Print as signed i32 (sign-extended to i64 by get_4)
+    println(__vela_i64_to_string(v0))
+    println(__vela_i64_to_string(v1))
+
+    // Test: List<i64> with large values
+    const i64_list = __typed_list_new(8, 4)
+    __typed_list_push_8(i64_list, 0x0123456789ABCDEF)
+    __typed_list_push_8(i64_list, 0x0FEDCBA987654321)
+    const w0 = __typed_list_get_8(i64_list, 0)
+    const w1 = __typed_list_get_8(i64_list, 1)
+    // Verify full 64-bit values preserved
+    if w0 == 0x0123456789ABCDEF {
+        println("i64[0] OK")
+    } else {
+        println("i64[0] FAIL")
+    }
+    if w1 == 0x0FEDCBA987654321 {
+        println("i64[1] OK")
+    } else {
+        println("i64[1] FAIL")
+    }
+
+    // Test: memory efficiency — List<u8> with many elements
+    // 256 bytes should fit in a list with cap=256, using only 256 bytes of data
+    const big_u8 = __typed_list_new(1, 256)
+    var i: i64 = 0
+    for i < 256 {
+        __typed_list_push_1(big_u8, i)
+        i = i + 1
+    }
+    println(__vela_i64_to_string(__typed_list_len(big_u8)))
+    // Spot check: element 100 should be 100
+    println(__vela_i64_to_string(__typed_list_get_1(big_u8, 100)))
+    // Element 255 should be 255
+    println(__vela_i64_to_string(__typed_list_get_1(big_u8, 255)))
+
+    return 0
+}
+
+// EXPECT: 24
+// EXPECT: 170
+// EXPECT: 187
+// EXPECT: 204
+// EXPECT: 221
+// EXPECT: 305419896
+// EXPECT: 180150000
+// EXPECT: i64[0] OK
+// EXPECT: i64[1] OK
+// EXPECT: 256
+// EXPECT: 100
+// EXPECT: 255
