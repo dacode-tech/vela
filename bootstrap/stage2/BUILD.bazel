@@ -435,6 +435,8 @@ filegroup(
         "runtime/marshal_shims.ll",
         "runtime/dual_buffer_helpers.ll",
         "runtime/f64_format.ll",
+        "runtime/typed_list.ll",
+        "runtime/typed_map.ll",
     ] + select({
         ":linux_aarch64": ["runtime/security_shims_linux_aarch64.ll"],
         ":linux_x86_64":  ["runtime/security_shims_linux_x86_64.ll"],

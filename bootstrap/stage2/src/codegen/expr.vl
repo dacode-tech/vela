@@ -707,11 +707,23 @@ fn codegen_unary(ctx: &mut CodegenCtx, e: &UnaryExpr) u64 {
             return LLVMBuildZExt(b, cmp, codegen_target_ty_size(ctx), "not")
         }
         TokenKind.Amp => {
-            // Address-of: return the alloca pointer, not the loaded value
+            // Address-of: for ptr-typed variables (List, Map, struct, string)
+            // stored in allocas, &var loads the pointer value (already a heap ptr).
+            // For non-ptr types (i32, i64, etc.), return the raw alloca address.
+            // For non-alloca syms (match bindings), just return the value.
             match e_x {
                 Expr.Ident(id) => {
-                    const alloca_ptr = lookup_sym(ctx, IdentExpr.__field_get_name(id))
+                    const id_name = IdentExpr.__field_get_name(id)
+                    const alloca_ptr = lookup_sym(ctx, id_name)
                     if alloca_ptr != 0 {
+                        if abi_is_typed() != 0 and sym_needs_load(ctx, id_name) {
+                            const sym_type = lookup_sym_type(ctx, id_name)
+                            if is_ptr_type(sym_type) {
+                                const ld = LLVMBuildLoad2(b, ctx.ty_ptr, alloca_ptr, "ref")
+                                tbaa_tag_load_ptr(ld)
+                                return ld
+                            }
+                        }
                         return alloca_ptr
                     }
                 }
