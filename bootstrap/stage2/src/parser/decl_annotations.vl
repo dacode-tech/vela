@@ -60,7 +60,9 @@ impl Parser {
                                                                                     if str_eq(name, "align") == false {
                                                                                         if str_eq(name, "size") == false {
                                                                                             if str_eq(name, "json") == false {
-                                                                                                self.error(at_pos, "unknown annotation")
+                                                                                                if str_eq(name, "platform") == false {
+                                                                                                    self.error(at_pos, "unknown annotation")
+                                                                                                }
                                                                                             }
                                                                                         }
                                                                                     }
@@ -151,6 +153,59 @@ impl Parser {
                 if self.check(TokenKind.RParen) { self.advance() }
             } else {
                 self.error(at_pos, "@size requires (N) argument")
+            }
+            return name
+        }
+        // @platform(os: "...", arch: "...") — DEC-016 conditional compilation.
+        // Encodes as "platform:os=<os>,arch=<arch>" (either field may be absent).
+        if str_eq(name, "platform") == 1 {
+            if self.check(TokenKind.LParen) {
+                self.advance()
+                var plat_os = ""
+                var plat_arch = ""
+                // Parse key: "value" pairs separated by commas
+                for not self.check(TokenKind.RParen) and not self.at_end() {
+                    if self.check(TokenKind.Ident) {
+                        const key = self.advance_lexeme()
+                        // Expect colon after key
+                        if self.check(TokenKind.Colon) {
+                            self.advance()
+                        }
+                        // Expect string value
+                        if self.check(TokenKind.StringLit) {
+                            const val = self.parse_string_content()
+                            if str_eq(key, "os") == 1 {
+                                plat_os = val
+                            } else if str_eq(key, "arch") == 1 {
+                                plat_arch = val
+                            }
+                        }
+                    }
+                    // Skip comma separators
+                    if self.check(TokenKind.Comma) { self.advance() }
+                }
+                if self.check(TokenKind.RParen) { self.advance() }
+                // Reject if neither os nor arch was specified (typo / unsupported form)
+                if strlen(plat_os) == 0 {
+                    if strlen(plat_arch) == 0 {
+                        self.error(at_pos, "@platform requires at least os: or arch: argument")
+                        return name
+                    }
+                }
+                // Encode: "platform:os=<os>,arch=<arch>"
+                var encoded = "platform:"
+                if strlen(plat_os) > 0 {
+                    encoded = __vela_string_concat(encoded, __vela_string_concat("os=", plat_os))
+                }
+                if strlen(plat_arch) > 0 {
+                    if strlen(plat_os) > 0 {
+                        encoded = __vela_string_concat(encoded, ",")
+                    }
+                    encoded = __vela_string_concat(encoded, __vela_string_concat("arch=", plat_arch))
+                }
+                return encoded
+            } else {
+                self.error(at_pos, "@platform requires (...) arguments")
             }
             return name
         }

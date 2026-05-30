@@ -1,0 +1,46 @@
+// t972_platform.vl — Test @platform conditional compilation (DEC-016).
+// On darwin+aarch64 host: darwin_arm emits, linux/x86 don't.
+
+fn println(s: string) void
+fn __vela_i64_to_string(n: i64) string
+
+// Matches: darwin + aarch64 (current test host)
+@platform(os: "darwin", arch: "aarch64")
+fn platform_native() i64 {
+    return 100
+}
+
+// Matches: multi-arch includes aarch64
+@platform(arch: "aarch64 | x86_64")
+fn platform_multi_arch() i64 {
+    return 200
+}
+
+// Does NOT match: wrong os (body should not be emitted)
+@platform(os: "linux")
+fn platform_linux() i64 {
+    return 999
+}
+
+// Does NOT match: wrong arch
+@platform(arch: "x86_64")
+fn platform_x86() i64 {
+    return 999
+}
+
+// Does NOT match: amd64 is alias for x86_64 (not aarch64)
+@platform(arch: "amd64")
+fn platform_amd64() i64 {
+    return 999
+}
+
+fn main() i32 {
+    println(__vela_i64_to_string(platform_native()))
+    println(__vela_i64_to_string(platform_multi_arch()))
+    println("platform_ok")
+    return 0
+}
+
+// EXPECT: 100
+// EXPECT: 200
+// EXPECT: platform_ok

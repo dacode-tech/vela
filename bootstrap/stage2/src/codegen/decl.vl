@@ -299,6 +299,13 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
     // If no body, this is a declaration only
     if not d.has_body { return }
 
+    // DEC-016: @platform conditional compilation — skip body if target mismatch
+    if fn_platform_mismatch(ctx, d) {
+        // Change linkage to external (0) — "declare internal" is invalid LLVM IR
+        LLVMSetLinkage(fn_val, 0)
+        return
+    }
+
     // DEC-045: Apply function attributes from annotations (only for definitions)
     apply_fn_annotations(ctx, fn_val, d)
 
@@ -821,4 +828,122 @@ fn __decl_str_after_colon(s: string) string {
         }
     }
     return ""
+}
+
+// DEC-016: Check if function has @platform annotation that doesn't match target.
+// Returns true if the function should be SKIPPED (platform mismatch).
+fn fn_platform_mismatch(ctx: &CodegenCtx, d: &FnDecl) bool {
+    const anns = d.annotations
+    const ann_count = List.len(anns)
+    if ann_count == 0 { return false }
+    for ai in 0..ann_count {
+        const ann = anns[ai]
+        if __decl_str_starts_with(ann, "platform:") {
+            const spec = __decl_str_after_colon(ann)
+            return not platform_spec_matches(ctx.target_triple, spec)
+        }
+    }
+    return false
+}
+
+// Check if target_triple matches encoded platform spec "os=...,arch=...".
+fn platform_spec_matches(triple: string, spec: string) bool {
+    const slen = strlen(spec)
+    if slen == 0 { return false }
+    // Parse os= and arch= fields from comma-separated spec
+    var plat_os = ""
+    var plat_arch = ""
+    var i: u64 = 0
+    for i < slen {
+        // Parse key (until '=')
+        var key_start = i
+        for i < slen and byte_at(spec, i) != 61 { i = i + 1 }  // '='
+        const key = __decl_substr(spec, key_start, i)
+        if i < slen { i = i + 1 }  // skip '='
+        // Parse value (until ',' or end)
+        var val_start = i
+        for i < slen and byte_at(spec, i) != 44 { i = i + 1 }  // ','
+        const val = __decl_substr(spec, val_start, i)
+        if i < slen { i = i + 1 }  // skip ','
+        if __decl_str_eq(key, "os") { plat_os = val }
+        if __decl_str_eq(key, "arch") { plat_arch = val }
+    }
+    // Check os match: triple must contain the os string
+    if strlen(plat_os) > 0 {
+        if not __decl_triple_contains(triple, plat_os) { return false }
+    }
+    // Check arch match: triple must start with one of the '|'-separated archs
+    if strlen(plat_arch) > 0 {
+        if not __decl_arch_matches(triple, plat_arch) { return false }
+    }
+    return true
+}
+
+// Check if triple contains substring (e.g., "darwin" in "aarch64-apple-darwin")
+fn __decl_triple_contains(triple: string, sub: string) bool {
+    const tlen = strlen(triple)
+    const slen = strlen(sub)
+    if slen > tlen { return false }
+    var i: u64 = 0
+    for i <= tlen - slen {
+        var matched = true
+        for j in 0..slen {
+            if byte_at(triple, i + j) != byte_at(sub, j) { matched = false }
+        }
+        if matched { return true }
+        i = i + 1
+    }
+    return false
+}
+
+// Check if triple starts with any of the '|'-separated arch names.
+// E.g., "aarch64 | x86_64" matches if triple starts with either.
+fn __decl_arch_matches(triple: string, arch_spec: string) bool {
+    const slen = strlen(arch_spec)
+    var start: u64 = 0
+    var i: u64 = 0
+    for i <= slen {
+        if i == slen or byte_at(arch_spec, i) == 124 {  // '|'
+            // Trim spaces from start..i
+            var s = start
+            var e = i
+            for s < e and byte_at(arch_spec, s) == 32 { s = s + 1 }
+            for e > s and byte_at(arch_spec, e - 1) == 32 { e = e - 1 }
+            if e > s {
+                const arch = __decl_substr(arch_spec, s, e)
+                if __decl_triple_starts_with(triple, arch) { return true }
+            }
+            start = i + 1
+        }
+        i = i + 1
+    }
+    return false
+}
+
+// Check if triple starts with a given prefix
+fn __decl_triple_prefix_match(triple: string, prefix: string) bool {
+    const tlen = strlen(triple)
+    const plen = strlen(prefix)
+    if plen > tlen { return false }
+    for i in 0..plen {
+        if byte_at(triple, i) != byte_at(prefix, i) { return false }
+    }
+    return true
+}
+
+// Check if triple starts with arch prefix (handles aarch64/arm64 and amd64/x86_64 aliases)
+fn __decl_triple_starts_with(triple: string, arch: string) bool {
+    if __decl_triple_prefix_match(triple, arch) { return true }
+    // Handle aarch64/arm64 alias
+    if __decl_str_eq(arch, "aarch64") { return __decl_triple_prefix_match(triple, "arm64") }
+    if __decl_str_eq(arch, "arm64") { return __decl_triple_prefix_match(triple, "aarch64") }
+    // Handle amd64/x86_64 alias
+    if __decl_str_eq(arch, "amd64") { return __decl_triple_prefix_match(triple, "x86_64") }
+    if __decl_str_eq(arch, "x86_64") { return __decl_triple_prefix_match(triple, "amd64") }
+    return false
+}
+
+// Extract substring [start..end) from string
+fn __decl_substr(s: string, start: u64, end: u64) string {
+    return s.slice(start, end)
 }
