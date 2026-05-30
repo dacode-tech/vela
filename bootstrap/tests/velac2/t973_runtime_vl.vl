@@ -1,0 +1,67 @@
+// t973_runtime_vl.vl — Prove runtime .ll shims can be written in Vela.
+//
+// Tests that the @platform, as-cast, and pointer ops features are
+// sufficient to implement runtime shims currently hand-written in .ll.
+// Exercises: ffi_shims (stub returns), link_shims (ptr cast), bench_clock
+// (malloc + ptr deref + offset + @platform).
+
+fn println(s: string) void
+fn __vela_i64_to_string(n: i64) string
+fn malloc(size: i64) RawPtr
+fn free(ptr: RawPtr) void
+fn clock_gettime(clockid: i32, tp: RawPtr) i32
+
+// --- ffi_shims equivalent ---
+pub fn vela_check_ptr_readable(p: u64, size: i64) i64 {
+    return 1
+}
+
+pub fn vela_check_canary(p: u64) void {
+    return
+}
+
+// --- link_shims equivalent (without actually calling system) ---
+pub fn libc_system_cast(cmd: i64) i64 {
+    const cmd_ptr = cmd as RawPtr
+    const back = cmd_ptr as i64
+    return back
+}
+
+// --- bench_clock equivalent (darwin) ---
+@platform(os: "darwin")
+pub fn clock_ns_darwin() i64 {
+    const buf = malloc(16)
+    const rc = clock_gettime(6 as i32, buf)
+    const sec = *buf
+    const nsec_ptr = buf.offset(8)
+    const nsec = *nsec_ptr
+    free(buf)
+    return sec * 1000000000 + nsec
+}
+
+fn main() i32 {
+    // ffi_shims: always returns 1
+    const readable = vela_check_ptr_readable(0, 100)
+    println(__vela_i64_to_string(readable))
+
+    // link_shims: roundtrip cast preserves value
+    const val: i64 = 42
+    const rt = libc_system_cast(val)
+    println(__vela_i64_to_string(rt))
+
+    // bench_clock: returns non-zero nanosecond timestamp
+    const ns = clock_ns_darwin()
+    if ns > 0 {
+        println("clock_ok")
+    } else {
+        println("clock_fail")
+    }
+
+    println("runtime_vl_ok")
+    return 0
+}
+
+// EXPECT: 1
+// EXPECT: 42
+// EXPECT: clock_ok
+// EXPECT: runtime_vl_ok

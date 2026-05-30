@@ -1,0 +1,30 @@
+// runtime/bench_clock.vl — Monotonic nanosecond clock (cross-platform).
+//
+// Uses clock_gettime with platform-specific CLOCK_MONOTONIC constant.
+// macOS: CLOCK_MONOTONIC = 6, Linux: CLOCK_MONOTONIC = 1.
+
+fn clock_gettime(clockid: i32, tp: RawPtr) i32
+fn malloc(size: i64) RawPtr
+fn free(ptr: RawPtr) void
+
+@platform(os: "darwin")
+pub fn __vela_clock_ns() i64 {
+    const buf = malloc(16)
+    const rc = clock_gettime(6 as i32, buf)
+    const sec = *buf
+    const nsec_ptr = buf.offset(8)
+    const nsec = *nsec_ptr
+    free(buf)
+    return sec * 1000000000 + nsec
+}
+
+@platform(os: "linux")
+pub fn __vela_clock_ns() i64 {
+    const buf = malloc(16)
+    const rc = clock_gettime(1 as i32, buf)
+    const sec = *buf
+    const nsec_ptr = buf.offset(8)
+    const nsec = *nsec_ptr
+    free(buf)
+    return sec * 1000000000 + nsec
+}

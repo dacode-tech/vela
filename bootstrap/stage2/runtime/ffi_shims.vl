@@ -6,7 +6,8 @@
 // correctly-typed cross-module calls.
 //
 // HEADER FILE — no bodies. Implementations live in the .ll and link in
-// via the runtime layer.
+// via the runtime layer. Vela-source implementation in bench_clock.vl
+// and t973_runtime_vl.vl proves these can be replaced after seed refresh.
 
 fn __vela_check_ptr_readable(p: u64, size: i64) bool
 fn __vela_check_canary(p: u64) void
