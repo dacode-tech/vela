@@ -232,6 +232,13 @@ pub struct CodegenCtx {
     trait_method_names: List<string>
     trait_method_counts: List<u64>
 
+    // DEC-094: impl→trait mapping for vtable generation (parallel lists)
+    impl_vtable_types: List<string>      // concrete type name
+    impl_vtable_traits: List<string>     // trait name
+    // Dyn local tracking: variables whose type is "&dyn Trait"
+    dyn_local_names: List<string>        // variable name
+    dyn_local_traits: List<string>       // trait name
+
     // Defer stack (parallel lists -- velac1 W-002)
     defer_fn_values: List<u64>
     defer_arg_allocas: List<u64>
@@ -368,6 +375,10 @@ pub struct CodegenCtx {
             trait_type_names: List<string>.new(),
             trait_method_names: List<string>.new(),
             trait_method_counts: List<u64>.new(),
+            impl_vtable_types: List<string>.new(),
+            impl_vtable_traits: List<string>.new(),
+            dyn_local_names: List<string>.new(),
+            dyn_local_traits: List<string>.new(),
             defer_fn_values: List<u64>.new(),
             defer_arg_allocas: List<u64>.new(),
             defer_arg_counts: List<u64>.new(),
@@ -533,6 +544,54 @@ pub struct CodegenCtx {
             }
         }
         return false
+    }
+
+    // DEC-094: Register an impl→trait relationship for vtable generation.
+    pub fn register_impl_vtable(self: &mut CodegenCtx, type_name: string, trait_name: string) void {
+        self.impl_vtable_types.push(type_name)
+        self.impl_vtable_traits.push(trait_name)
+    }
+
+    // Look up the trait name for a given impl (returns "" if not found).
+    pub fn lookup_impl_trait(self: &CodegenCtx, type_name: string) string {
+        var i = self.impl_vtable_types.len()
+        for i > 0 {
+            i = i - 1
+            if self.impl_vtable_types[i] == type_name {
+                return self.impl_vtable_traits[i]
+            }
+        }
+        return ""
+    }
+
+    // Get ordered method names for a trait (in registration order).
+    pub fn get_trait_method_names(self: &CodegenCtx, trait_name: string) List<string> {
+        var result = List<string>.new()
+        const n = self.trait_type_names.len()
+        for i in 0..n {
+            if self.trait_type_names[i] == trait_name {
+                result.push(self.trait_method_names[i])
+            }
+        }
+        return result
+    }
+
+    // Register a local variable as a dyn trait object.
+    pub fn register_dyn_local(self: &mut CodegenCtx, name: string, trait_name: string) void {
+        self.dyn_local_names.push(name)
+        self.dyn_local_traits.push(trait_name)
+    }
+
+    // Look up the trait name for a dyn local variable (returns "" if not dyn).
+    pub fn lookup_dyn_local_trait(self: &CodegenCtx, name: string) string {
+        var i = self.dyn_local_names.len()
+        for i > 0 {
+            i = i - 1
+            if self.dyn_local_names[i] == name {
+                return self.dyn_local_traits[i]
+            }
+        }
+        return ""
     }
 
     // ============================================================

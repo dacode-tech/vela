@@ -228,6 +228,12 @@ pub fn is_ptr_type(name: string) bool {
     if strlen(name) > 0 {
         if byte_at(name, 0) == 38 { return true }
     }
+    // DEC-094: dyn trait objects are fat pointers (ptr)
+    if strlen(name) > 3 {
+        if byte_at(name, 0) == 100 and byte_at(name, 1) == 121 and byte_at(name, 2) == 110 and byte_at(name, 3) == 58 {
+            return true
+        }
+    }
     // Any type starting with uppercase is likely a struct → ptr
     if strlen(name) > 0 {
         const first = byte_at(name, 0)

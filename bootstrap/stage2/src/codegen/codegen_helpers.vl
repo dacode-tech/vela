@@ -22,6 +22,7 @@ fn pre_register_isolated_foreign_blocks(ctx: &mut CodegenCtx, decls: &List<Decl>
 fn pre_register_capabilities_foreign_blocks(ctx: &mut CodegenCtx, decls: &List<Decl>) void
 fn codegen_decl(ctx: &mut CodegenCtx, d: &Decl) void
 fn emit_isolated_worker_mains(ctx: &mut CodegenCtx) void
+fn emit_vtable_globals(ctx: &mut CodegenCtx) void
 fn codegen_test_harness(ctx: &mut CodegenCtx) void
 
 // Target-triple prefix check (defined in codegen.vl, file-private but
@@ -111,6 +112,8 @@ pub fn codegen_file(file: &File, triple: string) CodegenCtx {
     }
     // pf-4d-B: emit worker_main + dispatcher for @isolated modules.
     emit_isolated_worker_mains(&mut ctx)
+    // DEC-094: emit vtable globals for all (type, trait) impl pairs.
+    emit_vtable_globals(&mut ctx)
     return ctx
 }
 
@@ -156,6 +159,8 @@ pub fn codegen_decls(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
     }
     // pf-4d-B: emit worker_main + dispatcher for @isolated modules.
     emit_isolated_worker_mains(ctx)
+    // DEC-094: emit vtable globals for all (type, trait) impl pairs.
+    emit_vtable_globals(ctx)
     // Pass 3 (test mode only): generate test harness main
     if ctx.test_mode {
         codegen_test_harness(ctx)

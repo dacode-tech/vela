@@ -1,0 +1,206 @@
+// codegen/dyn_dispatch.vl — DEC-094/097: Dynamic dispatch via vtables.
+//
+// Generates vtable constants for each (Type, Trait) pair and emits
+// indirect calls through vtable entries for method dispatch on &dyn Trait.
+//
+// Fat pointer layout (2 words):
+//   [0] = data_ptr (pointer to concrete struct)
+//   [1] = vtable_ptr (pointer to vtable global constant)
+//
+// VTable layout: array of function pointers in trait method declaration order.
+
+fn LLVMGetNamedFunction(m: u64, name: string) u64
+fn LLVMAddFunction(m: u64, name: string, ty: u64) u64
+fn LLVMAddGlobal(m: u64, ty: u64, name: string) u64
+fn LLVMSetInitializer(global: u64, val: u64) void
+fn LLVMSetGlobalConstant(global: u64, is_constant: i32) void
+fn LLVMSetLinkage(val: u64, linkage: u64) void
+fn vela_const_array_from_list(ty: u64, list: u64, count: u64) u64
+fn vela_get_named_global(m: u64, name: string) u64
+fn LLVMArrayType2(elem: u64, count: u64) u64
+fn LLVMAppendBasicBlockInContext(ctx: u64, fn_val: u64, name: string) u64
+fn LLVMPositionBuilderAtEnd(b: u64, block: u64) void
+fn LLVMGetInsertBlock(b: u64) u64
+fn LLVMGetParam(fn_val: u64, index: u64) u64
+fn LLVMBuildRet(b: u64, val: u64) u64
+fn LLVMBuildLoad2(b: u64, ty: u64, ptr: u64, name: string) u64
+fn LLVMBuildIntToPtr(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildPtrToInt(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildAlloca(b: u64, ty: u64, name: string) u64
+fn LLVMBuildStore(b: u64, val: u64, ptr: u64) u64
+fn LLVMBuildCall2(b: u64, fn_ty: u64, fn_val: u64, args: u64, arg_count: u64, name: string) u64
+fn LLVMCountBasicBlocks(fn_val: u64) u64
+fn LLVMTypeOf(val: u64) u64
+fn vela_str_concat3(a: string, b: string, c: string) string
+fn vela_make_fn_type_i64(ret: u64, elem: u64, count: u64, vararg: u64) u64
+fn vela_make_fn_type_typed(ret: u64, param_types: u64, vararg: u64) u64
+fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string) u64
+fn vela_build_call(builder: u64, fn_ty: u64, callee: u64, args_list: u64, name: string) u64
+
+fn abi_is_typed() u64
+fn codegen_target_ty_size(ctx: &CodegenCtx) u64
+
+use codegen { CodegenCtx }
+
+// Emit vtable globals for all registered (type, trait) pairs.
+// Called after pass 2 when all impl methods have been codegen'd.
+pub fn emit_vtable_globals(ctx: &mut CodegenCtx) void {
+    const n = ctx.impl_vtable_types.len()
+    if n == 0 { return }
+
+    for i in 0..n {
+        const type_name = ctx.impl_vtable_types[i]
+        const trait_name = ctx.impl_vtable_traits[i]
+        emit_vtable_for_impl(ctx, type_name, trait_name)
+    }
+}
+
+// Emit a single vtable global: @__vtable_Type_Trait = private constant [N x ptr] [...]
+fn emit_vtable_for_impl(ctx: &mut CodegenCtx, type_name: string, trait_name: string) void {
+    const method_names = ctx.get_trait_method_names(trait_name)
+    const method_count = method_names.len()
+    if method_count == 0 { return }
+
+    // Build array of function pointers
+    var fn_ptrs = List<u64>.new()
+    for mi in 0..method_count {
+        const mname = method_names[mi]
+        const mangled = vela_str_concat3(type_name, ".", mname)
+        var fn_val = LLVMGetNamedFunction(ctx.module, mangled)
+        if fn_val == 0 {
+            // Method not found — emit a declaration stub
+            const native_ty = codegen_target_ty_size(ctx)
+            if abi_is_typed() != 0 {
+                var params = List<u64>.new()
+                params.push(ctx.ty_ptr)
+                const fn_ty = vela_make_fn_type_typed(native_ty, params, 0)
+                fn_val = LLVMAddFunction(ctx.module, mangled, fn_ty)
+            } else {
+                const fn_ty = vela_make_fn_type_i64(native_ty, native_ty, 1, 0)
+                fn_val = LLVMAddFunction(ctx.module, mangled, fn_ty)
+            }
+        }
+        fn_ptrs.push(fn_val)
+    }
+
+    // Create the vtable global: [N x ptr] array type
+    const arr_ty = LLVMArrayType2(ctx.ty_ptr, method_count)
+    const vtable_name = vela_str_concat3("__vtable_", type_name, vela_str_concat3("_", trait_name, ""))
+    const global = LLVMAddGlobal(ctx.module, arr_ty, vtable_name)
+    LLVMSetGlobalConstant(global, 1)
+    LLVMSetLinkage(global, 0)
+
+    // Initialize with fn pointer array
+    const arr_val = vela_const_array_from_list(ctx.ty_ptr, fn_ptrs, method_count)
+    LLVMSetInitializer(global, arr_val)
+}
+
+// Construct a fat pointer for a concrete value being passed as &dyn Trait.
+// Returns an alloca holding {data_ptr, vtable_ptr}.
+pub fn build_dyn_fat_ptr(ctx: &mut CodegenCtx, data_ptr: u64, type_name: string, trait_name: string) u64 {
+    // Look up vtable global
+    const vtable_name = vela_str_concat3("__vtable_", type_name, vela_str_concat3("_", trait_name, ""))
+    var vtable_global = vela_get_named_global(ctx.module, vtable_name)
+    if vtable_global == 0 {
+        // Vtable not yet emitted — emit it now
+        emit_vtable_for_impl(ctx, type_name, trait_name)
+        vtable_global = vela_get_named_global(ctx.module, vtable_name)
+    }
+
+    // Create a 2-element struct alloca for the fat pointer
+    const fat_ty = vela_fat_ptr_type(ctx)
+    const alloca = LLVMBuildAlloca(ctx.builder, fat_ty, "dyn.fat")
+
+    // Store data pointer at offset 0
+    const gep0 = vela_build_struct_gep(ctx.builder, fat_ty, alloca, 0, "fat.data")
+    LLVMBuildStore(ctx.builder, data_ptr, gep0)
+
+    // Store vtable pointer at offset 1
+    const gep1 = vela_build_struct_gep(ctx.builder, fat_ty, alloca, 1, "fat.vtbl")
+    if vtable_global != 0 {
+        LLVMBuildStore(ctx.builder, vtable_global, gep1)
+    }
+
+    return alloca
+}
+
+// Emit an indirect call through a vtable for a dyn trait method.
+// fat_ptr is the i64/ptr value pointing to the fat pointer struct.
+// Returns the call result (i64).
+pub fn build_dyn_method_call(ctx: &mut CodegenCtx, fat_ptr: u64, trait_name: string, method_name: string, extra_args: List<u64>) u64 {
+    const native_ty = codegen_target_ty_size(ctx)
+    const fat_ty = vela_fat_ptr_type(ctx)
+
+    // Convert fat_ptr to a proper ptr if needed
+    var fp = fat_ptr
+    if LLVMTypeOf(fp) != ctx.ty_ptr {
+        fp = LLVMBuildIntToPtr(ctx.builder, fp, ctx.ty_ptr, "dyn.ptr")
+    }
+
+    // Load data_ptr from fat[0]
+    const gep0 = vela_build_struct_gep(ctx.builder, fat_ty, fp, 0, "d.ptr")
+    const data_ptr = LLVMBuildLoad2(ctx.builder, ctx.ty_ptr, gep0, "data")
+
+    // Load vtable_ptr from fat[1]
+    const gep1 = vela_build_struct_gep(ctx.builder, fat_ty, fp, 1, "v.ptr")
+    const vtable_ptr = LLVMBuildLoad2(ctx.builder, ctx.ty_ptr, gep1, "vtbl")
+
+    // Find method index in trait
+    const method_idx = find_trait_method_index(ctx, trait_name, method_name)
+
+    // Load function pointer from vtable[method_idx]
+    // Use actual method count from trait registration
+    const method_names = ctx.get_trait_method_names(trait_name)
+    var vtable_size: u64 = method_names.len()
+    if vtable_size == 0 { vtable_size = 16 }
+    const arr_ty = LLVMArrayType2(ctx.ty_ptr, vtable_size)
+    const fn_gep = vela_build_struct_gep(ctx.builder, arr_ty, vtable_ptr, method_idx, "fn.slot")
+    const fn_ptr = LLVMBuildLoad2(ctx.builder, ctx.ty_ptr, fn_gep, "fn.ptr")
+
+    // Build the call: fn_ptr(data_ptr, extra_args...)
+    var call_args = List<u64>.new()
+    call_args.push(data_ptr)
+    const extra_n = extra_args.len()
+    for ai in 0..extra_n {
+        call_args.push(extra_args[ai])
+    }
+
+    if abi_is_typed() != 0 {
+        var param_types = List<u64>.new()
+        param_types.push(ctx.ty_ptr)
+        for ai in 0..extra_n {
+            param_types.push(native_ty)
+        }
+        const call_fn_ty = vela_make_fn_type_typed(native_ty, param_types, 0)
+        return vela_build_call(ctx.builder, call_fn_ty, fn_ptr, call_args, "dyn.call")
+    }
+
+    const arg_count = 1 + extra_n
+    const call_fn_ty = vela_make_fn_type_i64(native_ty, native_ty, arg_count, 0)
+    return vela_build_call(ctx.builder, call_fn_ty, fn_ptr, call_args, "dyn.call")
+}
+
+// Find the index of a method within a trait's method list.
+fn find_trait_method_index(ctx: &CodegenCtx, trait_name: string, method_name: string) u64 {
+    var idx: u64 = 0
+    const n = ctx.trait_type_names.len()
+    for i in 0..n {
+        if ctx.trait_type_names[i] == trait_name {
+            if ctx.trait_method_names[i] == method_name {
+                return idx
+            }
+            idx = idx + 1
+        }
+    }
+    return 0
+}
+
+// Get the LLVM struct type for a fat pointer: {ptr, ptr}
+fn vela_fat_ptr_type(ctx: &CodegenCtx) u64 {
+    var fields = List<u64>.new()
+    fields.push(ctx.ty_ptr)
+    fields.push(ctx.ty_ptr)
+    return vela_make_struct_type_typed(ctx.llvm_ctx, fields, 0)
+}
+
+fn vela_make_struct_type_typed(llvm_ctx: u64, types_list: u64, packed: u64) u64

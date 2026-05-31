@@ -372,9 +372,16 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
         const param_val = LLVMGetParam(fn_val, i)
         const param_name = Param.__field_get_name(params[i])
         const pte = Param.__field_get_type_expr(params[i])
-        const param_type_name = resolve_param_type_name(&pte)
+        var param_type_name = resolve_param_type_name(&pte)
+        // DEC-094: Inside impl blocks, "self" param must use the concrete type
+        // so field access resolves Type.__field_get_X, not Self.__field_get_X.
+        if param_name == "self" and ctx.current_impl_type != "" {
+            param_type_name = ctx.current_impl_type
+        }
         const param_abi_name = resolve_param_type_for_abi(&pte)
         const param_elem_t = extract_list_elem_type_from_te(&pte)
+        // DEC-094: detect &dyn Trait params for dyn dispatch registration
+        const is_dyn_param = __decl_str_starts_with(param_type_name, "dyn:")
         if stackless_pre_stack_get() != 0 {
             // DEC-045: SSA-direct mode — no alloca, use param value directly
             if use_typed {
@@ -386,18 +393,25 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
         } else if use_typed {
             // Use ptr alloca for all pointer types (is_ptr_type covers struct/enum/string/ref/List/Map/etc.)
             var alloca_ty = codegen_target_ty_size(ctx)
-            if is_ptr_type(param_type_name) or param_abi_name == "&ref" {
+            if is_ptr_type(param_type_name) or param_abi_name == "&ref" or is_dyn_param {
                 alloca_ty = ctx.ty_ptr
             }
             const alloca = LLVMBuildAlloca(ctx.builder, alloca_ty, param_name)
-            // Use ABI name for conversion: &T → "&ref" → ptrtoint (not zext)
-            const as_internal = typed_param_to_i64(ctx.builder, param_val, param_abi_name, codegen_target_ty_size(ctx), ctx.ty_ptr, codegen_target_ptr_bits(ctx))
+            // DEC-094: &dyn Trait arrives as ptr (fat pointer), use "&ref" path
+            var abi_for_convert = param_abi_name
+            if is_dyn_param { abi_for_convert = "&ref" }
+            const as_internal = typed_param_to_i64(ctx.builder, param_val, abi_for_convert, codegen_target_ty_size(ctx), ctx.ty_ptr, codegen_target_ptr_bits(ctx))
             LLVMBuildStore(ctx.builder, as_internal, alloca)
             define_sym_typed(ctx, param_name, alloca, true, param_type_name)
         } else {
             const alloca = LLVMBuildAlloca(ctx.builder, codegen_target_ty_size(ctx), param_name)
             LLVMBuildStore(ctx.builder, param_val, alloca)
             define_sym_typed(ctx, param_name, alloca, true, param_type_name)
+        }
+        // DEC-094: register dyn local for vtable dispatch
+        if is_dyn_param {
+            const dyn_trait = __decl_str_after_colon(param_type_name)
+            ctx.register_dyn_local(param_name, dyn_trait)
         }
         // P-LIVE-050 Phase 4: record param elem type if declared as List<T>
         // or &List<T>. resolve_param_type_for_abi already collapses &T to
@@ -526,7 +540,19 @@ pub fn resolve_type_expr_to_llvm(ctx: &CodegenCtx, te: &TypeExpr) u64 {
 // Generic types (List<T>, etc.) are heap pointers.
 fn resolve_param_type_for_abi(te: &TypeExpr) string {
     match te {
-        TypeExpr.Ref(r) => { return "&ref" }
+        TypeExpr.Ref(r) => {
+            // DEC-094: &dyn Trait → return "dyn:TraitName" for vtable dispatch
+            const inner = RefTypeExpr.__field_get_elem(r)
+            match inner {
+                TypeExpr.Named(n) => {
+                    if __decl_str_starts_with(n.name, "dyn:") {
+                        return n.name
+                    }
+                }
+                _ => {}
+            }
+            return "&ref"
+        }
         TypeExpr.Named(n) => { return n.name }
         TypeExpr.Generic(g) => { return g.name }
         _ => { return "" }
@@ -672,6 +698,15 @@ fn codegen_impl_decl(ctx: &mut CodegenCtx, d: &ImplDecl) void {
         codegen_fn_decl(ctx, &method)
     }
     ctx.current_impl_type = ""
+
+    // DEC-094: Record impl→trait mapping for vtable generation.
+    const opt_trait = ImplDecl.__field_get_trait_name(d)
+    match opt_trait {
+        Option.Some(tn) => {
+            ctx.register_impl_vtable(d.type_name, tn)
+        }
+        Option.None => {}
+    }
 }
 
 // ============================================================

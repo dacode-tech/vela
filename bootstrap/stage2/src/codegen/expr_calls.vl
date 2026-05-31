@@ -98,6 +98,10 @@ fn digit_str(n: u64) string
 
 // DEC-045: inline asm runtime shims (from asm_shims.ll)
 fn vela_build_inline_asm_void(builder: u64, llvm_ctx: u64, asm_str: string, constraints: string, side_effects: u64) u64
+
+// DEC-094: dynamic dispatch (from dyn_dispatch.vl)
+fn build_dyn_method_call(ctx: &mut CodegenCtx, fat_ptr: u64, trait_name: string, method_name: string, extra_args: List<u64>) u64
+fn build_dyn_fat_ptr(ctx: &mut CodegenCtx, data_ptr: u64, type_name: string, trait_name: string) u64
 fn vela_build_inline_asm_i64(builder: u64, llvm_ctx: u64, asm_str: string, constraints: string, side_effects: u64, n_outputs: u64, args_list: u64) u64
 fn vela_asm_wrap_brace(prefix: string, name: string) string
 
@@ -320,6 +324,19 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                             // String methods use bare names: @method(self, args)
                             const smfn = get_or_declare_fn(ctx, fe_field, List.len(e.args) + 1)
                             return codegen_method_call(ctx, smfn, fe_field, id, e)
+                        }
+                        // DEC-094: dynamic dispatch for &dyn Trait receivers
+                        if __expr_str_starts_with(sym_type, "dyn:") {
+                            const dyn_trait = __expr_str_after_colon(sym_type)
+                            const fat_ptr = codegen_ident(ctx, id)
+                            var extra_args = List<u64>.new()
+                            const dyn_arg_n = List.len(e.args)
+                            for dai in 0..dyn_arg_n {
+                                var dav = codegen_expr(ctx, &e.args[dai])
+                                if dav == 0 { dav = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
+                                extra_args.push(dav)
+                            }
+                            return build_dyn_method_call(ctx, fat_ptr, dyn_trait, fe_field, extra_args)
                         }
                         // DEC-133 Phase 2: intercept List.push/len for typed lists
                         if __expr_str_eq(sym_type, "List") {
@@ -557,7 +574,16 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                     } else {
                         const pkey = vela_str_concat3(callee_name, "$p", digit_str(ti))
                         const ptype = ctx.lookup_fn_ret_type(pkey)
-                        if ptype != "" {
+                        // DEC-094: construct fat pointer for &dyn Trait params
+                        if __expr_str_starts_with(ptype, "dyn:") {
+                            const dyn_trait = __expr_str_after_colon(ptype)
+                            const concrete_type = detect_arg_concrete_type(ctx, &args[ti])
+                            if not __expr_str_eq(concrete_type, "") {
+                                typed_args.push(build_dyn_fat_ptr(ctx, arg_vals[ti], concrete_type, dyn_trait))
+                            } else {
+                                typed_args.push(arg_vals[ti])
+                            }
+                        } else if ptype != "" {
                             typed_args.push(i64_to_typed_arg(ctx.builder, arg_vals[ti], ptype, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_i64, ctx.ty_f64, ctx.ty_ptr, codegen_target_ptr_bits(ctx)))
                         } else {
                             typed_args.push(arg_vals[ti])
@@ -600,6 +626,18 @@ pub fn codegen_call_with_fn(ctx: &mut CodegenCtx, fn_val: u64, fn_name: string, 
     for ai in 0..arg_count {
         var arg_val = codegen_expr(ctx, &args[ai])
         if arg_val == 0 { arg_val = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
+        // DEC-094: check if this param is &dyn Trait — construct fat pointer
+        if ai < 10 and fn_name != "" {
+            const dyn_pkey = vela_str_concat3(fn_name, "$p", digit_str(ai))
+            const dyn_ptype = ctx.lookup_fn_ret_type(dyn_pkey)
+            if __expr_str_starts_with(dyn_ptype, "dyn:") {
+                const dyn_trait = __expr_str_after_colon(dyn_ptype)
+                const concrete_type = detect_arg_concrete_type(ctx, &args[ai])
+                if not __expr_str_eq(concrete_type, "") {
+                    arg_val = build_dyn_fat_ptr(ctx, arg_val, concrete_type, dyn_trait)
+                }
+            }
+        }
         arg_vals.push(arg_val)
     }
     // Typed ABI: look up registered typed fn type for this function name
@@ -801,4 +839,53 @@ pub fn codegen_method_call_expr(ctx: &mut CodegenCtx, fn_val: u64, fn_name: stri
     }
     const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), total, 0)
     return vela_build_call(ctx.builder, fn_ty, fn_val, arg_vals, "call")
+}
+
+// DEC-094: string prefix check for "dyn:" detection
+fn __expr_str_starts_with(s: string, prefix: string) bool {
+    const slen = strlen(s)
+    const plen = strlen(prefix)
+    if slen < plen { return false }
+    for i in 0..plen {
+        if byte_at(s, i) != byte_at(prefix, i) { return false }
+    }
+    return true
+}
+
+// DEC-094: extract trait name from "dyn:TraitName" -> "TraitName"
+fn __expr_str_after_colon(s: string) string {
+    const slen = strlen(s)
+    for i in 0..slen {
+        if byte_at(s, i) == 58 {
+            return __vela_substr_after(s, i + 1)
+        }
+    }
+    return ""
+}
+
+fn __vela_substr_after(s: string, start: u64) string
+
+// DEC-094: Detect the concrete struct type of an argument expression.
+// For &ident: looks up ident's type in symbol table.
+// For &StructLit{}: extracts type_name from the literal.
+fn detect_arg_concrete_type(ctx: &CodegenCtx, expr: &Expr) string {
+    match expr {
+        Expr.Unary(ue) => {
+            const inner = UnaryExpr.__field_get_x(ue)
+            match inner {
+                Expr.Ident(id) => {
+                    return lookup_sym_type(ctx, IdentExpr.__field_get_name(id))
+                }
+                Expr.StructLiteral(sl) => {
+                    return sl.type_name
+                }
+                _ => {}
+            }
+        }
+        Expr.Ident(id) => {
+            return lookup_sym_type(ctx, IdentExpr.__field_get_name(id))
+        }
+        _ => {}
+    }
+    return ""
 }

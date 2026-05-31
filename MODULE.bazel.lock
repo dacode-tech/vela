@@ -270,7 +270,7 @@
   "moduleExtensions": {
     "//bazel/toolchains/llvm:extensions.bzl%llvm": {
       "general": {
-        "bzlTransitiveDigest": "ZOKM0v447IoYayAD2VcJt1VrN6th1lMNuQk+LZG67AE=",
+        "bzlTransitiveDigest": "VdXo6xzhHQHIUSQGKnWOy/PvcqkpfQzhOtOG5FNDC6s=",
         "usagesDigest": "KBE/IzUl8fXKBavTY+D67e4ZhlRVl3TYcc0oPTVSKJM=",
         "recordedInputs": [],
         "generatedRepoSpecs": {
@@ -283,7 +283,7 @@
     },
     "@@aspect_rules_esbuild+//esbuild:extensions.bzl%esbuild": {
       "general": {
-        "bzlTransitiveDigest": "4BEYS6DvQbpKO0yvDP9WUJPQxW/dLfpaS0sHMPsfT+g=",
+        "bzlTransitiveDigest": "mKVL/uHkGF1j+XN5ZVXczA1BEdonYkL8+OKf8T6on6s=",
         "usagesDigest": "n9jFjokKT+M2iQuiWDZCDwq+AjfJfR84JhDc3+0ecKE=",
         "recordedInputs": [
           "REPO_MAPPING:aspect_bazel_lib+,bazel_skylib bazel_skylib+",

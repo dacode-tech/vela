@@ -447,3 +447,49 @@ read:
   %ty = load ptr, ptr %ptr
   ret ptr %ty
 }
+
+; ============================================================
+; DEC-094: Dynamic dispatch (vtable) helpers
+; ============================================================
+
+declare ptr @LLVMConstArray2(ptr, ptr, i64)
+declare ptr @LLVMGetNamedGlobal(ptr, ptr)
+
+; vela_const_array_from_list — Create a constant array from a List<u64>.
+; Extracts the data pointer from the List struct and calls LLVMConstArray2.
+; Args: elem_type (LLVMTypeRef as i64), list (ptr to List<u64>), count (i64)
+; Returns: LLVMValueRef as i64
+define i64 @vela_const_array_from_list(i64 %elem_type, i64 %list, i64 %count) {
+entry:
+  %tp = inttoptr i64 %elem_type to ptr
+  %has_list = icmp ne i64 %list, 0
+  br i1 %has_list, label %with_list, label %empty
+
+empty:
+  %r0 = call ptr @LLVMConstArray2(ptr %tp, ptr null, i64 0)
+  %rv0 = ptrtoint ptr %r0 to i64
+  ret i64 %rv0
+
+with_list:
+  ; List layout: { ptr data, i64 len, i64 cap }
+  %list_ptr = inttoptr i64 %list to ptr
+  %data_ptr_ptr = getelementptr { ptr, i64, i64 }, ptr %list_ptr, i32 0, i32 0
+  %data_ptr = load ptr, ptr %data_ptr_ptr
+  ; data_ptr points to i64[] where each element is an LLVMValueRef.
+  ; Since sizeof(ptr) == sizeof(i64) on 64-bit, pass directly as ptr[].
+  %result = call ptr @LLVMConstArray2(ptr %tp, ptr %data_ptr, i64 %count)
+  %r = ptrtoint ptr %result to i64
+  ret i64 %r
+}
+
+; vela_get_named_global — Wrapper for LLVMGetNamedGlobal.
+; Args: module (LLVMModuleRef as i64), name (string/ptr)
+; Returns: LLVMValueRef as i64 (0 if not found)
+define i64 @vela_get_named_global(i64 %module, i64 %name) {
+entry:
+  %mp = inttoptr i64 %module to ptr
+  %np = inttoptr i64 %name to ptr
+  %result = call ptr @LLVMGetNamedGlobal(ptr %mp, ptr %np)
+  %r = ptrtoint ptr %result to i64
+  ret i64 %r
+}

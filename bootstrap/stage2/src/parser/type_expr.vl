@@ -1,5 +1,7 @@
 // parser/type_expr.vl — Type expression parsing for velac2
 
+fn __vela_string_concat(a: string, b: string) string
+
 use token { Token, TokenKind, Pos, token_name }
 use ast {
     TypeExpr, NamedTypeExpr, GenericTypeExpr, RefTypeExpr, SliceTypeExpr,
@@ -120,6 +122,15 @@ impl Parser {
         }
 
         const type_name = self.advance_lexeme()
+
+        // DEC-094: Contextual 'dyn' keyword for trait objects.
+        // `dyn Shape` → NamedTypeExpr{ name: "dyn:Shape" }
+        if type_name == "dyn" and self.check(TokenKind.Ident) {
+            const trait_name = self.advance_lexeme()
+            const dyn_name = __vela_string_concat("dyn:", trait_name)
+            return TypeExpr.Named(NamedTypeExpr{ name: dyn_name, pos: name_pos })
+        }
+
         if self.check(TokenKind.Lt) {
             self.advance()
             var args = List<TypeExpr>.new()

@@ -1,0 +1,62 @@
+// t975_dyn_dispatch.vl — DEC-094/097: Dynamic dispatch via vtables.
+//
+// Tests that `&dyn Trait` parameters receive fat pointers (data + vtable)
+// and method calls on them go through vtable indirect dispatch.
+
+fn println(s: string) void
+fn __vela_i64_to_string(v: i64) string
+
+fn print_i64(v: i64) void {
+    println(__vela_i64_to_string(v))
+}
+
+trait Shape {
+    fn area(self) i64
+    fn name(self) string
+}
+
+struct Circle {
+    radius: i64
+}
+
+struct Square {
+    side: i64
+}
+
+impl Shape for Circle {
+    fn area(self) i64 {
+        return self.radius * self.radius * 3
+    }
+    fn name(self) string {
+        return "circle"
+    }
+}
+
+impl Shape for Square {
+    fn area(self) i64 {
+        return self.side * self.side
+    }
+    fn name(self) string {
+        return "square"
+    }
+}
+
+// Function accepting a dyn trait — dispatches via vtable
+fn print_shape(s: &dyn Shape) void {
+    println(s.name())
+    print_i64(s.area())
+}
+
+fn main() void {
+    const c = Circle { radius: 5 }
+    const sq = Square { side: 4 }
+
+    // Dynamic dispatch — same function, different types
+    print_shape(&c)
+    print_shape(&sq)
+}
+
+// EXPECT: circle
+// EXPECT: 75
+// EXPECT: square
+// EXPECT: 16
