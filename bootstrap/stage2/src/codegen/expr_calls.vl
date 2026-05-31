@@ -66,6 +66,7 @@ fn LLVMBuildZExt(b: u64, val: u64, ty: u64, name: string) u64
 fn LLVMBuildSExt(b: u64, val: u64, ty: u64, name: string) u64
 fn LLVMBuildTrunc(b: u64, val: u64, ty: u64, name: string) u64
 fn vela_make_struct_type_i64(ctx: u64, count: u64) u64
+fn vela_make_struct_type_typed(ctx: u64, types_list: u64, packed: u64) u64
 fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string) u64
 fn vela_str_concat3(a: string, b: string, c: string) string
 fn LLVMBuildGlobalStringPtr(b: u64, s: string, n: string) u64
@@ -334,6 +335,21 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                             for dai in 0..dyn_arg_n {
                                 var dav = codegen_expr(ctx, &e.args[dai])
                                 if dav == 0 { dav = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
+                                // If arg is also a &dyn variable, extract its data pointer
+                                const arg_type = detect_arg_concrete_type(ctx, &e.args[dai])
+                                if __expr_str_starts_with(arg_type, "dyn:") {
+                                    var arg_fp = dav
+                                    if LLVMTypeOf(arg_fp) != ctx.ty_ptr {
+                                        arg_fp = LLVMBuildIntToPtr(ctx.builder, arg_fp, ctx.ty_ptr, "dyn.a.p")
+                                    }
+                                    // Fat ptr is {ptr, ptr} — GEP field 0 to get data ptr
+                                    var fat_fields = List<u64>.new()
+                                    fat_fields.push(ctx.ty_ptr)
+                                    fat_fields.push(ctx.ty_ptr)
+                                    const fat_ty2 = vela_make_struct_type_typed(ctx.llvm_ctx, fat_fields, 0)
+                                    const dgep = vela_build_struct_gep(ctx.builder, fat_ty2, arg_fp, 0, "dyn.a.d")
+                                    dav = LLVMBuildLoad2(ctx.builder, ctx.ty_ptr, dgep, "dyn.a.data")
+                                }
                                 extra_args.push(dav)
                             }
                             return build_dyn_method_call(ctx, fat_ptr, dyn_trait, fe_field, extra_args)

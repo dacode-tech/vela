@@ -58,61 +58,37 @@ impl Ordered for Priority {
     }
 }
 
-// Generic comparison via dyn dispatch — single arg (returns a value)
-fn get_degrees(t: &dyn Ordered) i64 {
-    // For now, single-arg dyn dispatch (compare needs 2 args which is a limitation)
-    // Instead test via direct call
-    return 1
+// Generic comparison via dyn dispatch — now extracts data from both fat ptrs
+fn dyn_compare(a: &dyn Ordered, b: &dyn Ordered) i64 {
+    return a.compare(b)
 }
 
 fn main() void {
-    // Temperature comparisons — direct method calls
+    // Temperature comparisons via dyn dispatch
     const cold = make_temperature(-10)
     const warm = make_temperature(25)
     const hot = make_temperature(40)
 
-    // Direct struct method calls via impl
-    const cmp1 = temp_compare(&cold, &warm)
+    const cmp1 = dyn_compare(&cold, &warm)
     print_i64(cmp1)
 
-    const cmp2 = temp_compare(&hot, &warm)
+    const cmp2 = dyn_compare(&hot, &warm)
     print_i64(cmp2)
 
-    const cmp3 = temp_compare(&warm, &warm)
+    const cmp3 = dyn_compare(&warm, &warm)
     print_i64(cmp3)
 
-    // Priority comparisons — direct method calls
+    // Priority comparisons via dyn dispatch
     const low = make_priority(1, "low")
     const high = make_priority(10, "high")
 
-    const cmp4 = prio_compare(&low, &high)
+    const cmp4 = dyn_compare(&low, &high)
     print_i64(cmp4)
 
-    const cmp5 = prio_compare(&high, &low)
+    const cmp5 = dyn_compare(&high, &low)
     print_i64(cmp5)
 
     println("done")
-}
-
-// Direct comparison helper (typed — until dyn 2-arg dispatch is supported)
-fn temp_compare(a: &Temperature, b: &Temperature) i64 {
-    if a.degrees < b.degrees {
-        return -1
-    }
-    if a.degrees > b.degrees {
-        return 1
-    }
-    return 0
-}
-
-fn prio_compare(a: &Priority, b: &Priority) i64 {
-    if a.level < b.level {
-        return -1
-    }
-    if a.level > b.level {
-        return 1
-    }
-    return 0
 }
 
 // EXPECT: -1
