@@ -47,9 +47,9 @@ target triple = "arm64-apple-darwin24.6.0"
 @.vstr.41 = internal constant <{ i64, [7 x i8] }> <{ i64 6, [7 x i8] c"handle\00" }>
 @.vstr.42 = internal constant <{ i64, [6 x i8] }> <{ i64 5, [6 x i8] c"block\00" }>
 
-declare void @println(ptr)
+declare i64 @println(i64)
 
-declare void @eprintln(ptr)
+declare i64 @eprintln(i64)
 
 define i64 @IpcTransportError.None() {
 entry:
@@ -106,11 +106,11 @@ entry:
   ret i64 10
 }
 
-define ptr @ipc_transport_error_name(i64 %0) !dbg !2 {
+define i64 @ipc_transport_error_name(i64 %0) !dbg !2 {
 entry:
   %e = alloca i64, align 8
   store i64 %0, ptr %e, align 8
-  %e1 = load i64, ptr %e, align 8
+  %e1 = load i64, ptr %e, align 8, !tbaa !5
   %match.res = alloca i64, align 8
   store i64 0, ptr %match.res, align 8
   %tag = and i64 %e1, 255
@@ -118,2100 +118,2086 @@ entry:
   br i1 %match.cmp, label %match.arm, label %match.next
 
 match.end:                                        ; preds = %match.next28
-  %match.val = load i64, ptr %match.res, align 8, !dbg !5
-  %ret.ptr = inttoptr i64 %match.val to ptr, !dbg !5
-  ret ptr %ret.ptr, !dbg !5
+  %match.val = load i64, ptr %match.res, align 8, !dbg !9
+  ret i64 %match.val, !dbg !9
 
 match.arm:                                        ; preds = %entry
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64) to ptr), !dbg !6
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64), !dbg !10
 
 match.next:                                       ; preds = %entry
-  %match.cmp3 = icmp eq i64 %tag, 1, !dbg !6
-  br i1 %match.cmp3, label %match.arm2, label %match.next4, !dbg !6
+  %match.cmp3 = icmp eq i64 %tag, 1, !dbg !10
+  br i1 %match.cmp3, label %match.arm2, label %match.next4, !dbg !10
 
 match.arm2:                                       ; preds = %match.next
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64) to ptr), !dbg !7
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64), !dbg !11
 
 match.next4:                                      ; preds = %match.next
-  %match.cmp6 = icmp eq i64 %tag, 2, !dbg !7
-  br i1 %match.cmp6, label %match.arm5, label %match.next7, !dbg !7
+  %match.cmp6 = icmp eq i64 %tag, 2, !dbg !11
+  br i1 %match.cmp6, label %match.arm5, label %match.next7, !dbg !11
 
 match.arm5:                                       ; preds = %match.next4
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.2, i32 0, i32 1) to i64) to ptr), !dbg !8
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.2, i32 0, i32 1) to i64), !dbg !12
 
 match.next7:                                      ; preds = %match.next4
-  %match.cmp9 = icmp eq i64 %tag, 3, !dbg !8
-  br i1 %match.cmp9, label %match.arm8, label %match.next10, !dbg !8
+  %match.cmp9 = icmp eq i64 %tag, 3, !dbg !12
+  br i1 %match.cmp9, label %match.arm8, label %match.next10, !dbg !12
 
 match.arm8:                                       ; preds = %match.next7
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.3, i32 0, i32 1) to i64) to ptr), !dbg !9
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.3, i32 0, i32 1) to i64), !dbg !13
 
 match.next10:                                     ; preds = %match.next7
-  %match.cmp12 = icmp eq i64 %tag, 4, !dbg !9
-  br i1 %match.cmp12, label %match.arm11, label %match.next13, !dbg !9
+  %match.cmp12 = icmp eq i64 %tag, 4, !dbg !13
+  br i1 %match.cmp12, label %match.arm11, label %match.next13, !dbg !13
 
 match.arm11:                                      ; preds = %match.next10
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.4, i32 0, i32 1) to i64) to ptr), !dbg !10
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.4, i32 0, i32 1) to i64), !dbg !14
 
 match.next13:                                     ; preds = %match.next10
-  %match.cmp15 = icmp eq i64 %tag, 5, !dbg !10
-  br i1 %match.cmp15, label %match.arm14, label %match.next16, !dbg !10
+  %match.cmp15 = icmp eq i64 %tag, 5, !dbg !14
+  br i1 %match.cmp15, label %match.arm14, label %match.next16, !dbg !14
 
 match.arm14:                                      ; preds = %match.next13
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.5, i32 0, i32 1) to i64) to ptr), !dbg !11
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.5, i32 0, i32 1) to i64), !dbg !15
 
 match.next16:                                     ; preds = %match.next13
-  %match.cmp18 = icmp eq i64 %tag, 6, !dbg !11
-  br i1 %match.cmp18, label %match.arm17, label %match.next19, !dbg !11
+  %match.cmp18 = icmp eq i64 %tag, 6, !dbg !15
+  br i1 %match.cmp18, label %match.arm17, label %match.next19, !dbg !15
 
 match.arm17:                                      ; preds = %match.next16
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.6, i32 0, i32 1) to i64) to ptr), !dbg !12
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.6, i32 0, i32 1) to i64), !dbg !16
 
 match.next19:                                     ; preds = %match.next16
-  %match.cmp21 = icmp eq i64 %tag, 7, !dbg !12
-  br i1 %match.cmp21, label %match.arm20, label %match.next22, !dbg !12
+  %match.cmp21 = icmp eq i64 %tag, 7, !dbg !16
+  br i1 %match.cmp21, label %match.arm20, label %match.next22, !dbg !16
 
 match.arm20:                                      ; preds = %match.next19
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.7, i32 0, i32 1) to i64) to ptr), !dbg !13
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.7, i32 0, i32 1) to i64), !dbg !17
 
 match.next22:                                     ; preds = %match.next19
-  %match.cmp24 = icmp eq i64 %tag, 8, !dbg !13
-  br i1 %match.cmp24, label %match.arm23, label %match.next25, !dbg !13
+  %match.cmp24 = icmp eq i64 %tag, 8, !dbg !17
+  br i1 %match.cmp24, label %match.arm23, label %match.next25, !dbg !17
 
 match.arm23:                                      ; preds = %match.next22
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.8, i32 0, i32 1) to i64) to ptr), !dbg !14
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.8, i32 0, i32 1) to i64), !dbg !18
 
 match.next25:                                     ; preds = %match.next22
-  %match.cmp27 = icmp eq i64 %tag, 9, !dbg !14
-  br i1 %match.cmp27, label %match.arm26, label %match.next28, !dbg !14
+  %match.cmp27 = icmp eq i64 %tag, 9, !dbg !18
+  br i1 %match.cmp27, label %match.arm26, label %match.next28, !dbg !18
 
 match.arm26:                                      ; preds = %match.next25
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.9, i32 0, i32 1) to i64) to ptr), !dbg !15
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.9, i32 0, i32 1) to i64), !dbg !19
 
 match.next28:                                     ; preds = %match.next25
-  %match.cmp30 = icmp eq i64 %tag, 10, !dbg !15
-  br i1 %match.cmp30, label %match.arm29, label %match.end, !dbg !15
+  %match.cmp30 = icmp eq i64 %tag, 10, !dbg !19
+  br i1 %match.cmp30, label %match.arm29, label %match.end, !dbg !19
 
 match.arm29:                                      ; preds = %match.next28
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.10, i32 0, i32 1) to i64) to ptr), !dbg !5
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.10, i32 0, i32 1) to i64), !dbg !9
 }
 
 define i64 @PipeMode.ReadOnly() {
 entry:
-  ret i64 0, !dbg !5
+  ret i64 0, !dbg !9
 }
 
 define i64 @PipeMode.WriteOnly() {
 entry:
-  ret i64 1, !dbg !5
+  ret i64 1, !dbg !9
 }
 
 define i64 @PipeMode.ReadWrite() {
 entry:
-  ret i64 2, !dbg !5
+  ret i64 2, !dbg !9
 }
 
-define ptr @pipe_mode_name(i64 %0) !dbg !16 {
+define i64 @pipe_mode_name(i64 %0) !dbg !20 {
 entry:
-  %m = alloca i64, align 8, !dbg !5
-  store i64 %0, ptr %m, align 8, !dbg !5
-  %m1 = load i64, ptr %m, align 8, !dbg !5
-  %match.res = alloca i64, align 8, !dbg !5
-  store i64 0, ptr %match.res, align 8, !dbg !5
-  %tag = and i64 %m1, 255, !dbg !5
-  %match.cmp = icmp eq i64 %tag, 0, !dbg !5
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !5
+  %m = alloca i64, align 8, !dbg !9
+  store i64 %0, ptr %m, align 8, !dbg !9
+  %m1 = load i64, ptr %m, align 8, !dbg !9, !tbaa !5
+  %match.res = alloca i64, align 8, !dbg !9
+  store i64 0, ptr %match.res, align 8, !dbg !9
+  %tag = and i64 %m1, 255, !dbg !9
+  %match.cmp = icmp eq i64 %tag, 0, !dbg !9
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !9
 
 match.end:                                        ; preds = %match.next4
-  %match.val = load i64, ptr %match.res, align 8, !dbg !17
-  %ret.ptr = inttoptr i64 %match.val to ptr, !dbg !17
-  ret ptr %ret.ptr, !dbg !17
-
-match.arm:                                        ; preds = %entry
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.11, i32 0, i32 1) to i64) to ptr), !dbg !18
-
-match.next:                                       ; preds = %entry
-  %match.cmp3 = icmp eq i64 %tag, 1, !dbg !18
-  br i1 %match.cmp3, label %match.arm2, label %match.next4, !dbg !18
-
-match.arm2:                                       ; preds = %match.next
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.12, i32 0, i32 1) to i64) to ptr), !dbg !19
-
-match.next4:                                      ; preds = %match.next
-  %match.cmp6 = icmp eq i64 %tag, 2, !dbg !19
-  br i1 %match.cmp6, label %match.arm5, label %match.end, !dbg !19
-
-match.arm5:                                       ; preds = %match.next4
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.13, i32 0, i32 1) to i64) to ptr), !dbg !17
-}
-
-define i64 @PipeState.Created() {
-entry:
-  ret i64 0, !dbg !17
-}
-
-define i64 @PipeState.Open() {
-entry:
-  ret i64 1, !dbg !17
-}
-
-define i64 @PipeState.Closed() {
-entry:
-  ret i64 2, !dbg !17
-}
-
-define i64 @PipeState.Broken() {
-entry:
-  ret i64 3, !dbg !17
-}
-
-define ptr @pipe_state_name(i64 %0) !dbg !20 {
-entry:
-  %s = alloca i64, align 8, !dbg !17
-  store i64 %0, ptr %s, align 8, !dbg !17
-  %s1 = load i64, ptr %s, align 8, !dbg !17
-  %match.res = alloca i64, align 8, !dbg !17
-  store i64 0, ptr %match.res, align 8, !dbg !17
-  %tag = and i64 %s1, 255, !dbg !17
-  %match.cmp = icmp eq i64 %tag, 0, !dbg !17
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !17
-
-match.end:                                        ; preds = %match.next7
   %match.val = load i64, ptr %match.res, align 8, !dbg !21
-  %ret.ptr = inttoptr i64 %match.val to ptr, !dbg !21
-  ret ptr %ret.ptr, !dbg !21
+  ret i64 %match.val, !dbg !21
 
 match.arm:                                        ; preds = %entry
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.14, i32 0, i32 1) to i64) to ptr), !dbg !22
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.11, i32 0, i32 1) to i64), !dbg !22
 
 match.next:                                       ; preds = %entry
   %match.cmp3 = icmp eq i64 %tag, 1, !dbg !22
   br i1 %match.cmp3, label %match.arm2, label %match.next4, !dbg !22
 
 match.arm2:                                       ; preds = %match.next
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.15, i32 0, i32 1) to i64) to ptr), !dbg !23
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.12, i32 0, i32 1) to i64), !dbg !23
 
 match.next4:                                      ; preds = %match.next
   %match.cmp6 = icmp eq i64 %tag, 2, !dbg !23
-  br i1 %match.cmp6, label %match.arm5, label %match.next7, !dbg !23
+  br i1 %match.cmp6, label %match.arm5, label %match.end, !dbg !23
 
 match.arm5:                                       ; preds = %match.next4
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.16, i32 0, i32 1) to i64) to ptr), !dbg !24
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.13, i32 0, i32 1) to i64), !dbg !21
+}
+
+define i64 @PipeState.Created() {
+entry:
+  ret i64 0, !dbg !21
+}
+
+define i64 @PipeState.Open() {
+entry:
+  ret i64 1, !dbg !21
+}
+
+define i64 @PipeState.Closed() {
+entry:
+  ret i64 2, !dbg !21
+}
+
+define i64 @PipeState.Broken() {
+entry:
+  ret i64 3, !dbg !21
+}
+
+define i64 @pipe_state_name(i64 %0) !dbg !24 {
+entry:
+  %s = alloca i64, align 8, !dbg !21
+  store i64 %0, ptr %s, align 8, !dbg !21
+  %s1 = load i64, ptr %s, align 8, !dbg !21, !tbaa !5
+  %match.res = alloca i64, align 8, !dbg !21
+  store i64 0, ptr %match.res, align 8, !dbg !21
+  %tag = and i64 %s1, 255, !dbg !21
+  %match.cmp = icmp eq i64 %tag, 0, !dbg !21
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !21
+
+match.end:                                        ; preds = %match.next7
+  %match.val = load i64, ptr %match.res, align 8, !dbg !25
+  ret i64 %match.val, !dbg !25
+
+match.arm:                                        ; preds = %entry
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.14, i32 0, i32 1) to i64), !dbg !26
+
+match.next:                                       ; preds = %entry
+  %match.cmp3 = icmp eq i64 %tag, 1, !dbg !26
+  br i1 %match.cmp3, label %match.arm2, label %match.next4, !dbg !26
+
+match.arm2:                                       ; preds = %match.next
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.15, i32 0, i32 1) to i64), !dbg !27
+
+match.next4:                                      ; preds = %match.next
+  %match.cmp6 = icmp eq i64 %tag, 2, !dbg !27
+  br i1 %match.cmp6, label %match.arm5, label %match.next7, !dbg !27
+
+match.arm5:                                       ; preds = %match.next4
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.16, i32 0, i32 1) to i64), !dbg !28
 
 match.next7:                                      ; preds = %match.next4
-  %match.cmp9 = icmp eq i64 %tag, 3, !dbg !24
-  br i1 %match.cmp9, label %match.arm8, label %match.end, !dbg !24
+  %match.cmp9 = icmp eq i64 %tag, 3, !dbg !28
+  br i1 %match.cmp9, label %match.arm8, label %match.end, !dbg !28
 
 match.arm8:                                       ; preds = %match.next7
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.17, i32 0, i32 1) to i64) to ptr), !dbg !21
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.17, i32 0, i32 1) to i64), !dbg !25
 }
 
-define i64 @PipeConfig.__field_get_name(ptr %0) {
+define i64 @PipeConfig.__field_get_name(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0, !dbg !21
-  %name = load i64, ptr %f.ptr, align 8, !dbg !21
-  ret i64 %name, !dbg !21
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !25
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !25
+  %name = load i64, ptr %f.ptr, align 8, !dbg !25
+  ret i64 %name, !dbg !25
 }
 
-define i64 @PipeConfig.__field_set_name(ptr %0, i64 %1) {
+define i64 @PipeConfig.__field_set_name(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0, !dbg !21
-  store i64 %1, ptr %f.ptr, align 8, !dbg !21
-  ret i64 0, !dbg !21
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !25
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !25
+  store i64 %1, ptr %f.ptr, align 8, !dbg !25
+  ret i64 0, !dbg !25
 }
 
-define i64 @PipeConfig.__field_get_mode(ptr %0) {
+define i64 @PipeConfig.__field_get_mode(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1, !dbg !21
-  %mode = load i64, ptr %f.ptr, align 8, !dbg !21
-  ret i64 %mode, !dbg !21
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !25
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !25
+  %mode = load i64, ptr %f.ptr, align 8, !dbg !25
+  ret i64 %mode, !dbg !25
 }
 
-define i64 @PipeConfig.__field_set_mode(ptr %0, i64 %1) {
+define i64 @PipeConfig.__field_set_mode(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1, !dbg !21
-  store i64 %1, ptr %f.ptr, align 8, !dbg !21
-  ret i64 0, !dbg !21
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !25
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !25
+  store i64 %1, ptr %f.ptr, align 8, !dbg !25
+  ret i64 0, !dbg !25
 }
 
-define i64 @PipeConfig.__field_get_buffer_size(ptr %0) {
+define i64 @PipeConfig.__field_get_buffer_size(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2, !dbg !21
-  %buffer_size = load i64, ptr %f.ptr, align 8, !dbg !21
-  ret i64 %buffer_size, !dbg !21
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !25
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !25
+  %buffer_size = load i64, ptr %f.ptr, align 8, !dbg !25
+  ret i64 %buffer_size, !dbg !25
 }
 
-define i64 @PipeConfig.__field_set_buffer_size(ptr %0, i64 %1) {
+define i64 @PipeConfig.__field_set_buffer_size(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2, !dbg !21
-  store i64 %1, ptr %f.ptr, align 8, !dbg !21
-  ret i64 0, !dbg !21
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !25
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !25
+  store i64 %1, ptr %f.ptr, align 8, !dbg !25
+  ret i64 0, !dbg !25
 }
 
-define i64 @PipeConfig.__field_get_blocking(ptr %0) {
+define i64 @PipeConfig.__field_get_blocking(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3, !dbg !21
-  %blocking = load i64, ptr %f.ptr, align 8, !dbg !21
-  ret i64 %blocking, !dbg !21
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !25
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !25
+  %blocking = load i64, ptr %f.ptr, align 8, !dbg !25
+  ret i64 %blocking, !dbg !25
 }
 
-define i64 @PipeConfig.__field_set_blocking(ptr %0, i64 %1) {
+define i64 @PipeConfig.__field_set_blocking(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3, !dbg !21
-  store i64 %1, ptr %f.ptr, align 8, !dbg !21
-  ret i64 0, !dbg !21
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !25
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !25
+  store i64 %1, ptr %f.ptr, align 8, !dbg !25
+  ret i64 0, !dbg !25
 }
 
-define i64 @PipeConfig.__field_get_timeout_ms(ptr %0) {
+define i64 @PipeConfig.__field_get_timeout_ms(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4, !dbg !21
-  %timeout_ms = load i64, ptr %f.ptr, align 8, !dbg !21
-  ret i64 %timeout_ms, !dbg !21
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !25
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 4, !dbg !25
+  %timeout_ms = load i64, ptr %f.ptr, align 8, !dbg !25
+  ret i64 %timeout_ms, !dbg !25
 }
 
-define i64 @PipeConfig.__field_set_timeout_ms(ptr %0, i64 %1) {
+define i64 @PipeConfig.__field_set_timeout_ms(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4, !dbg !21
-  store i64 %1, ptr %f.ptr, align 8, !dbg !21
-  ret i64 0, !dbg !21
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !25
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 4, !dbg !25
+  store i64 %1, ptr %f.ptr, align 8, !dbg !25
+  ret i64 0, !dbg !25
 }
 
-define i64 @PipeHandle.__field_get_config(ptr %0) {
+define i64 @PipeHandle.__field_get_config(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0, !dbg !21
-  %config = load i64, ptr %f.ptr, align 8, !dbg !21
-  ret i64 %config, !dbg !21
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !25
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !25
+  %config = load i64, ptr %f.ptr, align 8, !dbg !25
+  ret i64 %config, !dbg !25
 }
 
-define i64 @PipeHandle.__field_set_config(ptr %0, i64 %1) {
+define i64 @PipeHandle.__field_set_config(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0, !dbg !21
-  store i64 %1, ptr %f.ptr, align 8, !dbg !21
-  ret i64 0, !dbg !21
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !25
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !25
+  store i64 %1, ptr %f.ptr, align 8, !dbg !25
+  ret i64 0, !dbg !25
 }
 
-define i64 @PipeHandle.__field_get_handle_id(ptr %0) {
+define i64 @PipeHandle.__field_get_handle_id(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1, !dbg !21
-  %handle_id = load i64, ptr %f.ptr, align 8, !dbg !21
-  ret i64 %handle_id, !dbg !21
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !25
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !25
+  %handle_id = load i64, ptr %f.ptr, align 8, !dbg !25
+  ret i64 %handle_id, !dbg !25
 }
 
-define i64 @PipeHandle.__field_set_handle_id(ptr %0, i64 %1) {
+define i64 @PipeHandle.__field_set_handle_id(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1, !dbg !21
-  store i64 %1, ptr %f.ptr, align 8, !dbg !21
-  ret i64 0, !dbg !21
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !25
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !25
+  store i64 %1, ptr %f.ptr, align 8, !dbg !25
+  ret i64 0, !dbg !25
 }
 
-define i64 @PipeHandle.__field_get_state(ptr %0) {
+define i64 @PipeHandle.__field_get_state(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2, !dbg !21
-  %state = load i64, ptr %f.ptr, align 8, !dbg !21
-  ret i64 %state, !dbg !21
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !25
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !25
+  %state = load i64, ptr %f.ptr, align 8, !dbg !25
+  ret i64 %state, !dbg !25
 }
 
-define i64 @PipeHandle.__field_set_state(ptr %0, i64 %1) {
+define i64 @PipeHandle.__field_set_state(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2, !dbg !21
-  store i64 %1, ptr %f.ptr, align 8, !dbg !21
-  ret i64 0, !dbg !21
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !25
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !25
+  store i64 %1, ptr %f.ptr, align 8, !dbg !25
+  ret i64 0, !dbg !25
 }
 
-define i64 @PipeHandle.__field_get_bytes_written(ptr %0) {
+define i64 @PipeHandle.__field_get_bytes_written(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3, !dbg !21
-  %bytes_written = load i64, ptr %f.ptr, align 8, !dbg !21
-  ret i64 %bytes_written, !dbg !21
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !25
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !25
+  %bytes_written = load i64, ptr %f.ptr, align 8, !dbg !25
+  ret i64 %bytes_written, !dbg !25
 }
 
-define i64 @PipeHandle.__field_set_bytes_written(ptr %0, i64 %1) {
+define i64 @PipeHandle.__field_set_bytes_written(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3, !dbg !21
-  store i64 %1, ptr %f.ptr, align 8, !dbg !21
-  ret i64 0, !dbg !21
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !25
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !25
+  store i64 %1, ptr %f.ptr, align 8, !dbg !25
+  ret i64 0, !dbg !25
 }
 
-define i64 @PipeHandle.__field_get_bytes_read(ptr %0) {
+define i64 @PipeHandle.__field_get_bytes_read(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4, !dbg !21
-  %bytes_read = load i64, ptr %f.ptr, align 8, !dbg !21
-  ret i64 %bytes_read, !dbg !21
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !25
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 4, !dbg !25
+  %bytes_read = load i64, ptr %f.ptr, align 8, !dbg !25
+  ret i64 %bytes_read, !dbg !25
 }
 
-define i64 @PipeHandle.__field_set_bytes_read(ptr %0, i64 %1) {
+define i64 @PipeHandle.__field_set_bytes_read(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4, !dbg !21
-  store i64 %1, ptr %f.ptr, align 8, !dbg !21
-  ret i64 0, !dbg !21
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !25
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 4, !dbg !25
+  store i64 %1, ptr %f.ptr, align 8, !dbg !25
+  ret i64 0, !dbg !25
 }
 
-define ptr @pipe_config_default(ptr %0) !dbg !25 {
+define i64 @pipe_config_default(i64 %0) !dbg !29 {
 entry:
-  %name = alloca ptr, align 8, !dbg !21
-  store ptr %0, ptr %name, align 8, !dbg !21
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !26
-  %name1 = load ptr, ptr %name, align 8, !dbg !26
-  %v.i64 = ptrtoint ptr %name1 to i64, !dbg !26
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !26
-  store i64 %v.i64, ptr %field, align 8, !dbg !26
-  %field2 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !26
-  store i64 2, ptr %field2, align 8, !dbg !26
-  %field3 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !26
-  store i64 4096, ptr %field3, align 8, !dbg !26
-  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !26
-  store i64 1, ptr %field4, align 8, !dbg !26
-  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !26
-  store i64 5000, ptr %field5, align 8, !dbg !26
-  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !26
-  %ret.ptr = inttoptr i64 %struct.i64 to ptr, !dbg !26
-  ret ptr %ret.ptr, !dbg !26
+  %name = alloca i64, align 8, !dbg !25
+  store i64 %0, ptr %name, align 8, !dbg !25
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !30
+  %name1 = load i64, ptr %name, align 8, !dbg !30, !tbaa !5
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !30
+  store i64 %name1, ptr %field, align 8, !dbg !30
+  %field2 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !30
+  store i64 2, ptr %field2, align 8, !dbg !30
+  %field3 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !30
+  store i64 4096, ptr %field3, align 8, !dbg !30
+  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !30
+  store i64 1, ptr %field4, align 8, !dbg !30
+  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !30
+  store i64 5000, ptr %field5, align 8, !dbg !30
+  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !30
+  ret i64 %struct.i64, !dbg !30
 }
 
 declare noalias ptr @malloc(i32)
 
-define ptr @pipe_config_with_buffer_size(ptr %0, i64 %1) !dbg !27 {
+define i64 @pipe_config_with_buffer_size(i64 %0, i64 %1) !dbg !31 {
 entry:
-  %config = alloca ptr, align 8, !dbg !26
-  store ptr %0, ptr %config, align 8, !dbg !26
-  %buffer_size = alloca i64, align 8, !dbg !26
-  store i64 %1, ptr %buffer_size, align 8, !dbg !26
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !28
-  %config1 = load ptr, ptr %config, align 8, !dbg !28
-  %v.i64 = ptrtoint ptr %config1 to i64, !dbg !28
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !28
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !28
-  %name = load i64, ptr %field, align 8, !dbg !28
-  %field2 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !28
-  store i64 %name, ptr %field2, align 8, !dbg !28
-  %config3 = load ptr, ptr %config, align 8, !dbg !28
-  %v.i644 = ptrtoint ptr %config3 to i64, !dbg !28
-  %s.ptr5 = inttoptr i64 %v.i644 to ptr, !dbg !28
-  %field6 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr5, i32 0, i32 1, !dbg !28
-  %mode = load i64, ptr %field6, align 8, !dbg !28
-  %field7 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !28
-  store i64 %mode, ptr %field7, align 8, !dbg !28
-  %buffer_size8 = load i64, ptr %buffer_size, align 8, !dbg !28
-  %field9 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !28
-  store i64 %buffer_size8, ptr %field9, align 8, !dbg !28
-  %config10 = load ptr, ptr %config, align 8, !dbg !28
-  %v.i6411 = ptrtoint ptr %config10 to i64, !dbg !28
-  %s.ptr12 = inttoptr i64 %v.i6411 to ptr, !dbg !28
-  %field13 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr12, i32 0, i32 3, !dbg !28
-  %blocking = load i64, ptr %field13, align 8, !dbg !28
-  %field14 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !28
-  store i64 %blocking, ptr %field14, align 8, !dbg !28
-  %config15 = load ptr, ptr %config, align 8, !dbg !28
-  %v.i6416 = ptrtoint ptr %config15 to i64, !dbg !28
-  %s.ptr17 = inttoptr i64 %v.i6416 to ptr, !dbg !28
-  %field18 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr17, i32 0, i32 4, !dbg !28
-  %timeout_ms = load i64, ptr %field18, align 8, !dbg !28
-  %field19 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !28
-  store i64 %timeout_ms, ptr %field19, align 8, !dbg !28
-  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !28
-  %ret.ptr = inttoptr i64 %struct.i64 to ptr, !dbg !28
-  ret ptr %ret.ptr, !dbg !28
+  %config = alloca i64, align 8, !dbg !30
+  store i64 %0, ptr %config, align 8, !dbg !30
+  %buffer_size = alloca i64, align 8, !dbg !30
+  store i64 %1, ptr %buffer_size, align 8, !dbg !30
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !32
+  %config1 = load i64, ptr %config, align 8, !dbg !32, !tbaa !5
+  %s.ptr = inttoptr i64 %config1 to ptr, !dbg !32
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !32
+  %name = load i64, ptr %field, align 8, !dbg !32
+  %field2 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !32
+  store i64 %name, ptr %field2, align 8, !dbg !32
+  %config3 = load i64, ptr %config, align 8, !dbg !32, !tbaa !5
+  %s.ptr4 = inttoptr i64 %config3 to ptr, !dbg !32
+  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 1, !dbg !32
+  %mode = load i64, ptr %field5, align 8, !dbg !32
+  %field6 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !32
+  store i64 %mode, ptr %field6, align 8, !dbg !32
+  %buffer_size7 = load i64, ptr %buffer_size, align 8, !dbg !32, !tbaa !5
+  %field8 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !32
+  store i64 %buffer_size7, ptr %field8, align 8, !dbg !32
+  %config9 = load i64, ptr %config, align 8, !dbg !32, !tbaa !5
+  %s.ptr10 = inttoptr i64 %config9 to ptr, !dbg !32
+  %field11 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr10, i32 0, i32 3, !dbg !32
+  %blocking = load i64, ptr %field11, align 8, !dbg !32
+  %field12 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !32
+  store i64 %blocking, ptr %field12, align 8, !dbg !32
+  %config13 = load i64, ptr %config, align 8, !dbg !32, !tbaa !5
+  %s.ptr14 = inttoptr i64 %config13 to ptr, !dbg !32
+  %field15 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr14, i32 0, i32 4, !dbg !32
+  %timeout_ms = load i64, ptr %field15, align 8, !dbg !32
+  %field16 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !32
+  store i64 %timeout_ms, ptr %field16, align 8, !dbg !32
+  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !32
+  ret i64 %struct.i64, !dbg !32
 }
 
-define ptr @pipe_handle_new(ptr %0, i64 %1) !dbg !29 {
+define i64 @pipe_handle_new(i64 %0, i64 %1) !dbg !33 {
 entry:
-  %config = alloca ptr, align 8, !dbg !28
-  store ptr %0, ptr %config, align 8, !dbg !28
-  %id = alloca i64, align 8, !dbg !28
-  store i64 %1, ptr %id, align 8, !dbg !28
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !30
-  %config1 = load ptr, ptr %config, align 8, !dbg !30
-  %v.i64 = ptrtoint ptr %config1 to i64, !dbg !30
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !30
-  store i64 %v.i64, ptr %field, align 8, !dbg !30
-  %id2 = load i64, ptr %id, align 8, !dbg !30
-  %field3 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !30
-  store i64 %id2, ptr %field3, align 8, !dbg !30
-  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !30
-  store i64 0, ptr %field4, align 8, !dbg !30
-  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !30
-  store i64 0, ptr %field5, align 8, !dbg !30
-  %field6 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !30
-  store i64 0, ptr %field6, align 8, !dbg !30
-  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !30
-  %ret.ptr = inttoptr i64 %struct.i64 to ptr, !dbg !30
-  ret ptr %ret.ptr, !dbg !30
+  %config = alloca i64, align 8, !dbg !32
+  store i64 %0, ptr %config, align 8, !dbg !32
+  %id = alloca i64, align 8, !dbg !32
+  store i64 %1, ptr %id, align 8, !dbg !32
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !34
+  %config1 = load i64, ptr %config, align 8, !dbg !34, !tbaa !5
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !34
+  store i64 %config1, ptr %field, align 8, !dbg !34
+  %id2 = load i64, ptr %id, align 8, !dbg !34, !tbaa !5
+  %field3 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !34
+  store i64 %id2, ptr %field3, align 8, !dbg !34
+  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !34
+  store i64 0, ptr %field4, align 8, !dbg !34
+  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !34
+  store i64 0, ptr %field5, align 8, !dbg !34
+  %field6 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !34
+  store i64 0, ptr %field6, align 8, !dbg !34
+  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !34
+  ret i64 %struct.i64, !dbg !34
 }
 
-define i64 @pipe_handle_state(ptr %0) !dbg !31 {
+define i64 @pipe_handle_state(i64 %0) !dbg !35 {
 entry:
-  %handle = alloca ptr, align 8, !dbg !30
-  store ptr %0, ptr %handle, align 8, !dbg !30
-  %handle1 = load ptr, ptr %handle, align 8, !dbg !32
-  %v.i64 = ptrtoint ptr %handle1 to i64, !dbg !32
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !32
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !32
-  %state = load i64, ptr %field, align 8, !dbg !32
-  ret i64 %state, !dbg !32
-}
-
-define void @pipe_handle_force_state(ptr %0, i64 %1) !dbg !33 {
-entry:
-  %handle = alloca ptr, align 8, !dbg !32
-  store ptr %0, ptr %handle, align 8, !dbg !32
-  %state = alloca i64, align 8, !dbg !32
-  store i64 %1, ptr %state, align 8, !dbg !32
-  %state1 = load i64, ptr %state, align 8, !dbg !34
-  %handle2 = load ptr, ptr %handle, align 8, !dbg !34
-  %v.i64 = ptrtoint ptr %handle2 to i64, !dbg !34
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !34
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !34
-  store i64 %state1, ptr %field, align 8, !dbg !34
-  ret void, !dbg !34
-}
-
-define i64 @pipe_open(ptr %0) !dbg !35 {
-entry:
-  %handle = alloca ptr, align 8, !dbg !34
-  store ptr %0, ptr %handle, align 8, !dbg !34
-  %handle1 = load ptr, ptr %handle, align 8, !dbg !34
-  %v.i64 = ptrtoint ptr %handle1 to i64, !dbg !34
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !34
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !34
-  %state = load i64, ptr %field, align 8, !dbg !34
-  %match.res = alloca i64, align 8, !dbg !34
-  store i64 0, ptr %match.res, align 8, !dbg !34
-  %tag = and i64 %state, 255, !dbg !34
-  %match.cmp = icmp eq i64 %tag, 0, !dbg !34
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !34
-
-match.end:                                        ; No predecessors!
-  %match.val = load i64, ptr %match.res, align 8, !dbg !36
-  ret i64 %match.val, !dbg !36
-
-match.arm:                                        ; preds = %entry
-  %handle2 = load ptr, ptr %handle, align 8, !dbg !37
-  %v.i643 = ptrtoint ptr %handle2 to i64, !dbg !37
-  %s.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !37
-  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 2, !dbg !37
-  store i64 1, ptr %field5, align 8, !dbg !37
-  ret i64 0, !dbg !38
-
-match.next:                                       ; preds = %entry
-  %match.cmp7 = icmp eq i64 %tag, 1, !dbg !38
-  br i1 %match.cmp7, label %match.arm6, label %match.next8, !dbg !38
-
-match.arm6:                                       ; preds = %match.next
-  ret i64 2, !dbg !39
-
-match.next8:                                      ; preds = %match.next
-  br label %match.arm9, !dbg !39
-
-match.arm9:                                       ; preds = %match.next8
-  ret i64 1, !dbg !36
-}
-
-define i64 @pipe_close(ptr %0) !dbg !40 {
-entry:
-  %handle = alloca ptr, align 8, !dbg !36
-  store ptr %0, ptr %handle, align 8, !dbg !36
-  %handle1 = load ptr, ptr %handle, align 8, !dbg !36
-  %v.i64 = ptrtoint ptr %handle1 to i64, !dbg !36
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !36
+  %handle = alloca i64, align 8, !dbg !34
+  store i64 %0, ptr %handle, align 8, !dbg !34
+  %handle1 = load i64, ptr %handle, align 8, !dbg !36, !tbaa !5
+  %s.ptr = inttoptr i64 %handle1 to ptr, !dbg !36
   %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !36
   %state = load i64, ptr %field, align 8, !dbg !36
-  %match.res = alloca i64, align 8, !dbg !36
-  store i64 0, ptr %match.res, align 8, !dbg !36
-  %tag = and i64 %state, 255, !dbg !36
-  %match.cmp = icmp eq i64 %tag, 1, !dbg !36
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !36
+  ret i64 %state, !dbg !36
+}
+
+define i64 @pipe_handle_force_state(i64 %0, i64 %1) !dbg !37 {
+entry:
+  %handle = alloca i64, align 8, !dbg !36
+  store i64 %0, ptr %handle, align 8, !dbg !36
+  %state = alloca i64, align 8, !dbg !36
+  store i64 %1, ptr %state, align 8, !dbg !36
+  %state1 = load i64, ptr %state, align 8, !dbg !38, !tbaa !5
+  %handle2 = load i64, ptr %handle, align 8, !dbg !38, !tbaa !5
+  %s.ptr = inttoptr i64 %handle2 to ptr, !dbg !38
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !38
+  store i64 %state1, ptr %field, align 8, !dbg !38
+  ret i64 %state1, !dbg !38
+}
+
+define i64 @pipe_open(i64 %0) !dbg !39 {
+entry:
+  %handle = alloca i64, align 8, !dbg !38
+  store i64 %0, ptr %handle, align 8, !dbg !38
+  %handle1 = load i64, ptr %handle, align 8, !dbg !38, !tbaa !5
+  %s.ptr = inttoptr i64 %handle1 to ptr, !dbg !38
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !38
+  %state = load i64, ptr %field, align 8, !dbg !38
+  %match.res = alloca i64, align 8, !dbg !38
+  store i64 0, ptr %match.res, align 8, !dbg !38
+  %tag = and i64 %state, 255, !dbg !38
+  %match.cmp = icmp eq i64 %tag, 0, !dbg !38
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !38
 
 match.end:                                        ; No predecessors!
-  %match.val = load i64, ptr %match.res, align 8, !dbg !41
-  ret i64 %match.val, !dbg !41
+  %match.val = load i64, ptr %match.res, align 8, !dbg !40
+  ret i64 %match.val, !dbg !40
 
 match.arm:                                        ; preds = %entry
-  %handle2 = load ptr, ptr %handle, align 8, !dbg !42
-  %v.i643 = ptrtoint ptr %handle2 to i64, !dbg !42
-  %s.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !42
-  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 2, !dbg !42
-  store i64 2, ptr %field5, align 8, !dbg !42
-  ret i64 0, !dbg !43
+  %handle2 = load i64, ptr %handle, align 8, !dbg !41, !tbaa !5
+  %s.ptr3 = inttoptr i64 %handle2 to ptr, !dbg !41
+  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr3, i32 0, i32 2, !dbg !41
+  store i64 1, ptr %field4, align 8, !dbg !41
+  ret i64 0, !dbg !42
 
 match.next:                                       ; preds = %entry
-  %match.cmp7 = icmp eq i64 %tag, 3, !dbg !43
-  br i1 %match.cmp7, label %match.arm6, label %match.next8, !dbg !43
+  %match.cmp6 = icmp eq i64 %tag, 1, !dbg !42
+  br i1 %match.cmp6, label %match.arm5, label %match.next7, !dbg !42
 
-match.arm6:                                       ; preds = %match.next
-  %handle9 = load ptr, ptr %handle, align 8, !dbg !44
-  %v.i6410 = ptrtoint ptr %handle9 to i64, !dbg !44
-  %s.ptr11 = inttoptr i64 %v.i6410 to ptr, !dbg !44
-  %field12 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr11, i32 0, i32 2, !dbg !44
-  store i64 2, ptr %field12, align 8, !dbg !44
-  ret i64 0, !dbg !45
+match.arm5:                                       ; preds = %match.next
+  ret i64 2, !dbg !43
 
-match.next8:                                      ; preds = %match.next
-  %match.cmp14 = icmp eq i64 %tag, 2, !dbg !45
-  br i1 %match.cmp14, label %match.arm13, label %match.next15, !dbg !45
+match.next7:                                      ; preds = %match.next
+  br label %match.arm8, !dbg !43
 
-match.arm13:                                      ; preds = %match.next8
-  ret i64 3, !dbg !46
-
-match.next15:                                     ; preds = %match.next8
-  br label %match.arm16, !dbg !46
-
-match.arm16:                                      ; preds = %match.next15
-  ret i64 1, !dbg !41
+match.arm8:                                       ; preds = %match.next7
+  ret i64 1, !dbg !40
 }
 
-define i64 @pipe_validate(ptr %0) !dbg !47 {
+define i64 @pipe_close(i64 %0) !dbg !44 {
 entry:
-  %config = alloca ptr, align 8, !dbg !41
-  store ptr %0, ptr %config, align 8, !dbg !41
-  %config1 = load ptr, ptr %config, align 8, !dbg !41
-  %v.i64 = ptrtoint ptr %config1 to i64, !dbg !41
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !41
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !41
-  %name = load i64, ptr %field, align 8, !dbg !41
-  %streq = call i64 @str_eq(i64 %name, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.18, i32 0, i32 1) to i64)), !dbg !41
-  %cond = trunc i64 %streq to i1, !dbg !41
-  br i1 %cond, label %then, label %else, !dbg !41
+  %handle = alloca i64, align 8, !dbg !40
+  store i64 %0, ptr %handle, align 8, !dbg !40
+  %handle1 = load i64, ptr %handle, align 8, !dbg !40, !tbaa !5
+  %s.ptr = inttoptr i64 %handle1 to ptr, !dbg !40
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !40
+  %state = load i64, ptr %field, align 8, !dbg !40
+  %match.res = alloca i64, align 8, !dbg !40
+  store i64 0, ptr %match.res, align 8, !dbg !40
+  %tag = and i64 %state, 255, !dbg !40
+  %match.cmp = icmp eq i64 %tag, 1, !dbg !40
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !40
+
+match.end:                                        ; No predecessors!
+  %match.val = load i64, ptr %match.res, align 8, !dbg !45
+  ret i64 %match.val, !dbg !45
+
+match.arm:                                        ; preds = %entry
+  %handle2 = load i64, ptr %handle, align 8, !dbg !46, !tbaa !5
+  %s.ptr3 = inttoptr i64 %handle2 to ptr, !dbg !46
+  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr3, i32 0, i32 2, !dbg !46
+  store i64 2, ptr %field4, align 8, !dbg !46
+  ret i64 0, !dbg !47
+
+match.next:                                       ; preds = %entry
+  %match.cmp6 = icmp eq i64 %tag, 3, !dbg !47
+  br i1 %match.cmp6, label %match.arm5, label %match.next7, !dbg !47
+
+match.arm5:                                       ; preds = %match.next
+  %handle8 = load i64, ptr %handle, align 8, !dbg !48, !tbaa !5
+  %s.ptr9 = inttoptr i64 %handle8 to ptr, !dbg !48
+  %field10 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr9, i32 0, i32 2, !dbg !48
+  store i64 2, ptr %field10, align 8, !dbg !48
+  ret i64 0, !dbg !49
+
+match.next7:                                      ; preds = %match.next
+  %match.cmp12 = icmp eq i64 %tag, 2, !dbg !49
+  br i1 %match.cmp12, label %match.arm11, label %match.next13, !dbg !49
+
+match.arm11:                                      ; preds = %match.next7
+  ret i64 3, !dbg !50
+
+match.next13:                                     ; preds = %match.next7
+  br label %match.arm14, !dbg !50
+
+match.arm14:                                      ; preds = %match.next13
+  ret i64 1, !dbg !45
+}
+
+define i64 @pipe_validate(i64 %0) !dbg !51 {
+entry:
+  %config = alloca i64, align 8, !dbg !45
+  store i64 %0, ptr %config, align 8, !dbg !45
+  %config1 = load i64, ptr %config, align 8, !dbg !45, !tbaa !5
+  %s.ptr = inttoptr i64 %config1 to ptr, !dbg !45
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !45
+  %name = load i64, ptr %field, align 8, !dbg !45
+  %streq = call i64 @str_eq(i64 %name, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.18, i32 0, i32 1) to i64)), !dbg !45
+  %cond = trunc i64 %streq to i1, !dbg !45
+  br i1 %cond, label %then, label %else, !dbg !45
 
 then:                                             ; preds = %entry
-  ret i64 5, !dbg !48
+  ret i64 5, !dbg !52
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !48
+  br label %merge, !dbg !52
 
 merge:                                            ; preds = %else
-  %config2 = load ptr, ptr %config, align 8, !dbg !48
-  %v.i643 = ptrtoint ptr %config2 to i64, !dbg !48
-  %s.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !48
-  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 0, !dbg !48
-  %name6 = load i64, ptr %field5, align 8, !dbg !48
-  %call = call i64 @len(i64 %name6), !dbg !48
-  %gt = icmp sgt i64 %call, 255, !dbg !48
-  %gt.i64 = zext i1 %gt to i64, !dbg !48
-  %cond7 = trunc i64 %gt.i64 to i1, !dbg !48
-  br i1 %cond7, label %then8, label %else9, !dbg !48
+  %config2 = load i64, ptr %config, align 8, !dbg !52, !tbaa !5
+  %s.ptr3 = inttoptr i64 %config2 to ptr, !dbg !52
+  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr3, i32 0, i32 0, !dbg !52
+  %name5 = load i64, ptr %field4, align 8, !dbg !52
+  %call = call i64 @len(i64 %name5), !dbg !52
+  %gt = icmp sgt i64 %call, 255, !dbg !52
+  %gt.i64 = zext i1 %gt to i64, !dbg !52
+  %cond6 = trunc i64 %gt.i64 to i1, !dbg !52
+  br i1 %cond6, label %then7, label %else8, !dbg !52
 
-then8:                                            ; preds = %merge
-  ret i64 6, !dbg !49
+then7:                                            ; preds = %merge
+  ret i64 6, !dbg !53
 
-else9:                                            ; preds = %merge
-  br label %merge10, !dbg !49
+else8:                                            ; preds = %merge
+  br label %merge9, !dbg !53
 
-merge10:                                          ; preds = %else9
-  %config11 = load ptr, ptr %config, align 8, !dbg !49
-  %v.i6412 = ptrtoint ptr %config11 to i64, !dbg !49
-  %s.ptr13 = inttoptr i64 %v.i6412 to ptr, !dbg !49
-  %field14 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr13, i32 0, i32 2, !dbg !49
-  %buffer_size = load i64, ptr %field14, align 8, !dbg !49
-  %eq = icmp eq i64 %buffer_size, 0, !dbg !49
-  %eq.i64 = zext i1 %eq to i64, !dbg !49
-  %cond15 = trunc i64 %eq.i64 to i1, !dbg !49
-  br i1 %cond15, label %then16, label %else17, !dbg !49
+merge9:                                           ; preds = %else8
+  %config10 = load i64, ptr %config, align 8, !dbg !53, !tbaa !5
+  %s.ptr11 = inttoptr i64 %config10 to ptr, !dbg !53
+  %field12 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr11, i32 0, i32 2, !dbg !53
+  %buffer_size = load i64, ptr %field12, align 8, !dbg !53
+  %eq = icmp eq i64 %buffer_size, 0, !dbg !53
+  %eq.i64 = zext i1 %eq to i64, !dbg !53
+  %cond13 = trunc i64 %eq.i64 to i1, !dbg !53
+  br i1 %cond13, label %then14, label %else15, !dbg !53
 
-then16:                                           ; preds = %merge10
-  ret i64 7, !dbg !50
+then14:                                           ; preds = %merge9
+  ret i64 7, !dbg !54
 
-else17:                                           ; preds = %merge10
-  br label %merge18, !dbg !50
+else15:                                           ; preds = %merge9
+  br label %merge16, !dbg !54
 
-merge18:                                          ; preds = %else17
-  ret i64 0, !dbg !51
+merge16:                                          ; preds = %else15
+  ret i64 0, !dbg !55
 }
 
-declare i64 @str_eq(ptr, ptr)
+declare i64 @str_eq(i64, i64)
 
-declare i64 @len(ptr)
+declare i64 @len(i64)
 
 define i64 @SocketKind.Stream() {
 entry:
-  ret i64 0, !dbg !51
+  ret i64 0, !dbg !55
 }
 
 define i64 @SocketKind.Datagram() {
 entry:
-  ret i64 1, !dbg !51
+  ret i64 1, !dbg !55
 }
 
-define ptr @socket_kind_name(i64 %0) !dbg !52 {
+define i64 @socket_kind_name(i64 %0) !dbg !56 {
 entry:
-  %k = alloca i64, align 8, !dbg !51
-  store i64 %0, ptr %k, align 8, !dbg !51
-  %k1 = load i64, ptr %k, align 8, !dbg !51
-  %match.res = alloca i64, align 8, !dbg !51
-  store i64 0, ptr %match.res, align 8, !dbg !51
-  %tag = and i64 %k1, 255, !dbg !51
-  %match.cmp = icmp eq i64 %tag, 0, !dbg !51
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !51
+  %k = alloca i64, align 8, !dbg !55
+  store i64 %0, ptr %k, align 8, !dbg !55
+  %k1 = load i64, ptr %k, align 8, !dbg !55, !tbaa !5
+  %match.res = alloca i64, align 8, !dbg !55
+  store i64 0, ptr %match.res, align 8, !dbg !55
+  %tag = and i64 %k1, 255, !dbg !55
+  %match.cmp = icmp eq i64 %tag, 0, !dbg !55
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !55
 
 match.end:                                        ; preds = %match.next
-  %match.val = load i64, ptr %match.res, align 8, !dbg !53
-  %ret.ptr = inttoptr i64 %match.val to ptr, !dbg !53
-  ret ptr %ret.ptr, !dbg !53
+  %match.val = load i64, ptr %match.res, align 8, !dbg !57
+  ret i64 %match.val, !dbg !57
 
 match.arm:                                        ; preds = %entry
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.19, i32 0, i32 1) to i64) to ptr), !dbg !54
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.19, i32 0, i32 1) to i64), !dbg !58
 
 match.next:                                       ; preds = %entry
-  %match.cmp3 = icmp eq i64 %tag, 1, !dbg !54
-  br i1 %match.cmp3, label %match.arm2, label %match.end, !dbg !54
+  %match.cmp3 = icmp eq i64 %tag, 1, !dbg !58
+  br i1 %match.cmp3, label %match.arm2, label %match.end, !dbg !58
 
 match.arm2:                                       ; preds = %match.next
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.20, i32 0, i32 1) to i64) to ptr), !dbg !53
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.20, i32 0, i32 1) to i64), !dbg !57
 }
 
 define i64 @SocketState.Unbound() {
 entry:
-  ret i64 0, !dbg !53
+  ret i64 0, !dbg !57
 }
 
 define i64 @SocketState.Bound() {
 entry:
-  ret i64 1, !dbg !53
+  ret i64 1, !dbg !57
 }
 
 define i64 @SocketState.Listening() {
 entry:
-  ret i64 2, !dbg !53
+  ret i64 2, !dbg !57
 }
 
 define i64 @SocketState.Connected() {
 entry:
-  ret i64 3, !dbg !53
+  ret i64 3, !dbg !57
 }
 
 define i64 @SocketState.Closed() {
 entry:
-  ret i64 4, !dbg !53
+  ret i64 4, !dbg !57
 }
 
-define ptr @socket_state_name(i64 %0) !dbg !55 {
+define i64 @socket_state_name(i64 %0) !dbg !59 {
 entry:
-  %s = alloca i64, align 8, !dbg !53
-  store i64 %0, ptr %s, align 8, !dbg !53
-  %s1 = load i64, ptr %s, align 8, !dbg !53
-  %match.res = alloca i64, align 8, !dbg !53
-  store i64 0, ptr %match.res, align 8, !dbg !53
-  %tag = and i64 %s1, 255, !dbg !53
-  %match.cmp = icmp eq i64 %tag, 0, !dbg !53
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !53
+  %s = alloca i64, align 8, !dbg !57
+  store i64 %0, ptr %s, align 8, !dbg !57
+  %s1 = load i64, ptr %s, align 8, !dbg !57, !tbaa !5
+  %match.res = alloca i64, align 8, !dbg !57
+  store i64 0, ptr %match.res, align 8, !dbg !57
+  %tag = and i64 %s1, 255, !dbg !57
+  %match.cmp = icmp eq i64 %tag, 0, !dbg !57
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !57
 
 match.end:                                        ; preds = %match.next10
-  %match.val = load i64, ptr %match.res, align 8, !dbg !56
-  %ret.ptr = inttoptr i64 %match.val to ptr, !dbg !56
-  ret ptr %ret.ptr, !dbg !56
+  %match.val = load i64, ptr %match.res, align 8, !dbg !60
+  ret i64 %match.val, !dbg !60
 
 match.arm:                                        ; preds = %entry
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.21, i32 0, i32 1) to i64) to ptr), !dbg !57
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.21, i32 0, i32 1) to i64), !dbg !61
 
 match.next:                                       ; preds = %entry
-  %match.cmp3 = icmp eq i64 %tag, 1, !dbg !57
-  br i1 %match.cmp3, label %match.arm2, label %match.next4, !dbg !57
+  %match.cmp3 = icmp eq i64 %tag, 1, !dbg !61
+  br i1 %match.cmp3, label %match.arm2, label %match.next4, !dbg !61
 
 match.arm2:                                       ; preds = %match.next
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.22, i32 0, i32 1) to i64) to ptr), !dbg !58
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.22, i32 0, i32 1) to i64), !dbg !62
 
 match.next4:                                      ; preds = %match.next
-  %match.cmp6 = icmp eq i64 %tag, 2, !dbg !58
-  br i1 %match.cmp6, label %match.arm5, label %match.next7, !dbg !58
+  %match.cmp6 = icmp eq i64 %tag, 2, !dbg !62
+  br i1 %match.cmp6, label %match.arm5, label %match.next7, !dbg !62
 
 match.arm5:                                       ; preds = %match.next4
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.23, i32 0, i32 1) to i64) to ptr), !dbg !59
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.23, i32 0, i32 1) to i64), !dbg !63
 
 match.next7:                                      ; preds = %match.next4
-  %match.cmp9 = icmp eq i64 %tag, 3, !dbg !59
-  br i1 %match.cmp9, label %match.arm8, label %match.next10, !dbg !59
+  %match.cmp9 = icmp eq i64 %tag, 3, !dbg !63
+  br i1 %match.cmp9, label %match.arm8, label %match.next10, !dbg !63
 
 match.arm8:                                       ; preds = %match.next7
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.24, i32 0, i32 1) to i64) to ptr), !dbg !60
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.24, i32 0, i32 1) to i64), !dbg !64
 
 match.next10:                                     ; preds = %match.next7
-  %match.cmp12 = icmp eq i64 %tag, 4, !dbg !60
-  br i1 %match.cmp12, label %match.arm11, label %match.end, !dbg !60
+  %match.cmp12 = icmp eq i64 %tag, 4, !dbg !64
+  br i1 %match.cmp12, label %match.arm11, label %match.end, !dbg !64
 
 match.arm11:                                      ; preds = %match.next10
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.25, i32 0, i32 1) to i64) to ptr), !dbg !56
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.25, i32 0, i32 1) to i64), !dbg !60
 }
 
-define i64 @UnixSocketConfig.__field_get_path(ptr %0) {
+define i64 @UnixSocketConfig.__field_get_path(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0, !dbg !56
-  %path = load i64, ptr %f.ptr, align 8, !dbg !56
-  ret i64 %path, !dbg !56
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !60
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !60
+  %path = load i64, ptr %f.ptr, align 8, !dbg !60
+  ret i64 %path, !dbg !60
 }
 
-define i64 @UnixSocketConfig.__field_set_path(ptr %0, i64 %1) {
+define i64 @UnixSocketConfig.__field_set_path(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0, !dbg !56
-  store i64 %1, ptr %f.ptr, align 8, !dbg !56
-  ret i64 0, !dbg !56
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !60
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !60
+  store i64 %1, ptr %f.ptr, align 8, !dbg !60
+  ret i64 0, !dbg !60
 }
 
-define i64 @UnixSocketConfig.__field_get_kind(ptr %0) {
+define i64 @UnixSocketConfig.__field_get_kind(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1, !dbg !56
-  %kind = load i64, ptr %f.ptr, align 8, !dbg !56
-  ret i64 %kind, !dbg !56
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !60
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !60
+  %kind = load i64, ptr %f.ptr, align 8, !dbg !60
+  ret i64 %kind, !dbg !60
 }
 
-define i64 @UnixSocketConfig.__field_set_kind(ptr %0, i64 %1) {
+define i64 @UnixSocketConfig.__field_set_kind(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1, !dbg !56
-  store i64 %1, ptr %f.ptr, align 8, !dbg !56
-  ret i64 0, !dbg !56
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !60
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !60
+  store i64 %1, ptr %f.ptr, align 8, !dbg !60
+  ret i64 0, !dbg !60
 }
 
-define i64 @UnixSocketConfig.__field_get_backlog(ptr %0) {
+define i64 @UnixSocketConfig.__field_get_backlog(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2, !dbg !56
-  %backlog = load i64, ptr %f.ptr, align 8, !dbg !56
-  ret i64 %backlog, !dbg !56
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !60
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !60
+  %backlog = load i64, ptr %f.ptr, align 8, !dbg !60
+  ret i64 %backlog, !dbg !60
 }
 
-define i64 @UnixSocketConfig.__field_set_backlog(ptr %0, i64 %1) {
+define i64 @UnixSocketConfig.__field_set_backlog(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2, !dbg !56
-  store i64 %1, ptr %f.ptr, align 8, !dbg !56
-  ret i64 0, !dbg !56
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !60
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !60
+  store i64 %1, ptr %f.ptr, align 8, !dbg !60
+  ret i64 0, !dbg !60
 }
 
-define i64 @UnixSocketConfig.__field_get_buffer_size(ptr %0) {
+define i64 @UnixSocketConfig.__field_get_buffer_size(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3, !dbg !56
-  %buffer_size = load i64, ptr %f.ptr, align 8, !dbg !56
-  ret i64 %buffer_size, !dbg !56
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !60
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !60
+  %buffer_size = load i64, ptr %f.ptr, align 8, !dbg !60
+  ret i64 %buffer_size, !dbg !60
 }
 
-define i64 @UnixSocketConfig.__field_set_buffer_size(ptr %0, i64 %1) {
+define i64 @UnixSocketConfig.__field_set_buffer_size(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3, !dbg !56
-  store i64 %1, ptr %f.ptr, align 8, !dbg !56
-  ret i64 0, !dbg !56
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !60
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !60
+  store i64 %1, ptr %f.ptr, align 8, !dbg !60
+  ret i64 0, !dbg !60
 }
 
-define i64 @UnixSocketConfig.__field_get_blocking(ptr %0) {
+define i64 @UnixSocketConfig.__field_get_blocking(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4, !dbg !56
-  %blocking = load i64, ptr %f.ptr, align 8, !dbg !56
-  ret i64 %blocking, !dbg !56
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !60
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 4, !dbg !60
+  %blocking = load i64, ptr %f.ptr, align 8, !dbg !60
+  ret i64 %blocking, !dbg !60
 }
 
-define i64 @UnixSocketConfig.__field_set_blocking(ptr %0, i64 %1) {
+define i64 @UnixSocketConfig.__field_set_blocking(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4, !dbg !56
-  store i64 %1, ptr %f.ptr, align 8, !dbg !56
-  ret i64 0, !dbg !56
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !60
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 4, !dbg !60
+  store i64 %1, ptr %f.ptr, align 8, !dbg !60
+  ret i64 0, !dbg !60
 }
 
-define i64 @UnixSocketConfig.__field_get_timeout_ms(ptr %0) {
+define i64 @UnixSocketConfig.__field_get_timeout_ms(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 5, !dbg !56
-  %timeout_ms = load i64, ptr %f.ptr, align 8, !dbg !56
-  ret i64 %timeout_ms, !dbg !56
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !60
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 5, !dbg !60
+  %timeout_ms = load i64, ptr %f.ptr, align 8, !dbg !60
+  ret i64 %timeout_ms, !dbg !60
 }
 
-define i64 @UnixSocketConfig.__field_set_timeout_ms(ptr %0, i64 %1) {
+define i64 @UnixSocketConfig.__field_set_timeout_ms(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 5, !dbg !56
-  store i64 %1, ptr %f.ptr, align 8, !dbg !56
-  ret i64 0, !dbg !56
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !60
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 5, !dbg !60
+  store i64 %1, ptr %f.ptr, align 8, !dbg !60
+  ret i64 0, !dbg !60
 }
 
-define i64 @UnixSocketHandle.__field_get_config(ptr %0) {
+define i64 @UnixSocketHandle.__field_get_config(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0, !dbg !56
-  %config = load i64, ptr %f.ptr, align 8, !dbg !56
-  ret i64 %config, !dbg !56
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !60
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !60
+  %config = load i64, ptr %f.ptr, align 8, !dbg !60
+  ret i64 %config, !dbg !60
 }
 
-define i64 @UnixSocketHandle.__field_set_config(ptr %0, i64 %1) {
+define i64 @UnixSocketHandle.__field_set_config(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0, !dbg !56
-  store i64 %1, ptr %f.ptr, align 8, !dbg !56
-  ret i64 0, !dbg !56
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !60
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !60
+  store i64 %1, ptr %f.ptr, align 8, !dbg !60
+  ret i64 0, !dbg !60
 }
 
-define i64 @UnixSocketHandle.__field_get_handle_id(ptr %0) {
+define i64 @UnixSocketHandle.__field_get_handle_id(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1, !dbg !56
-  %handle_id = load i64, ptr %f.ptr, align 8, !dbg !56
-  ret i64 %handle_id, !dbg !56
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !60
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !60
+  %handle_id = load i64, ptr %f.ptr, align 8, !dbg !60
+  ret i64 %handle_id, !dbg !60
 }
 
-define i64 @UnixSocketHandle.__field_set_handle_id(ptr %0, i64 %1) {
+define i64 @UnixSocketHandle.__field_set_handle_id(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1, !dbg !56
-  store i64 %1, ptr %f.ptr, align 8, !dbg !56
-  ret i64 0, !dbg !56
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !60
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !60
+  store i64 %1, ptr %f.ptr, align 8, !dbg !60
+  ret i64 0, !dbg !60
 }
 
-define i64 @UnixSocketHandle.__field_get_state(ptr %0) {
+define i64 @UnixSocketHandle.__field_get_state(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2, !dbg !56
-  %state = load i64, ptr %f.ptr, align 8, !dbg !56
-  ret i64 %state, !dbg !56
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !60
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !60
+  %state = load i64, ptr %f.ptr, align 8, !dbg !60
+  ret i64 %state, !dbg !60
 }
 
-define i64 @UnixSocketHandle.__field_set_state(ptr %0, i64 %1) {
+define i64 @UnixSocketHandle.__field_set_state(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2, !dbg !56
-  store i64 %1, ptr %f.ptr, align 8, !dbg !56
-  ret i64 0, !dbg !56
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !60
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !60
+  store i64 %1, ptr %f.ptr, align 8, !dbg !60
+  ret i64 0, !dbg !60
 }
 
-define i64 @UnixSocketHandle.__field_get_peer_connected(ptr %0) {
+define i64 @UnixSocketHandle.__field_get_peer_connected(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3, !dbg !56
-  %peer_connected = load i64, ptr %f.ptr, align 8, !dbg !56
-  ret i64 %peer_connected, !dbg !56
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !60
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !60
+  %peer_connected = load i64, ptr %f.ptr, align 8, !dbg !60
+  ret i64 %peer_connected, !dbg !60
 }
 
-define i64 @UnixSocketHandle.__field_set_peer_connected(ptr %0, i64 %1) {
+define i64 @UnixSocketHandle.__field_set_peer_connected(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3, !dbg !56
-  store i64 %1, ptr %f.ptr, align 8, !dbg !56
-  ret i64 0, !dbg !56
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !60
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !60
+  store i64 %1, ptr %f.ptr, align 8, !dbg !60
+  ret i64 0, !dbg !60
 }
 
-define i64 @UnixSocketHandle.__field_get_messages_sent(ptr %0) {
+define i64 @UnixSocketHandle.__field_get_messages_sent(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4, !dbg !56
-  %messages_sent = load i64, ptr %f.ptr, align 8, !dbg !56
-  ret i64 %messages_sent, !dbg !56
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !60
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 4, !dbg !60
+  %messages_sent = load i64, ptr %f.ptr, align 8, !dbg !60
+  ret i64 %messages_sent, !dbg !60
 }
 
-define i64 @UnixSocketHandle.__field_set_messages_sent(ptr %0, i64 %1) {
+define i64 @UnixSocketHandle.__field_set_messages_sent(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4, !dbg !56
-  store i64 %1, ptr %f.ptr, align 8, !dbg !56
-  ret i64 0, !dbg !56
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !60
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 4, !dbg !60
+  store i64 %1, ptr %f.ptr, align 8, !dbg !60
+  ret i64 0, !dbg !60
 }
 
-define i64 @UnixSocketHandle.__field_get_messages_received(ptr %0) {
+define i64 @UnixSocketHandle.__field_get_messages_received(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 5, !dbg !56
-  %messages_received = load i64, ptr %f.ptr, align 8, !dbg !56
-  ret i64 %messages_received, !dbg !56
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !60
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 5, !dbg !60
+  %messages_received = load i64, ptr %f.ptr, align 8, !dbg !60
+  ret i64 %messages_received, !dbg !60
 }
 
-define i64 @UnixSocketHandle.__field_set_messages_received(ptr %0, i64 %1) {
+define i64 @UnixSocketHandle.__field_set_messages_received(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 5, !dbg !56
-  store i64 %1, ptr %f.ptr, align 8, !dbg !56
-  ret i64 0, !dbg !56
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !60
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 5, !dbg !60
+  store i64 %1, ptr %f.ptr, align 8, !dbg !60
+  ret i64 0, !dbg !60
 }
 
-define ptr @unix_socket_config_default(ptr %0) !dbg !61 {
+define i64 @unix_socket_config_default(i64 %0) !dbg !65 {
 entry:
-  %path = alloca ptr, align 8, !dbg !56
-  store ptr %0, ptr %path, align 8, !dbg !56
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !62
-  %path1 = load ptr, ptr %path, align 8, !dbg !62
-  %v.i64 = ptrtoint ptr %path1 to i64, !dbg !62
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !62
-  store i64 %v.i64, ptr %field, align 8, !dbg !62
-  %field2 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !62
-  store i64 0, ptr %field2, align 8, !dbg !62
-  %field3 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !62
-  store i64 128, ptr %field3, align 8, !dbg !62
-  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !62
-  store i64 8192, ptr %field4, align 8, !dbg !62
-  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !62
-  store i64 1, ptr %field5, align 8, !dbg !62
-  %field6 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 5, !dbg !62
-  store i64 10000, ptr %field6, align 8, !dbg !62
-  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !62
-  %ret.ptr = inttoptr i64 %struct.i64 to ptr, !dbg !62
-  ret ptr %ret.ptr, !dbg !62
-}
-
-define ptr @unix_socket_config_with_kind(ptr %0, i64 %1) !dbg !63 {
-entry:
-  %config = alloca ptr, align 8, !dbg !62
-  store ptr %0, ptr %config, align 8, !dbg !62
-  %kind = alloca i64, align 8, !dbg !62
-  store i64 %1, ptr %kind, align 8, !dbg !62
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !64
-  %config1 = load ptr, ptr %config, align 8, !dbg !64
-  %v.i64 = ptrtoint ptr %config1 to i64, !dbg !64
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !64
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !64
-  %path = load i64, ptr %field, align 8, !dbg !64
-  %field2 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !64
-  store i64 %path, ptr %field2, align 8, !dbg !64
-  %kind3 = load i64, ptr %kind, align 8, !dbg !64
-  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !64
-  store i64 %kind3, ptr %field4, align 8, !dbg !64
-  %config5 = load ptr, ptr %config, align 8, !dbg !64
-  %v.i646 = ptrtoint ptr %config5 to i64, !dbg !64
-  %s.ptr7 = inttoptr i64 %v.i646 to ptr, !dbg !64
-  %field8 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr7, i32 0, i32 2, !dbg !64
-  %backlog = load i64, ptr %field8, align 8, !dbg !64
-  %field9 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !64
-  store i64 %backlog, ptr %field9, align 8, !dbg !64
-  %config10 = load ptr, ptr %config, align 8, !dbg !64
-  %v.i6411 = ptrtoint ptr %config10 to i64, !dbg !64
-  %s.ptr12 = inttoptr i64 %v.i6411 to ptr, !dbg !64
-  %field13 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr12, i32 0, i32 3, !dbg !64
-  %buffer_size = load i64, ptr %field13, align 8, !dbg !64
-  %field14 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !64
-  store i64 %buffer_size, ptr %field14, align 8, !dbg !64
-  %config15 = load ptr, ptr %config, align 8, !dbg !64
-  %v.i6416 = ptrtoint ptr %config15 to i64, !dbg !64
-  %s.ptr17 = inttoptr i64 %v.i6416 to ptr, !dbg !64
-  %field18 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr17, i32 0, i32 4, !dbg !64
-  %blocking = load i64, ptr %field18, align 8, !dbg !64
-  %field19 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !64
-  store i64 %blocking, ptr %field19, align 8, !dbg !64
-  %config20 = load ptr, ptr %config, align 8, !dbg !64
-  %v.i6421 = ptrtoint ptr %config20 to i64, !dbg !64
-  %s.ptr22 = inttoptr i64 %v.i6421 to ptr, !dbg !64
-  %field23 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr22, i32 0, i32 5, !dbg !64
-  %timeout_ms = load i64, ptr %field23, align 8, !dbg !64
-  %field24 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 5, !dbg !64
-  store i64 %timeout_ms, ptr %field24, align 8, !dbg !64
-  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !64
-  %ret.ptr = inttoptr i64 %struct.i64 to ptr, !dbg !64
-  ret ptr %ret.ptr, !dbg !64
-}
-
-define ptr @unix_socket_new(ptr %0, i64 %1) !dbg !65 {
-entry:
-  %config = alloca ptr, align 8, !dbg !64
-  store ptr %0, ptr %config, align 8, !dbg !64
-  %id = alloca i64, align 8, !dbg !64
-  store i64 %1, ptr %id, align 8, !dbg !64
+  %path = alloca i64, align 8, !dbg !60
+  store i64 %0, ptr %path, align 8, !dbg !60
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !66
-  %config1 = load ptr, ptr %config, align 8, !dbg !66
-  %v.i64 = ptrtoint ptr %config1 to i64, !dbg !66
+  %path1 = load i64, ptr %path, align 8, !dbg !66, !tbaa !5
   %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !66
-  store i64 %v.i64, ptr %field, align 8, !dbg !66
-  %id2 = load i64, ptr %id, align 8, !dbg !66
-  %field3 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !66
-  store i64 %id2, ptr %field3, align 8, !dbg !66
-  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !66
-  store i64 0, ptr %field4, align 8, !dbg !66
-  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !66
-  store i64 0, ptr %field5, align 8, !dbg !66
-  %field6 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !66
-  store i64 0, ptr %field6, align 8, !dbg !66
-  %field7 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 5, !dbg !66
-  store i64 0, ptr %field7, align 8, !dbg !66
+  store i64 %path1, ptr %field, align 8, !dbg !66
+  %field2 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !66
+  store i64 0, ptr %field2, align 8, !dbg !66
+  %field3 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !66
+  store i64 128, ptr %field3, align 8, !dbg !66
+  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !66
+  store i64 8192, ptr %field4, align 8, !dbg !66
+  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !66
+  store i64 1, ptr %field5, align 8, !dbg !66
+  %field6 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 5, !dbg !66
+  store i64 10000, ptr %field6, align 8, !dbg !66
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !66
-  %ret.ptr = inttoptr i64 %struct.i64 to ptr, !dbg !66
-  ret ptr %ret.ptr, !dbg !66
+  ret i64 %struct.i64, !dbg !66
 }
 
-define i64 @unix_socket_state(ptr %0) !dbg !67 {
+define i64 @unix_socket_config_with_kind(i64 %0, i64 %1) !dbg !67 {
 entry:
-  %handle = alloca ptr, align 8, !dbg !66
-  store ptr %0, ptr %handle, align 8, !dbg !66
-  %handle1 = load ptr, ptr %handle, align 8, !dbg !68
-  %v.i64 = ptrtoint ptr %handle1 to i64, !dbg !68
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !68
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !68
-  %state = load i64, ptr %field, align 8, !dbg !68
-  ret i64 %state, !dbg !68
+  %config = alloca i64, align 8, !dbg !66
+  store i64 %0, ptr %config, align 8, !dbg !66
+  %kind = alloca i64, align 8, !dbg !66
+  store i64 %1, ptr %kind, align 8, !dbg !66
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !68
+  %config1 = load i64, ptr %config, align 8, !dbg !68, !tbaa !5
+  %s.ptr = inttoptr i64 %config1 to ptr, !dbg !68
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !68
+  %path = load i64, ptr %field, align 8, !dbg !68
+  %field2 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !68
+  store i64 %path, ptr %field2, align 8, !dbg !68
+  %kind3 = load i64, ptr %kind, align 8, !dbg !68, !tbaa !5
+  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !68
+  store i64 %kind3, ptr %field4, align 8, !dbg !68
+  %config5 = load i64, ptr %config, align 8, !dbg !68, !tbaa !5
+  %s.ptr6 = inttoptr i64 %config5 to ptr, !dbg !68
+  %field7 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr6, i32 0, i32 2, !dbg !68
+  %backlog = load i64, ptr %field7, align 8, !dbg !68
+  %field8 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !68
+  store i64 %backlog, ptr %field8, align 8, !dbg !68
+  %config9 = load i64, ptr %config, align 8, !dbg !68, !tbaa !5
+  %s.ptr10 = inttoptr i64 %config9 to ptr, !dbg !68
+  %field11 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr10, i32 0, i32 3, !dbg !68
+  %buffer_size = load i64, ptr %field11, align 8, !dbg !68
+  %field12 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !68
+  store i64 %buffer_size, ptr %field12, align 8, !dbg !68
+  %config13 = load i64, ptr %config, align 8, !dbg !68, !tbaa !5
+  %s.ptr14 = inttoptr i64 %config13 to ptr, !dbg !68
+  %field15 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr14, i32 0, i32 4, !dbg !68
+  %blocking = load i64, ptr %field15, align 8, !dbg !68
+  %field16 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !68
+  store i64 %blocking, ptr %field16, align 8, !dbg !68
+  %config17 = load i64, ptr %config, align 8, !dbg !68, !tbaa !5
+  %s.ptr18 = inttoptr i64 %config17 to ptr, !dbg !68
+  %field19 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr18, i32 0, i32 5, !dbg !68
+  %timeout_ms = load i64, ptr %field19, align 8, !dbg !68
+  %field20 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 5, !dbg !68
+  store i64 %timeout_ms, ptr %field20, align 8, !dbg !68
+  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !68
+  ret i64 %struct.i64, !dbg !68
 }
 
-define i64 @unix_socket_bind(ptr %0) !dbg !69 {
+define i64 @unix_socket_new(i64 %0, i64 %1) !dbg !69 {
 entry:
-  %handle = alloca ptr, align 8, !dbg !68
-  store ptr %0, ptr %handle, align 8, !dbg !68
-  %handle1 = load ptr, ptr %handle, align 8, !dbg !68
-  %v.i64 = ptrtoint ptr %handle1 to i64, !dbg !68
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !68
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !68
-  %state = load i64, ptr %field, align 8, !dbg !68
-  %match.res = alloca i64, align 8, !dbg !68
-  store i64 0, ptr %match.res, align 8, !dbg !68
-  %tag = and i64 %state, 255, !dbg !68
-  %match.cmp = icmp eq i64 %tag, 0, !dbg !68
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !68
+  %config = alloca i64, align 8, !dbg !68
+  store i64 %0, ptr %config, align 8, !dbg !68
+  %id = alloca i64, align 8, !dbg !68
+  store i64 %1, ptr %id, align 8, !dbg !68
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !70
+  %config1 = load i64, ptr %config, align 8, !dbg !70, !tbaa !5
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !70
+  store i64 %config1, ptr %field, align 8, !dbg !70
+  %id2 = load i64, ptr %id, align 8, !dbg !70, !tbaa !5
+  %field3 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !70
+  store i64 %id2, ptr %field3, align 8, !dbg !70
+  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !70
+  store i64 0, ptr %field4, align 8, !dbg !70
+  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !70
+  store i64 0, ptr %field5, align 8, !dbg !70
+  %field6 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !70
+  store i64 0, ptr %field6, align 8, !dbg !70
+  %field7 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 5, !dbg !70
+  store i64 0, ptr %field7, align 8, !dbg !70
+  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !70
+  ret i64 %struct.i64, !dbg !70
+}
+
+define i64 @unix_socket_state(i64 %0) !dbg !71 {
+entry:
+  %handle = alloca i64, align 8, !dbg !70
+  store i64 %0, ptr %handle, align 8, !dbg !70
+  %handle1 = load i64, ptr %handle, align 8, !dbg !72, !tbaa !5
+  %s.ptr = inttoptr i64 %handle1 to ptr, !dbg !72
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !72
+  %state = load i64, ptr %field, align 8, !dbg !72
+  ret i64 %state, !dbg !72
+}
+
+define i64 @unix_socket_bind(i64 %0) !dbg !73 {
+entry:
+  %handle = alloca i64, align 8, !dbg !72
+  store i64 %0, ptr %handle, align 8, !dbg !72
+  %handle1 = load i64, ptr %handle, align 8, !dbg !72, !tbaa !5
+  %s.ptr = inttoptr i64 %handle1 to ptr, !dbg !72
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !72
+  %state = load i64, ptr %field, align 8, !dbg !72
+  %match.res = alloca i64, align 8, !dbg !72
+  store i64 0, ptr %match.res, align 8, !dbg !72
+  %tag = and i64 %state, 255, !dbg !72
+  %match.cmp = icmp eq i64 %tag, 0, !dbg !72
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !72
 
 match.end:                                        ; No predecessors!
-  %match.val = load i64, ptr %match.res, align 8, !dbg !70
-  ret i64 %match.val, !dbg !70
+  %match.val = load i64, ptr %match.res, align 8, !dbg !74
+  ret i64 %match.val, !dbg !74
 
 match.arm:                                        ; preds = %entry
-  %handle2 = load ptr, ptr %handle, align 8, !dbg !71
-  %v.i643 = ptrtoint ptr %handle2 to i64, !dbg !71
-  %s.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !71
-  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 2, !dbg !71
-  store i64 1, ptr %field5, align 8, !dbg !71
-  ret i64 0, !dbg !72
+  %handle2 = load i64, ptr %handle, align 8, !dbg !75, !tbaa !5
+  %s.ptr3 = inttoptr i64 %handle2 to ptr, !dbg !75
+  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr3, i32 0, i32 2, !dbg !75
+  store i64 1, ptr %field4, align 8, !dbg !75
+  ret i64 0, !dbg !76
 
 match.next:                                       ; preds = %entry
-  br label %match.arm6, !dbg !72
+  br label %match.arm5, !dbg !76
 
-match.arm6:                                       ; preds = %match.next
-  ret i64 1, !dbg !70
+match.arm5:                                       ; preds = %match.next
+  ret i64 1, !dbg !74
 }
 
-define i64 @unix_socket_listen(ptr %0) !dbg !73 {
+define i64 @unix_socket_listen(i64 %0) !dbg !77 {
 entry:
-  %handle = alloca ptr, align 8, !dbg !70
-  store ptr %0, ptr %handle, align 8, !dbg !70
-  %handle1 = load ptr, ptr %handle, align 8, !dbg !70
-  %v.i64 = ptrtoint ptr %handle1 to i64, !dbg !70
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !70
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !70
-  %config = load i64, ptr %field, align 8, !dbg !70
-  %s.ptr2 = inttoptr i64 %config to ptr, !dbg !70
-  %field3 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr2, i32 0, i32 1, !dbg !70
-  %kind = load i64, ptr %field3, align 8, !dbg !70
-  %match.res = alloca i64, align 8, !dbg !70
-  store i64 0, ptr %match.res, align 8, !dbg !70
-  %tag = and i64 %kind, 255, !dbg !70
-  %match.cmp = icmp eq i64 %tag, 1, !dbg !70
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !70
+  %handle = alloca i64, align 8, !dbg !74
+  store i64 %0, ptr %handle, align 8, !dbg !74
+  %handle1 = load i64, ptr %handle, align 8, !dbg !74, !tbaa !5
+  %s.ptr = inttoptr i64 %handle1 to ptr, !dbg !74
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !74
+  %config = load i64, ptr %field, align 8, !dbg !74
+  %s.ptr2 = inttoptr i64 %config to ptr, !dbg !74
+  %field3 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr2, i32 0, i32 1, !dbg !74
+  %kind = load i64, ptr %field3, align 8, !dbg !74
+  %match.res = alloca i64, align 8, !dbg !74
+  store i64 0, ptr %match.res, align 8, !dbg !74
+  %tag = and i64 %kind, 255, !dbg !74
+  %match.cmp = icmp eq i64 %tag, 1, !dbg !74
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !74
 
 match.end:                                        ; preds = %match.arm4
-  %match.val = load i64, ptr %match.res, align 8, !dbg !74
-  %handle5 = load ptr, ptr %handle, align 8, !dbg !74
-  %v.i646 = ptrtoint ptr %handle5 to i64, !dbg !74
-  %s.ptr7 = inttoptr i64 %v.i646 to ptr, !dbg !74
-  %field8 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr7, i32 0, i32 2, !dbg !74
-  %state = load i64, ptr %field8, align 8, !dbg !74
-  %match.res9 = alloca i64, align 8, !dbg !74
-  store i64 0, ptr %match.res9, align 8, !dbg !74
-  %tag10 = and i64 %state, 255, !dbg !74
-  %match.cmp13 = icmp eq i64 %tag10, 1, !dbg !74
-  br i1 %match.cmp13, label %match.arm12, label %match.next14, !dbg !74
+  %match.val = load i64, ptr %match.res, align 8, !dbg !78
+  %handle5 = load i64, ptr %handle, align 8, !dbg !78, !tbaa !5
+  %s.ptr6 = inttoptr i64 %handle5 to ptr, !dbg !78
+  %field7 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr6, i32 0, i32 2, !dbg !78
+  %state = load i64, ptr %field7, align 8, !dbg !78
+  %match.res8 = alloca i64, align 8, !dbg !78
+  store i64 0, ptr %match.res8, align 8, !dbg !78
+  %tag9 = and i64 %state, 255, !dbg !78
+  %match.cmp12 = icmp eq i64 %tag9, 1, !dbg !78
+  br i1 %match.cmp12, label %match.arm11, label %match.next13, !dbg !78
 
 match.arm:                                        ; preds = %entry
-  ret i64 1, !dbg !74
+  ret i64 1, !dbg !78
 
 match.next:                                       ; preds = %entry
-  br label %match.arm4, !dbg !74
+  br label %match.arm4, !dbg !78
 
 match.arm4:                                       ; preds = %match.next
-  br label %match.end, !dbg !74
+  br label %match.end, !dbg !78
 
-match.end11:                                      ; No predecessors!
-  %match.val20 = load i64, ptr %match.res9, align 8, !dbg !75
-  ret i64 %match.val20, !dbg !75
+match.end10:                                      ; No predecessors!
+  %match.val18 = load i64, ptr %match.res8, align 8, !dbg !79
+  ret i64 %match.val18, !dbg !79
 
-match.arm12:                                      ; preds = %match.end
-  %handle15 = load ptr, ptr %handle, align 8, !dbg !76
-  %v.i6416 = ptrtoint ptr %handle15 to i64, !dbg !76
-  %s.ptr17 = inttoptr i64 %v.i6416 to ptr, !dbg !76
-  %field18 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr17, i32 0, i32 2, !dbg !76
-  store i64 2, ptr %field18, align 8, !dbg !76
-  ret i64 0, !dbg !77
+match.arm11:                                      ; preds = %match.end
+  %handle14 = load i64, ptr %handle, align 8, !dbg !80, !tbaa !5
+  %s.ptr15 = inttoptr i64 %handle14 to ptr, !dbg !80
+  %field16 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr15, i32 0, i32 2, !dbg !80
+  store i64 2, ptr %field16, align 8, !dbg !80
+  ret i64 0, !dbg !81
 
-match.next14:                                     ; preds = %match.end
-  br label %match.arm19, !dbg !77
+match.next13:                                     ; preds = %match.end
+  br label %match.arm17, !dbg !81
 
-match.arm19:                                      ; preds = %match.next14
-  ret i64 1, !dbg !75
-}
-
-define i64 @unix_socket_accept(ptr %0) !dbg !78 {
-entry:
-  %handle = alloca ptr, align 8, !dbg !75
-  store ptr %0, ptr %handle, align 8, !dbg !75
-  %handle1 = load ptr, ptr %handle, align 8, !dbg !75
-  %v.i64 = ptrtoint ptr %handle1 to i64, !dbg !75
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !75
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !75
-  %state = load i64, ptr %field, align 8, !dbg !75
-  %match.res = alloca i64, align 8, !dbg !75
-  store i64 0, ptr %match.res, align 8, !dbg !75
-  %tag = and i64 %state, 255, !dbg !75
-  %match.cmp = icmp eq i64 %tag, 2, !dbg !75
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !75
-
-match.end:                                        ; No predecessors!
-  %match.val = load i64, ptr %match.res, align 8, !dbg !79
-  ret i64 %match.val, !dbg !79
-
-match.arm:                                        ; preds = %entry
-  %handle2 = load ptr, ptr %handle, align 8, !dbg !80
-  %v.i643 = ptrtoint ptr %handle2 to i64, !dbg !80
-  %s.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !80
-  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 2, !dbg !80
-  store i64 3, ptr %field5, align 8, !dbg !80
-  %handle6 = load ptr, ptr %handle, align 8, !dbg !81
-  %v.i647 = ptrtoint ptr %handle6 to i64, !dbg !81
-  %s.ptr8 = inttoptr i64 %v.i647 to ptr, !dbg !81
-  %field9 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr8, i32 0, i32 3, !dbg !81
-  store i64 1, ptr %field9, align 8, !dbg !81
-  ret i64 0, !dbg !82
-
-match.next:                                       ; preds = %entry
-  br label %match.arm10, !dbg !82
-
-match.arm10:                                      ; preds = %match.next
+match.arm17:                                      ; preds = %match.next13
   ret i64 1, !dbg !79
 }
 
-define i64 @unix_socket_connect(ptr %0) !dbg !83 {
+define i64 @unix_socket_accept(i64 %0) !dbg !82 {
 entry:
-  %handle = alloca ptr, align 8, !dbg !79
-  store ptr %0, ptr %handle, align 8, !dbg !79
-  %handle1 = load ptr, ptr %handle, align 8, !dbg !79
-  %v.i64 = ptrtoint ptr %handle1 to i64, !dbg !79
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !79
+  %handle = alloca i64, align 8, !dbg !79
+  store i64 %0, ptr %handle, align 8, !dbg !79
+  %handle1 = load i64, ptr %handle, align 8, !dbg !79, !tbaa !5
+  %s.ptr = inttoptr i64 %handle1 to ptr, !dbg !79
   %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !79
   %state = load i64, ptr %field, align 8, !dbg !79
   %match.res = alloca i64, align 8, !dbg !79
   store i64 0, ptr %match.res, align 8, !dbg !79
   %tag = and i64 %state, 255, !dbg !79
-  %match.cmp = icmp eq i64 %tag, 0, !dbg !79
+  %match.cmp = icmp eq i64 %tag, 2, !dbg !79
   br i1 %match.cmp, label %match.arm, label %match.next, !dbg !79
 
 match.end:                                        ; No predecessors!
-  %match.val = load i64, ptr %match.res, align 8, !dbg !84
-  ret i64 %match.val, !dbg !84
+  %match.val = load i64, ptr %match.res, align 8, !dbg !83
+  ret i64 %match.val, !dbg !83
 
 match.arm:                                        ; preds = %entry
-  %handle2 = load ptr, ptr %handle, align 8, !dbg !85
-  %v.i643 = ptrtoint ptr %handle2 to i64, !dbg !85
-  %s.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !85
-  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 2, !dbg !85
-  store i64 3, ptr %field5, align 8, !dbg !85
-  %handle6 = load ptr, ptr %handle, align 8, !dbg !86
-  %v.i647 = ptrtoint ptr %handle6 to i64, !dbg !86
-  %s.ptr8 = inttoptr i64 %v.i647 to ptr, !dbg !86
-  %field9 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr8, i32 0, i32 3, !dbg !86
-  store i64 1, ptr %field9, align 8, !dbg !86
-  ret i64 0, !dbg !87
+  %handle2 = load i64, ptr %handle, align 8, !dbg !84, !tbaa !5
+  %s.ptr3 = inttoptr i64 %handle2 to ptr, !dbg !84
+  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr3, i32 0, i32 2, !dbg !84
+  store i64 3, ptr %field4, align 8, !dbg !84
+  %handle5 = load i64, ptr %handle, align 8, !dbg !85, !tbaa !5
+  %s.ptr6 = inttoptr i64 %handle5 to ptr, !dbg !85
+  %field7 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr6, i32 0, i32 3, !dbg !85
+  store i64 1, ptr %field7, align 8, !dbg !85
+  ret i64 0, !dbg !86
 
 match.next:                                       ; preds = %entry
-  %match.cmp11 = icmp eq i64 %tag, 1, !dbg !87
-  br i1 %match.cmp11, label %match.arm10, label %match.next12, !dbg !87
+  br label %match.arm8, !dbg !86
 
-match.arm10:                                      ; preds = %match.next
-  %handle13 = load ptr, ptr %handle, align 8, !dbg !88
-  %v.i6414 = ptrtoint ptr %handle13 to i64, !dbg !88
-  %s.ptr15 = inttoptr i64 %v.i6414 to ptr, !dbg !88
-  %field16 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr15, i32 0, i32 2, !dbg !88
-  store i64 3, ptr %field16, align 8, !dbg !88
-  %handle17 = load ptr, ptr %handle, align 8, !dbg !89
-  %v.i6418 = ptrtoint ptr %handle17 to i64, !dbg !89
-  %s.ptr19 = inttoptr i64 %v.i6418 to ptr, !dbg !89
-  %field20 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr19, i32 0, i32 3, !dbg !89
-  store i64 1, ptr %field20, align 8, !dbg !89
-  ret i64 0, !dbg !90
-
-match.next12:                                     ; preds = %match.next
-  %match.cmp22 = icmp eq i64 %tag, 3, !dbg !90
-  br i1 %match.cmp22, label %match.arm21, label %match.next23, !dbg !90
-
-match.arm21:                                      ; preds = %match.next12
-  ret i64 2, !dbg !91
-
-match.next23:                                     ; preds = %match.next12
-  br label %match.arm24, !dbg !91
-
-match.arm24:                                      ; preds = %match.next23
-  ret i64 1, !dbg !84
+match.arm8:                                       ; preds = %match.next
+  ret i64 1, !dbg !83
 }
 
-define i64 @unix_socket_close(ptr %0) !dbg !92 {
+define i64 @unix_socket_connect(i64 %0) !dbg !87 {
 entry:
-  %handle = alloca ptr, align 8, !dbg !84
-  store ptr %0, ptr %handle, align 8, !dbg !84
-  %handle1 = load ptr, ptr %handle, align 8, !dbg !84
-  %v.i64 = ptrtoint ptr %handle1 to i64, !dbg !84
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !84
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !84
-  %state = load i64, ptr %field, align 8, !dbg !84
-  %match.res = alloca i64, align 8, !dbg !84
-  store i64 0, ptr %match.res, align 8, !dbg !84
-  %tag = and i64 %state, 255, !dbg !84
-  %match.cmp = icmp eq i64 %tag, 4, !dbg !84
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !84
+  %handle = alloca i64, align 8, !dbg !83
+  store i64 %0, ptr %handle, align 8, !dbg !83
+  %handle1 = load i64, ptr %handle, align 8, !dbg !83, !tbaa !5
+  %s.ptr = inttoptr i64 %handle1 to ptr, !dbg !83
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !83
+  %state = load i64, ptr %field, align 8, !dbg !83
+  %match.res = alloca i64, align 8, !dbg !83
+  store i64 0, ptr %match.res, align 8, !dbg !83
+  %tag = and i64 %state, 255, !dbg !83
+  %match.cmp = icmp eq i64 %tag, 0, !dbg !83
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !83
 
 match.end:                                        ; No predecessors!
-  %match.val = load i64, ptr %match.res, align 8, !dbg !93
-  ret i64 %match.val, !dbg !93
+  %match.val = load i64, ptr %match.res, align 8, !dbg !88
+  ret i64 %match.val, !dbg !88
 
 match.arm:                                        ; preds = %entry
-  ret i64 3, !dbg !94
+  %handle2 = load i64, ptr %handle, align 8, !dbg !89, !tbaa !5
+  %s.ptr3 = inttoptr i64 %handle2 to ptr, !dbg !89
+  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr3, i32 0, i32 2, !dbg !89
+  store i64 3, ptr %field4, align 8, !dbg !89
+  %handle5 = load i64, ptr %handle, align 8, !dbg !90, !tbaa !5
+  %s.ptr6 = inttoptr i64 %handle5 to ptr, !dbg !90
+  %field7 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr6, i32 0, i32 3, !dbg !90
+  store i64 1, ptr %field7, align 8, !dbg !90
+  ret i64 0, !dbg !91
 
 match.next:                                       ; preds = %entry
-  br label %match.arm2, !dbg !94
+  %match.cmp9 = icmp eq i64 %tag, 1, !dbg !91
+  br i1 %match.cmp9, label %match.arm8, label %match.next10, !dbg !91
+
+match.arm8:                                       ; preds = %match.next
+  %handle11 = load i64, ptr %handle, align 8, !dbg !92, !tbaa !5
+  %s.ptr12 = inttoptr i64 %handle11 to ptr, !dbg !92
+  %field13 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr12, i32 0, i32 2, !dbg !92
+  store i64 3, ptr %field13, align 8, !dbg !92
+  %handle14 = load i64, ptr %handle, align 8, !dbg !93, !tbaa !5
+  %s.ptr15 = inttoptr i64 %handle14 to ptr, !dbg !93
+  %field16 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr15, i32 0, i32 3, !dbg !93
+  store i64 1, ptr %field16, align 8, !dbg !93
+  ret i64 0, !dbg !94
+
+match.next10:                                     ; preds = %match.next
+  %match.cmp18 = icmp eq i64 %tag, 3, !dbg !94
+  br i1 %match.cmp18, label %match.arm17, label %match.next19, !dbg !94
+
+match.arm17:                                      ; preds = %match.next10
+  ret i64 2, !dbg !95
+
+match.next19:                                     ; preds = %match.next10
+  br label %match.arm20, !dbg !95
+
+match.arm20:                                      ; preds = %match.next19
+  ret i64 1, !dbg !88
+}
+
+define i64 @unix_socket_close(i64 %0) !dbg !96 {
+entry:
+  %handle = alloca i64, align 8, !dbg !88
+  store i64 %0, ptr %handle, align 8, !dbg !88
+  %handle1 = load i64, ptr %handle, align 8, !dbg !88, !tbaa !5
+  %s.ptr = inttoptr i64 %handle1 to ptr, !dbg !88
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !88
+  %state = load i64, ptr %field, align 8, !dbg !88
+  %match.res = alloca i64, align 8, !dbg !88
+  store i64 0, ptr %match.res, align 8, !dbg !88
+  %tag = and i64 %state, 255, !dbg !88
+  %match.cmp = icmp eq i64 %tag, 4, !dbg !88
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !88
+
+match.end:                                        ; No predecessors!
+  %match.val = load i64, ptr %match.res, align 8, !dbg !97
+  ret i64 %match.val, !dbg !97
+
+match.arm:                                        ; preds = %entry
+  ret i64 3, !dbg !98
+
+match.next:                                       ; preds = %entry
+  br label %match.arm2, !dbg !98
 
 match.arm2:                                       ; preds = %match.next
-  %handle3 = load ptr, ptr %handle, align 8, !dbg !95
-  %v.i644 = ptrtoint ptr %handle3 to i64, !dbg !95
-  %s.ptr5 = inttoptr i64 %v.i644 to ptr, !dbg !95
-  %field6 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr5, i32 0, i32 2, !dbg !95
-  store i64 4, ptr %field6, align 8, !dbg !95
-  %handle7 = load ptr, ptr %handle, align 8, !dbg !96
-  %v.i648 = ptrtoint ptr %handle7 to i64, !dbg !96
-  %s.ptr9 = inttoptr i64 %v.i648 to ptr, !dbg !96
-  %field10 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr9, i32 0, i32 3, !dbg !96
-  store i64 0, ptr %field10, align 8, !dbg !96
-  ret i64 0, !dbg !93
+  %handle3 = load i64, ptr %handle, align 8, !dbg !99, !tbaa !5
+  %s.ptr4 = inttoptr i64 %handle3 to ptr, !dbg !99
+  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 2, !dbg !99
+  store i64 4, ptr %field5, align 8, !dbg !99
+  %handle6 = load i64, ptr %handle, align 8, !dbg !100, !tbaa !5
+  %s.ptr7 = inttoptr i64 %handle6 to ptr, !dbg !100
+  %field8 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64 }, ptr %s.ptr7, i32 0, i32 3, !dbg !100
+  store i64 0, ptr %field8, align 8, !dbg !100
+  ret i64 0, !dbg !97
 }
 
 define i64 @MessagePriority.Low() {
 entry:
-  ret i64 0, !dbg !93
+  ret i64 0, !dbg !97
 }
 
 define i64 @MessagePriority.Normal() {
 entry:
-  ret i64 1, !dbg !93
+  ret i64 1, !dbg !97
 }
 
 define i64 @MessagePriority.High() {
 entry:
-  ret i64 2, !dbg !93
+  ret i64 2, !dbg !97
 }
 
 define i64 @MessagePriority.Critical() {
 entry:
-  ret i64 3, !dbg !93
+  ret i64 3, !dbg !97
 }
 
-define ptr @message_priority_name(i64 %0) !dbg !97 {
+define i64 @message_priority_name(i64 %0) !dbg !101 {
 entry:
-  %p = alloca i64, align 8, !dbg !93
-  store i64 %0, ptr %p, align 8, !dbg !93
-  %p1 = load i64, ptr %p, align 8, !dbg !93
-  %match.res = alloca i64, align 8, !dbg !93
-  store i64 0, ptr %match.res, align 8, !dbg !93
-  %tag = and i64 %p1, 255, !dbg !93
-  %match.cmp = icmp eq i64 %tag, 0, !dbg !93
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !93
+  %p = alloca i64, align 8, !dbg !97
+  store i64 %0, ptr %p, align 8, !dbg !97
+  %p1 = load i64, ptr %p, align 8, !dbg !97, !tbaa !5
+  %match.res = alloca i64, align 8, !dbg !97
+  store i64 0, ptr %match.res, align 8, !dbg !97
+  %tag = and i64 %p1, 255, !dbg !97
+  %match.cmp = icmp eq i64 %tag, 0, !dbg !97
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !97
 
 match.end:                                        ; preds = %match.next7
-  %match.val = load i64, ptr %match.res, align 8, !dbg !98
-  %ret.ptr = inttoptr i64 %match.val to ptr, !dbg !98
-  ret ptr %ret.ptr, !dbg !98
+  %match.val = load i64, ptr %match.res, align 8, !dbg !102
+  ret i64 %match.val, !dbg !102
 
 match.arm:                                        ; preds = %entry
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.26, i32 0, i32 1) to i64) to ptr), !dbg !99
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.26, i32 0, i32 1) to i64), !dbg !103
 
 match.next:                                       ; preds = %entry
-  %match.cmp3 = icmp eq i64 %tag, 1, !dbg !99
-  br i1 %match.cmp3, label %match.arm2, label %match.next4, !dbg !99
+  %match.cmp3 = icmp eq i64 %tag, 1, !dbg !103
+  br i1 %match.cmp3, label %match.arm2, label %match.next4, !dbg !103
 
 match.arm2:                                       ; preds = %match.next
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.27, i32 0, i32 1) to i64) to ptr), !dbg !100
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.27, i32 0, i32 1) to i64), !dbg !104
 
 match.next4:                                      ; preds = %match.next
-  %match.cmp6 = icmp eq i64 %tag, 2, !dbg !100
-  br i1 %match.cmp6, label %match.arm5, label %match.next7, !dbg !100
+  %match.cmp6 = icmp eq i64 %tag, 2, !dbg !104
+  br i1 %match.cmp6, label %match.arm5, label %match.next7, !dbg !104
 
 match.arm5:                                       ; preds = %match.next4
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.28, i32 0, i32 1) to i64) to ptr), !dbg !101
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.28, i32 0, i32 1) to i64), !dbg !105
 
 match.next7:                                      ; preds = %match.next4
-  %match.cmp9 = icmp eq i64 %tag, 3, !dbg !101
-  br i1 %match.cmp9, label %match.arm8, label %match.end, !dbg !101
+  %match.cmp9 = icmp eq i64 %tag, 3, !dbg !105
+  br i1 %match.cmp9, label %match.arm8, label %match.end, !dbg !105
 
 match.arm8:                                       ; preds = %match.next7
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.29, i32 0, i32 1) to i64) to ptr), !dbg !98
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.29, i32 0, i32 1) to i64), !dbg !102
 }
 
-define i64 @MessageQueueConfig.__field_get_name(ptr %0) {
+define i64 @MessageQueueConfig.__field_get_name(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0, !dbg !98
-  %name = load i64, ptr %f.ptr, align 8, !dbg !98
-  ret i64 %name, !dbg !98
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !102
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !102
+  %name = load i64, ptr %f.ptr, align 8, !dbg !102
+  ret i64 %name, !dbg !102
 }
 
-define i64 @MessageQueueConfig.__field_set_name(ptr %0, i64 %1) {
+define i64 @MessageQueueConfig.__field_set_name(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0, !dbg !98
-  store i64 %1, ptr %f.ptr, align 8, !dbg !98
-  ret i64 0, !dbg !98
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !102
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !102
+  store i64 %1, ptr %f.ptr, align 8, !dbg !102
+  ret i64 0, !dbg !102
 }
 
-define i64 @MessageQueueConfig.__field_get_max_messages(ptr %0) {
+define i64 @MessageQueueConfig.__field_get_max_messages(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1, !dbg !98
-  %max_messages = load i64, ptr %f.ptr, align 8, !dbg !98
-  ret i64 %max_messages, !dbg !98
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !102
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !102
+  %max_messages = load i64, ptr %f.ptr, align 8, !dbg !102
+  ret i64 %max_messages, !dbg !102
 }
 
-define i64 @MessageQueueConfig.__field_set_max_messages(ptr %0, i64 %1) {
+define i64 @MessageQueueConfig.__field_set_max_messages(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1, !dbg !98
-  store i64 %1, ptr %f.ptr, align 8, !dbg !98
-  ret i64 0, !dbg !98
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !102
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !102
+  store i64 %1, ptr %f.ptr, align 8, !dbg !102
+  ret i64 0, !dbg !102
 }
 
-define i64 @MessageQueueConfig.__field_get_max_message_size(ptr %0) {
+define i64 @MessageQueueConfig.__field_get_max_message_size(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2, !dbg !98
-  %max_message_size = load i64, ptr %f.ptr, align 8, !dbg !98
-  ret i64 %max_message_size, !dbg !98
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !102
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !102
+  %max_message_size = load i64, ptr %f.ptr, align 8, !dbg !102
+  ret i64 %max_message_size, !dbg !102
 }
 
-define i64 @MessageQueueConfig.__field_set_max_message_size(ptr %0, i64 %1) {
+define i64 @MessageQueueConfig.__field_set_max_message_size(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2, !dbg !98
-  store i64 %1, ptr %f.ptr, align 8, !dbg !98
-  ret i64 0, !dbg !98
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !102
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !102
+  store i64 %1, ptr %f.ptr, align 8, !dbg !102
+  ret i64 0, !dbg !102
 }
 
-define i64 @MessageQueueConfig.__field_get_blocking(ptr %0) {
+define i64 @MessageQueueConfig.__field_get_blocking(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3, !dbg !98
-  %blocking = load i64, ptr %f.ptr, align 8, !dbg !98
-  ret i64 %blocking, !dbg !98
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !102
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !102
+  %blocking = load i64, ptr %f.ptr, align 8, !dbg !102
+  ret i64 %blocking, !dbg !102
 }
 
-define i64 @MessageQueueConfig.__field_set_blocking(ptr %0, i64 %1) {
+define i64 @MessageQueueConfig.__field_set_blocking(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3, !dbg !98
-  store i64 %1, ptr %f.ptr, align 8, !dbg !98
-  ret i64 0, !dbg !98
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !102
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !102
+  store i64 %1, ptr %f.ptr, align 8, !dbg !102
+  ret i64 0, !dbg !102
 }
 
-define i64 @MessageQueueConfig.__field_get_timeout_ms(ptr %0) {
+define i64 @MessageQueueConfig.__field_get_timeout_ms(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4, !dbg !98
-  %timeout_ms = load i64, ptr %f.ptr, align 8, !dbg !98
-  ret i64 %timeout_ms, !dbg !98
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !102
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 4, !dbg !102
+  %timeout_ms = load i64, ptr %f.ptr, align 8, !dbg !102
+  ret i64 %timeout_ms, !dbg !102
 }
 
-define i64 @MessageQueueConfig.__field_set_timeout_ms(ptr %0, i64 %1) {
+define i64 @MessageQueueConfig.__field_set_timeout_ms(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4, !dbg !98
-  store i64 %1, ptr %f.ptr, align 8, !dbg !98
-  ret i64 0, !dbg !98
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !102
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 4, !dbg !102
+  store i64 %1, ptr %f.ptr, align 8, !dbg !102
+  ret i64 0, !dbg !102
 }
 
-define i64 @MessageQueueHandle.__field_get_config(ptr %0) {
+define i64 @MessageQueueHandle.__field_get_config(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0, !dbg !98
-  %config = load i64, ptr %f.ptr, align 8, !dbg !98
-  ret i64 %config, !dbg !98
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !102
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !102
+  %config = load i64, ptr %f.ptr, align 8, !dbg !102
+  ret i64 %config, !dbg !102
 }
 
-define i64 @MessageQueueHandle.__field_set_config(ptr %0, i64 %1) {
+define i64 @MessageQueueHandle.__field_set_config(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0, !dbg !98
-  store i64 %1, ptr %f.ptr, align 8, !dbg !98
-  ret i64 0, !dbg !98
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !102
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !102
+  store i64 %1, ptr %f.ptr, align 8, !dbg !102
+  ret i64 0, !dbg !102
 }
 
-define i64 @MessageQueueHandle.__field_get_handle_id(ptr %0) {
+define i64 @MessageQueueHandle.__field_get_handle_id(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1, !dbg !98
-  %handle_id = load i64, ptr %f.ptr, align 8, !dbg !98
-  ret i64 %handle_id, !dbg !98
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !102
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !102
+  %handle_id = load i64, ptr %f.ptr, align 8, !dbg !102
+  ret i64 %handle_id, !dbg !102
 }
 
-define i64 @MessageQueueHandle.__field_set_handle_id(ptr %0, i64 %1) {
+define i64 @MessageQueueHandle.__field_set_handle_id(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1, !dbg !98
-  store i64 %1, ptr %f.ptr, align 8, !dbg !98
-  ret i64 0, !dbg !98
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !102
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !102
+  store i64 %1, ptr %f.ptr, align 8, !dbg !102
+  ret i64 0, !dbg !102
 }
 
-define i64 @MessageQueueHandle.__field_get_is_open(ptr %0) {
+define i64 @MessageQueueHandle.__field_get_is_open(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2, !dbg !98
-  %is_open = load i64, ptr %f.ptr, align 8, !dbg !98
-  ret i64 %is_open, !dbg !98
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !102
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !102
+  %is_open = load i64, ptr %f.ptr, align 8, !dbg !102
+  ret i64 %is_open, !dbg !102
 }
 
-define i64 @MessageQueueHandle.__field_set_is_open(ptr %0, i64 %1) {
+define i64 @MessageQueueHandle.__field_set_is_open(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2, !dbg !98
-  store i64 %1, ptr %f.ptr, align 8, !dbg !98
-  ret i64 0, !dbg !98
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !102
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !102
+  store i64 %1, ptr %f.ptr, align 8, !dbg !102
+  ret i64 0, !dbg !102
 }
 
-define i64 @MessageQueueHandle.__field_get_was_closed(ptr %0) {
+define i64 @MessageQueueHandle.__field_get_was_closed(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3, !dbg !98
-  %was_closed = load i64, ptr %f.ptr, align 8, !dbg !98
-  ret i64 %was_closed, !dbg !98
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !102
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !102
+  %was_closed = load i64, ptr %f.ptr, align 8, !dbg !102
+  ret i64 %was_closed, !dbg !102
 }
 
-define i64 @MessageQueueHandle.__field_set_was_closed(ptr %0, i64 %1) {
+define i64 @MessageQueueHandle.__field_set_was_closed(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3, !dbg !98
-  store i64 %1, ptr %f.ptr, align 8, !dbg !98
-  ret i64 0, !dbg !98
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !102
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !102
+  store i64 %1, ptr %f.ptr, align 8, !dbg !102
+  ret i64 0, !dbg !102
 }
 
-define i64 @MessageQueueHandle.__field_get_current_depth(ptr %0) {
+define i64 @MessageQueueHandle.__field_get_current_depth(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4, !dbg !98
-  %current_depth = load i64, ptr %f.ptr, align 8, !dbg !98
-  ret i64 %current_depth, !dbg !98
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !102
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 4, !dbg !102
+  %current_depth = load i64, ptr %f.ptr, align 8, !dbg !102
+  ret i64 %current_depth, !dbg !102
 }
 
-define i64 @MessageQueueHandle.__field_set_current_depth(ptr %0, i64 %1) {
+define i64 @MessageQueueHandle.__field_set_current_depth(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4, !dbg !98
-  store i64 %1, ptr %f.ptr, align 8, !dbg !98
-  ret i64 0, !dbg !98
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !102
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 4, !dbg !102
+  store i64 %1, ptr %f.ptr, align 8, !dbg !102
+  ret i64 0, !dbg !102
 }
 
-define i64 @MessageQueueHandle.__field_get_total_sent(ptr %0) {
+define i64 @MessageQueueHandle.__field_get_total_sent(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 5, !dbg !98
-  %total_sent = load i64, ptr %f.ptr, align 8, !dbg !98
-  ret i64 %total_sent, !dbg !98
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !102
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 5, !dbg !102
+  %total_sent = load i64, ptr %f.ptr, align 8, !dbg !102
+  ret i64 %total_sent, !dbg !102
 }
 
-define i64 @MessageQueueHandle.__field_set_total_sent(ptr %0, i64 %1) {
+define i64 @MessageQueueHandle.__field_set_total_sent(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 5, !dbg !98
-  store i64 %1, ptr %f.ptr, align 8, !dbg !98
-  ret i64 0, !dbg !98
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !102
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 5, !dbg !102
+  store i64 %1, ptr %f.ptr, align 8, !dbg !102
+  ret i64 0, !dbg !102
 }
 
-define i64 @MessageQueueHandle.__field_get_total_received(ptr %0) {
+define i64 @MessageQueueHandle.__field_get_total_received(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 6, !dbg !98
-  %total_received = load i64, ptr %f.ptr, align 8, !dbg !98
-  ret i64 %total_received, !dbg !98
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !102
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 6, !dbg !102
+  %total_received = load i64, ptr %f.ptr, align 8, !dbg !102
+  ret i64 %total_received, !dbg !102
 }
 
-define i64 @MessageQueueHandle.__field_set_total_received(ptr %0, i64 %1) {
+define i64 @MessageQueueHandle.__field_set_total_received(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 6, !dbg !98
-  store i64 %1, ptr %f.ptr, align 8, !dbg !98
-  ret i64 0, !dbg !98
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !102
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 6, !dbg !102
+  store i64 %1, ptr %f.ptr, align 8, !dbg !102
+  ret i64 0, !dbg !102
 }
 
-define ptr @message_queue_config_default(ptr %0) !dbg !102 {
+define i64 @message_queue_config_default(i64 %0) !dbg !106 {
 entry:
-  %name = alloca ptr, align 8, !dbg !98
-  store ptr %0, ptr %name, align 8, !dbg !98
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !103
-  %name1 = load ptr, ptr %name, align 8, !dbg !103
-  %v.i64 = ptrtoint ptr %name1 to i64, !dbg !103
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !103
-  store i64 %v.i64, ptr %field, align 8, !dbg !103
-  %field2 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !103
-  store i64 256, ptr %field2, align 8, !dbg !103
-  %field3 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !103
-  store i64 8192, ptr %field3, align 8, !dbg !103
-  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !103
-  store i64 1, ptr %field4, align 8, !dbg !103
-  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !103
-  store i64 5000, ptr %field5, align 8, !dbg !103
-  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !103
-  %ret.ptr = inttoptr i64 %struct.i64 to ptr, !dbg !103
-  ret ptr %ret.ptr, !dbg !103
-}
-
-define ptr @message_queue_config_with_max_messages(ptr %0, i64 %1) !dbg !104 {
-entry:
-  %config = alloca ptr, align 8, !dbg !103
-  store ptr %0, ptr %config, align 8, !dbg !103
-  %max_messages = alloca i64, align 8, !dbg !103
-  store i64 %1, ptr %max_messages, align 8, !dbg !103
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !105
-  %config1 = load ptr, ptr %config, align 8, !dbg !105
-  %v.i64 = ptrtoint ptr %config1 to i64, !dbg !105
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !105
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !105
-  %name = load i64, ptr %field, align 8, !dbg !105
-  %field2 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !105
-  store i64 %name, ptr %field2, align 8, !dbg !105
-  %max_messages3 = load i64, ptr %max_messages, align 8, !dbg !105
-  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !105
-  store i64 %max_messages3, ptr %field4, align 8, !dbg !105
-  %config5 = load ptr, ptr %config, align 8, !dbg !105
-  %v.i646 = ptrtoint ptr %config5 to i64, !dbg !105
-  %s.ptr7 = inttoptr i64 %v.i646 to ptr, !dbg !105
-  %field8 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr7, i32 0, i32 2, !dbg !105
-  %max_message_size = load i64, ptr %field8, align 8, !dbg !105
-  %field9 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !105
-  store i64 %max_message_size, ptr %field9, align 8, !dbg !105
-  %config10 = load ptr, ptr %config, align 8, !dbg !105
-  %v.i6411 = ptrtoint ptr %config10 to i64, !dbg !105
-  %s.ptr12 = inttoptr i64 %v.i6411 to ptr, !dbg !105
-  %field13 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr12, i32 0, i32 3, !dbg !105
-  %blocking = load i64, ptr %field13, align 8, !dbg !105
-  %field14 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !105
-  store i64 %blocking, ptr %field14, align 8, !dbg !105
-  %config15 = load ptr, ptr %config, align 8, !dbg !105
-  %v.i6416 = ptrtoint ptr %config15 to i64, !dbg !105
-  %s.ptr17 = inttoptr i64 %v.i6416 to ptr, !dbg !105
-  %field18 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr17, i32 0, i32 4, !dbg !105
-  %timeout_ms = load i64, ptr %field18, align 8, !dbg !105
-  %field19 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !105
-  store i64 %timeout_ms, ptr %field19, align 8, !dbg !105
-  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !105
-  %ret.ptr = inttoptr i64 %struct.i64 to ptr, !dbg !105
-  ret ptr %ret.ptr, !dbg !105
-}
-
-define ptr @message_queue_config_with_max_message_size(ptr %0, i64 %1) !dbg !106 {
-entry:
-  %config = alloca ptr, align 8, !dbg !105
-  store ptr %0, ptr %config, align 8, !dbg !105
-  %max_message_size = alloca i64, align 8, !dbg !105
-  store i64 %1, ptr %max_message_size, align 8, !dbg !105
+  %name = alloca i64, align 8, !dbg !102
+  store i64 %0, ptr %name, align 8, !dbg !102
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !107
-  %config1 = load ptr, ptr %config, align 8, !dbg !107
-  %v.i64 = ptrtoint ptr %config1 to i64, !dbg !107
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !107
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !107
-  %name = load i64, ptr %field, align 8, !dbg !107
-  %field2 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !107
-  store i64 %name, ptr %field2, align 8, !dbg !107
-  %config3 = load ptr, ptr %config, align 8, !dbg !107
-  %v.i644 = ptrtoint ptr %config3 to i64, !dbg !107
-  %s.ptr5 = inttoptr i64 %v.i644 to ptr, !dbg !107
-  %field6 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr5, i32 0, i32 1, !dbg !107
-  %max_messages = load i64, ptr %field6, align 8, !dbg !107
-  %field7 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !107
-  store i64 %max_messages, ptr %field7, align 8, !dbg !107
-  %max_message_size8 = load i64, ptr %max_message_size, align 8, !dbg !107
-  %field9 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !107
-  store i64 %max_message_size8, ptr %field9, align 8, !dbg !107
-  %config10 = load ptr, ptr %config, align 8, !dbg !107
-  %v.i6411 = ptrtoint ptr %config10 to i64, !dbg !107
-  %s.ptr12 = inttoptr i64 %v.i6411 to ptr, !dbg !107
-  %field13 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr12, i32 0, i32 3, !dbg !107
-  %blocking = load i64, ptr %field13, align 8, !dbg !107
-  %field14 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !107
-  store i64 %blocking, ptr %field14, align 8, !dbg !107
-  %config15 = load ptr, ptr %config, align 8, !dbg !107
-  %v.i6416 = ptrtoint ptr %config15 to i64, !dbg !107
-  %s.ptr17 = inttoptr i64 %v.i6416 to ptr, !dbg !107
-  %field18 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr17, i32 0, i32 4, !dbg !107
-  %timeout_ms = load i64, ptr %field18, align 8, !dbg !107
-  %field19 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !107
-  store i64 %timeout_ms, ptr %field19, align 8, !dbg !107
+  %name1 = load i64, ptr %name, align 8, !dbg !107, !tbaa !5
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !107
+  store i64 %name1, ptr %field, align 8, !dbg !107
+  %field2 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !107
+  store i64 256, ptr %field2, align 8, !dbg !107
+  %field3 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !107
+  store i64 8192, ptr %field3, align 8, !dbg !107
+  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !107
+  store i64 1, ptr %field4, align 8, !dbg !107
+  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !107
+  store i64 5000, ptr %field5, align 8, !dbg !107
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !107
-  %ret.ptr = inttoptr i64 %struct.i64 to ptr, !dbg !107
-  ret ptr %ret.ptr, !dbg !107
+  ret i64 %struct.i64, !dbg !107
 }
 
-define ptr @message_queue_new(ptr %0, i64 %1) !dbg !108 {
+define i64 @message_queue_config_with_max_messages(i64 %0, i64 %1) !dbg !108 {
 entry:
-  %config = alloca ptr, align 8, !dbg !107
-  store ptr %0, ptr %config, align 8, !dbg !107
-  %id = alloca i64, align 8, !dbg !107
-  store i64 %1, ptr %id, align 8, !dbg !107
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !109
-  %config1 = load ptr, ptr %config, align 8, !dbg !109
-  %v.i64 = ptrtoint ptr %config1 to i64, !dbg !109
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !109
-  store i64 %v.i64, ptr %field, align 8, !dbg !109
-  %id2 = load i64, ptr %id, align 8, !dbg !109
-  %field3 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !109
-  store i64 %id2, ptr %field3, align 8, !dbg !109
-  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !109
-  store i64 0, ptr %field4, align 8, !dbg !109
-  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !109
-  store i64 0, ptr %field5, align 8, !dbg !109
-  %field6 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !109
-  store i64 0, ptr %field6, align 8, !dbg !109
-  %field7 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 5, !dbg !109
-  store i64 0, ptr %field7, align 8, !dbg !109
-  %field8 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 6, !dbg !109
-  store i64 0, ptr %field8, align 8, !dbg !109
+  %config = alloca i64, align 8, !dbg !107
+  store i64 %0, ptr %config, align 8, !dbg !107
+  %max_messages = alloca i64, align 8, !dbg !107
+  store i64 %1, ptr %max_messages, align 8, !dbg !107
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !109
+  %config1 = load i64, ptr %config, align 8, !dbg !109, !tbaa !5
+  %s.ptr = inttoptr i64 %config1 to ptr, !dbg !109
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !109
+  %name = load i64, ptr %field, align 8, !dbg !109
+  %field2 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !109
+  store i64 %name, ptr %field2, align 8, !dbg !109
+  %max_messages3 = load i64, ptr %max_messages, align 8, !dbg !109, !tbaa !5
+  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !109
+  store i64 %max_messages3, ptr %field4, align 8, !dbg !109
+  %config5 = load i64, ptr %config, align 8, !dbg !109, !tbaa !5
+  %s.ptr6 = inttoptr i64 %config5 to ptr, !dbg !109
+  %field7 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr6, i32 0, i32 2, !dbg !109
+  %max_message_size = load i64, ptr %field7, align 8, !dbg !109
+  %field8 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !109
+  store i64 %max_message_size, ptr %field8, align 8, !dbg !109
+  %config9 = load i64, ptr %config, align 8, !dbg !109, !tbaa !5
+  %s.ptr10 = inttoptr i64 %config9 to ptr, !dbg !109
+  %field11 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr10, i32 0, i32 3, !dbg !109
+  %blocking = load i64, ptr %field11, align 8, !dbg !109
+  %field12 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !109
+  store i64 %blocking, ptr %field12, align 8, !dbg !109
+  %config13 = load i64, ptr %config, align 8, !dbg !109, !tbaa !5
+  %s.ptr14 = inttoptr i64 %config13 to ptr, !dbg !109
+  %field15 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr14, i32 0, i32 4, !dbg !109
+  %timeout_ms = load i64, ptr %field15, align 8, !dbg !109
+  %field16 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !109
+  store i64 %timeout_ms, ptr %field16, align 8, !dbg !109
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !109
-  %ret.ptr = inttoptr i64 %struct.i64 to ptr, !dbg !109
-  ret ptr %ret.ptr, !dbg !109
+  ret i64 %struct.i64, !dbg !109
 }
 
-define i1 @message_queue_is_open(ptr %0) !dbg !110 {
+define i64 @message_queue_config_with_max_message_size(i64 %0, i64 %1) !dbg !110 {
 entry:
-  %handle = alloca ptr, align 8, !dbg !109
-  store ptr %0, ptr %handle, align 8, !dbg !109
-  %handle1 = load ptr, ptr %handle, align 8, !dbg !111
-  %v.i64 = ptrtoint ptr %handle1 to i64, !dbg !111
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !111
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !111
-  %is_open = load i64, ptr %field, align 8, !dbg !111
-  %r.i1 = trunc i64 %is_open to i1, !dbg !111
-  ret i1 %r.i1, !dbg !111
+  %config = alloca i64, align 8, !dbg !109
+  store i64 %0, ptr %config, align 8, !dbg !109
+  %max_message_size = alloca i64, align 8, !dbg !109
+  store i64 %1, ptr %max_message_size, align 8, !dbg !109
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !111
+  %config1 = load i64, ptr %config, align 8, !dbg !111, !tbaa !5
+  %s.ptr = inttoptr i64 %config1 to ptr, !dbg !111
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !111
+  %name = load i64, ptr %field, align 8, !dbg !111
+  %field2 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !111
+  store i64 %name, ptr %field2, align 8, !dbg !111
+  %config3 = load i64, ptr %config, align 8, !dbg !111, !tbaa !5
+  %s.ptr4 = inttoptr i64 %config3 to ptr, !dbg !111
+  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 1, !dbg !111
+  %max_messages = load i64, ptr %field5, align 8, !dbg !111
+  %field6 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !111
+  store i64 %max_messages, ptr %field6, align 8, !dbg !111
+  %max_message_size7 = load i64, ptr %max_message_size, align 8, !dbg !111, !tbaa !5
+  %field8 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !111
+  store i64 %max_message_size7, ptr %field8, align 8, !dbg !111
+  %config9 = load i64, ptr %config, align 8, !dbg !111, !tbaa !5
+  %s.ptr10 = inttoptr i64 %config9 to ptr, !dbg !111
+  %field11 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr10, i32 0, i32 3, !dbg !111
+  %blocking = load i64, ptr %field11, align 8, !dbg !111
+  %field12 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !111
+  store i64 %blocking, ptr %field12, align 8, !dbg !111
+  %config13 = load i64, ptr %config, align 8, !dbg !111, !tbaa !5
+  %s.ptr14 = inttoptr i64 %config13 to ptr, !dbg !111
+  %field15 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr14, i32 0, i32 4, !dbg !111
+  %timeout_ms = load i64, ptr %field15, align 8, !dbg !111
+  %field16 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !111
+  store i64 %timeout_ms, ptr %field16, align 8, !dbg !111
+  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !111
+  ret i64 %struct.i64, !dbg !111
 }
 
-define i1 @message_queue_was_closed(ptr %0) !dbg !112 {
+define i64 @message_queue_new(i64 %0, i64 %1) !dbg !112 {
 entry:
-  %handle = alloca ptr, align 8, !dbg !111
-  store ptr %0, ptr %handle, align 8, !dbg !111
-  %handle1 = load ptr, ptr %handle, align 8, !dbg !113
-  %v.i64 = ptrtoint ptr %handle1 to i64, !dbg !113
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !113
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !113
-  %was_closed = load i64, ptr %field, align 8, !dbg !113
-  %r.i1 = trunc i64 %was_closed to i1, !dbg !113
-  ret i1 %r.i1, !dbg !113
+  %config = alloca i64, align 8, !dbg !111
+  store i64 %0, ptr %config, align 8, !dbg !111
+  %id = alloca i64, align 8, !dbg !111
+  store i64 %1, ptr %id, align 8, !dbg !111
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !113
+  %config1 = load i64, ptr %config, align 8, !dbg !113, !tbaa !5
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !113
+  store i64 %config1, ptr %field, align 8, !dbg !113
+  %id2 = load i64, ptr %id, align 8, !dbg !113, !tbaa !5
+  %field3 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !113
+  store i64 %id2, ptr %field3, align 8, !dbg !113
+  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !113
+  store i64 0, ptr %field4, align 8, !dbg !113
+  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !113
+  store i64 0, ptr %field5, align 8, !dbg !113
+  %field6 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !113
+  store i64 0, ptr %field6, align 8, !dbg !113
+  %field7 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 5, !dbg !113
+  store i64 0, ptr %field7, align 8, !dbg !113
+  %field8 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 6, !dbg !113
+  store i64 0, ptr %field8, align 8, !dbg !113
+  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !113
+  ret i64 %struct.i64, !dbg !113
 }
 
-define i64 @message_queue_open(ptr %0) !dbg !114 {
+define i64 @message_queue_is_open(i64 %0) !dbg !114 {
 entry:
-  %handle = alloca ptr, align 8, !dbg !113
-  store ptr %0, ptr %handle, align 8, !dbg !113
-  %handle1 = load ptr, ptr %handle, align 8, !dbg !113
-  %v.i64 = ptrtoint ptr %handle1 to i64, !dbg !113
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !113
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !113
-  %is_open = load i64, ptr %field, align 8, !dbg !113
-  %cond = trunc i64 %is_open to i1, !dbg !113
-  br i1 %cond, label %then, label %else, !dbg !113
+  %handle = alloca i64, align 8, !dbg !113
+  store i64 %0, ptr %handle, align 8, !dbg !113
+  %handle1 = load i64, ptr %handle, align 8, !dbg !115, !tbaa !5
+  %s.ptr = inttoptr i64 %handle1 to ptr, !dbg !115
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !115
+  %is_open = load i64, ptr %field, align 8, !dbg !115
+  ret i64 %is_open, !dbg !115
+}
+
+define i64 @message_queue_was_closed(i64 %0) !dbg !116 {
+entry:
+  %handle = alloca i64, align 8, !dbg !115
+  store i64 %0, ptr %handle, align 8, !dbg !115
+  %handle1 = load i64, ptr %handle, align 8, !dbg !117, !tbaa !5
+  %s.ptr = inttoptr i64 %handle1 to ptr, !dbg !117
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !117
+  %was_closed = load i64, ptr %field, align 8, !dbg !117
+  ret i64 %was_closed, !dbg !117
+}
+
+define i64 @message_queue_open(i64 %0) !dbg !118 {
+entry:
+  %handle = alloca i64, align 8, !dbg !117
+  store i64 %0, ptr %handle, align 8, !dbg !117
+  %handle1 = load i64, ptr %handle, align 8, !dbg !117, !tbaa !5
+  %s.ptr = inttoptr i64 %handle1 to ptr, !dbg !117
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !117
+  %is_open = load i64, ptr %field, align 8, !dbg !117
+  %cond = trunc i64 %is_open to i1, !dbg !117
+  br i1 %cond, label %then, label %else, !dbg !117
 
 then:                                             ; preds = %entry
-  ret i64 2, !dbg !115
+  ret i64 2, !dbg !119
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !115
+  br label %merge, !dbg !119
 
 merge:                                            ; preds = %else
-  %handle2 = load ptr, ptr %handle, align 8, !dbg !115
-  %v.i643 = ptrtoint ptr %handle2 to i64, !dbg !115
-  %s.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !115
-  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 3, !dbg !115
-  %was_closed = load i64, ptr %field5, align 8, !dbg !115
-  %cond6 = trunc i64 %was_closed to i1, !dbg !115
-  br i1 %cond6, label %then7, label %else8, !dbg !115
+  %handle2 = load i64, ptr %handle, align 8, !dbg !119, !tbaa !5
+  %s.ptr3 = inttoptr i64 %handle2 to ptr, !dbg !119
+  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr3, i32 0, i32 3, !dbg !119
+  %was_closed = load i64, ptr %field4, align 8, !dbg !119
+  %cond5 = trunc i64 %was_closed to i1, !dbg !119
+  br i1 %cond5, label %then6, label %else7, !dbg !119
 
-then7:                                            ; preds = %merge
-  ret i64 3, !dbg !116
-
-else8:                                            ; preds = %merge
-  br label %merge9, !dbg !116
-
-merge9:                                           ; preds = %else8
-  %handle10 = load ptr, ptr %handle, align 8, !dbg !117
-  %v.i6411 = ptrtoint ptr %handle10 to i64, !dbg !117
-  %s.ptr12 = inttoptr i64 %v.i6411 to ptr, !dbg !117
-  %field13 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr12, i32 0, i32 2, !dbg !117
-  store i64 1, ptr %field13, align 8, !dbg !117
-  ret i64 0, !dbg !118
-}
-
-define i64 @message_queue_close(ptr %0) !dbg !119 {
-entry:
-  %handle = alloca ptr, align 8, !dbg !118
-  store ptr %0, ptr %handle, align 8, !dbg !118
-  %handle1 = load ptr, ptr %handle, align 8, !dbg !118
-  %v.i64 = ptrtoint ptr %handle1 to i64, !dbg !118
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !118
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !118
-  %is_open = load i64, ptr %field, align 8, !dbg !118
-  %not.cmp = icmp eq i64 %is_open, 0, !dbg !118
-  %not = zext i1 %not.cmp to i64, !dbg !118
-  %cond = trunc i64 %not to i1, !dbg !118
-  br i1 %cond, label %then, label %else, !dbg !118
-
-then:                                             ; preds = %entry
+then6:                                            ; preds = %merge
   ret i64 3, !dbg !120
 
-else:                                             ; preds = %entry
-  br label %merge, !dbg !120
+else7:                                            ; preds = %merge
+  br label %merge8, !dbg !120
 
-merge:                                            ; preds = %else
-  %handle2 = load ptr, ptr %handle, align 8, !dbg !121
-  %v.i643 = ptrtoint ptr %handle2 to i64, !dbg !121
-  %s.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !121
-  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 2, !dbg !121
-  store i64 0, ptr %field5, align 8, !dbg !121
-  %handle6 = load ptr, ptr %handle, align 8, !dbg !122
-  %v.i647 = ptrtoint ptr %handle6 to i64, !dbg !122
-  %s.ptr8 = inttoptr i64 %v.i647 to ptr, !dbg !122
-  %field9 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr8, i32 0, i32 3, !dbg !122
-  store i64 1, ptr %field9, align 8, !dbg !122
-  ret i64 0, !dbg !123
+merge8:                                           ; preds = %else7
+  %handle9 = load i64, ptr %handle, align 8, !dbg !121, !tbaa !5
+  %s.ptr10 = inttoptr i64 %handle9 to ptr, !dbg !121
+  %field11 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr10, i32 0, i32 2, !dbg !121
+  store i64 1, ptr %field11, align 8, !dbg !121
+  ret i64 0, !dbg !122
 }
 
-define i64 @message_queue_validate(ptr %0) !dbg !124 {
+define i64 @message_queue_close(i64 %0) !dbg !123 {
 entry:
-  %config = alloca ptr, align 8, !dbg !123
-  store ptr %0, ptr %config, align 8, !dbg !123
-  %config1 = load ptr, ptr %config, align 8, !dbg !123
-  %v.i64 = ptrtoint ptr %config1 to i64, !dbg !123
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !123
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !123
-  %name = load i64, ptr %field, align 8, !dbg !123
-  %streq = call i64 @str_eq(i64 %name, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.30, i32 0, i32 1) to i64)), !dbg !123
-  %cond = trunc i64 %streq to i1, !dbg !123
-  br i1 %cond, label %then, label %else, !dbg !123
+  %handle = alloca i64, align 8, !dbg !122
+  store i64 %0, ptr %handle, align 8, !dbg !122
+  %handle1 = load i64, ptr %handle, align 8, !dbg !122, !tbaa !5
+  %s.ptr = inttoptr i64 %handle1 to ptr, !dbg !122
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !122
+  %is_open = load i64, ptr %field, align 8, !dbg !122
+  %not.cmp = icmp eq i64 %is_open, 0, !dbg !122
+  %not = zext i1 %not.cmp to i64, !dbg !122
+  %cond = trunc i64 %not to i1, !dbg !122
+  br i1 %cond, label %then, label %else, !dbg !122
 
 then:                                             ; preds = %entry
-  ret i64 5, !dbg !125
+  ret i64 3, !dbg !124
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !125
+  br label %merge, !dbg !124
 
 merge:                                            ; preds = %else
-  %config2 = load ptr, ptr %config, align 8, !dbg !125
-  %v.i643 = ptrtoint ptr %config2 to i64, !dbg !125
-  %s.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !125
-  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 1, !dbg !125
-  %max_messages = load i64, ptr %field5, align 8, !dbg !125
-  %eq = icmp eq i64 %max_messages, 0, !dbg !125
-  %eq.i64 = zext i1 %eq to i64, !dbg !125
-  %cond6 = trunc i64 %eq.i64 to i1, !dbg !125
-  br i1 %cond6, label %then7, label %else8, !dbg !125
+  %handle2 = load i64, ptr %handle, align 8, !dbg !125, !tbaa !5
+  %s.ptr3 = inttoptr i64 %handle2 to ptr, !dbg !125
+  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr3, i32 0, i32 2, !dbg !125
+  store i64 0, ptr %field4, align 8, !dbg !125
+  %handle5 = load i64, ptr %handle, align 8, !dbg !126, !tbaa !5
+  %s.ptr6 = inttoptr i64 %handle5 to ptr, !dbg !126
+  %field7 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr6, i32 0, i32 3, !dbg !126
+  store i64 1, ptr %field7, align 8, !dbg !126
+  ret i64 0, !dbg !127
+}
 
-then7:                                            ; preds = %merge
-  ret i64 5, !dbg !126
+define i64 @message_queue_validate(i64 %0) !dbg !128 {
+entry:
+  %config = alloca i64, align 8, !dbg !127
+  store i64 %0, ptr %config, align 8, !dbg !127
+  %config1 = load i64, ptr %config, align 8, !dbg !127, !tbaa !5
+  %s.ptr = inttoptr i64 %config1 to ptr, !dbg !127
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !127
+  %name = load i64, ptr %field, align 8, !dbg !127
+  %streq = call i64 @str_eq(i64 %name, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.30, i32 0, i32 1) to i64)), !dbg !127
+  %cond = trunc i64 %streq to i1, !dbg !127
+  br i1 %cond, label %then, label %else, !dbg !127
 
-else8:                                            ; preds = %merge
-  br label %merge9, !dbg !126
+then:                                             ; preds = %entry
+  ret i64 5, !dbg !129
 
-merge9:                                           ; preds = %else8
-  %config10 = load ptr, ptr %config, align 8, !dbg !126
-  %v.i6411 = ptrtoint ptr %config10 to i64, !dbg !126
-  %s.ptr12 = inttoptr i64 %v.i6411 to ptr, !dbg !126
-  %field13 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr12, i32 0, i32 2, !dbg !126
-  %max_message_size = load i64, ptr %field13, align 8, !dbg !126
-  %eq14 = icmp eq i64 %max_message_size, 0, !dbg !126
-  %eq.i6415 = zext i1 %eq14 to i64, !dbg !126
-  %cond16 = trunc i64 %eq.i6415 to i1, !dbg !126
-  br i1 %cond16, label %then17, label %else18, !dbg !126
+else:                                             ; preds = %entry
+  br label %merge, !dbg !129
 
-then17:                                           ; preds = %merge9
-  ret i64 7, !dbg !127
+merge:                                            ; preds = %else
+  %config2 = load i64, ptr %config, align 8, !dbg !129, !tbaa !5
+  %s.ptr3 = inttoptr i64 %config2 to ptr, !dbg !129
+  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr3, i32 0, i32 1, !dbg !129
+  %max_messages = load i64, ptr %field4, align 8, !dbg !129
+  %eq = icmp eq i64 %max_messages, 0, !dbg !129
+  %eq.i64 = zext i1 %eq to i64, !dbg !129
+  %cond5 = trunc i64 %eq.i64 to i1, !dbg !129
+  br i1 %cond5, label %then6, label %else7, !dbg !129
 
-else18:                                           ; preds = %merge9
-  br label %merge19, !dbg !127
+then6:                                            ; preds = %merge
+  ret i64 5, !dbg !130
 
-merge19:                                          ; preds = %else18
-  ret i64 0, !dbg !128
+else7:                                            ; preds = %merge
+  br label %merge8, !dbg !130
+
+merge8:                                           ; preds = %else7
+  %config9 = load i64, ptr %config, align 8, !dbg !130, !tbaa !5
+  %s.ptr10 = inttoptr i64 %config9 to ptr, !dbg !130
+  %field11 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr10, i32 0, i32 2, !dbg !130
+  %max_message_size = load i64, ptr %field11, align 8, !dbg !130
+  %eq12 = icmp eq i64 %max_message_size, 0, !dbg !130
+  %eq.i6413 = zext i1 %eq12 to i64, !dbg !130
+  %cond14 = trunc i64 %eq.i6413 to i1, !dbg !130
+  br i1 %cond14, label %then15, label %else16, !dbg !130
+
+then15:                                           ; preds = %merge8
+  ret i64 7, !dbg !131
+
+else16:                                           ; preds = %merge8
+  br label %merge17, !dbg !131
+
+merge17:                                          ; preds = %else16
+  ret i64 0, !dbg !132
 }
 
 define i64 @SignalKind.Interrupt() {
 entry:
-  ret i64 0, !dbg !128
+  ret i64 0, !dbg !132
 }
 
 define i64 @SignalKind.Terminate() {
 entry:
-  ret i64 1, !dbg !128
+  ret i64 1, !dbg !132
 }
 
 define i64 @SignalKind.UserDefined1() {
 entry:
-  ret i64 2, !dbg !128
+  ret i64 2, !dbg !132
 }
 
 define i64 @SignalKind.UserDefined2() {
 entry:
-  ret i64 3, !dbg !128
+  ret i64 3, !dbg !132
 }
 
 define i64 @SignalKind.Child() {
 entry:
-  ret i64 4, !dbg !128
+  ret i64 4, !dbg !132
 }
 
 define i64 @SignalKind.Alarm() {
 entry:
-  ret i64 5, !dbg !128
+  ret i64 5, !dbg !132
 }
 
 define i64 @SignalKind.Hangup() {
 entry:
-  ret i64 6, !dbg !128
+  ret i64 6, !dbg !132
 }
 
 define i64 @SignalKind.Pipe() {
 entry:
-  ret i64 7, !dbg !128
+  ret i64 7, !dbg !132
 }
 
-define ptr @signal_kind_name(i64 %0) !dbg !129 {
+define i64 @signal_kind_name(i64 %0) !dbg !133 {
 entry:
-  %kind = alloca i64, align 8, !dbg !128
-  store i64 %0, ptr %kind, align 8, !dbg !128
-  %kind1 = load i64, ptr %kind, align 8, !dbg !128
-  %match.res = alloca i64, align 8, !dbg !128
-  store i64 0, ptr %match.res, align 8, !dbg !128
-  %tag = and i64 %kind1, 255, !dbg !128
-  %match.cmp = icmp eq i64 %tag, 0, !dbg !128
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !128
+  %kind = alloca i64, align 8, !dbg !132
+  store i64 %0, ptr %kind, align 8, !dbg !132
+  %kind1 = load i64, ptr %kind, align 8, !dbg !132, !tbaa !5
+  %match.res = alloca i64, align 8, !dbg !132
+  store i64 0, ptr %match.res, align 8, !dbg !132
+  %tag = and i64 %kind1, 255, !dbg !132
+  %match.cmp = icmp eq i64 %tag, 0, !dbg !132
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !132
 
 match.end:                                        ; preds = %match.next19
-  %match.val = load i64, ptr %match.res, align 8, !dbg !130
-  %ret.ptr = inttoptr i64 %match.val to ptr, !dbg !130
-  ret ptr %ret.ptr, !dbg !130
+  %match.val = load i64, ptr %match.res, align 8, !dbg !134
+  ret i64 %match.val, !dbg !134
 
 match.arm:                                        ; preds = %entry
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.31, i32 0, i32 1) to i64) to ptr), !dbg !131
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.31, i32 0, i32 1) to i64), !dbg !135
 
 match.next:                                       ; preds = %entry
-  %match.cmp3 = icmp eq i64 %tag, 1, !dbg !131
-  br i1 %match.cmp3, label %match.arm2, label %match.next4, !dbg !131
+  %match.cmp3 = icmp eq i64 %tag, 1, !dbg !135
+  br i1 %match.cmp3, label %match.arm2, label %match.next4, !dbg !135
 
 match.arm2:                                       ; preds = %match.next
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.32, i32 0, i32 1) to i64) to ptr), !dbg !132
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.32, i32 0, i32 1) to i64), !dbg !136
 
 match.next4:                                      ; preds = %match.next
-  %match.cmp6 = icmp eq i64 %tag, 2, !dbg !132
-  br i1 %match.cmp6, label %match.arm5, label %match.next7, !dbg !132
+  %match.cmp6 = icmp eq i64 %tag, 2, !dbg !136
+  br i1 %match.cmp6, label %match.arm5, label %match.next7, !dbg !136
 
 match.arm5:                                       ; preds = %match.next4
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.33, i32 0, i32 1) to i64) to ptr), !dbg !133
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.33, i32 0, i32 1) to i64), !dbg !137
 
 match.next7:                                      ; preds = %match.next4
-  %match.cmp9 = icmp eq i64 %tag, 3, !dbg !133
-  br i1 %match.cmp9, label %match.arm8, label %match.next10, !dbg !133
+  %match.cmp9 = icmp eq i64 %tag, 3, !dbg !137
+  br i1 %match.cmp9, label %match.arm8, label %match.next10, !dbg !137
 
 match.arm8:                                       ; preds = %match.next7
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.34, i32 0, i32 1) to i64) to ptr), !dbg !134
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.34, i32 0, i32 1) to i64), !dbg !138
 
 match.next10:                                     ; preds = %match.next7
-  %match.cmp12 = icmp eq i64 %tag, 4, !dbg !134
-  br i1 %match.cmp12, label %match.arm11, label %match.next13, !dbg !134
+  %match.cmp12 = icmp eq i64 %tag, 4, !dbg !138
+  br i1 %match.cmp12, label %match.arm11, label %match.next13, !dbg !138
 
 match.arm11:                                      ; preds = %match.next10
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.35, i32 0, i32 1) to i64) to ptr), !dbg !135
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.35, i32 0, i32 1) to i64), !dbg !139
 
 match.next13:                                     ; preds = %match.next10
-  %match.cmp15 = icmp eq i64 %tag, 5, !dbg !135
-  br i1 %match.cmp15, label %match.arm14, label %match.next16, !dbg !135
+  %match.cmp15 = icmp eq i64 %tag, 5, !dbg !139
+  br i1 %match.cmp15, label %match.arm14, label %match.next16, !dbg !139
 
 match.arm14:                                      ; preds = %match.next13
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.36, i32 0, i32 1) to i64) to ptr), !dbg !136
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.36, i32 0, i32 1) to i64), !dbg !140
 
 match.next16:                                     ; preds = %match.next13
-  %match.cmp18 = icmp eq i64 %tag, 6, !dbg !136
-  br i1 %match.cmp18, label %match.arm17, label %match.next19, !dbg !136
+  %match.cmp18 = icmp eq i64 %tag, 6, !dbg !140
+  br i1 %match.cmp18, label %match.arm17, label %match.next19, !dbg !140
 
 match.arm17:                                      ; preds = %match.next16
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.37, i32 0, i32 1) to i64) to ptr), !dbg !137
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.37, i32 0, i32 1) to i64), !dbg !141
 
 match.next19:                                     ; preds = %match.next16
-  %match.cmp21 = icmp eq i64 %tag, 7, !dbg !137
-  br i1 %match.cmp21, label %match.arm20, label %match.end, !dbg !137
+  %match.cmp21 = icmp eq i64 %tag, 7, !dbg !141
+  br i1 %match.cmp21, label %match.arm20, label %match.end, !dbg !141
 
 match.arm20:                                      ; preds = %match.next19
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.38, i32 0, i32 1) to i64) to ptr), !dbg !130
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.38, i32 0, i32 1) to i64), !dbg !134
 }
 
 define i64 @SignalDisposition.Default() {
 entry:
-  ret i64 0, !dbg !130
+  ret i64 0, !dbg !134
 }
 
 define i64 @SignalDisposition.Ignore() {
 entry:
-  ret i64 1, !dbg !130
+  ret i64 1, !dbg !134
 }
 
 define i64 @SignalDisposition.Handle() {
 entry:
-  ret i64 2, !dbg !130
+  ret i64 2, !dbg !134
 }
 
 define i64 @SignalDisposition.Block() {
 entry:
-  ret i64 3, !dbg !130
+  ret i64 3, !dbg !134
 }
 
-define ptr @signal_disposition_name(i64 %0) !dbg !138 {
+define i64 @signal_disposition_name(i64 %0) !dbg !142 {
 entry:
-  %d = alloca i64, align 8, !dbg !130
-  store i64 %0, ptr %d, align 8, !dbg !130
-  %d1 = load i64, ptr %d, align 8, !dbg !130
-  %match.res = alloca i64, align 8, !dbg !130
-  store i64 0, ptr %match.res, align 8, !dbg !130
-  %tag = and i64 %d1, 255, !dbg !130
-  %match.cmp = icmp eq i64 %tag, 0, !dbg !130
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !130
+  %d = alloca i64, align 8, !dbg !134
+  store i64 %0, ptr %d, align 8, !dbg !134
+  %d1 = load i64, ptr %d, align 8, !dbg !134, !tbaa !5
+  %match.res = alloca i64, align 8, !dbg !134
+  store i64 0, ptr %match.res, align 8, !dbg !134
+  %tag = and i64 %d1, 255, !dbg !134
+  %match.cmp = icmp eq i64 %tag, 0, !dbg !134
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !134
 
 match.end:                                        ; preds = %match.next7
-  %match.val = load i64, ptr %match.res, align 8, !dbg !139
-  %ret.ptr = inttoptr i64 %match.val to ptr, !dbg !139
-  ret ptr %ret.ptr, !dbg !139
+  %match.val = load i64, ptr %match.res, align 8, !dbg !143
+  ret i64 %match.val, !dbg !143
 
 match.arm:                                        ; preds = %entry
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.39, i32 0, i32 1) to i64) to ptr), !dbg !140
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.39, i32 0, i32 1) to i64), !dbg !144
 
 match.next:                                       ; preds = %entry
-  %match.cmp3 = icmp eq i64 %tag, 1, !dbg !140
-  br i1 %match.cmp3, label %match.arm2, label %match.next4, !dbg !140
+  %match.cmp3 = icmp eq i64 %tag, 1, !dbg !144
+  br i1 %match.cmp3, label %match.arm2, label %match.next4, !dbg !144
 
 match.arm2:                                       ; preds = %match.next
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.40, i32 0, i32 1) to i64) to ptr), !dbg !141
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.40, i32 0, i32 1) to i64), !dbg !145
 
 match.next4:                                      ; preds = %match.next
-  %match.cmp6 = icmp eq i64 %tag, 2, !dbg !141
-  br i1 %match.cmp6, label %match.arm5, label %match.next7, !dbg !141
+  %match.cmp6 = icmp eq i64 %tag, 2, !dbg !145
+  br i1 %match.cmp6, label %match.arm5, label %match.next7, !dbg !145
 
 match.arm5:                                       ; preds = %match.next4
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.41, i32 0, i32 1) to i64) to ptr), !dbg !142
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.41, i32 0, i32 1) to i64), !dbg !146
 
 match.next7:                                      ; preds = %match.next4
-  %match.cmp9 = icmp eq i64 %tag, 3, !dbg !142
-  br i1 %match.cmp9, label %match.arm8, label %match.end, !dbg !142
+  %match.cmp9 = icmp eq i64 %tag, 3, !dbg !146
+  br i1 %match.cmp9, label %match.arm8, label %match.end, !dbg !146
 
 match.arm8:                                       ; preds = %match.next7
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.42, i32 0, i32 1) to i64) to ptr), !dbg !139
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.42, i32 0, i32 1) to i64), !dbg !143
 }
 
-define i64 @SignalHandler.__field_get_signal(ptr %0) {
+define i64 @SignalHandler.__field_get_signal(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 0, !dbg !139
-  %signal = load i64, ptr %f.ptr, align 8, !dbg !139
-  ret i64 %signal, !dbg !139
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !143
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !143
+  %signal = load i64, ptr %f.ptr, align 8, !dbg !143
+  ret i64 %signal, !dbg !143
 }
 
-define i64 @SignalHandler.__field_set_signal(ptr %0, i64 %1) {
+define i64 @SignalHandler.__field_set_signal(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 0, !dbg !139
-  store i64 %1, ptr %f.ptr, align 8, !dbg !139
-  ret i64 0, !dbg !139
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !143
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !143
+  store i64 %1, ptr %f.ptr, align 8, !dbg !143
+  ret i64 0, !dbg !143
 }
 
-define i64 @SignalHandler.__field_get_disposition(ptr %0) {
+define i64 @SignalHandler.__field_get_disposition(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 1, !dbg !139
-  %disposition = load i64, ptr %f.ptr, align 8, !dbg !139
-  ret i64 %disposition, !dbg !139
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !143
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !143
+  %disposition = load i64, ptr %f.ptr, align 8, !dbg !143
+  ret i64 %disposition, !dbg !143
 }
 
-define i64 @SignalHandler.__field_set_disposition(ptr %0, i64 %1) {
+define i64 @SignalHandler.__field_set_disposition(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 1, !dbg !139
-  store i64 %1, ptr %f.ptr, align 8, !dbg !139
-  ret i64 0, !dbg !139
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !143
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !143
+  store i64 %1, ptr %f.ptr, align 8, !dbg !143
+  ret i64 0, !dbg !143
 }
 
-define i64 @SignalHandler.__field_get_handler_name(ptr %0) {
+define i64 @SignalHandler.__field_get_handler_name(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 2, !dbg !139
-  %handler_name = load i64, ptr %f.ptr, align 8, !dbg !139
-  ret i64 %handler_name, !dbg !139
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !143
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !143
+  %handler_name = load i64, ptr %f.ptr, align 8, !dbg !143
+  ret i64 %handler_name, !dbg !143
 }
 
-define i64 @SignalHandler.__field_set_handler_name(ptr %0, i64 %1) {
+define i64 @SignalHandler.__field_set_handler_name(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 2, !dbg !139
-  store i64 %1, ptr %f.ptr, align 8, !dbg !139
-  ret i64 0, !dbg !139
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !143
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !143
+  store i64 %1, ptr %f.ptr, align 8, !dbg !143
+  ret i64 0, !dbg !143
 }
 
-define i64 @SignalHandler.__field_get_registered(ptr %0) {
+define i64 @SignalHandler.__field_get_registered(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 3, !dbg !139
-  %registered = load i64, ptr %f.ptr, align 8, !dbg !139
-  ret i64 %registered, !dbg !139
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !143
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !143
+  %registered = load i64, ptr %f.ptr, align 8, !dbg !143
+  ret i64 %registered, !dbg !143
 }
 
-define i64 @SignalHandler.__field_set_registered(ptr %0, i64 %1) {
+define i64 @SignalHandler.__field_set_registered(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 3, !dbg !139
-  store i64 %1, ptr %f.ptr, align 8, !dbg !139
-  ret i64 0, !dbg !139
+  %s.ptr = inttoptr i64 %0 to ptr, !dbg !143
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !143
+  store i64 %1, ptr %f.ptr, align 8, !dbg !143
+  ret i64 0, !dbg !143
 }
 
-define ptr @signal_handler_new(i64 %0, i64 %1, ptr %2) !dbg !143 {
+define i64 @signal_handler_new(i64 %0, i64 %1, i64 %2) !dbg !147 {
 entry:
-  %signal = alloca i64, align 8, !dbg !139
-  store i64 %0, ptr %signal, align 8, !dbg !139
-  %disposition = alloca i64, align 8, !dbg !139
-  store i64 %1, ptr %disposition, align 8, !dbg !139
-  %name = alloca ptr, align 8, !dbg !139
-  store ptr %2, ptr %name, align 8, !dbg !139
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !144
-  %signal1 = load i64, ptr %signal, align 8, !dbg !144
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !144
-  store i64 %signal1, ptr %field, align 8, !dbg !144
-  %disposition2 = load i64, ptr %disposition, align 8, !dbg !144
-  %field3 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !144
-  store i64 %disposition2, ptr %field3, align 8, !dbg !144
-  %name4 = load ptr, ptr %name, align 8, !dbg !144
-  %v.i64 = ptrtoint ptr %name4 to i64, !dbg !144
-  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !144
-  store i64 %v.i64, ptr %field5, align 8, !dbg !144
-  %field6 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !144
-  store i64 0, ptr %field6, align 8, !dbg !144
-  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !144
-  %ret.ptr = inttoptr i64 %struct.i64 to ptr, !dbg !144
-  ret ptr %ret.ptr, !dbg !144
+  %signal = alloca i64, align 8, !dbg !143
+  store i64 %0, ptr %signal, align 8, !dbg !143
+  %disposition = alloca i64, align 8, !dbg !143
+  store i64 %1, ptr %disposition, align 8, !dbg !143
+  %name = alloca i64, align 8, !dbg !143
+  store i64 %2, ptr %name, align 8, !dbg !143
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !148
+  %signal1 = load i64, ptr %signal, align 8, !dbg !148, !tbaa !5
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !148
+  store i64 %signal1, ptr %field, align 8, !dbg !148
+  %disposition2 = load i64, ptr %disposition, align 8, !dbg !148, !tbaa !5
+  %field3 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !148
+  store i64 %disposition2, ptr %field3, align 8, !dbg !148
+  %name4 = load i64, ptr %name, align 8, !dbg !148, !tbaa !5
+  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !148
+  store i64 %name4, ptr %field5, align 8, !dbg !148
+  %field6 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !148
+  store i64 0, ptr %field6, align 8, !dbg !148
+  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !148
+  ret i64 %struct.i64, !dbg !148
 }
 
-define i1 @signal_handler_registered(ptr %0) !dbg !145 {
+define i64 @signal_handler_registered(i64 %0) !dbg !149 {
 entry:
-  %handler = alloca ptr, align 8, !dbg !144
-  store ptr %0, ptr %handler, align 8, !dbg !144
-  %handler1 = load ptr, ptr %handler, align 8, !dbg !146
-  %v.i64 = ptrtoint ptr %handler1 to i64, !dbg !146
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !146
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !146
-  %registered = load i64, ptr %field, align 8, !dbg !146
-  %r.i1 = trunc i64 %registered to i1, !dbg !146
-  ret i1 %r.i1, !dbg !146
+  %handler = alloca i64, align 8, !dbg !148
+  store i64 %0, ptr %handler, align 8, !dbg !148
+  %handler1 = load i64, ptr %handler, align 8, !dbg !150, !tbaa !5
+  %s.ptr = inttoptr i64 %handler1 to ptr, !dbg !150
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !150
+  %registered = load i64, ptr %field, align 8, !dbg !150
+  ret i64 %registered, !dbg !150
 }
 
-define i64 @signal_register(ptr %0) !dbg !147 {
+define i64 @signal_register(i64 %0) !dbg !151 {
 entry:
-  %handler = alloca ptr, align 8, !dbg !146
-  store ptr %0, ptr %handler, align 8, !dbg !146
-  %handler1 = load ptr, ptr %handler, align 8, !dbg !146
-  %v.i64 = ptrtoint ptr %handler1 to i64, !dbg !146
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !146
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !146
-  %registered = load i64, ptr %field, align 8, !dbg !146
-  %cond = trunc i64 %registered to i1, !dbg !146
-  br i1 %cond, label %then, label %else, !dbg !146
+  %handler = alloca i64, align 8, !dbg !150
+  store i64 %0, ptr %handler, align 8, !dbg !150
+  %handler1 = load i64, ptr %handler, align 8, !dbg !150, !tbaa !5
+  %s.ptr = inttoptr i64 %handler1 to ptr, !dbg !150
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !150
+  %registered = load i64, ptr %field, align 8, !dbg !150
+  %cond = trunc i64 %registered to i1, !dbg !150
+  br i1 %cond, label %then, label %else, !dbg !150
 
 then:                                             ; preds = %entry
-  ret i64 2, !dbg !148
+  ret i64 2, !dbg !152
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !148
+  br label %merge, !dbg !152
 
 merge:                                            ; preds = %else
-  %handler2 = load ptr, ptr %handler, align 8, !dbg !148
-  %v.i643 = ptrtoint ptr %handler2 to i64, !dbg !148
-  %s.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !148
-  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 1, !dbg !148
-  %disposition = load i64, ptr %field5, align 8, !dbg !148
-  %match.res = alloca i64, align 8, !dbg !148
-  store i64 0, ptr %match.res, align 8, !dbg !148
-  %tag = and i64 %disposition, 255, !dbg !148
-  %match.cmp = icmp eq i64 %tag, 3, !dbg !148
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !148
+  %handler2 = load i64, ptr %handler, align 8, !dbg !152, !tbaa !5
+  %s.ptr3 = inttoptr i64 %handler2 to ptr, !dbg !152
+  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr3, i32 0, i32 1, !dbg !152
+  %disposition = load i64, ptr %field4, align 8, !dbg !152
+  %match.res = alloca i64, align 8, !dbg !152
+  store i64 0, ptr %match.res, align 8, !dbg !152
+  %tag = and i64 %disposition, 255, !dbg !152
+  %match.cmp = icmp eq i64 %tag, 3, !dbg !152
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !152
 
-match.end:                                        ; preds = %match.arm6
-  %match.val = load i64, ptr %match.res, align 8, !dbg !149
-  %handler7 = load ptr, ptr %handler, align 8, !dbg !150
-  %v.i648 = ptrtoint ptr %handler7 to i64, !dbg !150
-  %s.ptr9 = inttoptr i64 %v.i648 to ptr, !dbg !150
-  %field10 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr9, i32 0, i32 3, !dbg !150
-  store i64 1, ptr %field10, align 8, !dbg !150
-  ret i64 0, !dbg !151
+match.end:                                        ; preds = %match.arm5
+  %match.val = load i64, ptr %match.res, align 8, !dbg !153
+  %handler6 = load i64, ptr %handler, align 8, !dbg !154, !tbaa !5
+  %s.ptr7 = inttoptr i64 %handler6 to ptr, !dbg !154
+  %field8 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr7, i32 0, i32 3, !dbg !154
+  store i64 1, ptr %field8, align 8, !dbg !154
+  ret i64 0, !dbg !155
 
 match.arm:                                        ; preds = %merge
-  ret i64 9, !dbg !149
+  ret i64 9, !dbg !153
 
 match.next:                                       ; preds = %merge
-  br label %match.arm6, !dbg !149
+  br label %match.arm5, !dbg !153
 
-match.arm6:                                       ; preds = %match.next
-  br label %match.end, !dbg !149
+match.arm5:                                       ; preds = %match.next
+  br label %match.end, !dbg !153
 }
 
-define i64 @signal_unregister(ptr %0) !dbg !152 {
+define i64 @signal_unregister(i64 %0) !dbg !156 {
 entry:
-  %handler = alloca ptr, align 8, !dbg !151
-  store ptr %0, ptr %handler, align 8, !dbg !151
-  %handler1 = load ptr, ptr %handler, align 8, !dbg !151
-  %v.i64 = ptrtoint ptr %handler1 to i64, !dbg !151
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !151
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !151
-  %registered = load i64, ptr %field, align 8, !dbg !151
-  %not.cmp = icmp eq i64 %registered, 0, !dbg !151
-  %not = zext i1 %not.cmp to i64, !dbg !151
-  %cond = trunc i64 %not to i1, !dbg !151
-  br i1 %cond, label %then, label %else, !dbg !151
+  %handler = alloca i64, align 8, !dbg !155
+  store i64 %0, ptr %handler, align 8, !dbg !155
+  %handler1 = load i64, ptr %handler, align 8, !dbg !155, !tbaa !5
+  %s.ptr = inttoptr i64 %handler1 to ptr, !dbg !155
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !155
+  %registered = load i64, ptr %field, align 8, !dbg !155
+  %not.cmp = icmp eq i64 %registered, 0, !dbg !155
+  %not = zext i1 %not.cmp to i64, !dbg !155
+  %cond = trunc i64 %not to i1, !dbg !155
+  br i1 %cond, label %then, label %else, !dbg !155
 
 then:                                             ; preds = %entry
-  ret i64 1, !dbg !153
+  ret i64 1, !dbg !157
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !153
+  br label %merge, !dbg !157
 
 merge:                                            ; preds = %else
-  %handler2 = load ptr, ptr %handler, align 8, !dbg !154
-  %v.i643 = ptrtoint ptr %handler2 to i64, !dbg !154
-  %s.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !154
-  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 3, !dbg !154
-  store i64 0, ptr %field5, align 8, !dbg !154
-  ret i64 0, !dbg !155
+  %handler2 = load i64, ptr %handler, align 8, !dbg !158, !tbaa !5
+  %s.ptr3 = inttoptr i64 %handler2 to ptr, !dbg !158
+  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr3, i32 0, i32 3, !dbg !158
+  store i64 0, ptr %field4, align 8, !dbg !158
+  ret i64 0, !dbg !159
 }
 
 !llvm.dbg.cu = !{!0}
@@ -2221,154 +2207,158 @@ merge:                                            ; preds = %else
 !2 = distinct !DISubprogram(name: "ipc_transport_error_name", linkageName: "ipc_transport_error_name", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
 !3 = !DISubroutineType(types: !4)
 !4 = !{}
-!5 = !DILocation(line: 36, column: 52, scope: !2)
-!6 = !DILocation(line: 26, column: 37, scope: !2)
-!7 = !DILocation(line: 27, column: 45, scope: !2)
-!8 = !DILocation(line: 28, column: 44, scope: !2)
-!9 = !DILocation(line: 29, column: 46, scope: !2)
-!10 = !DILocation(line: 30, column: 45, scope: !2)
-!11 = !DILocation(line: 31, column: 46, scope: !2)
-!12 = !DILocation(line: 32, column: 44, scope: !2)
-!13 = !DILocation(line: 33, column: 47, scope: !2)
-!14 = !DILocation(line: 34, column: 42, scope: !2)
-!15 = !DILocation(line: 35, column: 46, scope: !2)
-!16 = distinct !DISubprogram(name: "pipe_mode_name", linkageName: "pipe_mode_name", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!17 = !DILocation(line: 54, column: 33, scope: !16)
-!18 = !DILocation(line: 52, column: 32, scope: !16)
-!19 = !DILocation(line: 53, column: 33, scope: !16)
-!20 = distinct !DISubprogram(name: "pipe_state_name", linkageName: "pipe_state_name", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!21 = !DILocation(line: 70, column: 31, scope: !20)
-!22 = !DILocation(line: 67, column: 32, scope: !20)
-!23 = !DILocation(line: 68, column: 29, scope: !20)
-!24 = !DILocation(line: 69, column: 31, scope: !20)
-!25 = distinct !DISubprogram(name: "pipe_config_default", linkageName: "pipe_config_default", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!26 = !DILocation(line: 91, column: 5, scope: !25)
-!27 = distinct !DISubprogram(name: "pipe_config_with_buffer_size", linkageName: "pipe_config_with_buffer_size", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!28 = !DILocation(line: 97, column: 5, scope: !27)
-!29 = distinct !DISubprogram(name: "pipe_handle_new", linkageName: "pipe_handle_new", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!30 = !DILocation(line: 103, column: 5, scope: !29)
-!31 = distinct !DISubprogram(name: "pipe_handle_state", linkageName: "pipe_handle_state", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!32 = !DILocation(line: 109, column: 5, scope: !31)
-!33 = distinct !DISubprogram(name: "pipe_handle_force_state", linkageName: "pipe_handle_force_state", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!34 = !DILocation(line: 113, column: 18, scope: !33)
-!35 = distinct !DISubprogram(name: "pipe_open", linkageName: "pipe_open", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!36 = !DILocation(line: 123, column: 16, scope: !35)
-!37 = !DILocation(line: 119, column: 26, scope: !35)
-!38 = !DILocation(line: 120, column: 13, scope: !35)
-!39 = !DILocation(line: 122, column: 29, scope: !35)
-!40 = distinct !DISubprogram(name: "pipe_close", linkageName: "pipe_close", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!41 = !DILocation(line: 138, column: 16, scope: !40)
-!42 = !DILocation(line: 130, column: 26, scope: !40)
-!43 = !DILocation(line: 131, column: 13, scope: !40)
-!44 = !DILocation(line: 134, column: 26, scope: !40)
-!45 = !DILocation(line: 135, column: 13, scope: !40)
-!46 = !DILocation(line: 137, column: 31, scope: !40)
-!47 = distinct !DISubprogram(name: "pipe_validate", linkageName: "pipe_validate", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!48 = !DILocation(line: 144, column: 9, scope: !47)
-!49 = !DILocation(line: 147, column: 9, scope: !47)
-!50 = !DILocation(line: 150, column: 9, scope: !47)
-!51 = !DILocation(line: 152, column: 5, scope: !47)
-!52 = distinct !DISubprogram(name: "socket_kind_name", linkageName: "socket_kind_name", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!53 = !DILocation(line: 167, column: 34, scope: !52)
-!54 = !DILocation(line: 166, column: 32, scope: !52)
-!55 = distinct !DISubprogram(name: "socket_state_name", linkageName: "socket_state_name", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!56 = !DILocation(line: 185, column: 33, scope: !55)
-!57 = !DILocation(line: 181, column: 34, scope: !55)
-!58 = !DILocation(line: 182, column: 32, scope: !55)
-!59 = !DILocation(line: 183, column: 36, scope: !55)
-!60 = !DILocation(line: 184, column: 36, scope: !55)
-!61 = distinct !DISubprogram(name: "unix_socket_config_default", linkageName: "unix_socket_config_default", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!62 = !DILocation(line: 208, column: 5, scope: !61)
-!63 = distinct !DISubprogram(name: "unix_socket_config_with_kind", linkageName: "unix_socket_config_with_kind", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!64 = !DILocation(line: 215, column: 5, scope: !63)
-!65 = distinct !DISubprogram(name: "unix_socket_new", linkageName: "unix_socket_new", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!66 = !DILocation(line: 222, column: 5, scope: !65)
-!67 = distinct !DISubprogram(name: "unix_socket_state", linkageName: "unix_socket_state", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!68 = !DILocation(line: 228, column: 5, scope: !67)
-!69 = distinct !DISubprogram(name: "unix_socket_bind", linkageName: "unix_socket_bind", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!70 = !DILocation(line: 237, column: 16, scope: !69)
-!71 = !DILocation(line: 234, column: 26, scope: !69)
-!72 = !DILocation(line: 235, column: 13, scope: !69)
-!73 = distinct !DISubprogram(name: "unix_socket_listen", linkageName: "unix_socket_listen", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!74 = !DILocation(line: 243, column: 34, scope: !73)
-!75 = !DILocation(line: 251, column: 16, scope: !73)
-!76 = !DILocation(line: 248, column: 26, scope: !73)
-!77 = !DILocation(line: 249, column: 13, scope: !73)
-!78 = distinct !DISubprogram(name: "unix_socket_accept", linkageName: "unix_socket_accept", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!79 = !DILocation(line: 262, column: 16, scope: !78)
-!80 = !DILocation(line: 258, column: 26, scope: !78)
-!81 = !DILocation(line: 259, column: 35, scope: !78)
-!82 = !DILocation(line: 260, column: 13, scope: !78)
-!83 = distinct !DISubprogram(name: "unix_socket_connect", linkageName: "unix_socket_connect", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!84 = !DILocation(line: 279, column: 16, scope: !83)
-!85 = !DILocation(line: 269, column: 26, scope: !83)
-!86 = !DILocation(line: 270, column: 35, scope: !83)
-!87 = !DILocation(line: 271, column: 13, scope: !83)
-!88 = !DILocation(line: 274, column: 26, scope: !83)
-!89 = !DILocation(line: 275, column: 35, scope: !83)
-!90 = !DILocation(line: 276, column: 13, scope: !83)
-!91 = !DILocation(line: 278, column: 36, scope: !83)
-!92 = distinct !DISubprogram(name: "unix_socket_close", linkageName: "unix_socket_close", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!93 = !DILocation(line: 289, column: 13, scope: !92)
-!94 = !DILocation(line: 285, column: 33, scope: !92)
-!95 = !DILocation(line: 287, column: 26, scope: !92)
-!96 = !DILocation(line: 288, column: 35, scope: !92)
-!97 = distinct !DISubprogram(name: "message_priority_name", linkageName: "message_priority_name", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!98 = !DILocation(line: 310, column: 39, scope: !97)
-!99 = !DILocation(line: 307, column: 34, scope: !97)
-!100 = !DILocation(line: 308, column: 37, scope: !97)
-!101 = !DILocation(line: 309, column: 35, scope: !97)
-!102 = distinct !DISubprogram(name: "message_queue_config_default", linkageName: "message_queue_config_default", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!103 = !DILocation(line: 333, column: 5, scope: !102)
-!104 = distinct !DISubprogram(name: "message_queue_config_with_max_messages", linkageName: "message_queue_config_with_max_messages", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!105 = !DILocation(line: 340, column: 5, scope: !104)
-!106 = distinct !DISubprogram(name: "message_queue_config_with_max_message_size", linkageName: "message_queue_config_with_max_message_size", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!107 = !DILocation(line: 348, column: 5, scope: !106)
-!108 = distinct !DISubprogram(name: "message_queue_new", linkageName: "message_queue_new", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!109 = !DILocation(line: 355, column: 5, scope: !108)
-!110 = distinct !DISubprogram(name: "message_queue_is_open", linkageName: "message_queue_is_open", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!111 = !DILocation(line: 361, column: 5, scope: !110)
-!112 = distinct !DISubprogram(name: "message_queue_was_closed", linkageName: "message_queue_was_closed", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!113 = !DILocation(line: 365, column: 5, scope: !112)
-!114 = distinct !DISubprogram(name: "message_queue_open", linkageName: "message_queue_open", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!115 = !DILocation(line: 370, column: 9, scope: !114)
-!116 = !DILocation(line: 373, column: 9, scope: !114)
-!117 = !DILocation(line: 375, column: 20, scope: !114)
-!118 = !DILocation(line: 376, column: 5, scope: !114)
-!119 = distinct !DISubprogram(name: "message_queue_close", linkageName: "message_queue_close", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!120 = !DILocation(line: 381, column: 9, scope: !119)
-!121 = !DILocation(line: 383, column: 20, scope: !119)
-!122 = !DILocation(line: 384, column: 23, scope: !119)
-!123 = !DILocation(line: 385, column: 5, scope: !119)
-!124 = distinct !DISubprogram(name: "message_queue_validate", linkageName: "message_queue_validate", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!125 = !DILocation(line: 390, column: 9, scope: !124)
-!126 = !DILocation(line: 393, column: 9, scope: !124)
-!127 = !DILocation(line: 396, column: 9, scope: !124)
-!128 = !DILocation(line: 398, column: 5, scope: !124)
-!129 = distinct !DISubprogram(name: "signal_kind_name", linkageName: "signal_kind_name", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!130 = !DILocation(line: 425, column: 30, scope: !129)
-!131 = !DILocation(line: 418, column: 35, scope: !129)
-!132 = !DILocation(line: 419, column: 35, scope: !129)
-!133 = !DILocation(line: 420, column: 38, scope: !129)
-!134 = !DILocation(line: 421, column: 38, scope: !129)
-!135 = !DILocation(line: 422, column: 31, scope: !129)
-!136 = !DILocation(line: 423, column: 31, scope: !129)
-!137 = !DILocation(line: 424, column: 32, scope: !129)
-!138 = distinct !DISubprogram(name: "signal_disposition_name", linkageName: "signal_disposition_name", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!139 = !DILocation(line: 441, column: 38, scope: !138)
-!140 = !DILocation(line: 438, column: 40, scope: !138)
-!141 = !DILocation(line: 439, column: 39, scope: !138)
-!142 = !DILocation(line: 440, column: 39, scope: !138)
-!143 = distinct !DISubprogram(name: "signal_handler_new", linkageName: "signal_handler_new", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!144 = !DILocation(line: 454, column: 5, scope: !143)
-!145 = distinct !DISubprogram(name: "signal_handler_registered", linkageName: "signal_handler_registered", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!146 = !DILocation(line: 460, column: 5, scope: !145)
-!147 = distinct !DISubprogram(name: "signal_register", linkageName: "signal_register", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!148 = !DILocation(line: 465, column: 9, scope: !147)
-!149 = !DILocation(line: 468, column: 38, scope: !147)
-!150 = !DILocation(line: 471, column: 24, scope: !147)
-!151 = !DILocation(line: 472, column: 5, scope: !147)
-!152 = distinct !DISubprogram(name: "signal_unregister", linkageName: "signal_unregister", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!153 = !DILocation(line: 477, column: 9, scope: !152)
-!154 = !DILocation(line: 479, column: 24, scope: !152)
-!155 = !DILocation(line: 480, column: 5, scope: !152)
+!5 = !{!6, !6, i64 0}
+!6 = !{!"vela_i64", !7, i64 0}
+!7 = !{!"omnipotent_char", !8, i64 0}
+!8 = !{!"Vela TBAA"}
+!9 = !DILocation(line: 36, column: 52, scope: !2)
+!10 = !DILocation(line: 26, column: 37, scope: !2)
+!11 = !DILocation(line: 27, column: 45, scope: !2)
+!12 = !DILocation(line: 28, column: 44, scope: !2)
+!13 = !DILocation(line: 29, column: 46, scope: !2)
+!14 = !DILocation(line: 30, column: 45, scope: !2)
+!15 = !DILocation(line: 31, column: 46, scope: !2)
+!16 = !DILocation(line: 32, column: 44, scope: !2)
+!17 = !DILocation(line: 33, column: 47, scope: !2)
+!18 = !DILocation(line: 34, column: 42, scope: !2)
+!19 = !DILocation(line: 35, column: 46, scope: !2)
+!20 = distinct !DISubprogram(name: "pipe_mode_name", linkageName: "pipe_mode_name", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!21 = !DILocation(line: 54, column: 33, scope: !20)
+!22 = !DILocation(line: 52, column: 32, scope: !20)
+!23 = !DILocation(line: 53, column: 33, scope: !20)
+!24 = distinct !DISubprogram(name: "pipe_state_name", linkageName: "pipe_state_name", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!25 = !DILocation(line: 70, column: 31, scope: !24)
+!26 = !DILocation(line: 67, column: 32, scope: !24)
+!27 = !DILocation(line: 68, column: 29, scope: !24)
+!28 = !DILocation(line: 69, column: 31, scope: !24)
+!29 = distinct !DISubprogram(name: "pipe_config_default", linkageName: "pipe_config_default", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!30 = !DILocation(line: 91, column: 5, scope: !29)
+!31 = distinct !DISubprogram(name: "pipe_config_with_buffer_size", linkageName: "pipe_config_with_buffer_size", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!32 = !DILocation(line: 97, column: 5, scope: !31)
+!33 = distinct !DISubprogram(name: "pipe_handle_new", linkageName: "pipe_handle_new", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!34 = !DILocation(line: 103, column: 5, scope: !33)
+!35 = distinct !DISubprogram(name: "pipe_handle_state", linkageName: "pipe_handle_state", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!36 = !DILocation(line: 109, column: 5, scope: !35)
+!37 = distinct !DISubprogram(name: "pipe_handle_force_state", linkageName: "pipe_handle_force_state", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!38 = !DILocation(line: 113, column: 18, scope: !37)
+!39 = distinct !DISubprogram(name: "pipe_open", linkageName: "pipe_open", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!40 = !DILocation(line: 123, column: 16, scope: !39)
+!41 = !DILocation(line: 119, column: 26, scope: !39)
+!42 = !DILocation(line: 120, column: 13, scope: !39)
+!43 = !DILocation(line: 122, column: 29, scope: !39)
+!44 = distinct !DISubprogram(name: "pipe_close", linkageName: "pipe_close", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!45 = !DILocation(line: 138, column: 16, scope: !44)
+!46 = !DILocation(line: 130, column: 26, scope: !44)
+!47 = !DILocation(line: 131, column: 13, scope: !44)
+!48 = !DILocation(line: 134, column: 26, scope: !44)
+!49 = !DILocation(line: 135, column: 13, scope: !44)
+!50 = !DILocation(line: 137, column: 31, scope: !44)
+!51 = distinct !DISubprogram(name: "pipe_validate", linkageName: "pipe_validate", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!52 = !DILocation(line: 144, column: 9, scope: !51)
+!53 = !DILocation(line: 147, column: 9, scope: !51)
+!54 = !DILocation(line: 150, column: 9, scope: !51)
+!55 = !DILocation(line: 152, column: 5, scope: !51)
+!56 = distinct !DISubprogram(name: "socket_kind_name", linkageName: "socket_kind_name", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!57 = !DILocation(line: 167, column: 34, scope: !56)
+!58 = !DILocation(line: 166, column: 32, scope: !56)
+!59 = distinct !DISubprogram(name: "socket_state_name", linkageName: "socket_state_name", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!60 = !DILocation(line: 185, column: 33, scope: !59)
+!61 = !DILocation(line: 181, column: 34, scope: !59)
+!62 = !DILocation(line: 182, column: 32, scope: !59)
+!63 = !DILocation(line: 183, column: 36, scope: !59)
+!64 = !DILocation(line: 184, column: 36, scope: !59)
+!65 = distinct !DISubprogram(name: "unix_socket_config_default", linkageName: "unix_socket_config_default", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!66 = !DILocation(line: 208, column: 5, scope: !65)
+!67 = distinct !DISubprogram(name: "unix_socket_config_with_kind", linkageName: "unix_socket_config_with_kind", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!68 = !DILocation(line: 215, column: 5, scope: !67)
+!69 = distinct !DISubprogram(name: "unix_socket_new", linkageName: "unix_socket_new", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!70 = !DILocation(line: 222, column: 5, scope: !69)
+!71 = distinct !DISubprogram(name: "unix_socket_state", linkageName: "unix_socket_state", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!72 = !DILocation(line: 228, column: 5, scope: !71)
+!73 = distinct !DISubprogram(name: "unix_socket_bind", linkageName: "unix_socket_bind", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!74 = !DILocation(line: 237, column: 16, scope: !73)
+!75 = !DILocation(line: 234, column: 26, scope: !73)
+!76 = !DILocation(line: 235, column: 13, scope: !73)
+!77 = distinct !DISubprogram(name: "unix_socket_listen", linkageName: "unix_socket_listen", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!78 = !DILocation(line: 243, column: 34, scope: !77)
+!79 = !DILocation(line: 251, column: 16, scope: !77)
+!80 = !DILocation(line: 248, column: 26, scope: !77)
+!81 = !DILocation(line: 249, column: 13, scope: !77)
+!82 = distinct !DISubprogram(name: "unix_socket_accept", linkageName: "unix_socket_accept", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!83 = !DILocation(line: 262, column: 16, scope: !82)
+!84 = !DILocation(line: 258, column: 26, scope: !82)
+!85 = !DILocation(line: 259, column: 35, scope: !82)
+!86 = !DILocation(line: 260, column: 13, scope: !82)
+!87 = distinct !DISubprogram(name: "unix_socket_connect", linkageName: "unix_socket_connect", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!88 = !DILocation(line: 279, column: 16, scope: !87)
+!89 = !DILocation(line: 269, column: 26, scope: !87)
+!90 = !DILocation(line: 270, column: 35, scope: !87)
+!91 = !DILocation(line: 271, column: 13, scope: !87)
+!92 = !DILocation(line: 274, column: 26, scope: !87)
+!93 = !DILocation(line: 275, column: 35, scope: !87)
+!94 = !DILocation(line: 276, column: 13, scope: !87)
+!95 = !DILocation(line: 278, column: 36, scope: !87)
+!96 = distinct !DISubprogram(name: "unix_socket_close", linkageName: "unix_socket_close", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!97 = !DILocation(line: 289, column: 13, scope: !96)
+!98 = !DILocation(line: 285, column: 33, scope: !96)
+!99 = !DILocation(line: 287, column: 26, scope: !96)
+!100 = !DILocation(line: 288, column: 35, scope: !96)
+!101 = distinct !DISubprogram(name: "message_priority_name", linkageName: "message_priority_name", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!102 = !DILocation(line: 310, column: 39, scope: !101)
+!103 = !DILocation(line: 307, column: 34, scope: !101)
+!104 = !DILocation(line: 308, column: 37, scope: !101)
+!105 = !DILocation(line: 309, column: 35, scope: !101)
+!106 = distinct !DISubprogram(name: "message_queue_config_default", linkageName: "message_queue_config_default", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!107 = !DILocation(line: 333, column: 5, scope: !106)
+!108 = distinct !DISubprogram(name: "message_queue_config_with_max_messages", linkageName: "message_queue_config_with_max_messages", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!109 = !DILocation(line: 340, column: 5, scope: !108)
+!110 = distinct !DISubprogram(name: "message_queue_config_with_max_message_size", linkageName: "message_queue_config_with_max_message_size", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!111 = !DILocation(line: 348, column: 5, scope: !110)
+!112 = distinct !DISubprogram(name: "message_queue_new", linkageName: "message_queue_new", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!113 = !DILocation(line: 355, column: 5, scope: !112)
+!114 = distinct !DISubprogram(name: "message_queue_is_open", linkageName: "message_queue_is_open", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!115 = !DILocation(line: 361, column: 5, scope: !114)
+!116 = distinct !DISubprogram(name: "message_queue_was_closed", linkageName: "message_queue_was_closed", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!117 = !DILocation(line: 365, column: 5, scope: !116)
+!118 = distinct !DISubprogram(name: "message_queue_open", linkageName: "message_queue_open", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!119 = !DILocation(line: 370, column: 9, scope: !118)
+!120 = !DILocation(line: 373, column: 9, scope: !118)
+!121 = !DILocation(line: 375, column: 20, scope: !118)
+!122 = !DILocation(line: 376, column: 5, scope: !118)
+!123 = distinct !DISubprogram(name: "message_queue_close", linkageName: "message_queue_close", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!124 = !DILocation(line: 381, column: 9, scope: !123)
+!125 = !DILocation(line: 383, column: 20, scope: !123)
+!126 = !DILocation(line: 384, column: 23, scope: !123)
+!127 = !DILocation(line: 385, column: 5, scope: !123)
+!128 = distinct !DISubprogram(name: "message_queue_validate", linkageName: "message_queue_validate", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!129 = !DILocation(line: 390, column: 9, scope: !128)
+!130 = !DILocation(line: 393, column: 9, scope: !128)
+!131 = !DILocation(line: 396, column: 9, scope: !128)
+!132 = !DILocation(line: 398, column: 5, scope: !128)
+!133 = distinct !DISubprogram(name: "signal_kind_name", linkageName: "signal_kind_name", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!134 = !DILocation(line: 425, column: 30, scope: !133)
+!135 = !DILocation(line: 418, column: 35, scope: !133)
+!136 = !DILocation(line: 419, column: 35, scope: !133)
+!137 = !DILocation(line: 420, column: 38, scope: !133)
+!138 = !DILocation(line: 421, column: 38, scope: !133)
+!139 = !DILocation(line: 422, column: 31, scope: !133)
+!140 = !DILocation(line: 423, column: 31, scope: !133)
+!141 = !DILocation(line: 424, column: 32, scope: !133)
+!142 = distinct !DISubprogram(name: "signal_disposition_name", linkageName: "signal_disposition_name", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!143 = !DILocation(line: 441, column: 38, scope: !142)
+!144 = !DILocation(line: 438, column: 40, scope: !142)
+!145 = !DILocation(line: 439, column: 39, scope: !142)
+!146 = !DILocation(line: 440, column: 39, scope: !142)
+!147 = distinct !DISubprogram(name: "signal_handler_new", linkageName: "signal_handler_new", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!148 = !DILocation(line: 454, column: 5, scope: !147)
+!149 = distinct !DISubprogram(name: "signal_handler_registered", linkageName: "signal_handler_registered", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!150 = !DILocation(line: 460, column: 5, scope: !149)
+!151 = distinct !DISubprogram(name: "signal_register", linkageName: "signal_register", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!152 = !DILocation(line: 465, column: 9, scope: !151)
+!153 = !DILocation(line: 468, column: 38, scope: !151)
+!154 = !DILocation(line: 471, column: 24, scope: !151)
+!155 = !DILocation(line: 472, column: 5, scope: !151)
+!156 = distinct !DISubprogram(name: "signal_unregister", linkageName: "signal_unregister", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!157 = !DILocation(line: 477, column: 9, scope: !156)
+!158 = !DILocation(line: 479, column: 24, scope: !156)
+!159 = !DILocation(line: 480, column: 5, scope: !156)

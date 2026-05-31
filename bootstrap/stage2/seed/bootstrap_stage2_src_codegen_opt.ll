@@ -19,72 +19,78 @@ target triple = "arm64-apple-darwin24.6.0"
 @.vstr.7 = internal constant <{ i64, [12 x i8] }> <{ i64 11, [12 x i8] c"default<Oz>\00" }>
 @.vstr.8 = internal constant <{ i64, [12 x i8] }> <{ i64 11, [12 x i8] c"default<O0>\00" }>
 
-declare void @println(ptr)
+declare i64 @println(i64)
 
-declare void @eprintln(ptr)
+declare i64 @eprintln(i64)
 
 declare i64 @LLVMCreatePassBuilderOptions()
 
-declare void @LLVMPassBuilderOptionsSetVerifyEach(i64, i64)
+declare i64 @LLVMPassBuilderOptionsSetVerifyEach(i64, i64)
 
-declare void @LLVMPassBuilderOptionsSetDebugLogging(i64, i64)
+declare i64 @LLVMPassBuilderOptionsSetDebugLogging(i64, i64)
 
-declare void @LLVMDisposePassBuilderOptions(i64)
+declare i64 @LLVMDisposePassBuilderOptions(i64)
 
-declare i64 @LLVMRunPasses(i64, ptr, i64, i64)
+declare i64 @LLVMRunPasses(i64, i64, i64, i64)
 
 declare i64 @LLVMGetErrorMessage(i64)
 
-declare void @LLVMDisposeErrorMessage(i64)
+declare i64 @LLVMDisposeErrorMessage(i64)
 
-define i64 @OptPipeline.__field_get_tm(ptr %0) {
+define i64 @OptPipeline.__field_get_tm(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64 }, ptr %0, i32 0, i32 0
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0
   %tm = load i64, ptr %f.ptr, align 8
   ret i64 %tm
 }
 
-define i64 @OptPipeline.__field_set_tm(ptr %0, i64 %1) {
+define i64 @OptPipeline.__field_set_tm(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64 }, ptr %0, i32 0, i32 0
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0
   store i64 %1, ptr %f.ptr, align 8
   ret i64 0
 }
 
-define i64 @OptPipeline.__field_get_verify_each(ptr %0) {
+define i64 @OptPipeline.__field_get_verify_each(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64 }, ptr %0, i32 0, i32 1
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1
   %verify_each = load i64, ptr %f.ptr, align 8
   ret i64 %verify_each
 }
 
-define i64 @OptPipeline.__field_set_verify_each(ptr %0, i64 %1) {
+define i64 @OptPipeline.__field_set_verify_each(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64 }, ptr %0, i32 0, i32 1
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1
   store i64 %1, ptr %f.ptr, align 8
   ret i64 0
 }
 
-define i64 @OptPipeline.__field_get_debug_log(ptr %0) {
+define i64 @OptPipeline.__field_get_debug_log(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64 }, ptr %0, i32 0, i32 2
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2
   %debug_log = load i64, ptr %f.ptr, align 8
   ret i64 %debug_log
 }
 
-define i64 @OptPipeline.__field_set_debug_log(ptr %0, i64 %1) {
+define i64 @OptPipeline.__field_set_debug_log(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64 }, ptr %0, i32 0, i32 2
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2
   store i64 %1, ptr %f.ptr, align 8
   ret i64 0
 }
 
-define ptr @OptPipeline.new(i64 %0) !dbg !2 {
+define i64 @OptPipeline.new(i64 %0) !dbg !2 {
 entry:
   %tm = alloca i64, align 8
   store i64 %0, ptr %tm, align 8
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !5
-  %tm1 = load i64, ptr %tm, align 8, !dbg !5
+  %tm1 = load i64, ptr %tm, align 8, !dbg !5, !tbaa !6
   %field = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !5
   store i64 %tm1, ptr %field, align 8, !dbg !5
   %field2 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !5
@@ -92,271 +98,255 @@ entry:
   %field3 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !5
   store i64 0, ptr %field3, align 8, !dbg !5
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !5
-  %ret.ptr = inttoptr i64 %struct.i64 to ptr, !dbg !5
-  ret ptr %ret.ptr, !dbg !5
+  ret i64 %struct.i64, !dbg !5
 }
 
 declare noalias ptr @malloc(i32)
 
-define void @OptPipeline.with_verify(ptr %0) !dbg !6 {
+define i64 @OptPipeline.with_verify(i64 %0) !dbg !10 {
 entry:
-  %self = alloca ptr, align 8, !dbg !5
-  store ptr %0, ptr %self, align 8, !dbg !5
-  %self1 = load ptr, ptr %self, align 8, !dbg !7
-  %v.i64 = ptrtoint ptr %self1 to i64, !dbg !7
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !7
-  %field = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !7
-  store i64 1, ptr %field, align 8, !dbg !7
-  ret void, !dbg !7
+  %self = alloca i64, align 8, !dbg !5
+  store i64 %0, ptr %self, align 8, !dbg !5
+  %self1 = load i64, ptr %self, align 8, !dbg !11, !tbaa !6
+  %s.ptr = inttoptr i64 %self1 to ptr, !dbg !11
+  %field = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !11
+  store i64 1, ptr %field, align 8, !dbg !11
+  ret i64 1, !dbg !11
 }
 
-define void @OptPipeline.with_debug(ptr %0) !dbg !8 {
+define i64 @OptPipeline.with_debug(i64 %0) !dbg !12 {
 entry:
-  %self = alloca ptr, align 8, !dbg !7
-  store ptr %0, ptr %self, align 8, !dbg !7
-  %self1 = load ptr, ptr %self, align 8, !dbg !9
-  %v.i64 = ptrtoint ptr %self1 to i64, !dbg !9
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !9
-  %field = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !9
-  store i64 1, ptr %field, align 8, !dbg !9
-  ret void, !dbg !9
+  %self = alloca i64, align 8, !dbg !11
+  store i64 %0, ptr %self, align 8, !dbg !11
+  %self1 = load i64, ptr %self, align 8, !dbg !13, !tbaa !6
+  %s.ptr = inttoptr i64 %self1 to ptr, !dbg !13
+  %field = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !13
+  store i64 1, ptr %field, align 8, !dbg !13
+  ret i64 1, !dbg !13
 }
 
-define i64 @OptPipeline.run(ptr %0, i64 %1, i64 %2) !dbg !10 {
+define i64 @OptPipeline.run(i64 %0, i64 %1, i64 %2) !dbg !14 {
 entry:
-  %self = alloca ptr, align 8, !dbg !9
-  store ptr %0, ptr %self, align 8, !dbg !9
-  %module = alloca i64, align 8, !dbg !9
-  store i64 %1, ptr %module, align 8, !dbg !9
-  %level = alloca i64, align 8, !dbg !9
-  store i64 %2, ptr %level, align 8, !dbg !9
-  %level1 = load i64, ptr %level, align 8, !dbg !14
-  %call = call ptr @opt_level_to_passes(i64 %level1), !dbg !14
-  %r.nat = ptrtoint ptr %call to i64, !dbg !14
-  %passes = alloca i64, align 8, !dbg !14
-  store i64 %r.nat, ptr %passes, align 8, !dbg !14
-    #dbg_declare(ptr %passes, !12, !DIExpression(), !15)
-  %self2 = load ptr, ptr %self, align 8, !dbg !16
-  %v.i64 = ptrtoint ptr %self2 to i64, !dbg !16
-  %module3 = load i64, ptr %module, align 8, !dbg !16
-  %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !16
-  %a.ptr4 = inttoptr i64 %r.nat to ptr, !dbg !16
-  %call5 = call i64 @OptPipeline.run_custom(ptr %a.ptr, i64 %module3, ptr %a.ptr4), !dbg !16
-  ret i64 %call5, !dbg !16
+  %self = alloca i64, align 8, !dbg !13
+  store i64 %0, ptr %self, align 8, !dbg !13
+  %module = alloca i64, align 8, !dbg !13
+  store i64 %1, ptr %module, align 8, !dbg !13
+  %level = alloca i64, align 8, !dbg !13
+  store i64 %2, ptr %level, align 8, !dbg !13
+  %level1 = load i64, ptr %level, align 8, !dbg !18, !tbaa !6
+  %call = call i64 @opt_level_to_passes(i64 %level1), !dbg !18
+  %passes = alloca i64, align 8, !dbg !18
+  store i64 %call, ptr %passes, align 8, !dbg !18
+    #dbg_declare(ptr %passes, !16, !DIExpression(), !19)
+  %self2 = load i64, ptr %self, align 8, !dbg !20, !tbaa !6
+  %module3 = load i64, ptr %module, align 8, !dbg !20, !tbaa !6
+  %call4 = call i64 @OptPipeline.run_custom(i64 %self2, i64 %module3, i64 %call), !dbg !20
+  ret i64 %call4, !dbg !20
 }
 
-define internal ptr @opt_level_to_passes(i64 %0) !dbg !17 {
+define internal i64 @opt_level_to_passes(i64 %0) !dbg !21 {
 entry:
-  %level = alloca i64, align 8, !dbg !18
-  store i64 %0, ptr %level, align 8, !dbg !18
-  %level1 = load i64, ptr %level, align 8, !dbg !18
-  %eq = icmp eq i64 %level1, 0, !dbg !18
-  %eq.i64 = zext i1 %eq to i64, !dbg !18
-  %cond = trunc i64 %eq.i64 to i1, !dbg !18
-  br i1 %cond, label %then, label %else, !dbg !18
+  %level = alloca i64, align 8, !dbg !22
+  store i64 %0, ptr %level, align 8, !dbg !22
+  %level1 = load i64, ptr %level, align 8, !dbg !22, !tbaa !6
+  %eq = icmp eq i64 %level1, 0, !dbg !22
+  %eq.i64 = zext i1 %eq to i64, !dbg !22
+  %cond = trunc i64 %eq.i64 to i1, !dbg !22
+  br i1 %cond, label %then, label %else, !dbg !22
 
 then:                                             ; preds = %entry
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.2, i32 0, i32 1) to i64) to ptr), !dbg !20
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.2, i32 0, i32 1) to i64), !dbg !24
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !20
+  br label %merge, !dbg !24
 
 merge:                                            ; preds = %else
-  %level2 = load i64, ptr %level, align 8, !dbg !20
-  %eq3 = icmp eq i64 %level2, 1, !dbg !20
-  %eq.i644 = zext i1 %eq3 to i64, !dbg !20
-  %cond5 = trunc i64 %eq.i644 to i1, !dbg !20
-  br i1 %cond5, label %then6, label %else7, !dbg !20
+  %level2 = load i64, ptr %level, align 8, !dbg !24, !tbaa !6
+  %eq3 = icmp eq i64 %level2, 1, !dbg !24
+  %eq.i644 = zext i1 %eq3 to i64, !dbg !24
+  %cond5 = trunc i64 %eq.i644 to i1, !dbg !24
+  br i1 %cond5, label %then6, label %else7, !dbg !24
 
 then6:                                            ; preds = %merge
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.3, i32 0, i32 1) to i64) to ptr), !dbg !21
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.3, i32 0, i32 1) to i64), !dbg !25
 
 else7:                                            ; preds = %merge
-  br label %merge8, !dbg !21
+  br label %merge8, !dbg !25
 
 merge8:                                           ; preds = %else7
-  %level9 = load i64, ptr %level, align 8, !dbg !21
-  %eq10 = icmp eq i64 %level9, 2, !dbg !21
-  %eq.i6411 = zext i1 %eq10 to i64, !dbg !21
-  %cond12 = trunc i64 %eq.i6411 to i1, !dbg !21
-  br i1 %cond12, label %then13, label %else14, !dbg !21
+  %level9 = load i64, ptr %level, align 8, !dbg !25, !tbaa !6
+  %eq10 = icmp eq i64 %level9, 2, !dbg !25
+  %eq.i6411 = zext i1 %eq10 to i64, !dbg !25
+  %cond12 = trunc i64 %eq.i6411 to i1, !dbg !25
+  br i1 %cond12, label %then13, label %else14, !dbg !25
 
 then13:                                           ; preds = %merge8
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.4, i32 0, i32 1) to i64) to ptr), !dbg !22
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.4, i32 0, i32 1) to i64), !dbg !26
 
 else14:                                           ; preds = %merge8
-  br label %merge15, !dbg !22
+  br label %merge15, !dbg !26
 
 merge15:                                          ; preds = %else14
-  %level16 = load i64, ptr %level, align 8, !dbg !22
-  %eq17 = icmp eq i64 %level16, 3, !dbg !22
-  %eq.i6418 = zext i1 %eq17 to i64, !dbg !22
-  %cond19 = trunc i64 %eq.i6418 to i1, !dbg !22
-  br i1 %cond19, label %then20, label %else21, !dbg !22
+  %level16 = load i64, ptr %level, align 8, !dbg !26, !tbaa !6
+  %eq17 = icmp eq i64 %level16, 3, !dbg !26
+  %eq.i6418 = zext i1 %eq17 to i64, !dbg !26
+  %cond19 = trunc i64 %eq.i6418 to i1, !dbg !26
+  br i1 %cond19, label %then20, label %else21, !dbg !26
 
 then20:                                           ; preds = %merge15
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.5, i32 0, i32 1) to i64) to ptr), !dbg !23
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.5, i32 0, i32 1) to i64), !dbg !27
 
 else21:                                           ; preds = %merge15
-  br label %merge22, !dbg !23
+  br label %merge22, !dbg !27
 
 merge22:                                          ; preds = %else21
-  %level23 = load i64, ptr %level, align 8, !dbg !23
-  %eq24 = icmp eq i64 %level23, 4, !dbg !23
-  %eq.i6425 = zext i1 %eq24 to i64, !dbg !23
-  %cond26 = trunc i64 %eq.i6425 to i1, !dbg !23
-  br i1 %cond26, label %then27, label %else28, !dbg !23
+  %level23 = load i64, ptr %level, align 8, !dbg !27, !tbaa !6
+  %eq24 = icmp eq i64 %level23, 4, !dbg !27
+  %eq.i6425 = zext i1 %eq24 to i64, !dbg !27
+  %cond26 = trunc i64 %eq.i6425 to i1, !dbg !27
+  br i1 %cond26, label %then27, label %else28, !dbg !27
 
 then27:                                           ; preds = %merge22
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.6, i32 0, i32 1) to i64) to ptr), !dbg !24
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.6, i32 0, i32 1) to i64), !dbg !28
 
 else28:                                           ; preds = %merge22
-  br label %merge29, !dbg !24
+  br label %merge29, !dbg !28
 
 merge29:                                          ; preds = %else28
-  %level30 = load i64, ptr %level, align 8, !dbg !24
-  %eq31 = icmp eq i64 %level30, 5, !dbg !24
-  %eq.i6432 = zext i1 %eq31 to i64, !dbg !24
-  %cond33 = trunc i64 %eq.i6432 to i1, !dbg !24
-  br i1 %cond33, label %then34, label %else35, !dbg !24
+  %level30 = load i64, ptr %level, align 8, !dbg !28, !tbaa !6
+  %eq31 = icmp eq i64 %level30, 5, !dbg !28
+  %eq.i6432 = zext i1 %eq31 to i64, !dbg !28
+  %cond33 = trunc i64 %eq.i6432 to i1, !dbg !28
+  br i1 %cond33, label %then34, label %else35, !dbg !28
 
 then34:                                           ; preds = %merge29
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.7, i32 0, i32 1) to i64) to ptr), !dbg !25
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.7, i32 0, i32 1) to i64), !dbg !29
 
 else35:                                           ; preds = %merge29
-  br label %merge36, !dbg !25
+  br label %merge36, !dbg !29
 
 merge36:                                          ; preds = %else35
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.8, i32 0, i32 1) to i64) to ptr), !dbg !26
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.8, i32 0, i32 1) to i64), !dbg !30
 }
 
-define i64 @OptPipeline.run_custom(ptr %0, i64 %1, ptr %2) !dbg !27 {
+define i64 @OptPipeline.run_custom(i64 %0, i64 %1, i64 %2) !dbg !31 {
 entry:
-  %self = alloca ptr, align 8, !dbg !16
-  store ptr %0, ptr %self, align 8, !dbg !16
-  %module = alloca i64, align 8, !dbg !16
-  store i64 %1, ptr %module, align 8, !dbg !16
-  %passes = alloca ptr, align 8, !dbg !16
-  store ptr %2, ptr %passes, align 8, !dbg !16
-  %call = call i64 @LLVMCreatePassBuilderOptions(), !dbg !32
-  %opts = alloca i64, align 8, !dbg !32
-  store i64 %call, ptr %opts, align 8, !dbg !32
-    #dbg_declare(ptr %opts, !29, !DIExpression(), !33)
-  %self1 = load ptr, ptr %self, align 8, !dbg !32
-  %v.i64 = ptrtoint ptr %self1 to i64, !dbg !32
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !32
-  %field = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !32
-  %verify_each = load i64, ptr %field, align 8, !dbg !32
-  %cond = trunc i64 %verify_each to i1, !dbg !32
-  br i1 %cond, label %then, label %else, !dbg !32
+  %self = alloca i64, align 8, !dbg !20
+  store i64 %0, ptr %self, align 8, !dbg !20
+  %module = alloca i64, align 8, !dbg !20
+  store i64 %1, ptr %module, align 8, !dbg !20
+  %passes = alloca i64, align 8, !dbg !20
+  store i64 %2, ptr %passes, align 8, !dbg !20
+  %call = call i64 @LLVMCreatePassBuilderOptions(), !dbg !36
+  %opts = alloca i64, align 8, !dbg !36
+  store i64 %call, ptr %opts, align 8, !dbg !36
+    #dbg_declare(ptr %opts, !33, !DIExpression(), !37)
+  %self1 = load i64, ptr %self, align 8, !dbg !36, !tbaa !6
+  %s.ptr = inttoptr i64 %self1 to ptr, !dbg !36
+  %field = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !36
+  %verify_each = load i64, ptr %field, align 8, !dbg !36
+  %cond = trunc i64 %verify_each to i1, !dbg !36
+  br i1 %cond, label %then, label %else, !dbg !36
 
 then:                                             ; preds = %entry
-  call void @LLVMPassBuilderOptionsSetVerifyEach(i64 %call, i64 1), !dbg !32
-  br label %merge, !dbg !32
+  %call2 = call i64 @LLVMPassBuilderOptionsSetVerifyEach(i64 %call, i64 1), !dbg !36
+  br label %merge, !dbg !36
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !32
+  br label %merge, !dbg !36
 
 merge:                                            ; preds = %else, %then
-  %ifval = phi i64 [ 0, %then ], [ 0, %else ], !dbg !32
-  %self2 = load ptr, ptr %self, align 8, !dbg !32
-  %v.i643 = ptrtoint ptr %self2 to i64, !dbg !32
-  %s.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !32
-  %field5 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 2, !dbg !32
-  %debug_log = load i64, ptr %field5, align 8, !dbg !32
-  %cond6 = trunc i64 %debug_log to i1, !dbg !32
-  br i1 %cond6, label %then7, label %else8, !dbg !32
+  %ifval = phi i64 [ %call2, %then ], [ 0, %else ], !dbg !36
+  %self3 = load i64, ptr %self, align 8, !dbg !36, !tbaa !6
+  %s.ptr4 = inttoptr i64 %self3 to ptr, !dbg !36
+  %field5 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 2, !dbg !36
+  %debug_log = load i64, ptr %field5, align 8, !dbg !36
+  %cond6 = trunc i64 %debug_log to i1, !dbg !36
+  br i1 %cond6, label %then7, label %else8, !dbg !36
 
 then7:                                            ; preds = %merge
-  call void @LLVMPassBuilderOptionsSetDebugLogging(i64 %call, i64 1), !dbg !32
-  br label %merge9, !dbg !32
+  %call10 = call i64 @LLVMPassBuilderOptionsSetDebugLogging(i64 %call, i64 1), !dbg !36
+  br label %merge9, !dbg !36
 
 else8:                                            ; preds = %merge
-  br label %merge9, !dbg !32
+  br label %merge9, !dbg !36
 
 merge9:                                           ; preds = %else8, %then7
-  %ifval10 = phi i64 [ 0, %then7 ], [ 0, %else8 ], !dbg !32
-  %module11 = load i64, ptr %module, align 8, !dbg !34
-  %passes12 = load ptr, ptr %passes, align 8, !dbg !34
-  %v.i6413 = ptrtoint ptr %passes12 to i64, !dbg !34
-  %self14 = load ptr, ptr %self, align 8, !dbg !34
-  %v.i6415 = ptrtoint ptr %self14 to i64, !dbg !34
-  %s.ptr16 = inttoptr i64 %v.i6415 to ptr, !dbg !34
-  %field17 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr16, i32 0, i32 0, !dbg !34
-  %tm = load i64, ptr %field17, align 8, !dbg !34
-  %a.ptr = inttoptr i64 %v.i6413 to ptr, !dbg !34
-  %call18 = call i64 @LLVMRunPasses(i64 %module11, ptr %a.ptr, i64 %tm, i64 %call), !dbg !34
-  %err = alloca i64, align 8, !dbg !34
-  store i64 %call18, ptr %err, align 8, !dbg !34
-    #dbg_declare(ptr %err, !30, !DIExpression(), !35)
-  call void @LLVMDisposePassBuilderOptions(i64 %call), !dbg !34
-  %ne = icmp ne i64 %call18, 0, !dbg !34
-  %ne.i64 = zext i1 %ne to i64, !dbg !34
-  %cond19 = trunc i64 %ne.i64 to i1, !dbg !34
-  br i1 %cond19, label %then20, label %else21, !dbg !34
+  %ifval11 = phi i64 [ %call10, %then7 ], [ 0, %else8 ], !dbg !36
+  %module12 = load i64, ptr %module, align 8, !dbg !38, !tbaa !6
+  %passes13 = load i64, ptr %passes, align 8, !dbg !38, !tbaa !6
+  %self14 = load i64, ptr %self, align 8, !dbg !38, !tbaa !6
+  %s.ptr15 = inttoptr i64 %self14 to ptr, !dbg !38
+  %field16 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr15, i32 0, i32 0, !dbg !38
+  %tm = load i64, ptr %field16, align 8, !dbg !38
+  %call17 = call i64 @LLVMRunPasses(i64 %module12, i64 %passes13, i64 %tm, i64 %call), !dbg !38
+  %err = alloca i64, align 8, !dbg !38
+  store i64 %call17, ptr %err, align 8, !dbg !38
+    #dbg_declare(ptr %err, !34, !DIExpression(), !39)
+  %call18 = call i64 @LLVMDisposePassBuilderOptions(i64 %call), !dbg !38
+  %ne = icmp ne i64 %call17, 0, !dbg !38
+  %ne.i64 = zext i1 %ne to i64, !dbg !38
+  %cond19 = trunc i64 %ne.i64 to i1, !dbg !38
+  br i1 %cond19, label %then20, label %else21, !dbg !38
 
 then20:                                           ; preds = %merge9
-  %call23 = call i64 @LLVMGetErrorMessage(i64 %call18), !dbg !36
-  %msg = alloca i64, align 8, !dbg !36
-  store i64 %call23, ptr %msg, align 8, !dbg !36
-    #dbg_declare(ptr %msg, !31, !DIExpression(), !37)
-  %ne24 = icmp ne i64 %call23, 0, !dbg !36
-  %ne.i6425 = zext i1 %ne24 to i64, !dbg !36
-  %cond26 = trunc i64 %ne.i6425 to i1, !dbg !36
-  br i1 %cond26, label %then27, label %else28, !dbg !36
+  %call23 = call i64 @LLVMGetErrorMessage(i64 %call17), !dbg !40
+  %msg = alloca i64, align 8, !dbg !40
+  store i64 %call23, ptr %msg, align 8, !dbg !40
+    #dbg_declare(ptr %msg, !35, !DIExpression(), !41)
+  %ne24 = icmp ne i64 %call23, 0, !dbg !40
+  %ne.i6425 = zext i1 %ne24 to i64, !dbg !40
+  %cond26 = trunc i64 %ne.i6425 to i1, !dbg !40
+  br i1 %cond26, label %then27, label %else28, !dbg !40
 
 else21:                                           ; preds = %merge9
-  br label %merge22, !dbg !38
+  br label %merge22, !dbg !42
 
 merge22:                                          ; preds = %else21
-  ret i64 0, !dbg !39
+  ret i64 0, !dbg !43
 
 then27:                                           ; preds = %then20
-  call void @eprintln(ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [48 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64) to ptr)), !dbg !36
-  call void @LLVMDisposeErrorMessage(i64 %call23), !dbg !36
-  br label %merge29, !dbg !36
+  %call30 = call i64 @eprintln(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [48 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64)), !dbg !40
+  %call31 = call i64 @LLVMDisposeErrorMessage(i64 %call23), !dbg !40
+  br label %merge29, !dbg !40
 
 else28:                                           ; preds = %then20
-  br label %merge29, !dbg !36
+  br label %merge29, !dbg !40
 
 merge29:                                          ; preds = %else28, %then27
-  %ifval30 = phi i64 [ 0, %then27 ], [ 0, %else28 ], !dbg !36
-  ret i64 1, !dbg !38
+  %ifval32 = phi i64 [ %call31, %then27 ], [ 0, %else28 ], !dbg !40
+  ret i64 1, !dbg !42
 }
 
-define i64 @OptPipeline.verify_only(ptr %0, i64 %1) !dbg !19 {
+define i64 @OptPipeline.verify_only(i64 %0, i64 %1) !dbg !23 {
 entry:
-  %self = alloca ptr, align 8, !dbg !39
-  store ptr %0, ptr %self, align 8, !dbg !39
-  %module = alloca i64, align 8, !dbg !39
-  store i64 %1, ptr %module, align 8, !dbg !39
-  %self1 = load ptr, ptr %self, align 8, !dbg !18
-  %v.i64 = ptrtoint ptr %self1 to i64, !dbg !18
-  %module2 = load i64, ptr %module, align 8, !dbg !18
-  %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !18
-  %call = call i64 @OptPipeline.run_custom(ptr %a.ptr, i64 %module2, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64) to ptr)), !dbg !18
-  ret i64 %call, !dbg !18
+  %self = alloca i64, align 8, !dbg !43
+  store i64 %0, ptr %self, align 8, !dbg !43
+  %module = alloca i64, align 8, !dbg !43
+  store i64 %1, ptr %module, align 8, !dbg !43
+  %self1 = load i64, ptr %self, align 8, !dbg !22, !tbaa !6
+  %module2 = load i64, ptr %module, align 8, !dbg !22, !tbaa !6
+  %call = call i64 @OptPipeline.run_custom(i64 %self1, i64 %module2, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64)), !dbg !22
+  ret i64 %call, !dbg !22
 }
 
-define i64 @optimize_module(i64 %0, i64 %1, i64 %2) !dbg !40 {
+define i64 @optimize_module(i64 %0, i64 %1, i64 %2) !dbg !44 {
 entry:
-  %module = alloca i64, align 8, !dbg !26
-  store i64 %0, ptr %module, align 8, !dbg !26
-  %tm = alloca i64, align 8, !dbg !26
-  store i64 %1, ptr %tm, align 8, !dbg !26
-  %level = alloca i64, align 8, !dbg !26
-  store i64 %2, ptr %level, align 8, !dbg !26
-  %tm1 = load i64, ptr %tm, align 8, !dbg !43
-  %call = call ptr @OptPipeline.new(i64 %tm1), !dbg !43
-  %r.nat = ptrtoint ptr %call to i64, !dbg !43
-  %pipeline = alloca i64, align 8, !dbg !43
-  store i64 %r.nat, ptr %pipeline, align 8, !dbg !43
-    #dbg_declare(ptr %pipeline, !42, !DIExpression(), !44)
-  %module2 = load i64, ptr %module, align 8, !dbg !45
-  %level3 = load i64, ptr %level, align 8, !dbg !45
-  %a.ptr = inttoptr i64 %r.nat to ptr, !dbg !45
-  %call4 = call i64 @OptPipeline.run(ptr %a.ptr, i64 %module2, i64 %level3), !dbg !45
-  ret i64 %call4, !dbg !45
+  %module = alloca i64, align 8, !dbg !30
+  store i64 %0, ptr %module, align 8, !dbg !30
+  %tm = alloca i64, align 8, !dbg !30
+  store i64 %1, ptr %tm, align 8, !dbg !30
+  %level = alloca i64, align 8, !dbg !30
+  store i64 %2, ptr %level, align 8, !dbg !30
+  %tm1 = load i64, ptr %tm, align 8, !dbg !47, !tbaa !6
+  %call = call i64 @OptPipeline.new(i64 %tm1), !dbg !47
+  %pipeline = alloca i64, align 8, !dbg !47
+  store i64 %call, ptr %pipeline, align 8, !dbg !47
+    #dbg_declare(ptr %pipeline, !46, !DIExpression(), !48)
+  %module2 = load i64, ptr %module, align 8, !dbg !49, !tbaa !6
+  %level3 = load i64, ptr %level, align 8, !dbg !49, !tbaa !6
+  %call4 = call i64 @OptPipeline.run(i64 %call, i64 %module2, i64 %level3), !dbg !49
+  ret i64 %call4, !dbg !49
 }
 
 !llvm.dbg.cu = !{!0}
@@ -367,43 +357,47 @@ entry:
 !3 = !DISubroutineType(types: !4)
 !4 = !{}
 !5 = !DILocation(line: 43, column: 9, scope: !2)
-!6 = distinct !DISubprogram(name: "OptPipeline.with_verify", linkageName: "OptPipeline.with_verify", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!7 = !DILocation(line: 52, column: 26, scope: !6)
-!8 = distinct !DISubprogram(name: "OptPipeline.with_debug", linkageName: "OptPipeline.with_debug", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!9 = !DILocation(line: 57, column: 24, scope: !8)
-!10 = distinct !DISubprogram(name: "OptPipeline.run", linkageName: "OptPipeline.run", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !11)
-!11 = !{!12}
-!12 = !DILocalVariable(name: "passes", scope: !10, file: !1, line: 63, type: !13)
-!13 = !DIBasicType(name: "i64", size: 64, encoding: DW_ATE_signed)
-!14 = !DILocation(line: 63, column: 9, scope: !10)
-!15 = !DILocation(line: 63, scope: !10)
-!16 = !DILocation(line: 64, column: 9, scope: !10)
-!17 = distinct !DISubprogram(name: "opt_level_to_passes", linkageName: "opt_level_to_passes", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!18 = !DILocation(line: 96, column: 9, scope: !19)
-!19 = distinct !DISubprogram(name: "OptPipeline.verify_only", linkageName: "OptPipeline.verify_only", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!20 = !DILocation(line: 106, column: 28, scope: !17)
-!21 = !DILocation(line: 107, column: 28, scope: !17)
-!22 = !DILocation(line: 108, column: 31, scope: !17)
-!23 = !DILocation(line: 109, column: 34, scope: !17)
-!24 = !DILocation(line: 110, column: 28, scope: !17)
-!25 = !DILocation(line: 111, column: 32, scope: !17)
-!26 = !DILocation(line: 112, column: 5, scope: !17)
-!27 = distinct !DISubprogram(name: "OptPipeline.run_custom", linkageName: "OptPipeline.run_custom", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !28)
-!28 = !{!29, !30, !31}
-!29 = !DILocalVariable(name: "opts", scope: !27, file: !1, line: 71, type: !13)
-!30 = !DILocalVariable(name: "err", scope: !27, file: !1, line: 80, type: !13)
-!31 = !DILocalVariable(name: "msg", scope: !27, file: !1, line: 84, type: !13)
-!32 = !DILocation(line: 71, column: 9, scope: !27)
-!33 = !DILocation(line: 71, scope: !27)
-!34 = !DILocation(line: 80, column: 9, scope: !27)
-!35 = !DILocation(line: 80, scope: !27)
-!36 = !DILocation(line: 84, column: 13, scope: !27)
-!37 = !DILocation(line: 84, scope: !27)
-!38 = !DILocation(line: 89, column: 13, scope: !27)
-!39 = !DILocation(line: 91, column: 9, scope: !27)
-!40 = distinct !DISubprogram(name: "optimize_module", linkageName: "optimize_module", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !41)
-!41 = !{!42}
-!42 = !DILocalVariable(name: "pipeline", scope: !40, file: !1, line: 121, type: !13)
-!43 = !DILocation(line: 121, column: 5, scope: !40)
-!44 = !DILocation(line: 121, scope: !40)
-!45 = !DILocation(line: 122, column: 5, scope: !40)
+!6 = !{!7, !7, i64 0}
+!7 = !{!"vela_i64", !8, i64 0}
+!8 = !{!"omnipotent_char", !9, i64 0}
+!9 = !{!"Vela TBAA"}
+!10 = distinct !DISubprogram(name: "OptPipeline.with_verify", linkageName: "OptPipeline.with_verify", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!11 = !DILocation(line: 52, column: 26, scope: !10)
+!12 = distinct !DISubprogram(name: "OptPipeline.with_debug", linkageName: "OptPipeline.with_debug", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!13 = !DILocation(line: 57, column: 24, scope: !12)
+!14 = distinct !DISubprogram(name: "OptPipeline.run", linkageName: "OptPipeline.run", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !15)
+!15 = !{!16}
+!16 = !DILocalVariable(name: "passes", scope: !14, file: !1, line: 63, type: !17)
+!17 = !DIBasicType(name: "i64", size: 64, encoding: DW_ATE_signed)
+!18 = !DILocation(line: 63, column: 9, scope: !14)
+!19 = !DILocation(line: 63, scope: !14)
+!20 = !DILocation(line: 64, column: 9, scope: !14)
+!21 = distinct !DISubprogram(name: "opt_level_to_passes", linkageName: "opt_level_to_passes", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!22 = !DILocation(line: 96, column: 9, scope: !23)
+!23 = distinct !DISubprogram(name: "OptPipeline.verify_only", linkageName: "OptPipeline.verify_only", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!24 = !DILocation(line: 106, column: 28, scope: !21)
+!25 = !DILocation(line: 107, column: 28, scope: !21)
+!26 = !DILocation(line: 108, column: 31, scope: !21)
+!27 = !DILocation(line: 109, column: 34, scope: !21)
+!28 = !DILocation(line: 110, column: 28, scope: !21)
+!29 = !DILocation(line: 111, column: 32, scope: !21)
+!30 = !DILocation(line: 112, column: 5, scope: !21)
+!31 = distinct !DISubprogram(name: "OptPipeline.run_custom", linkageName: "OptPipeline.run_custom", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !32)
+!32 = !{!33, !34, !35}
+!33 = !DILocalVariable(name: "opts", scope: !31, file: !1, line: 71, type: !17)
+!34 = !DILocalVariable(name: "err", scope: !31, file: !1, line: 80, type: !17)
+!35 = !DILocalVariable(name: "msg", scope: !31, file: !1, line: 84, type: !17)
+!36 = !DILocation(line: 71, column: 9, scope: !31)
+!37 = !DILocation(line: 71, scope: !31)
+!38 = !DILocation(line: 80, column: 9, scope: !31)
+!39 = !DILocation(line: 80, scope: !31)
+!40 = !DILocation(line: 84, column: 13, scope: !31)
+!41 = !DILocation(line: 84, scope: !31)
+!42 = !DILocation(line: 89, column: 13, scope: !31)
+!43 = !DILocation(line: 91, column: 9, scope: !31)
+!44 = distinct !DISubprogram(name: "optimize_module", linkageName: "optimize_module", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !45)
+!45 = !{!46}
+!46 = !DILocalVariable(name: "pipeline", scope: !44, file: !1, line: 121, type: !17)
+!47 = !DILocation(line: 121, column: 5, scope: !44)
+!48 = !DILocation(line: 121, scope: !44)
+!49 = !DILocation(line: 122, column: 5, scope: !44)

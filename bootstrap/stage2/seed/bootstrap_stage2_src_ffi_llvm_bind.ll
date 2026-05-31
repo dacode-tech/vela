@@ -85,29 +85,29 @@ target triple = "arm64-apple-darwin24.6.0"
 @.vstr.10 = internal constant <{ i64, [2 x i8] }> <{ i64 1, [2 x i8] c">\00" }>
 @.vstr.11 = internal constant <{ i64, [3 x i8] }> <{ i64 2, [3 x i8] c">=\00" }>
 
-declare void @println(ptr)
+declare i64 @println(i64)
 
-declare void @eprintln(ptr)
+declare i64 @eprintln(i64)
 
 declare i64 @LLVMContextCreate()
 
-declare void @LLVMContextDispose(i64)
+declare i64 @LLVMContextDispose(i64)
 
 declare i64 @LLVMGetGlobalContext()
 
 declare i64 @LLVMModuleCreateWithNameInContext(i64, i64)
 
-declare void @LLVMDisposeModule(i64)
+declare i64 @LLVMDisposeModule(i64)
 
-declare void @LLVMSetTarget(i64, i64)
+declare i64 @LLVMSetTarget(i64, i64)
 
-declare void @LLVMSetDataLayout(i64, i64)
+declare i64 @LLVMSetDataLayout(i64, i64)
 
 declare i64 @LLVMPrintModuleToString(i64)
 
-declare i32 @LLVMPrintModuleToFile(i64, i64, i64)
+declare i64 @LLVMPrintModuleToFile(i64, i64, i64)
 
-declare void @LLVMDisposeMessage(i64)
+declare i64 @LLVMDisposeMessage(i64)
 
 declare i64 @LLVMVoidTypeInContext(i64)
 
@@ -129,15 +129,15 @@ declare i64 @LLVMDoubleTypeInContext(i64)
 
 declare i64 @LLVMPointerTypeInContext(i64, i64)
 
-declare i64 @LLVMFunctionType(i64, i64, i64, i32)
+declare i64 @LLVMFunctionType(i64, i64, i64, i64)
 
-declare i64 @LLVMStructTypeInContext(i64, i64, i64, i32)
+declare i64 @LLVMStructTypeInContext(i64, i64, i64, i64)
 
 declare i64 @LLVMArrayType2(i64, i64)
 
-declare i32 @LLVMGetTypeKind(i64)
+declare i64 @LLVMGetTypeKind(i64)
 
-declare i64 @LLVMConstInt(i64, i64, i32)
+declare i64 @LLVMConstInt(i64, i64, i64)
 
 declare i64 @LLVMConstReal(i64, i64)
 
@@ -145,19 +145,19 @@ declare i64 @LLVMConstNull(i64)
 
 declare i64 @LLVMConstPointerNull(i64)
 
-declare i64 @LLVMConstString(i64, i64, i32)
+declare i64 @LLVMConstString(i64, i64, i64)
 
-declare i64 @LLVMConstStringInContext(i64, i64, i64, i32)
+declare i64 @LLVMConstStringInContext(i64, i64, i64, i64)
 
 declare i64 @LLVMConstArray2(i64, i64, i64)
 
-declare i64 @LLVMConstStruct(i64, i64, i32)
+declare i64 @LLVMConstStruct(i64, i64, i64)
 
-declare i64 @LLVMConstStructInContext(i64, i64, i64, i32)
+declare i64 @LLVMConstStructInContext(i64, i64, i64, i64)
 
 declare i64 @LLVMGetUndef(i64)
 
-declare i32 @LLVMIsNull(i64)
+declare i64 @LLVMIsNull(i64)
 
 declare i64 @LLVMSizeOf(i64)
 
@@ -169,7 +169,7 @@ declare i64 @LLVMGetParam(i64, i64)
 
 declare i64 @LLVMCountParams(i64)
 
-declare void @LLVMSetLinkage(i64, i32)
+declare i64 @LLVMSetLinkage(i64, i64)
 
 declare i64 @LLVMAppendBasicBlockInContext(i64, i64, i64)
 
@@ -179,15 +179,15 @@ declare i64 @LLVMGetEntryBasicBlock(i64)
 
 declare i64 @LLVMGetInsertBlock(i64)
 
-declare void @LLVMDeleteBasicBlock(i64)
+declare i64 @LLVMDeleteBasicBlock(i64)
 
 declare i64 @LLVMGetBasicBlockTerminator(i64)
 
 declare i64 @LLVMCreateBuilderInContext(i64)
 
-declare void @LLVMDisposeBuilder(i64)
+declare i64 @LLVMDisposeBuilder(i64)
 
-declare void @LLVMPositionBuilderAtEnd(i64, i64)
+declare i64 @LLVMPositionBuilderAtEnd(i64, i64)
 
 declare i64 @LLVMBuildRet(i64, i64)
 
@@ -251,9 +251,9 @@ declare i64 @LLVMBuildStructGEP2(i64, i64, i64, i64, i64)
 
 declare i64 @LLVMBuildGlobalStringPtr(i64, i64, i64)
 
-declare i64 @LLVMBuildICmp(i64, i32, i64, i64, i64)
+declare i64 @LLVMBuildICmp(i64, i64, i64, i64, i64)
 
-declare i64 @LLVMBuildFCmp(i64, i32, i64, i64, i64)
+declare i64 @LLVMBuildFCmp(i64, i64, i64, i64, i64)
 
 declare i64 @LLVMBuildTrunc(i64, i64, i64, i64)
 
@@ -285,297 +285,284 @@ declare i64 @LLVMBuildSelect(i64, i64, i64, i64, i64)
 
 declare i64 @LLVMBuildPhi(i64, i64, i64)
 
-declare void @LLVMAddIncoming(i64, i64, i64, i64)
+declare i64 @LLVMAddIncoming(i64, i64, i64, i64)
 
 declare i64 @LLVMBuildSwitch(i64, i64, i64, i64)
 
-declare void @LLVMAddCase(i64, i64, i64)
+declare i64 @LLVMAddCase(i64, i64, i64)
 
 declare i64 @LLVMTypeOf(i64)
 
-declare void @LLVMSetValueName2(i64, i64, i64)
+declare i64 @LLVMSetValueName2(i64, i64, i64)
 
 declare i64 @LLVMGetValueName2(i64, i64)
 
-declare void @LLVMDumpValue(i64)
+declare i64 @LLVMDumpValue(i64)
 
-declare i32 @LLVMIsConstant(i64)
+declare i64 @LLVMIsConstant(i64)
 
-declare i32 @LLVMIsUndef(i64)
+declare i64 @LLVMIsUndef(i64)
 
 declare i64 @LLVMAddGlobal(i64, i64, i64)
 
-declare void @LLVMSetInitializer(i64, i64)
+declare i64 @LLVMSetInitializer(i64, i64)
 
-declare void @LLVMSetGlobalConstant(i64, i32)
+declare i64 @LLVMSetGlobalConstant(i64, i64)
 
-declare void @LLVMSetUnnamedAddress(i64, i32)
+declare i64 @LLVMSetUnnamedAddress(i64, i64)
 
-declare i32 @LLVMVerifyModule(i64, i32, i64)
+declare i64 @LLVMVerifyModule(i64, i64, i64)
 
-declare i32 @LLVMVerifyFunction(i64, i32)
+declare i64 @LLVMVerifyFunction(i64, i64)
 
-declare void @LLVMViewFunctionCFG(i64)
+declare i64 @LLVMViewFunctionCFG(i64)
 
 declare i64 @LLVMGetDefaultTargetTriple()
 
-declare i32 @LLVMGetTargetFromTriple(i64, i64, i64)
+declare i64 @LLVMGetTargetFromTriple(i64, i64, i64)
 
-declare i64 @LLVMCreateTargetMachine(i64, i64, i64, i64, i32, i32, i32)
+declare i64 @LLVMCreateTargetMachine(i64, i64, i64, i64, i64, i64, i64)
 
-declare void @LLVMDisposeTargetMachine(i64)
+declare i64 @LLVMDisposeTargetMachine(i64)
 
-declare i32 @LLVMTargetMachineEmitToFile(i64, i64, i64, i32, i64)
+declare i64 @LLVMTargetMachineEmitToFile(i64, i64, i64, i64, i64)
 
 declare i64 @LLVMCreateTargetDataLayout(i64)
 
 declare i64 @LLVMCopyStringRepOfTargetData(i64)
 
-declare void @LLVMSetModuleDataLayout(i64, i64)
+declare i64 @LLVMSetModuleDataLayout(i64, i64)
 
-declare void @LLVMInitializeAArch64TargetInfo()
+declare i64 @LLVMInitializeAArch64TargetInfo()
 
-declare void @LLVMInitializeAArch64Target()
+declare i64 @LLVMInitializeAArch64Target()
 
-declare void @LLVMInitializeAArch64TargetMC()
+declare i64 @LLVMInitializeAArch64TargetMC()
 
-declare void @LLVMInitializeAArch64AsmPrinter()
+declare i64 @LLVMInitializeAArch64AsmPrinter()
 
-declare void @LLVMInitializeX86TargetInfo()
+declare i64 @LLVMInitializeX86TargetInfo()
 
-declare void @LLVMInitializeX86Target()
+declare i64 @LLVMInitializeX86Target()
 
-declare void @LLVMInitializeX86TargetMC()
+declare i64 @LLVMInitializeX86TargetMC()
 
-declare void @LLVMInitializeX86AsmPrinter()
+declare i64 @LLVMInitializeX86AsmPrinter()
 
-declare void @LLVMInitializeWebAssemblyTargetInfo()
+declare i64 @LLVMInitializeWebAssemblyTargetInfo()
 
-declare void @LLVMInitializeWebAssemblyTarget()
+declare i64 @LLVMInitializeWebAssemblyTarget()
 
-declare void @LLVMInitializeWebAssemblyTargetMC()
+declare i64 @LLVMInitializeWebAssemblyTargetMC()
 
-declare void @LLVMInitializeWebAssemblyAsmPrinter()
+declare i64 @LLVMInitializeWebAssemblyAsmPrinter()
 
-declare void @LLVMInitializeAVRTargetInfo()
+declare i64 @LLVMInitializeAVRTargetInfo()
 
-declare void @LLVMInitializeAVRTarget()
+declare i64 @LLVMInitializeAVRTarget()
 
-declare void @LLVMInitializeAVRTargetMC()
+declare i64 @LLVMInitializeAVRTargetMC()
 
-declare void @LLVMInitializeAVRAsmPrinter()
+declare i64 @LLVMInitializeAVRAsmPrinter()
 
-declare void @LLVMInitializeRISCVTargetInfo()
+declare i64 @LLVMInitializeRISCVTargetInfo()
 
-declare void @LLVMInitializeRISCVTarget()
+declare i64 @LLVMInitializeRISCVTarget()
 
-declare void @LLVMInitializeRISCVTargetMC()
+declare i64 @LLVMInitializeRISCVTargetMC()
 
-declare void @LLVMInitializeRISCVAsmPrinter()
+declare i64 @LLVMInitializeRISCVAsmPrinter()
 
 declare i64 @LLVMCreatePassBuilderOptions()
 
-declare void @LLVMPassBuilderOptionsSetVerifyEach(i64, i32)
+declare i64 @LLVMPassBuilderOptionsSetVerifyEach(i64, i64)
 
-declare void @LLVMPassBuilderOptionsSetDebugLogging(i64, i32)
+declare i64 @LLVMPassBuilderOptionsSetDebugLogging(i64, i64)
 
-declare void @LLVMDisposePassBuilderOptions(i64)
+declare i64 @LLVMDisposePassBuilderOptions(i64)
 
 declare i64 @LLVMRunPasses(i64, i64, i64, i64)
 
 declare i64 @LLVMGetErrorMessage(i64)
 
-declare void @LLVMDisposeErrorMessage(i64)
+declare i64 @LLVMDisposeErrorMessage(i64)
 
-define i32 @llvm_int_pred(ptr %0) !dbg !2 {
+define i64 @llvm_int_pred(i64 %0) !dbg !2 {
 entry:
-  %op = alloca ptr, align 8
-  store ptr %0, ptr %op, align 8
-  %op1 = load ptr, ptr %op, align 8
-  %v.i64 = ptrtoint ptr %op1 to i64
-  %streq = call i64 @str_eq(i64 %v.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64))
+  %op = alloca i64, align 8
+  store i64 %0, ptr %op, align 8
+  %op1 = load i64, ptr %op, align 8, !tbaa !5
+  %streq = call i64 @str_eq(i64 %op1, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64))
   %cond = trunc i64 %streq to i1
   br i1 %cond, label %then, label %else
 
 then:                                             ; preds = %entry
-  ret i32 32, !dbg !5
+  ret i64 32, !dbg !9
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !5
+  br label %merge, !dbg !9
 
 merge:                                            ; preds = %else
-  %op2 = load ptr, ptr %op, align 8, !dbg !5
-  %v.i643 = ptrtoint ptr %op2 to i64, !dbg !5
-  %streq4 = call i64 @str_eq(i64 %v.i643, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64)), !dbg !5
-  %cond5 = trunc i64 %streq4 to i1, !dbg !5
-  br i1 %cond5, label %then6, label %else7, !dbg !5
+  %op2 = load i64, ptr %op, align 8, !dbg !9, !tbaa !5
+  %streq3 = call i64 @str_eq(i64 %op2, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64)), !dbg !9
+  %cond4 = trunc i64 %streq3 to i1, !dbg !9
+  br i1 %cond4, label %then5, label %else6, !dbg !9
 
-then6:                                            ; preds = %merge
-  ret i32 33, !dbg !6
+then5:                                            ; preds = %merge
+  ret i64 33, !dbg !10
 
-else7:                                            ; preds = %merge
-  br label %merge8, !dbg !6
+else6:                                            ; preds = %merge
+  br label %merge7, !dbg !10
 
-merge8:                                           ; preds = %else7
-  %op9 = load ptr, ptr %op, align 8, !dbg !6
-  %v.i6410 = ptrtoint ptr %op9 to i64, !dbg !6
-  %streq11 = call i64 @str_eq(i64 %v.i6410, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.2, i32 0, i32 1) to i64)), !dbg !6
-  %cond12 = trunc i64 %streq11 to i1, !dbg !6
-  br i1 %cond12, label %then13, label %else14, !dbg !6
+merge7:                                           ; preds = %else6
+  %op8 = load i64, ptr %op, align 8, !dbg !10, !tbaa !5
+  %streq9 = call i64 @str_eq(i64 %op8, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.2, i32 0, i32 1) to i64)), !dbg !10
+  %cond10 = trunc i64 %streq9 to i1, !dbg !10
+  br i1 %cond10, label %then11, label %else12, !dbg !10
 
-then13:                                           ; preds = %merge8
-  ret i32 40, !dbg !7
+then11:                                           ; preds = %merge7
+  ret i64 40, !dbg !11
 
-else14:                                           ; preds = %merge8
-  br label %merge15, !dbg !7
+else12:                                           ; preds = %merge7
+  br label %merge13, !dbg !11
 
-merge15:                                          ; preds = %else14
-  %op16 = load ptr, ptr %op, align 8, !dbg !7
-  %v.i6417 = ptrtoint ptr %op16 to i64, !dbg !7
-  %streq18 = call i64 @str_eq(i64 %v.i6417, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.3, i32 0, i32 1) to i64)), !dbg !7
-  %cond19 = trunc i64 %streq18 to i1, !dbg !7
-  br i1 %cond19, label %then20, label %else21, !dbg !7
+merge13:                                          ; preds = %else12
+  %op14 = load i64, ptr %op, align 8, !dbg !11, !tbaa !5
+  %streq15 = call i64 @str_eq(i64 %op14, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.3, i32 0, i32 1) to i64)), !dbg !11
+  %cond16 = trunc i64 %streq15 to i1, !dbg !11
+  br i1 %cond16, label %then17, label %else18, !dbg !11
 
-then20:                                           ; preds = %merge15
-  ret i32 41, !dbg !8
+then17:                                           ; preds = %merge13
+  ret i64 41, !dbg !12
 
-else21:                                           ; preds = %merge15
-  br label %merge22, !dbg !8
+else18:                                           ; preds = %merge13
+  br label %merge19, !dbg !12
 
-merge22:                                          ; preds = %else21
-  %op23 = load ptr, ptr %op, align 8, !dbg !8
-  %v.i6424 = ptrtoint ptr %op23 to i64, !dbg !8
-  %streq25 = call i64 @str_eq(i64 %v.i6424, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.4, i32 0, i32 1) to i64)), !dbg !8
-  %cond26 = trunc i64 %streq25 to i1, !dbg !8
-  br i1 %cond26, label %then27, label %else28, !dbg !8
+merge19:                                          ; preds = %else18
+  %op20 = load i64, ptr %op, align 8, !dbg !12, !tbaa !5
+  %streq21 = call i64 @str_eq(i64 %op20, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.4, i32 0, i32 1) to i64)), !dbg !12
+  %cond22 = trunc i64 %streq21 to i1, !dbg !12
+  br i1 %cond22, label %then23, label %else24, !dbg !12
 
-then27:                                           ; preds = %merge22
-  ret i32 38, !dbg !9
+then23:                                           ; preds = %merge19
+  ret i64 38, !dbg !13
 
-else28:                                           ; preds = %merge22
-  br label %merge29, !dbg !9
+else24:                                           ; preds = %merge19
+  br label %merge25, !dbg !13
 
-merge29:                                          ; preds = %else28
-  %op30 = load ptr, ptr %op, align 8, !dbg !9
-  %v.i6431 = ptrtoint ptr %op30 to i64, !dbg !9
-  %streq32 = call i64 @str_eq(i64 %v.i6431, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.5, i32 0, i32 1) to i64)), !dbg !9
-  %cond33 = trunc i64 %streq32 to i1, !dbg !9
-  br i1 %cond33, label %then34, label %else35, !dbg !9
+merge25:                                          ; preds = %else24
+  %op26 = load i64, ptr %op, align 8, !dbg !13, !tbaa !5
+  %streq27 = call i64 @str_eq(i64 %op26, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.5, i32 0, i32 1) to i64)), !dbg !13
+  %cond28 = trunc i64 %streq27 to i1, !dbg !13
+  br i1 %cond28, label %then29, label %else30, !dbg !13
 
-then34:                                           ; preds = %merge29
-  ret i32 39, !dbg !10
+then29:                                           ; preds = %merge25
+  ret i64 39, !dbg !14
 
-else35:                                           ; preds = %merge29
-  br label %merge36, !dbg !10
+else30:                                           ; preds = %merge25
+  br label %merge31, !dbg !14
 
-merge36:                                          ; preds = %else35
-  ret i32 32, !dbg !11
+merge31:                                          ; preds = %else30
+  ret i64 32, !dbg !15
 }
 
-declare i64 @str_eq(ptr, ptr)
+declare i64 @str_eq(i64, i64)
 
-define i32 @llvm_real_pred(ptr %0) !dbg !12 {
+define i64 @llvm_real_pred(i64 %0) !dbg !16 {
 entry:
-  %op = alloca ptr, align 8, !dbg !11
-  store ptr %0, ptr %op, align 8, !dbg !11
-  %op1 = load ptr, ptr %op, align 8, !dbg !11
-  %v.i64 = ptrtoint ptr %op1 to i64, !dbg !11
-  %streq = call i64 @str_eq(i64 %v.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.6, i32 0, i32 1) to i64)), !dbg !11
-  %cond = trunc i64 %streq to i1, !dbg !11
-  br i1 %cond, label %then, label %else, !dbg !11
+  %op = alloca i64, align 8, !dbg !15
+  store i64 %0, ptr %op, align 8, !dbg !15
+  %op1 = load i64, ptr %op, align 8, !dbg !15, !tbaa !5
+  %streq = call i64 @str_eq(i64 %op1, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.6, i32 0, i32 1) to i64)), !dbg !15
+  %cond = trunc i64 %streq to i1, !dbg !15
+  br i1 %cond, label %then, label %else, !dbg !15
 
 then:                                             ; preds = %entry
-  ret i32 1, !dbg !13
+  ret i64 1, !dbg !17
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !13
+  br label %merge, !dbg !17
 
 merge:                                            ; preds = %else
-  %op2 = load ptr, ptr %op, align 8, !dbg !13
-  %v.i643 = ptrtoint ptr %op2 to i64, !dbg !13
-  %streq4 = call i64 @str_eq(i64 %v.i643, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.7, i32 0, i32 1) to i64)), !dbg !13
-  %cond5 = trunc i64 %streq4 to i1, !dbg !13
-  br i1 %cond5, label %then6, label %else7, !dbg !13
+  %op2 = load i64, ptr %op, align 8, !dbg !17, !tbaa !5
+  %streq3 = call i64 @str_eq(i64 %op2, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.7, i32 0, i32 1) to i64)), !dbg !17
+  %cond4 = trunc i64 %streq3 to i1, !dbg !17
+  br i1 %cond4, label %then5, label %else6, !dbg !17
 
-then6:                                            ; preds = %merge
-  ret i32 6, !dbg !14
+then5:                                            ; preds = %merge
+  ret i64 6, !dbg !18
 
-else7:                                            ; preds = %merge
-  br label %merge8, !dbg !14
+else6:                                            ; preds = %merge
+  br label %merge7, !dbg !18
 
-merge8:                                           ; preds = %else7
-  %op9 = load ptr, ptr %op, align 8, !dbg !14
-  %v.i6410 = ptrtoint ptr %op9 to i64, !dbg !14
-  %streq11 = call i64 @str_eq(i64 %v.i6410, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.8, i32 0, i32 1) to i64)), !dbg !14
-  %cond12 = trunc i64 %streq11 to i1, !dbg !14
-  br i1 %cond12, label %then13, label %else14, !dbg !14
+merge7:                                           ; preds = %else6
+  %op8 = load i64, ptr %op, align 8, !dbg !18, !tbaa !5
+  %streq9 = call i64 @str_eq(i64 %op8, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.8, i32 0, i32 1) to i64)), !dbg !18
+  %cond10 = trunc i64 %streq9 to i1, !dbg !18
+  br i1 %cond10, label %then11, label %else12, !dbg !18
 
-then13:                                           ; preds = %merge8
-  ret i32 4, !dbg !15
+then11:                                           ; preds = %merge7
+  ret i64 4, !dbg !19
 
-else14:                                           ; preds = %merge8
-  br label %merge15, !dbg !15
+else12:                                           ; preds = %merge7
+  br label %merge13, !dbg !19
 
-merge15:                                          ; preds = %else14
-  %op16 = load ptr, ptr %op, align 8, !dbg !15
-  %v.i6417 = ptrtoint ptr %op16 to i64, !dbg !15
-  %streq18 = call i64 @str_eq(i64 %v.i6417, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.9, i32 0, i32 1) to i64)), !dbg !15
-  %cond19 = trunc i64 %streq18 to i1, !dbg !15
-  br i1 %cond19, label %then20, label %else21, !dbg !15
+merge13:                                          ; preds = %else12
+  %op14 = load i64, ptr %op, align 8, !dbg !19, !tbaa !5
+  %streq15 = call i64 @str_eq(i64 %op14, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.9, i32 0, i32 1) to i64)), !dbg !19
+  %cond16 = trunc i64 %streq15 to i1, !dbg !19
+  br i1 %cond16, label %then17, label %else18, !dbg !19
 
-then20:                                           ; preds = %merge15
-  ret i32 5, !dbg !16
+then17:                                           ; preds = %merge13
+  ret i64 5, !dbg !20
 
-else21:                                           ; preds = %merge15
-  br label %merge22, !dbg !16
+else18:                                           ; preds = %merge13
+  br label %merge19, !dbg !20
 
-merge22:                                          ; preds = %else21
-  %op23 = load ptr, ptr %op, align 8, !dbg !16
-  %v.i6424 = ptrtoint ptr %op23 to i64, !dbg !16
-  %streq25 = call i64 @str_eq(i64 %v.i6424, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.10, i32 0, i32 1) to i64)), !dbg !16
-  %cond26 = trunc i64 %streq25 to i1, !dbg !16
-  br i1 %cond26, label %then27, label %else28, !dbg !16
+merge19:                                          ; preds = %else18
+  %op20 = load i64, ptr %op, align 8, !dbg !20, !tbaa !5
+  %streq21 = call i64 @str_eq(i64 %op20, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.10, i32 0, i32 1) to i64)), !dbg !20
+  %cond22 = trunc i64 %streq21 to i1, !dbg !20
+  br i1 %cond22, label %then23, label %else24, !dbg !20
 
-then27:                                           ; preds = %merge22
-  ret i32 2, !dbg !17
+then23:                                           ; preds = %merge19
+  ret i64 2, !dbg !21
 
-else28:                                           ; preds = %merge22
-  br label %merge29, !dbg !17
+else24:                                           ; preds = %merge19
+  br label %merge25, !dbg !21
 
-merge29:                                          ; preds = %else28
-  %op30 = load ptr, ptr %op, align 8, !dbg !17
-  %v.i6431 = ptrtoint ptr %op30 to i64, !dbg !17
-  %streq32 = call i64 @str_eq(i64 %v.i6431, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.11, i32 0, i32 1) to i64)), !dbg !17
-  %cond33 = trunc i64 %streq32 to i1, !dbg !17
-  br i1 %cond33, label %then34, label %else35, !dbg !17
+merge25:                                          ; preds = %else24
+  %op26 = load i64, ptr %op, align 8, !dbg !21, !tbaa !5
+  %streq27 = call i64 @str_eq(i64 %op26, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.11, i32 0, i32 1) to i64)), !dbg !21
+  %cond28 = trunc i64 %streq27 to i1, !dbg !21
+  br i1 %cond28, label %then29, label %else30, !dbg !21
 
-then34:                                           ; preds = %merge29
-  ret i32 3, !dbg !18
+then29:                                           ; preds = %merge25
+  ret i64 3, !dbg !22
 
-else35:                                           ; preds = %merge29
-  br label %merge36, !dbg !18
+else30:                                           ; preds = %merge25
+  br label %merge31, !dbg !22
 
-merge36:                                          ; preds = %else35
-  ret i32 1, !dbg !19
+merge31:                                          ; preds = %else30
+  ret i64 1, !dbg !23
 }
 
-define i32 @llvm_linkage(i1 %0) !dbg !20 {
+define i64 @llvm_linkage(i64 %0) !dbg !24 {
 entry:
-  %is_pub = alloca i64, align 8, !dbg !19
-  %p.nat = zext i1 %0 to i64, !dbg !19
-  store i64 %p.nat, ptr %is_pub, align 8, !dbg !19
-  %is_pub1 = load i64, ptr %is_pub, align 8, !dbg !19
-  %cond = trunc i64 %is_pub1 to i1, !dbg !19
-  br i1 %cond, label %then, label %else, !dbg !19
+  %is_pub = alloca i64, align 8, !dbg !23
+  store i64 %0, ptr %is_pub, align 8, !dbg !23
+  %is_pub1 = load i64, ptr %is_pub, align 8, !dbg !23, !tbaa !5
+  %cond = trunc i64 %is_pub1 to i1, !dbg !23
+  br i1 %cond, label %then, label %else, !dbg !23
 
 then:                                             ; preds = %entry
-  ret i32 0, !dbg !21
+  ret i64 0, !dbg !25
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !21
+  br label %merge, !dbg !25
 
 merge:                                            ; preds = %else
-  ret i32 8, !dbg !22
+  ret i64 8, !dbg !26
 }
 
 !llvm.dbg.cu = !{!0}
@@ -585,21 +572,25 @@ merge:                                            ; preds = %else
 !2 = distinct !DISubprogram(name: "llvm_int_pred", linkageName: "llvm_int_pred", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
 !3 = !DISubroutineType(types: !4)
 !4 = !{}
-!5 = !DILocation(line: 339, column: 21, scope: !2)
-!6 = !DILocation(line: 340, column: 21, scope: !2)
-!7 = !DILocation(line: 341, column: 20, scope: !2)
-!8 = !DILocation(line: 342, column: 21, scope: !2)
-!9 = !DILocation(line: 343, column: 20, scope: !2)
-!10 = !DILocation(line: 344, column: 21, scope: !2)
-!11 = !DILocation(line: 345, column: 5, scope: !2)
-!12 = distinct !DISubprogram(name: "llvm_real_pred", linkageName: "llvm_real_pred", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!13 = !DILocation(line: 349, column: 21, scope: !12)
-!14 = !DILocation(line: 350, column: 21, scope: !12)
-!15 = !DILocation(line: 351, column: 20, scope: !12)
-!16 = !DILocation(line: 352, column: 21, scope: !12)
-!17 = !DILocation(line: 353, column: 20, scope: !12)
-!18 = !DILocation(line: 354, column: 21, scope: !12)
-!19 = !DILocation(line: 355, column: 5, scope: !12)
-!20 = distinct !DISubprogram(name: "llvm_linkage", linkageName: "llvm_linkage", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!21 = !DILocation(line: 360, column: 9, scope: !20)
-!22 = !DILocation(line: 362, column: 5, scope: !20)
+!5 = !{!6, !6, i64 0}
+!6 = !{!"vela_i64", !7, i64 0}
+!7 = !{!"omnipotent_char", !8, i64 0}
+!8 = !{!"Vela TBAA"}
+!9 = !DILocation(line: 339, column: 21, scope: !2)
+!10 = !DILocation(line: 340, column: 21, scope: !2)
+!11 = !DILocation(line: 341, column: 20, scope: !2)
+!12 = !DILocation(line: 342, column: 21, scope: !2)
+!13 = !DILocation(line: 343, column: 20, scope: !2)
+!14 = !DILocation(line: 344, column: 21, scope: !2)
+!15 = !DILocation(line: 345, column: 5, scope: !2)
+!16 = distinct !DISubprogram(name: "llvm_real_pred", linkageName: "llvm_real_pred", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!17 = !DILocation(line: 349, column: 21, scope: !16)
+!18 = !DILocation(line: 350, column: 21, scope: !16)
+!19 = !DILocation(line: 351, column: 20, scope: !16)
+!20 = !DILocation(line: 352, column: 21, scope: !16)
+!21 = !DILocation(line: 353, column: 20, scope: !16)
+!22 = !DILocation(line: 354, column: 21, scope: !16)
+!23 = !DILocation(line: 355, column: 5, scope: !16)
+!24 = distinct !DISubprogram(name: "llvm_linkage", linkageName: "llvm_linkage", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!25 = !DILocation(line: 360, column: 9, scope: !24)
+!26 = !DILocation(line: 362, column: 5, scope: !24)

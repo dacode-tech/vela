@@ -3,8 +3,6 @@ source_filename = "bootstrap/stage2/src/checker/narrowing.vl"
 target datalayout = "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32"
 target triple = "arm64-apple-darwin24.6.0"
 
-%Type = type { i8, i64 }
-
 @TYPE_I8 = external global i64
 @TYPE_I16 = external global i64
 @TYPE_I32 = external global i64
@@ -78,1570 +76,1337 @@ target triple = "arm64-apple-darwin24.6.0"
 @.vstr.56 = internal constant <{ i64, [60 x i8] }> <{ i64 59, [60 x i8] c"implicit narrowing from float to integer; use explicit cast\00" }>
 @.vstr.57 = internal constant <{ i64, [38 x i8] }> <{ i64 37, [38 x i8] c"implicit narrowing; use explicit cast\00" }>
 
-define i64 @integer_bit_size(ptr %0) !dbg !2 {
+define i64 @integer_bit_size(i64 %0) !dbg !2 {
 entry:
-  %t = alloca ptr, align 8
-  store ptr %0, ptr %t, align 8
-  %t1 = load ptr, ptr %t, align 8
-  %v.i64 = ptrtoint ptr %t1 to i64
+  %t = alloca i64, align 8
+  store i64 %0, ptr %t, align 8
+  %t1 = load i64, ptr %t, align 8, !tbaa !5
   %match.res = alloca i64, align 8
   store i64 0, ptr %match.res, align 8
-  %is.null = icmp eq i64 %v.i64, 0
-  br i1 %is.null, label %tag.null, label %tag.gep
-
-tag.gep:                                          ; preds = %entry
-  %subj.ptr = inttoptr i64 %v.i64 to ptr
-  %tag.ptr = getelementptr inbounds nuw %Type, ptr %subj.ptr, i32 0, i32 0
-  %tag.i8 = load i8, ptr %tag.ptr, align 1
-  %tag.ext = zext i8 %tag.i8 to i64
-  br label %tag.done
-
-tag.null:                                         ; preds = %entry
-  %tag.mask = and i64 %v.i64, 255
-  br label %tag.done
-
-tag.done:                                         ; preds = %tag.null, %tag.gep
-  %tag = phi i64 [ %tag.ext, %tag.gep ], [ %tag.mask, %tag.null ]
-  %ctor.ptr = call ptr @Type.Prim()
-  %ctag.ptr = getelementptr inbounds nuw %Type, ptr %ctor.ptr, i32 0, i32 0
-  %ctag.i8 = load i8, ptr %ctag.ptr, align 1
-  %ctag = zext i8 %ctag.i8 to i64
-  %match.cmp = icmp eq i64 %tag, %ctag
+  %tag = and i64 %t1, 255
+  %match.cmp = icmp eq i64 %tag, 0
   br i1 %match.cmp, label %match.arm, label %match.next
 
 match.end:                                        ; No predecessors!
-  %match.val = load i64, ptr %match.res, align 8, !dbg !5
-  ret i64 %match.val, !dbg !5
+  %match.val = load i64, ptr %match.res, align 8, !dbg !9
+  ret i64 %match.val, !dbg !9
 
-match.arm:                                        ; preds = %tag.done
-  %subj.ptr2 = inttoptr i64 %v.i64 to ptr
-  %pay.ptr = getelementptr inbounds nuw %Type, ptr %subj.ptr2, i32 0, i32 1
-  %payload = load i64, ptr %pay.ptr, align 8
-  %xm.ptr = inttoptr i64 %payload to ptr
-  %fget = call i64 @PrimType.__field_get_name(ptr %xm.ptr)
-  %streq = call i64 @str_eq(i64 %fget, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64))
+match.arm:                                        ; preds = %entry
+  %payload = ashr i64 %t1, 8
+  %s.ptr = inttoptr i64 %payload to ptr
+  %field = getelementptr inbounds nuw { i64 }, ptr %s.ptr, i32 0, i32 0
+  %name = load i64, ptr %field, align 8
+  %streq = call i64 @str_eq(i64 %name, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64))
   %cond = trunc i64 %streq to i1
   br i1 %cond, label %then, label %else
 
-match.next:                                       ; preds = %tag.done
-  br label %match.arm58, !dbg !6
+match.next:                                       ; preds = %entry
+  br label %match.arm66, !dbg !10
 
 then:                                             ; preds = %match.arm
-  ret i64 8, !dbg !7
+  ret i64 8, !dbg !11
 
 else:                                             ; preds = %match.arm
-  br label %merge, !dbg !7
+  br label %merge, !dbg !11
 
 merge:                                            ; preds = %else
-  %xm.ptr2 = inttoptr i64 %payload to ptr, !dbg !7
-  %fget3 = call i64 @PrimType.__field_get_name(ptr %xm.ptr2), !dbg !7
-  %streq4 = call i64 @str_eq(i64 %fget3, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64)), !dbg !7
-  %cond5 = trunc i64 %streq4 to i1, !dbg !7
-  br i1 %cond5, label %then6, label %else7, !dbg !7
+  %s.ptr2 = inttoptr i64 %payload to ptr, !dbg !11
+  %field3 = getelementptr inbounds nuw { i64 }, ptr %s.ptr2, i32 0, i32 0, !dbg !11
+  %name4 = load i64, ptr %field3, align 8, !dbg !11
+  %streq5 = call i64 @str_eq(i64 %name4, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64)), !dbg !11
+  %cond6 = trunc i64 %streq5 to i1, !dbg !11
+  br i1 %cond6, label %then7, label %else8, !dbg !11
 
-then6:                                            ; preds = %merge
-  ret i64 8, !dbg !8
+then7:                                            ; preds = %merge
+  ret i64 8, !dbg !12
 
-else7:                                            ; preds = %merge
-  br label %merge8, !dbg !8
+else8:                                            ; preds = %merge
+  br label %merge9, !dbg !12
 
-merge8:                                           ; preds = %else7
-  %xm.ptr9 = inttoptr i64 %payload to ptr, !dbg !8
-  %fget10 = call i64 @PrimType.__field_get_name(ptr %xm.ptr9), !dbg !8
-  %streq11 = call i64 @str_eq(i64 %fget10, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.2, i32 0, i32 1) to i64)), !dbg !8
-  %cond12 = trunc i64 %streq11 to i1, !dbg !8
-  br i1 %cond12, label %then13, label %else14, !dbg !8
+merge9:                                           ; preds = %else8
+  %s.ptr10 = inttoptr i64 %payload to ptr, !dbg !12
+  %field11 = getelementptr inbounds nuw { i64 }, ptr %s.ptr10, i32 0, i32 0, !dbg !12
+  %name12 = load i64, ptr %field11, align 8, !dbg !12
+  %streq13 = call i64 @str_eq(i64 %name12, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.2, i32 0, i32 1) to i64)), !dbg !12
+  %cond14 = trunc i64 %streq13 to i1, !dbg !12
+  br i1 %cond14, label %then15, label %else16, !dbg !12
 
-then13:                                           ; preds = %merge8
-  ret i64 8, !dbg !9
+then15:                                           ; preds = %merge9
+  ret i64 8, !dbg !13
 
-else14:                                           ; preds = %merge8
-  br label %merge15, !dbg !9
+else16:                                           ; preds = %merge9
+  br label %merge17, !dbg !13
 
-merge15:                                          ; preds = %else14
-  %xm.ptr16 = inttoptr i64 %payload to ptr, !dbg !9
-  %fget17 = call i64 @PrimType.__field_get_name(ptr %xm.ptr16), !dbg !9
-  %streq18 = call i64 @str_eq(i64 %fget17, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.3, i32 0, i32 1) to i64)), !dbg !9
-  %cond19 = trunc i64 %streq18 to i1, !dbg !9
-  br i1 %cond19, label %then20, label %else21, !dbg !9
+merge17:                                          ; preds = %else16
+  %s.ptr18 = inttoptr i64 %payload to ptr, !dbg !13
+  %field19 = getelementptr inbounds nuw { i64 }, ptr %s.ptr18, i32 0, i32 0, !dbg !13
+  %name20 = load i64, ptr %field19, align 8, !dbg !13
+  %streq21 = call i64 @str_eq(i64 %name20, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.3, i32 0, i32 1) to i64)), !dbg !13
+  %cond22 = trunc i64 %streq21 to i1, !dbg !13
+  br i1 %cond22, label %then23, label %else24, !dbg !13
 
-then20:                                           ; preds = %merge15
-  ret i64 16, !dbg !10
+then23:                                           ; preds = %merge17
+  ret i64 16, !dbg !14
 
-else21:                                           ; preds = %merge15
-  br label %merge22, !dbg !10
+else24:                                           ; preds = %merge17
+  br label %merge25, !dbg !14
 
-merge22:                                          ; preds = %else21
-  %xm.ptr23 = inttoptr i64 %payload to ptr, !dbg !10
-  %fget24 = call i64 @PrimType.__field_get_name(ptr %xm.ptr23), !dbg !10
-  %streq25 = call i64 @str_eq(i64 %fget24, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.4, i32 0, i32 1) to i64)), !dbg !10
-  %cond26 = trunc i64 %streq25 to i1, !dbg !10
-  br i1 %cond26, label %then27, label %else28, !dbg !10
+merge25:                                          ; preds = %else24
+  %s.ptr26 = inttoptr i64 %payload to ptr, !dbg !14
+  %field27 = getelementptr inbounds nuw { i64 }, ptr %s.ptr26, i32 0, i32 0, !dbg !14
+  %name28 = load i64, ptr %field27, align 8, !dbg !14
+  %streq29 = call i64 @str_eq(i64 %name28, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.4, i32 0, i32 1) to i64)), !dbg !14
+  %cond30 = trunc i64 %streq29 to i1, !dbg !14
+  br i1 %cond30, label %then31, label %else32, !dbg !14
 
-then27:                                           ; preds = %merge22
-  ret i64 16, !dbg !11
+then31:                                           ; preds = %merge25
+  ret i64 16, !dbg !15
 
-else28:                                           ; preds = %merge22
-  br label %merge29, !dbg !11
+else32:                                           ; preds = %merge25
+  br label %merge33, !dbg !15
 
-merge29:                                          ; preds = %else28
-  %xm.ptr30 = inttoptr i64 %payload to ptr, !dbg !11
-  %fget31 = call i64 @PrimType.__field_get_name(ptr %xm.ptr30), !dbg !11
-  %streq32 = call i64 @str_eq(i64 %fget31, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.5, i32 0, i32 1) to i64)), !dbg !11
-  %cond33 = trunc i64 %streq32 to i1, !dbg !11
-  br i1 %cond33, label %then34, label %else35, !dbg !11
+merge33:                                          ; preds = %else32
+  %s.ptr34 = inttoptr i64 %payload to ptr, !dbg !15
+  %field35 = getelementptr inbounds nuw { i64 }, ptr %s.ptr34, i32 0, i32 0, !dbg !15
+  %name36 = load i64, ptr %field35, align 8, !dbg !15
+  %streq37 = call i64 @str_eq(i64 %name36, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.5, i32 0, i32 1) to i64)), !dbg !15
+  %cond38 = trunc i64 %streq37 to i1, !dbg !15
+  br i1 %cond38, label %then39, label %else40, !dbg !15
 
-then34:                                           ; preds = %merge29
-  ret i64 32, !dbg !12
+then39:                                           ; preds = %merge33
+  ret i64 32, !dbg !16
 
-else35:                                           ; preds = %merge29
-  br label %merge36, !dbg !12
+else40:                                           ; preds = %merge33
+  br label %merge41, !dbg !16
 
-merge36:                                          ; preds = %else35
-  %xm.ptr37 = inttoptr i64 %payload to ptr, !dbg !12
-  %fget38 = call i64 @PrimType.__field_get_name(ptr %xm.ptr37), !dbg !12
-  %streq39 = call i64 @str_eq(i64 %fget38, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.6, i32 0, i32 1) to i64)), !dbg !12
-  %cond40 = trunc i64 %streq39 to i1, !dbg !12
-  br i1 %cond40, label %then41, label %else42, !dbg !12
+merge41:                                          ; preds = %else40
+  %s.ptr42 = inttoptr i64 %payload to ptr, !dbg !16
+  %field43 = getelementptr inbounds nuw { i64 }, ptr %s.ptr42, i32 0, i32 0, !dbg !16
+  %name44 = load i64, ptr %field43, align 8, !dbg !16
+  %streq45 = call i64 @str_eq(i64 %name44, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.6, i32 0, i32 1) to i64)), !dbg !16
+  %cond46 = trunc i64 %streq45 to i1, !dbg !16
+  br i1 %cond46, label %then47, label %else48, !dbg !16
 
-then41:                                           ; preds = %merge36
-  ret i64 32, !dbg !13
+then47:                                           ; preds = %merge41
+  ret i64 32, !dbg !17
 
-else42:                                           ; preds = %merge36
-  br label %merge43, !dbg !13
+else48:                                           ; preds = %merge41
+  br label %merge49, !dbg !17
 
-merge43:                                          ; preds = %else42
-  %xm.ptr44 = inttoptr i64 %payload to ptr, !dbg !13
-  %fget45 = call i64 @PrimType.__field_get_name(ptr %xm.ptr44), !dbg !13
-  %streq46 = call i64 @str_eq(i64 %fget45, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.7, i32 0, i32 1) to i64)), !dbg !13
-  %cond47 = trunc i64 %streq46 to i1, !dbg !13
-  br i1 %cond47, label %then48, label %else49, !dbg !13
+merge49:                                          ; preds = %else48
+  %s.ptr50 = inttoptr i64 %payload to ptr, !dbg !17
+  %field51 = getelementptr inbounds nuw { i64 }, ptr %s.ptr50, i32 0, i32 0, !dbg !17
+  %name52 = load i64, ptr %field51, align 8, !dbg !17
+  %streq53 = call i64 @str_eq(i64 %name52, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.7, i32 0, i32 1) to i64)), !dbg !17
+  %cond54 = trunc i64 %streq53 to i1, !dbg !17
+  br i1 %cond54, label %then55, label %else56, !dbg !17
 
-then48:                                           ; preds = %merge43
-  ret i64 64, !dbg !14
+then55:                                           ; preds = %merge49
+  ret i64 64, !dbg !18
 
-else49:                                           ; preds = %merge43
-  br label %merge50, !dbg !14
-
-merge50:                                          ; preds = %else49
-  %xm.ptr51 = inttoptr i64 %payload to ptr, !dbg !14
-  %fget52 = call i64 @PrimType.__field_get_name(ptr %xm.ptr51), !dbg !14
-  %streq53 = call i64 @str_eq(i64 %fget52, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.8, i32 0, i32 1) to i64)), !dbg !14
-  %cond54 = trunc i64 %streq53 to i1, !dbg !14
-  br i1 %cond54, label %then55, label %else56, !dbg !14
-
-then55:                                           ; preds = %merge50
-  ret i64 64, !dbg !15
-
-else56:                                           ; preds = %merge50
-  br label %merge57, !dbg !15
+else56:                                           ; preds = %merge49
+  br label %merge57, !dbg !18
 
 merge57:                                          ; preds = %else56
-  ret i64 0, !dbg !6
+  %s.ptr58 = inttoptr i64 %payload to ptr, !dbg !18
+  %field59 = getelementptr inbounds nuw { i64 }, ptr %s.ptr58, i32 0, i32 0, !dbg !18
+  %name60 = load i64, ptr %field59, align 8, !dbg !18
+  %streq61 = call i64 @str_eq(i64 %name60, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.8, i32 0, i32 1) to i64)), !dbg !18
+  %cond62 = trunc i64 %streq61 to i1, !dbg !18
+  br i1 %cond62, label %then63, label %else64, !dbg !18
 
-match.arm58:                                      ; preds = %match.next
-  ret i64 0, !dbg !5
+then63:                                           ; preds = %merge57
+  ret i64 64, !dbg !19
+
+else64:                                           ; preds = %merge57
+  br label %merge65, !dbg !19
+
+merge65:                                          ; preds = %else64
+  ret i64 0, !dbg !10
+
+match.arm66:                                      ; preds = %match.next
+  ret i64 0, !dbg !9
 }
 
-declare ptr @Type.Prim(i64)
+declare i64 @str_eq(i64, i64)
 
-declare i64 @PrimType.__field_get_name(i64)
-
-declare i64 @str_eq(ptr, ptr)
-
-define i64 @float_bit_size(ptr %0) !dbg !16 {
+define i64 @float_bit_size(i64 %0) !dbg !20 {
 entry:
-  %t = alloca ptr, align 8, !dbg !5
-  store ptr %0, ptr %t, align 8, !dbg !5
-  %t1 = load ptr, ptr %t, align 8, !dbg !5
-  %v.i64 = ptrtoint ptr %t1 to i64, !dbg !5
-  %match.res = alloca i64, align 8, !dbg !5
-  store i64 0, ptr %match.res, align 8, !dbg !5
-  %is.null = icmp eq i64 %v.i64, 0, !dbg !5
-  br i1 %is.null, label %tag.null, label %tag.gep, !dbg !5
-
-tag.gep:                                          ; preds = %entry
-  %subj.ptr = inttoptr i64 %v.i64 to ptr, !dbg !5
-  %tag.ptr = getelementptr inbounds nuw %Type, ptr %subj.ptr, i32 0, i32 0, !dbg !5
-  %tag.i8 = load i8, ptr %tag.ptr, align 1, !dbg !5
-  %tag.ext = zext i8 %tag.i8 to i64, !dbg !5
-  br label %tag.done, !dbg !5
-
-tag.null:                                         ; preds = %entry
-  %tag.mask = and i64 %v.i64, 255, !dbg !5
-  br label %tag.done, !dbg !5
-
-tag.done:                                         ; preds = %tag.null, %tag.gep
-  %tag = phi i64 [ %tag.ext, %tag.gep ], [ %tag.mask, %tag.null ], !dbg !5
-  %ctor.ptr = call ptr @Type.Prim(), !dbg !5
-  %ctag.ptr = getelementptr inbounds nuw %Type, ptr %ctor.ptr, i32 0, i32 0, !dbg !5
-  %ctag.i8 = load i8, ptr %ctag.ptr, align 1, !dbg !5
-  %ctag = zext i8 %ctag.i8 to i64, !dbg !5
-  %match.cmp = icmp eq i64 %tag, %ctag, !dbg !5
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !5
+  %t = alloca i64, align 8, !dbg !9
+  store i64 %0, ptr %t, align 8, !dbg !9
+  %t1 = load i64, ptr %t, align 8, !dbg !9, !tbaa !5
+  %match.res = alloca i64, align 8, !dbg !9
+  store i64 0, ptr %match.res, align 8, !dbg !9
+  %tag = and i64 %t1, 255, !dbg !9
+  %match.cmp = icmp eq i64 %tag, 0, !dbg !9
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !9
 
 match.end:                                        ; No predecessors!
-  %match.val = load i64, ptr %match.res, align 8, !dbg !17
-  ret i64 %match.val, !dbg !17
+  %match.val = load i64, ptr %match.res, align 8, !dbg !21
+  ret i64 %match.val, !dbg !21
 
-match.arm:                                        ; preds = %tag.done
-  %subj.ptr2 = inttoptr i64 %v.i64 to ptr, !dbg !5
-  %pay.ptr = getelementptr inbounds nuw %Type, ptr %subj.ptr2, i32 0, i32 1, !dbg !5
-  %payload = load i64, ptr %pay.ptr, align 8, !dbg !5
-  %xm.ptr = inttoptr i64 %payload to ptr, !dbg !5
-  %fget = call i64 @PrimType.__field_get_name(ptr %xm.ptr), !dbg !5
-  %streq = call i64 @str_eq(i64 %fget, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.9, i32 0, i32 1) to i64)), !dbg !5
-  %cond = trunc i64 %streq to i1, !dbg !5
-  br i1 %cond, label %then, label %else, !dbg !5
+match.arm:                                        ; preds = %entry
+  %payload = ashr i64 %t1, 8, !dbg !9
+  %s.ptr = inttoptr i64 %payload to ptr, !dbg !9
+  %field = getelementptr inbounds nuw { i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !9
+  %name = load i64, ptr %field, align 8, !dbg !9
+  %streq = call i64 @str_eq(i64 %name, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.9, i32 0, i32 1) to i64)), !dbg !9
+  %cond = trunc i64 %streq to i1, !dbg !9
+  br i1 %cond, label %then, label %else, !dbg !9
 
-match.next:                                       ; preds = %tag.done
-  br label %match.arm9, !dbg !18
+match.next:                                       ; preds = %entry
+  br label %match.arm10, !dbg !22
 
 then:                                             ; preds = %match.arm
-  ret i64 32, !dbg !19
+  ret i64 32, !dbg !23
 
 else:                                             ; preds = %match.arm
-  br label %merge, !dbg !19
+  br label %merge, !dbg !23
 
 merge:                                            ; preds = %else
-  %xm.ptr2 = inttoptr i64 %payload to ptr, !dbg !19
-  %fget3 = call i64 @PrimType.__field_get_name(ptr %xm.ptr2), !dbg !19
-  %streq4 = call i64 @str_eq(i64 %fget3, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.10, i32 0, i32 1) to i64)), !dbg !19
-  %cond5 = trunc i64 %streq4 to i1, !dbg !19
-  br i1 %cond5, label %then6, label %else7, !dbg !19
+  %s.ptr2 = inttoptr i64 %payload to ptr, !dbg !23
+  %field3 = getelementptr inbounds nuw { i64 }, ptr %s.ptr2, i32 0, i32 0, !dbg !23
+  %name4 = load i64, ptr %field3, align 8, !dbg !23
+  %streq5 = call i64 @str_eq(i64 %name4, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.10, i32 0, i32 1) to i64)), !dbg !23
+  %cond6 = trunc i64 %streq5 to i1, !dbg !23
+  br i1 %cond6, label %then7, label %else8, !dbg !23
 
-then6:                                            ; preds = %merge
-  ret i64 64, !dbg !20
+then7:                                            ; preds = %merge
+  ret i64 64, !dbg !24
 
-else7:                                            ; preds = %merge
-  br label %merge8, !dbg !20
+else8:                                            ; preds = %merge
+  br label %merge9, !dbg !24
 
-merge8:                                           ; preds = %else7
-  ret i64 0, !dbg !18
+merge9:                                           ; preds = %else8
+  ret i64 0, !dbg !22
 
-match.arm9:                                       ; preds = %match.next
-  ret i64 0, !dbg !17
+match.arm10:                                      ; preds = %match.next
+  ret i64 0, !dbg !21
 }
 
-define i1 @is_signed_integer(ptr %0) !dbg !21 {
+define i64 @is_signed_integer(i64 %0) !dbg !25 {
 entry:
-  %t = alloca ptr, align 8, !dbg !17
-  store ptr %0, ptr %t, align 8, !dbg !17
-  %t1 = load ptr, ptr %t, align 8, !dbg !17
-  %v.i64 = ptrtoint ptr %t1 to i64, !dbg !17
-  %match.res = alloca i64, align 8, !dbg !17
-  store i64 0, ptr %match.res, align 8, !dbg !17
-  %is.null = icmp eq i64 %v.i64, 0, !dbg !17
-  br i1 %is.null, label %tag.null, label %tag.gep, !dbg !17
-
-tag.gep:                                          ; preds = %entry
-  %subj.ptr = inttoptr i64 %v.i64 to ptr, !dbg !17
-  %tag.ptr = getelementptr inbounds nuw %Type, ptr %subj.ptr, i32 0, i32 0, !dbg !17
-  %tag.i8 = load i8, ptr %tag.ptr, align 1, !dbg !17
-  %tag.ext = zext i8 %tag.i8 to i64, !dbg !17
-  br label %tag.done, !dbg !17
-
-tag.null:                                         ; preds = %entry
-  %tag.mask = and i64 %v.i64, 255, !dbg !17
-  br label %tag.done, !dbg !17
-
-tag.done:                                         ; preds = %tag.null, %tag.gep
-  %tag = phi i64 [ %tag.ext, %tag.gep ], [ %tag.mask, %tag.null ], !dbg !17
-  %ctor.ptr = call ptr @Type.Prim(), !dbg !17
-  %ctag.ptr = getelementptr inbounds nuw %Type, ptr %ctor.ptr, i32 0, i32 0, !dbg !17
-  %ctag.i8 = load i8, ptr %ctag.ptr, align 1, !dbg !17
-  %ctag = zext i8 %ctag.i8 to i64, !dbg !17
-  %match.cmp = icmp eq i64 %tag, %ctag, !dbg !17
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !17
+  %t = alloca i64, align 8, !dbg !21
+  store i64 %0, ptr %t, align 8, !dbg !21
+  %t1 = load i64, ptr %t, align 8, !dbg !21, !tbaa !5
+  %match.res = alloca i64, align 8, !dbg !21
+  store i64 0, ptr %match.res, align 8, !dbg !21
+  %tag = and i64 %t1, 255, !dbg !21
+  %match.cmp = icmp eq i64 %tag, 0, !dbg !21
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !21
 
 match.end:                                        ; No predecessors!
-  %match.val = load i64, ptr %match.res, align 8, !dbg !22
-  %r.i1 = trunc i64 %match.val to i1, !dbg !22
-  ret i1 %r.i1, !dbg !22
+  %match.val = load i64, ptr %match.res, align 8, !dbg !26
+  ret i64 %match.val, !dbg !26
 
-match.arm:                                        ; preds = %tag.done
-  %subj.ptr2 = inttoptr i64 %v.i64 to ptr, !dbg !17
-  %pay.ptr = getelementptr inbounds nuw %Type, ptr %subj.ptr2, i32 0, i32 1, !dbg !17
-  %payload = load i64, ptr %pay.ptr, align 8, !dbg !17
-  %xm.ptr = inttoptr i64 %payload to ptr, !dbg !17
-  %fget = call i64 @PrimType.__field_get_name(ptr %xm.ptr), !dbg !17
-  %streq = call i64 @str_eq(i64 %fget, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.11, i32 0, i32 1) to i64)), !dbg !17
-  %cond = trunc i64 %streq to i1, !dbg !17
-  br i1 %cond, label %then, label %else, !dbg !17
+match.arm:                                        ; preds = %entry
+  %payload = ashr i64 %t1, 8, !dbg !21
+  %s.ptr = inttoptr i64 %payload to ptr, !dbg !21
+  %field = getelementptr inbounds nuw { i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !21
+  %name = load i64, ptr %field, align 8, !dbg !21
+  %streq = call i64 @str_eq(i64 %name, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.11, i32 0, i32 1) to i64)), !dbg !21
+  %cond = trunc i64 %streq to i1, !dbg !21
+  br i1 %cond, label %then, label %else, !dbg !21
 
-match.next:                                       ; preds = %tag.done
-  br label %match.arm23, !dbg !23
+match.next:                                       ; preds = %entry
+  br label %match.arm26, !dbg !27
 
 then:                                             ; preds = %match.arm
-  ret i1 true, !dbg !24
+  ret i64 1, !dbg !28
 
 else:                                             ; preds = %match.arm
-  br label %merge, !dbg !24
+  br label %merge, !dbg !28
 
 merge:                                            ; preds = %else
-  %xm.ptr2 = inttoptr i64 %payload to ptr, !dbg !24
-  %fget3 = call i64 @PrimType.__field_get_name(ptr %xm.ptr2), !dbg !24
-  %streq4 = call i64 @str_eq(i64 %fget3, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.12, i32 0, i32 1) to i64)), !dbg !24
-  %cond5 = trunc i64 %streq4 to i1, !dbg !24
-  br i1 %cond5, label %then6, label %else7, !dbg !24
+  %s.ptr2 = inttoptr i64 %payload to ptr, !dbg !28
+  %field3 = getelementptr inbounds nuw { i64 }, ptr %s.ptr2, i32 0, i32 0, !dbg !28
+  %name4 = load i64, ptr %field3, align 8, !dbg !28
+  %streq5 = call i64 @str_eq(i64 %name4, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.12, i32 0, i32 1) to i64)), !dbg !28
+  %cond6 = trunc i64 %streq5 to i1, !dbg !28
+  br i1 %cond6, label %then7, label %else8, !dbg !28
 
-then6:                                            ; preds = %merge
-  ret i1 true, !dbg !25
+then7:                                            ; preds = %merge
+  ret i64 1, !dbg !29
 
-else7:                                            ; preds = %merge
-  br label %merge8, !dbg !25
+else8:                                            ; preds = %merge
+  br label %merge9, !dbg !29
 
-merge8:                                           ; preds = %else7
-  %xm.ptr9 = inttoptr i64 %payload to ptr, !dbg !25
-  %fget10 = call i64 @PrimType.__field_get_name(ptr %xm.ptr9), !dbg !25
-  %streq11 = call i64 @str_eq(i64 %fget10, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.13, i32 0, i32 1) to i64)), !dbg !25
-  %cond12 = trunc i64 %streq11 to i1, !dbg !25
-  br i1 %cond12, label %then13, label %else14, !dbg !25
+merge9:                                           ; preds = %else8
+  %s.ptr10 = inttoptr i64 %payload to ptr, !dbg !29
+  %field11 = getelementptr inbounds nuw { i64 }, ptr %s.ptr10, i32 0, i32 0, !dbg !29
+  %name12 = load i64, ptr %field11, align 8, !dbg !29
+  %streq13 = call i64 @str_eq(i64 %name12, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.13, i32 0, i32 1) to i64)), !dbg !29
+  %cond14 = trunc i64 %streq13 to i1, !dbg !29
+  br i1 %cond14, label %then15, label %else16, !dbg !29
 
-then13:                                           ; preds = %merge8
-  ret i1 true, !dbg !26
+then15:                                           ; preds = %merge9
+  ret i64 1, !dbg !30
 
-else14:                                           ; preds = %merge8
-  br label %merge15, !dbg !26
+else16:                                           ; preds = %merge9
+  br label %merge17, !dbg !30
 
-merge15:                                          ; preds = %else14
-  %xm.ptr16 = inttoptr i64 %payload to ptr, !dbg !26
-  %fget17 = call i64 @PrimType.__field_get_name(ptr %xm.ptr16), !dbg !26
-  %streq18 = call i64 @str_eq(i64 %fget17, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.14, i32 0, i32 1) to i64)), !dbg !26
-  %cond19 = trunc i64 %streq18 to i1, !dbg !26
-  br i1 %cond19, label %then20, label %else21, !dbg !26
+merge17:                                          ; preds = %else16
+  %s.ptr18 = inttoptr i64 %payload to ptr, !dbg !30
+  %field19 = getelementptr inbounds nuw { i64 }, ptr %s.ptr18, i32 0, i32 0, !dbg !30
+  %name20 = load i64, ptr %field19, align 8, !dbg !30
+  %streq21 = call i64 @str_eq(i64 %name20, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.14, i32 0, i32 1) to i64)), !dbg !30
+  %cond22 = trunc i64 %streq21 to i1, !dbg !30
+  br i1 %cond22, label %then23, label %else24, !dbg !30
 
-then20:                                           ; preds = %merge15
-  ret i1 true, !dbg !27
+then23:                                           ; preds = %merge17
+  ret i64 1, !dbg !31
 
-else21:                                           ; preds = %merge15
-  br label %merge22, !dbg !27
+else24:                                           ; preds = %merge17
+  br label %merge25, !dbg !31
 
-merge22:                                          ; preds = %else21
-  ret i1 false, !dbg !23
+merge25:                                          ; preds = %else24
+  ret i64 0, !dbg !27
 
-match.arm23:                                      ; preds = %match.next
-  ret i1 false, !dbg !22
+match.arm26:                                      ; preds = %match.next
+  ret i64 0, !dbg !26
 }
 
-define i1 @is_unsigned_integer(ptr %0) !dbg !28 {
+define i64 @is_unsigned_integer(i64 %0) !dbg !32 {
 entry:
-  %t = alloca ptr, align 8, !dbg !22
-  store ptr %0, ptr %t, align 8, !dbg !22
-  %t1 = load ptr, ptr %t, align 8, !dbg !22
-  %v.i64 = ptrtoint ptr %t1 to i64, !dbg !22
-  %match.res = alloca i64, align 8, !dbg !22
-  store i64 0, ptr %match.res, align 8, !dbg !22
-  %is.null = icmp eq i64 %v.i64, 0, !dbg !22
-  br i1 %is.null, label %tag.null, label %tag.gep, !dbg !22
-
-tag.gep:                                          ; preds = %entry
-  %subj.ptr = inttoptr i64 %v.i64 to ptr, !dbg !22
-  %tag.ptr = getelementptr inbounds nuw %Type, ptr %subj.ptr, i32 0, i32 0, !dbg !22
-  %tag.i8 = load i8, ptr %tag.ptr, align 1, !dbg !22
-  %tag.ext = zext i8 %tag.i8 to i64, !dbg !22
-  br label %tag.done, !dbg !22
-
-tag.null:                                         ; preds = %entry
-  %tag.mask = and i64 %v.i64, 255, !dbg !22
-  br label %tag.done, !dbg !22
-
-tag.done:                                         ; preds = %tag.null, %tag.gep
-  %tag = phi i64 [ %tag.ext, %tag.gep ], [ %tag.mask, %tag.null ], !dbg !22
-  %ctor.ptr = call ptr @Type.Prim(), !dbg !22
-  %ctag.ptr = getelementptr inbounds nuw %Type, ptr %ctor.ptr, i32 0, i32 0, !dbg !22
-  %ctag.i8 = load i8, ptr %ctag.ptr, align 1, !dbg !22
-  %ctag = zext i8 %ctag.i8 to i64, !dbg !22
-  %match.cmp = icmp eq i64 %tag, %ctag, !dbg !22
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !22
+  %t = alloca i64, align 8, !dbg !26
+  store i64 %0, ptr %t, align 8, !dbg !26
+  %t1 = load i64, ptr %t, align 8, !dbg !26, !tbaa !5
+  %match.res = alloca i64, align 8, !dbg !26
+  store i64 0, ptr %match.res, align 8, !dbg !26
+  %tag = and i64 %t1, 255, !dbg !26
+  %match.cmp = icmp eq i64 %tag, 0, !dbg !26
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !26
 
 match.end:                                        ; No predecessors!
-  %match.val = load i64, ptr %match.res, align 8, !dbg !29
-  %r.i1 = trunc i64 %match.val to i1, !dbg !29
-  ret i1 %r.i1, !dbg !29
+  %match.val = load i64, ptr %match.res, align 8, !dbg !33
+  ret i64 %match.val, !dbg !33
 
-match.arm:                                        ; preds = %tag.done
-  %subj.ptr2 = inttoptr i64 %v.i64 to ptr, !dbg !22
-  %pay.ptr = getelementptr inbounds nuw %Type, ptr %subj.ptr2, i32 0, i32 1, !dbg !22
-  %payload = load i64, ptr %pay.ptr, align 8, !dbg !22
-  %xm.ptr = inttoptr i64 %payload to ptr, !dbg !22
-  %fget = call i64 @PrimType.__field_get_name(ptr %xm.ptr), !dbg !22
-  %streq = call i64 @str_eq(i64 %fget, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.15, i32 0, i32 1) to i64)), !dbg !22
-  %cond = trunc i64 %streq to i1, !dbg !22
-  br i1 %cond, label %then, label %else, !dbg !22
+match.arm:                                        ; preds = %entry
+  %payload = ashr i64 %t1, 8, !dbg !26
+  %s.ptr = inttoptr i64 %payload to ptr, !dbg !26
+  %field = getelementptr inbounds nuw { i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !26
+  %name = load i64, ptr %field, align 8, !dbg !26
+  %streq = call i64 @str_eq(i64 %name, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.15, i32 0, i32 1) to i64)), !dbg !26
+  %cond = trunc i64 %streq to i1, !dbg !26
+  br i1 %cond, label %then, label %else, !dbg !26
 
-match.next:                                       ; preds = %tag.done
-  br label %match.arm30, !dbg !30
+match.next:                                       ; preds = %entry
+  br label %match.arm34, !dbg !34
 
 then:                                             ; preds = %match.arm
-  ret i1 true, !dbg !31
+  ret i64 1, !dbg !35
 
 else:                                             ; preds = %match.arm
-  br label %merge, !dbg !31
+  br label %merge, !dbg !35
 
 merge:                                            ; preds = %else
-  %xm.ptr2 = inttoptr i64 %payload to ptr, !dbg !31
-  %fget3 = call i64 @PrimType.__field_get_name(ptr %xm.ptr2), !dbg !31
-  %streq4 = call i64 @str_eq(i64 %fget3, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.16, i32 0, i32 1) to i64)), !dbg !31
-  %cond5 = trunc i64 %streq4 to i1, !dbg !31
-  br i1 %cond5, label %then6, label %else7, !dbg !31
+  %s.ptr2 = inttoptr i64 %payload to ptr, !dbg !35
+  %field3 = getelementptr inbounds nuw { i64 }, ptr %s.ptr2, i32 0, i32 0, !dbg !35
+  %name4 = load i64, ptr %field3, align 8, !dbg !35
+  %streq5 = call i64 @str_eq(i64 %name4, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.16, i32 0, i32 1) to i64)), !dbg !35
+  %cond6 = trunc i64 %streq5 to i1, !dbg !35
+  br i1 %cond6, label %then7, label %else8, !dbg !35
 
-then6:                                            ; preds = %merge
-  ret i1 true, !dbg !32
+then7:                                            ; preds = %merge
+  ret i64 1, !dbg !36
 
-else7:                                            ; preds = %merge
-  br label %merge8, !dbg !32
+else8:                                            ; preds = %merge
+  br label %merge9, !dbg !36
 
-merge8:                                           ; preds = %else7
-  %xm.ptr9 = inttoptr i64 %payload to ptr, !dbg !32
-  %fget10 = call i64 @PrimType.__field_get_name(ptr %xm.ptr9), !dbg !32
-  %streq11 = call i64 @str_eq(i64 %fget10, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.17, i32 0, i32 1) to i64)), !dbg !32
-  %cond12 = trunc i64 %streq11 to i1, !dbg !32
-  br i1 %cond12, label %then13, label %else14, !dbg !32
+merge9:                                           ; preds = %else8
+  %s.ptr10 = inttoptr i64 %payload to ptr, !dbg !36
+  %field11 = getelementptr inbounds nuw { i64 }, ptr %s.ptr10, i32 0, i32 0, !dbg !36
+  %name12 = load i64, ptr %field11, align 8, !dbg !36
+  %streq13 = call i64 @str_eq(i64 %name12, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.17, i32 0, i32 1) to i64)), !dbg !36
+  %cond14 = trunc i64 %streq13 to i1, !dbg !36
+  br i1 %cond14, label %then15, label %else16, !dbg !36
 
-then13:                                           ; preds = %merge8
-  ret i1 true, !dbg !33
+then15:                                           ; preds = %merge9
+  ret i64 1, !dbg !37
 
-else14:                                           ; preds = %merge8
-  br label %merge15, !dbg !33
+else16:                                           ; preds = %merge9
+  br label %merge17, !dbg !37
 
-merge15:                                          ; preds = %else14
-  %xm.ptr16 = inttoptr i64 %payload to ptr, !dbg !33
-  %fget17 = call i64 @PrimType.__field_get_name(ptr %xm.ptr16), !dbg !33
-  %streq18 = call i64 @str_eq(i64 %fget17, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.18, i32 0, i32 1) to i64)), !dbg !33
-  %cond19 = trunc i64 %streq18 to i1, !dbg !33
-  br i1 %cond19, label %then20, label %else21, !dbg !33
+merge17:                                          ; preds = %else16
+  %s.ptr18 = inttoptr i64 %payload to ptr, !dbg !37
+  %field19 = getelementptr inbounds nuw { i64 }, ptr %s.ptr18, i32 0, i32 0, !dbg !37
+  %name20 = load i64, ptr %field19, align 8, !dbg !37
+  %streq21 = call i64 @str_eq(i64 %name20, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.18, i32 0, i32 1) to i64)), !dbg !37
+  %cond22 = trunc i64 %streq21 to i1, !dbg !37
+  br i1 %cond22, label %then23, label %else24, !dbg !37
 
-then20:                                           ; preds = %merge15
-  ret i1 true, !dbg !34
+then23:                                           ; preds = %merge17
+  ret i64 1, !dbg !38
 
-else21:                                           ; preds = %merge15
-  br label %merge22, !dbg !34
+else24:                                           ; preds = %merge17
+  br label %merge25, !dbg !38
 
-merge22:                                          ; preds = %else21
-  %xm.ptr23 = inttoptr i64 %payload to ptr, !dbg !34
-  %fget24 = call i64 @PrimType.__field_get_name(ptr %xm.ptr23), !dbg !34
-  %streq25 = call i64 @str_eq(i64 %fget24, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.19, i32 0, i32 1) to i64)), !dbg !34
-  %cond26 = trunc i64 %streq25 to i1, !dbg !34
-  br i1 %cond26, label %then27, label %else28, !dbg !34
+merge25:                                          ; preds = %else24
+  %s.ptr26 = inttoptr i64 %payload to ptr, !dbg !38
+  %field27 = getelementptr inbounds nuw { i64 }, ptr %s.ptr26, i32 0, i32 0, !dbg !38
+  %name28 = load i64, ptr %field27, align 8, !dbg !38
+  %streq29 = call i64 @str_eq(i64 %name28, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.19, i32 0, i32 1) to i64)), !dbg !38
+  %cond30 = trunc i64 %streq29 to i1, !dbg !38
+  br i1 %cond30, label %then31, label %else32, !dbg !38
 
-then27:                                           ; preds = %merge22
-  ret i1 true, !dbg !35
+then31:                                           ; preds = %merge25
+  ret i64 1, !dbg !39
 
-else28:                                           ; preds = %merge22
-  br label %merge29, !dbg !35
+else32:                                           ; preds = %merge25
+  br label %merge33, !dbg !39
 
-merge29:                                          ; preds = %else28
-  ret i1 false, !dbg !30
+merge33:                                          ; preds = %else32
+  ret i64 0, !dbg !34
 
-match.arm30:                                      ; preds = %match.next
-  ret i1 false, !dbg !29
+match.arm34:                                      ; preds = %match.next
+  ret i64 0, !dbg !33
 }
 
-define internal ptr @canonical_name(ptr %0) !dbg !36 {
+define internal i64 @canonical_name(i64 %0) !dbg !40 {
 entry:
-  %t = alloca ptr, align 8, !dbg !29
-  store ptr %0, ptr %t, align 8, !dbg !29
-  %t1 = load ptr, ptr %t, align 8, !dbg !29
-  %v.i64 = ptrtoint ptr %t1 to i64, !dbg !29
-  %match.res = alloca i64, align 8, !dbg !29
-  store i64 0, ptr %match.res, align 8, !dbg !29
-  %is.null = icmp eq i64 %v.i64, 0, !dbg !29
-  br i1 %is.null, label %tag.null, label %tag.gep, !dbg !29
-
-tag.gep:                                          ; preds = %entry
-  %subj.ptr = inttoptr i64 %v.i64 to ptr, !dbg !29
-  %tag.ptr = getelementptr inbounds nuw %Type, ptr %subj.ptr, i32 0, i32 0, !dbg !29
-  %tag.i8 = load i8, ptr %tag.ptr, align 1, !dbg !29
-  %tag.ext = zext i8 %tag.i8 to i64, !dbg !29
-  br label %tag.done, !dbg !29
-
-tag.null:                                         ; preds = %entry
-  %tag.mask = and i64 %v.i64, 255, !dbg !29
-  br label %tag.done, !dbg !29
-
-tag.done:                                         ; preds = %tag.null, %tag.gep
-  %tag = phi i64 [ %tag.ext, %tag.gep ], [ %tag.mask, %tag.null ], !dbg !29
-  %ctor.ptr = call ptr @Type.Prim(), !dbg !29
-  %ctag.ptr = getelementptr inbounds nuw %Type, ptr %ctor.ptr, i32 0, i32 0, !dbg !29
-  %ctag.i8 = load i8, ptr %ctag.ptr, align 1, !dbg !29
-  %ctag = zext i8 %ctag.i8 to i64, !dbg !29
-  %match.cmp = icmp eq i64 %tag, %ctag, !dbg !29
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !29
-
-match.end:                                        ; No predecessors!
-  %match.val = load i64, ptr %match.res, align 8, !dbg !37
-  %ret.ptr5 = inttoptr i64 %match.val to ptr, !dbg !37
-  ret ptr %ret.ptr5, !dbg !37
-
-match.arm:                                        ; preds = %tag.done
-  %subj.ptr2 = inttoptr i64 %v.i64 to ptr, !dbg !29
-  %pay.ptr = getelementptr inbounds nuw %Type, ptr %subj.ptr2, i32 0, i32 1, !dbg !29
-  %payload = load i64, ptr %pay.ptr, align 8, !dbg !29
-  %xm.ptr = inttoptr i64 %payload to ptr, !dbg !29
-  %fget = call i64 @PrimType.__field_get_name(ptr %xm.ptr), !dbg !29
-  %streq = call i64 @str_eq(i64 %fget, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.20, i32 0, i32 1) to i64)), !dbg !29
-  %cond = trunc i64 %streq to i1, !dbg !29
-  br i1 %cond, label %then, label %else, !dbg !29
-
-match.next:                                       ; preds = %tag.done
-  br label %match.arm4, !dbg !38
-
-then:                                             ; preds = %match.arm
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.21, i32 0, i32 1) to i64) to ptr), !dbg !39
-
-else:                                             ; preds = %match.arm
-  br label %merge, !dbg !39
-
-merge:                                            ; preds = %else
-  %xm.ptr2 = inttoptr i64 %payload to ptr, !dbg !38
-  %fget3 = call i64 @PrimType.__field_get_name(ptr %xm.ptr2), !dbg !38
-  %ret.ptr = inttoptr i64 %fget3 to ptr, !dbg !38
-  ret ptr %ret.ptr, !dbg !38
-
-match.arm4:                                       ; preds = %match.next
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.22, i32 0, i32 1) to i64) to ptr), !dbg !37
-}
-
-define internal ptr @normalize_byte(ptr %0) !dbg !40 {
-entry:
-  %t = alloca ptr, align 8, !dbg !37
-  store ptr %0, ptr %t, align 8, !dbg !37
-  %t1 = load ptr, ptr %t, align 8, !dbg !37
-  %v.i64 = ptrtoint ptr %t1 to i64, !dbg !37
-  %match.res = alloca i64, align 8, !dbg !37
-  store i64 0, ptr %match.res, align 8, !dbg !37
-  %is.null = icmp eq i64 %v.i64, 0, !dbg !37
-  br i1 %is.null, label %tag.null, label %tag.gep, !dbg !37
-
-tag.gep:                                          ; preds = %entry
-  %subj.ptr = inttoptr i64 %v.i64 to ptr, !dbg !37
-  %tag.ptr = getelementptr inbounds nuw %Type, ptr %subj.ptr, i32 0, i32 0, !dbg !37
-  %tag.i8 = load i8, ptr %tag.ptr, align 1, !dbg !37
-  %tag.ext = zext i8 %tag.i8 to i64, !dbg !37
-  br label %tag.done, !dbg !37
-
-tag.null:                                         ; preds = %entry
-  %tag.mask = and i64 %v.i64, 255, !dbg !37
-  br label %tag.done, !dbg !37
-
-tag.done:                                         ; preds = %tag.null, %tag.gep
-  %tag = phi i64 [ %tag.ext, %tag.gep ], [ %tag.mask, %tag.null ], !dbg !37
-  %ctor.ptr = call ptr @Type.Prim(), !dbg !37
-  %ctag.ptr = getelementptr inbounds nuw %Type, ptr %ctor.ptr, i32 0, i32 0, !dbg !37
-  %ctag.i8 = load i8, ptr %ctag.ptr, align 1, !dbg !37
-  %ctag = zext i8 %ctag.i8 to i64, !dbg !37
-  %match.cmp = icmp eq i64 %tag, %ctag, !dbg !37
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !37
+  %t = alloca i64, align 8, !dbg !33
+  store i64 %0, ptr %t, align 8, !dbg !33
+  %t1 = load i64, ptr %t, align 8, !dbg !33, !tbaa !5
+  %match.res = alloca i64, align 8, !dbg !33
+  store i64 0, ptr %match.res, align 8, !dbg !33
+  %tag = and i64 %t1, 255, !dbg !33
+  %match.cmp = icmp eq i64 %tag, 0, !dbg !33
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !33
 
 match.end:                                        ; No predecessors!
   %match.val = load i64, ptr %match.res, align 8, !dbg !41
-  %ret.ptr9 = inttoptr i64 %match.val to ptr, !dbg !41
-  ret ptr %ret.ptr9, !dbg !41
+  ret i64 %match.val, !dbg !41
 
-match.arm:                                        ; preds = %tag.done
-  %subj.ptr2 = inttoptr i64 %v.i64 to ptr, !dbg !37
-  %pay.ptr = getelementptr inbounds nuw %Type, ptr %subj.ptr2, i32 0, i32 1, !dbg !37
-  %payload = load i64, ptr %pay.ptr, align 8, !dbg !37
-  %xm.ptr = inttoptr i64 %payload to ptr, !dbg !37
-  %fget = call i64 @PrimType.__field_get_name(ptr %xm.ptr), !dbg !37
-  %streq = call i64 @str_eq(i64 %fget, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.23, i32 0, i32 1) to i64)), !dbg !37
-  %cond = trunc i64 %streq to i1, !dbg !37
-  br i1 %cond, label %then, label %else, !dbg !37
+match.arm:                                        ; preds = %entry
+  %payload = ashr i64 %t1, 8, !dbg !33
+  %s.ptr = inttoptr i64 %payload to ptr, !dbg !33
+  %field = getelementptr inbounds nuw { i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !33
+  %name = load i64, ptr %field, align 8, !dbg !33
+  %streq = call i64 @str_eq(i64 %name, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.20, i32 0, i32 1) to i64)), !dbg !33
+  %cond = trunc i64 %streq to i1, !dbg !33
+  br i1 %cond, label %then, label %else, !dbg !33
 
-match.next:                                       ; preds = %tag.done
+match.next:                                       ; preds = %entry
   br label %match.arm5, !dbg !42
 
 then:                                             ; preds = %match.arm
-  %TYPE_U8 = load i64, ptr @TYPE_U8, align 8, !dbg !43
-  %ret.ptr = inttoptr i64 %TYPE_U8 to ptr, !dbg !43
-  ret ptr %ret.ptr, !dbg !43
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.21, i32 0, i32 1) to i64), !dbg !43
 
 else:                                             ; preds = %match.arm
   br label %merge, !dbg !43
 
 merge:                                            ; preds = %else
-  %t2 = load ptr, ptr %t, align 8, !dbg !42
-  %v.i643 = ptrtoint ptr %t2 to i64, !dbg !42
-  %ret.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !42
-  ret ptr %ret.ptr4, !dbg !42
+  %s.ptr2 = inttoptr i64 %payload to ptr, !dbg !42
+  %field3 = getelementptr inbounds nuw { i64 }, ptr %s.ptr2, i32 0, i32 0, !dbg !42
+  %name4 = load i64, ptr %field3, align 8, !dbg !42
+  ret i64 %name4, !dbg !42
 
 match.arm5:                                       ; preds = %match.next
-  %t6 = load ptr, ptr %t, align 8, !dbg !41
-  %v.i647 = ptrtoint ptr %t6 to i64, !dbg !41
-  %ret.ptr8 = inttoptr i64 %v.i647 to ptr, !dbg !41
-  ret ptr %ret.ptr8, !dbg !41
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.22, i32 0, i32 1) to i64), !dbg !41
 }
 
-define i1 @is_widening(ptr %0, ptr %1) !dbg !44 {
+define internal i64 @normalize_byte(i64 %0) !dbg !44 {
 entry:
-  %from = alloca ptr, align 8, !dbg !41
-  store ptr %0, ptr %from, align 8, !dbg !41
-  %to = alloca ptr, align 8, !dbg !41
-  store ptr %1, ptr %to, align 8, !dbg !41
-  %from1 = load ptr, ptr %from, align 8, !dbg !49
-  %v.i64 = ptrtoint ptr %from1 to i64, !dbg !49
-  %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !49
-  %call = call ptr @canonical_name(ptr %a.ptr), !dbg !49
-  %r.nat = ptrtoint ptr %call to i64, !dbg !49
-  %from_name = alloca i64, align 8, !dbg !49
-  store i64 %r.nat, ptr %from_name, align 8, !dbg !49
-    #dbg_declare(ptr %from_name, !46, !DIExpression(), !50)
-  %to2 = load ptr, ptr %to, align 8, !dbg !51
-  %v.i643 = ptrtoint ptr %to2 to i64, !dbg !51
-  %a.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !51
-  %call5 = call ptr @canonical_name(ptr %a.ptr4), !dbg !51
-  %r.nat6 = ptrtoint ptr %call5 to i64, !dbg !51
-  %to_name = alloca i64, align 8, !dbg !51
-  store i64 %r.nat6, ptr %to_name, align 8, !dbg !51
-    #dbg_declare(ptr %to_name, !48, !DIExpression(), !52)
-  %streq = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.24, i32 0, i32 1) to i64)), !dbg !51
-  %cond = trunc i64 %streq to i1, !dbg !51
-  br i1 %cond, label %then, label %else, !dbg !51
+  %t = alloca i64, align 8, !dbg !41
+  store i64 %0, ptr %t, align 8, !dbg !41
+  %t1 = load i64, ptr %t, align 8, !dbg !41, !tbaa !5
+  %match.res = alloca i64, align 8, !dbg !41
+  store i64 0, ptr %match.res, align 8, !dbg !41
+  %tag = and i64 %t1, 255, !dbg !41
+  %match.cmp = icmp eq i64 %tag, 0, !dbg !41
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !41
+
+match.end:                                        ; No predecessors!
+  %match.val = load i64, ptr %match.res, align 8, !dbg !45
+  ret i64 %match.val, !dbg !45
+
+match.arm:                                        ; preds = %entry
+  %payload = ashr i64 %t1, 8, !dbg !41
+  %s.ptr = inttoptr i64 %payload to ptr, !dbg !41
+  %field = getelementptr inbounds nuw { i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !41
+  %name = load i64, ptr %field, align 8, !dbg !41
+  %streq = call i64 @str_eq(i64 %name, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.23, i32 0, i32 1) to i64)), !dbg !41
+  %cond = trunc i64 %streq to i1, !dbg !41
+  br i1 %cond, label %then, label %else, !dbg !41
+
+match.next:                                       ; preds = %entry
+  br label %match.arm3, !dbg !46
+
+then:                                             ; preds = %match.arm
+  %TYPE_U8 = load i64, ptr @TYPE_U8, align 8, !dbg !47, !tbaa !5
+  ret i64 %TYPE_U8, !dbg !47
+
+else:                                             ; preds = %match.arm
+  br label %merge, !dbg !47
+
+merge:                                            ; preds = %else
+  %t2 = load i64, ptr %t, align 8, !dbg !46, !tbaa !5
+  ret i64 %t2, !dbg !46
+
+match.arm3:                                       ; preds = %match.next
+  %t4 = load i64, ptr %t, align 8, !dbg !45, !tbaa !5
+  ret i64 %t4, !dbg !45
+}
+
+define i64 @is_widening(i64 %0, i64 %1) !dbg !48 {
+entry:
+  %from = alloca i64, align 8, !dbg !45
+  store i64 %0, ptr %from, align 8, !dbg !45
+  %to = alloca i64, align 8, !dbg !45
+  store i64 %1, ptr %to, align 8, !dbg !45
+  %from1 = load i64, ptr %from, align 8, !dbg !53, !tbaa !5
+  %call = call i64 @canonical_name(i64 %from1), !dbg !53
+  %from_name = alloca i64, align 8, !dbg !53
+  store i64 %call, ptr %from_name, align 8, !dbg !53
+    #dbg_declare(ptr %from_name, !50, !DIExpression(), !54)
+  %to2 = load i64, ptr %to, align 8, !dbg !55, !tbaa !5
+  %call3 = call i64 @canonical_name(i64 %to2), !dbg !55
+  %to_name = alloca i64, align 8, !dbg !55
+  store i64 %call3, ptr %to_name, align 8, !dbg !55
+    #dbg_declare(ptr %to_name, !52, !DIExpression(), !56)
+  %streq = call i64 @str_eq(i64 %call, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.24, i32 0, i32 1) to i64)), !dbg !55
+  %cond = trunc i64 %streq to i1, !dbg !55
+  br i1 %cond, label %then, label %else, !dbg !55
 
 then:                                             ; preds = %entry
-  ret i1 false, !dbg !53
+  ret i64 0, !dbg !57
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !53
+  br label %merge, !dbg !57
 
 merge:                                            ; preds = %else
-  %streq7 = call i64 @str_eq(i64 %r.nat6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.25, i32 0, i32 1) to i64)), !dbg !53
-  %cond8 = trunc i64 %streq7 to i1, !dbg !53
-  br i1 %cond8, label %then9, label %else10, !dbg !53
+  %streq4 = call i64 @str_eq(i64 %call3, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.25, i32 0, i32 1) to i64)), !dbg !57
+  %cond5 = trunc i64 %streq4 to i1, !dbg !57
+  br i1 %cond5, label %then6, label %else7, !dbg !57
 
-then9:                                            ; preds = %merge
-  ret i1 false, !dbg !54
+then6:                                            ; preds = %merge
+  ret i64 0, !dbg !58
 
-else10:                                           ; preds = %merge
-  br label %merge11, !dbg !54
+else7:                                            ; preds = %merge
+  br label %merge8, !dbg !58
 
-merge11:                                          ; preds = %else10
-  %streq12 = call i64 @str_eq(i64 %r.nat, i64 %r.nat6), !dbg !54
-  %cond13 = trunc i64 %streq12 to i1, !dbg !54
-  br i1 %cond13, label %then14, label %else15, !dbg !54
+merge8:                                           ; preds = %else7
+  %streq9 = call i64 @str_eq(i64 %call, i64 %call3), !dbg !58
+  %cond10 = trunc i64 %streq9 to i1, !dbg !58
+  br i1 %cond10, label %then11, label %else12, !dbg !58
 
-then14:                                           ; preds = %merge11
-  ret i1 false, !dbg !55
+then11:                                           ; preds = %merge8
+  ret i64 0, !dbg !59
 
-else15:                                           ; preds = %merge11
-  br label %merge16, !dbg !55
-
-merge16:                                          ; preds = %else15
-  %streq17 = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.26, i32 0, i32 1) to i64)), !dbg !55
-  %cond18 = trunc i64 %streq17 to i1, !dbg !55
-  br i1 %cond18, label %then19, label %else20, !dbg !55
-
-then19:                                           ; preds = %merge16
-  %streq22 = call i64 @str_eq(i64 %r.nat6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.27, i32 0, i32 1) to i64)), !dbg !55
-  %cond23 = trunc i64 %streq22 to i1, !dbg !55
-  br i1 %cond23, label %then24, label %else25, !dbg !55
-
-else20:                                           ; preds = %merge16
-  br label %merge21, !dbg !56
-
-merge21:                                          ; preds = %else20
-  %streq37 = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.30, i32 0, i32 1) to i64)), !dbg !56
-  %cond38 = trunc i64 %streq37 to i1, !dbg !56
-  br i1 %cond38, label %then39, label %else40, !dbg !56
-
-then24:                                           ; preds = %then19
-  ret i1 true, !dbg !57
-
-else25:                                           ; preds = %then19
-  br label %merge26, !dbg !57
-
-merge26:                                          ; preds = %else25
-  %streq27 = call i64 @str_eq(i64 %r.nat6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.28, i32 0, i32 1) to i64)), !dbg !57
-  %cond28 = trunc i64 %streq27 to i1, !dbg !57
-  br i1 %cond28, label %then29, label %else30, !dbg !57
-
-then29:                                           ; preds = %merge26
-  ret i1 true, !dbg !58
-
-else30:                                           ; preds = %merge26
-  br label %merge31, !dbg !58
-
-merge31:                                          ; preds = %else30
-  %streq32 = call i64 @str_eq(i64 %r.nat6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.29, i32 0, i32 1) to i64)), !dbg !58
-  %cond33 = trunc i64 %streq32 to i1, !dbg !58
-  br i1 %cond33, label %then34, label %else35, !dbg !58
-
-then34:                                           ; preds = %merge31
-  ret i1 true, !dbg !59
-
-else35:                                           ; preds = %merge31
-  br label %merge36, !dbg !59
-
-merge36:                                          ; preds = %else35
-  ret i1 false, !dbg !56
-
-then39:                                           ; preds = %merge21
-  %streq42 = call i64 @str_eq(i64 %r.nat6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.31, i32 0, i32 1) to i64)), !dbg !56
-  %cond43 = trunc i64 %streq42 to i1, !dbg !56
-  br i1 %cond43, label %then44, label %else45, !dbg !56
-
-else40:                                           ; preds = %merge21
-  br label %merge41, !dbg !60
-
-merge41:                                          ; preds = %else40
-  %streq52 = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.33, i32 0, i32 1) to i64)), !dbg !60
-  %cond53 = trunc i64 %streq52 to i1, !dbg !60
-  br i1 %cond53, label %then54, label %else55, !dbg !60
-
-then44:                                           ; preds = %then39
-  ret i1 true, !dbg !61
-
-else45:                                           ; preds = %then39
-  br label %merge46, !dbg !61
-
-merge46:                                          ; preds = %else45
-  %streq47 = call i64 @str_eq(i64 %r.nat6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.32, i32 0, i32 1) to i64)), !dbg !61
-  %cond48 = trunc i64 %streq47 to i1, !dbg !61
-  br i1 %cond48, label %then49, label %else50, !dbg !61
-
-then49:                                           ; preds = %merge46
-  ret i1 true, !dbg !62
-
-else50:                                           ; preds = %merge46
-  br label %merge51, !dbg !62
-
-merge51:                                          ; preds = %else50
-  ret i1 false, !dbg !60
-
-then54:                                           ; preds = %merge41
-  %streq57 = call i64 @str_eq(i64 %r.nat6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.34, i32 0, i32 1) to i64)), !dbg !60
-  %cond58 = trunc i64 %streq57 to i1, !dbg !60
-  br i1 %cond58, label %then59, label %else60, !dbg !60
-
-else55:                                           ; preds = %merge41
-  br label %merge56, !dbg !63
-
-merge56:                                          ; preds = %else55
-  %streq62 = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.35, i32 0, i32 1) to i64)), !dbg !63
-  %cond63 = trunc i64 %streq62 to i1, !dbg !63
-  br i1 %cond63, label %then64, label %else65, !dbg !63
-
-then59:                                           ; preds = %then54
-  ret i1 true, !dbg !64
-
-else60:                                           ; preds = %then54
-  br label %merge61, !dbg !64
-
-merge61:                                          ; preds = %else60
-  ret i1 false, !dbg !63
-
-then64:                                           ; preds = %merge56
-  %streq67 = call i64 @str_eq(i64 %r.nat6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.36, i32 0, i32 1) to i64)), !dbg !63
-  %cond68 = trunc i64 %streq67 to i1, !dbg !63
-  br i1 %cond68, label %then69, label %else70, !dbg !63
-
-else65:                                           ; preds = %merge56
-  br label %merge66, !dbg !65
-
-merge66:                                          ; preds = %else65
-  %streq97 = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.42, i32 0, i32 1) to i64)), !dbg !65
-  %cond98 = trunc i64 %streq97 to i1, !dbg !65
-  br i1 %cond98, label %then99, label %else100, !dbg !65
-
-then69:                                           ; preds = %then64
-  ret i1 true, !dbg !66
-
-else70:                                           ; preds = %then64
-  br label %merge71, !dbg !66
-
-merge71:                                          ; preds = %else70
-  %streq72 = call i64 @str_eq(i64 %r.nat6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.37, i32 0, i32 1) to i64)), !dbg !66
-  %cond73 = trunc i64 %streq72 to i1, !dbg !66
-  br i1 %cond73, label %then74, label %else75, !dbg !66
-
-then74:                                           ; preds = %merge71
-  ret i1 true, !dbg !67
-
-else75:                                           ; preds = %merge71
-  br label %merge76, !dbg !67
-
-merge76:                                          ; preds = %else75
-  %streq77 = call i64 @str_eq(i64 %r.nat6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.38, i32 0, i32 1) to i64)), !dbg !67
-  %cond78 = trunc i64 %streq77 to i1, !dbg !67
-  br i1 %cond78, label %then79, label %else80, !dbg !67
-
-then79:                                           ; preds = %merge76
-  ret i1 true, !dbg !68
-
-else80:                                           ; preds = %merge76
-  br label %merge81, !dbg !68
-
-merge81:                                          ; preds = %else80
-  %streq82 = call i64 @str_eq(i64 %r.nat6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.39, i32 0, i32 1) to i64)), !dbg !68
-  %cond83 = trunc i64 %streq82 to i1, !dbg !68
-  br i1 %cond83, label %then84, label %else85, !dbg !68
-
-then84:                                           ; preds = %merge81
-  ret i1 true, !dbg !69
-
-else85:                                           ; preds = %merge81
-  br label %merge86, !dbg !69
-
-merge86:                                          ; preds = %else85
-  %streq87 = call i64 @str_eq(i64 %r.nat6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.40, i32 0, i32 1) to i64)), !dbg !69
-  %cond88 = trunc i64 %streq87 to i1, !dbg !69
-  br i1 %cond88, label %then89, label %else90, !dbg !69
-
-then89:                                           ; preds = %merge86
-  ret i1 true, !dbg !70
-
-else90:                                           ; preds = %merge86
-  br label %merge91, !dbg !70
-
-merge91:                                          ; preds = %else90
-  %streq92 = call i64 @str_eq(i64 %r.nat6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.41, i32 0, i32 1) to i64)), !dbg !70
-  %cond93 = trunc i64 %streq92 to i1, !dbg !70
-  br i1 %cond93, label %then94, label %else95, !dbg !70
-
-then94:                                           ; preds = %merge91
-  ret i1 true, !dbg !71
-
-else95:                                           ; preds = %merge91
-  br label %merge96, !dbg !71
-
-merge96:                                          ; preds = %else95
-  ret i1 false, !dbg !65
-
-then99:                                           ; preds = %merge66
-  %streq102 = call i64 @str_eq(i64 %r.nat6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.43, i32 0, i32 1) to i64)), !dbg !65
-  %cond103 = trunc i64 %streq102 to i1, !dbg !65
-  br i1 %cond103, label %then104, label %else105, !dbg !65
-
-else100:                                          ; preds = %merge66
-  br label %merge101, !dbg !72
-
-merge101:                                         ; preds = %else100
-  %streq122 = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.47, i32 0, i32 1) to i64)), !dbg !72
-  %cond123 = trunc i64 %streq122 to i1, !dbg !72
-  br i1 %cond123, label %then124, label %else125, !dbg !72
-
-then104:                                          ; preds = %then99
-  ret i1 true, !dbg !73
-
-else105:                                          ; preds = %then99
-  br label %merge106, !dbg !73
-
-merge106:                                         ; preds = %else105
-  %streq107 = call i64 @str_eq(i64 %r.nat6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.44, i32 0, i32 1) to i64)), !dbg !73
-  %cond108 = trunc i64 %streq107 to i1, !dbg !73
-  br i1 %cond108, label %then109, label %else110, !dbg !73
-
-then109:                                          ; preds = %merge106
-  ret i1 true, !dbg !74
-
-else110:                                          ; preds = %merge106
-  br label %merge111, !dbg !74
-
-merge111:                                         ; preds = %else110
-  %streq112 = call i64 @str_eq(i64 %r.nat6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.45, i32 0, i32 1) to i64)), !dbg !74
-  %cond113 = trunc i64 %streq112 to i1, !dbg !74
-  br i1 %cond113, label %then114, label %else115, !dbg !74
-
-then114:                                          ; preds = %merge111
-  ret i1 true, !dbg !75
-
-else115:                                          ; preds = %merge111
-  br label %merge116, !dbg !75
-
-merge116:                                         ; preds = %else115
-  %streq117 = call i64 @str_eq(i64 %r.nat6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.46, i32 0, i32 1) to i64)), !dbg !75
-  %cond118 = trunc i64 %streq117 to i1, !dbg !75
-  br i1 %cond118, label %then119, label %else120, !dbg !75
-
-then119:                                          ; preds = %merge116
-  ret i1 true, !dbg !76
-
-else120:                                          ; preds = %merge116
-  br label %merge121, !dbg !76
-
-merge121:                                         ; preds = %else120
-  ret i1 false, !dbg !72
-
-then124:                                          ; preds = %merge101
-  %streq127 = call i64 @str_eq(i64 %r.nat6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.48, i32 0, i32 1) to i64)), !dbg !72
-  %cond128 = trunc i64 %streq127 to i1, !dbg !72
-  br i1 %cond128, label %then129, label %else130, !dbg !72
-
-else125:                                          ; preds = %merge101
-  br label %merge126, !dbg !77
-
-merge126:                                         ; preds = %else125
-  %streq137 = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.50, i32 0, i32 1) to i64)), !dbg !77
-  %cond138 = trunc i64 %streq137 to i1, !dbg !77
-  br i1 %cond138, label %then139, label %else140, !dbg !77
-
-then129:                                          ; preds = %then124
-  ret i1 true, !dbg !78
-
-else130:                                          ; preds = %then124
-  br label %merge131, !dbg !78
-
-merge131:                                         ; preds = %else130
-  %streq132 = call i64 @str_eq(i64 %r.nat6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.49, i32 0, i32 1) to i64)), !dbg !78
-  %cond133 = trunc i64 %streq132 to i1, !dbg !78
-  br i1 %cond133, label %then134, label %else135, !dbg !78
-
-then134:                                          ; preds = %merge131
-  ret i1 true, !dbg !79
-
-else135:                                          ; preds = %merge131
-  br label %merge136, !dbg !79
-
-merge136:                                         ; preds = %else135
-  ret i1 false, !dbg !77
-
-then139:                                          ; preds = %merge126
-  %streq142 = call i64 @str_eq(i64 %r.nat6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.51, i32 0, i32 1) to i64)), !dbg !77
-  %cond143 = trunc i64 %streq142 to i1, !dbg !77
-  br i1 %cond143, label %then144, label %else145, !dbg !77
-
-else140:                                          ; preds = %merge126
-  br label %merge141, !dbg !80
-
-merge141:                                         ; preds = %else140
-  ret i1 false, !dbg !81
-
-then144:                                          ; preds = %then139
-  ret i1 true, !dbg !82
-
-else145:                                          ; preds = %then139
-  br label %merge146, !dbg !82
-
-merge146:                                         ; preds = %else145
-  ret i1 false, !dbg !80
-}
-
-define i1 @is_narrowing(ptr %0, ptr %1) !dbg !83 {
-entry:
-  %from = alloca ptr, align 8, !dbg !81
-  store ptr %0, ptr %from, align 8, !dbg !81
-  %to = alloca ptr, align 8, !dbg !81
-  store ptr %1, ptr %to, align 8, !dbg !81
-  %from1 = load ptr, ptr %from, align 8, !dbg !91
-  %v.i64 = ptrtoint ptr %from1 to i64, !dbg !91
-  %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !91
-  %call = call ptr @canonical_name(ptr %a.ptr), !dbg !91
-  %r.nat = ptrtoint ptr %call to i64, !dbg !91
-  %from_name = alloca i64, align 8, !dbg !91
-  store i64 %r.nat, ptr %from_name, align 8, !dbg !91
-    #dbg_declare(ptr %from_name, !85, !DIExpression(), !92)
-  %to2 = load ptr, ptr %to, align 8, !dbg !93
-  %v.i643 = ptrtoint ptr %to2 to i64, !dbg !93
-  %a.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !93
-  %call5 = call ptr @canonical_name(ptr %a.ptr4), !dbg !93
-  %r.nat6 = ptrtoint ptr %call5 to i64, !dbg !93
-  %to_name = alloca i64, align 8, !dbg !93
-  store i64 %r.nat6, ptr %to_name, align 8, !dbg !93
-    #dbg_declare(ptr %to_name, !86, !DIExpression(), !94)
-  %streq = call i64 @str_eq(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.52, i32 0, i32 1) to i64)), !dbg !93
-  %cond = trunc i64 %streq to i1, !dbg !93
-  br i1 %cond, label %then, label %else, !dbg !93
-
-then:                                             ; preds = %entry
-  ret i1 false, !dbg !95
-
-else:                                             ; preds = %entry
-  br label %merge, !dbg !95
-
-merge:                                            ; preds = %else
-  %streq7 = call i64 @str_eq(i64 %r.nat6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.53, i32 0, i32 1) to i64)), !dbg !95
-  %cond8 = trunc i64 %streq7 to i1, !dbg !95
-  br i1 %cond8, label %then9, label %else10, !dbg !95
-
-then9:                                            ; preds = %merge
-  ret i1 false, !dbg !96
-
-else10:                                           ; preds = %merge
-  br label %merge11, !dbg !96
-
-merge11:                                          ; preds = %else10
-  %streq12 = call i64 @str_eq(i64 %r.nat, i64 %r.nat6), !dbg !96
-  %cond13 = trunc i64 %streq12 to i1, !dbg !96
-  br i1 %cond13, label %then14, label %else15, !dbg !96
-
-then14:                                           ; preds = %merge11
-  ret i1 false, !dbg !97
-
-else15:                                           ; preds = %merge11
-  br label %merge16, !dbg !97
-
-merge16:                                          ; preds = %else15
-  %from17 = load ptr, ptr %from, align 8, !dbg !98
-  %v.i6418 = ptrtoint ptr %from17 to i64, !dbg !98
-  %a.ptr19 = inttoptr i64 %v.i6418 to ptr, !dbg !98
-  %call20 = call i64 @integer_bit_size(ptr %a.ptr19), !dbg !98
-  %from_int = alloca i64, align 8, !dbg !98
-  store i64 %call20, ptr %from_int, align 8, !dbg !98
-    #dbg_declare(ptr %from_int, !87, !DIExpression(), !99)
-  %to21 = load ptr, ptr %to, align 8, !dbg !100
-  %v.i6422 = ptrtoint ptr %to21 to i64, !dbg !100
-  %a.ptr23 = inttoptr i64 %v.i6422 to ptr, !dbg !100
-  %call24 = call i64 @integer_bit_size(ptr %a.ptr23), !dbg !100
-  %to_int = alloca i64, align 8, !dbg !100
-  store i64 %call24, ptr %to_int, align 8, !dbg !100
-    #dbg_declare(ptr %to_int, !88, !DIExpression(), !101)
-  %from25 = load ptr, ptr %from, align 8, !dbg !102
-  %v.i6426 = ptrtoint ptr %from25 to i64, !dbg !102
-  %a.ptr27 = inttoptr i64 %v.i6426 to ptr, !dbg !102
-  %call28 = call i64 @float_bit_size(ptr %a.ptr27), !dbg !102
-  %from_flt = alloca i64, align 8, !dbg !102
-  store i64 %call28, ptr %from_flt, align 8, !dbg !102
-    #dbg_declare(ptr %from_flt, !89, !DIExpression(), !103)
-  %to29 = load ptr, ptr %to, align 8, !dbg !104
-  %v.i6430 = ptrtoint ptr %to29 to i64, !dbg !104
-  %a.ptr31 = inttoptr i64 %v.i6430 to ptr, !dbg !104
-  %call32 = call i64 @float_bit_size(ptr %a.ptr31), !dbg !104
-  %to_flt = alloca i64, align 8, !dbg !104
-  store i64 %call32, ptr %to_flt, align 8, !dbg !104
-    #dbg_declare(ptr %to_flt, !90, !DIExpression(), !105)
-  %gt = icmp sgt i64 %call20, 0, !dbg !104
-  %gt.i64 = zext i1 %gt to i64, !dbg !104
-  %and.l = trunc i64 %gt.i64 to i1, !dbg !104
-  br i1 %and.l, label %and.rhs, label %and.merge, !dbg !104
-
-and.rhs:                                          ; preds = %merge16
-  %gt33 = icmp sgt i64 %call24, 0, !dbg !104
-  %gt.i6434 = zext i1 %gt33 to i64, !dbg !104
-  %and.r = trunc i64 %gt.i6434 to i1, !dbg !104
-  br label %and.merge, !dbg !104
-
-and.merge:                                        ; preds = %and.rhs, %merge16
-  %and = phi i64 [ 0, %merge16 ], [ %gt.i6434, %and.rhs ], !dbg !104
-  %cond35 = trunc i64 %and to i1, !dbg !104
-  br i1 %cond35, label %then36, label %else37, !dbg !104
-
-then36:                                           ; preds = %and.merge
-  %from39 = load ptr, ptr %from, align 8, !dbg !104
-  %v.i6440 = ptrtoint ptr %from39 to i64, !dbg !104
-  %to41 = load ptr, ptr %to, align 8, !dbg !104
-  %v.i6442 = ptrtoint ptr %to41 to i64, !dbg !104
-  %a.ptr43 = inttoptr i64 %v.i6440 to ptr, !dbg !104
-  %a.ptr44 = inttoptr i64 %v.i6442 to ptr, !dbg !104
-  %call45 = call i1 @is_cross_sign(ptr %a.ptr43, ptr %a.ptr44), !dbg !104
-  %p.nat = zext i1 %call45 to i64, !dbg !104
-  %cond46 = trunc i64 %p.nat to i1, !dbg !104
-  br i1 %cond46, label %then47, label %else48, !dbg !104
-
-else37:                                           ; preds = %and.merge
-  br label %merge38, !dbg !106
-
-merge38:                                          ; preds = %else37
-  %gt56 = icmp sgt i64 %call28, 0, !dbg !106
-  %gt.i6457 = zext i1 %gt56 to i64, !dbg !106
-  %and.l58 = trunc i64 %gt.i6457 to i1, !dbg !106
-  br i1 %and.l58, label %and.rhs59, label %and.merge60, !dbg !106
-
-then47:                                           ; preds = %then36
-  ret i1 true, !dbg !107
-
-else48:                                           ; preds = %then36
-  br label %merge49, !dbg !107
-
-merge49:                                          ; preds = %else48
-  %gt50 = icmp sgt i64 %call20, %call24, !dbg !107
-  %gt.i6451 = zext i1 %gt50 to i64, !dbg !107
-  %cond52 = trunc i64 %gt.i6451 to i1, !dbg !107
-  br i1 %cond52, label %then53, label %else54, !dbg !107
-
-then53:                                           ; preds = %merge49
-  ret i1 true, !dbg !108
-
-else54:                                           ; preds = %merge49
-  br label %merge55, !dbg !108
-
-merge55:                                          ; preds = %else54
-  ret i1 false, !dbg !106
-
-and.rhs59:                                        ; preds = %merge38
-  %gt61 = icmp sgt i64 %call32, 0, !dbg !106
-  %gt.i6462 = zext i1 %gt61 to i64, !dbg !106
-  %and.r63 = trunc i64 %gt.i6462 to i1, !dbg !106
-  br label %and.merge60, !dbg !106
-
-and.merge60:                                      ; preds = %and.rhs59, %merge38
-  %and64 = phi i64 [ 0, %merge38 ], [ %gt.i6462, %and.rhs59 ], !dbg !106
-  %cond65 = trunc i64 %and64 to i1, !dbg !106
-  br i1 %cond65, label %then66, label %else67, !dbg !106
-
-then66:                                           ; preds = %and.merge60
-  %gt69 = icmp sgt i64 %call28, %call32, !dbg !106
-  %gt.i6470 = zext i1 %gt69 to i64, !dbg !106
-  %cond71 = trunc i64 %gt.i6470 to i1, !dbg !106
-  br i1 %cond71, label %then72, label %else73, !dbg !106
-
-else67:                                           ; preds = %and.merge60
-  br label %merge68, !dbg !109
-
-merge68:                                          ; preds = %else67
-  %gt75 = icmp sgt i64 %call28, 0, !dbg !109
-  %gt.i6476 = zext i1 %gt75 to i64, !dbg !109
-  %and.l77 = trunc i64 %gt.i6476 to i1, !dbg !109
-  br i1 %and.l77, label %and.rhs78, label %and.merge79, !dbg !109
-
-then72:                                           ; preds = %then66
-  ret i1 true, !dbg !110
-
-else73:                                           ; preds = %then66
-  br label %merge74, !dbg !110
-
-merge74:                                          ; preds = %else73
-  ret i1 false, !dbg !109
-
-and.rhs78:                                        ; preds = %merge68
-  %gt80 = icmp sgt i64 %call24, 0, !dbg !109
-  %gt.i6481 = zext i1 %gt80 to i64, !dbg !109
-  %and.r82 = trunc i64 %gt.i6481 to i1, !dbg !109
-  br label %and.merge79, !dbg !109
-
-and.merge79:                                      ; preds = %and.rhs78, %merge68
-  %and83 = phi i64 [ 0, %merge68 ], [ %gt.i6481, %and.rhs78 ], !dbg !109
-  %cond84 = trunc i64 %and83 to i1, !dbg !109
-  br i1 %cond84, label %then85, label %else86, !dbg !109
-
-then85:                                           ; preds = %and.merge79
-  ret i1 true, !dbg !111
-
-else86:                                           ; preds = %and.merge79
-  br label %merge87, !dbg !111
-
-merge87:                                          ; preds = %else86
-  %gt88 = icmp sgt i64 %call20, 0, !dbg !111
-  %gt.i6489 = zext i1 %gt88 to i64, !dbg !111
-  %and.l90 = trunc i64 %gt.i6489 to i1, !dbg !111
-  br i1 %and.l90, label %and.rhs91, label %and.merge92, !dbg !111
-
-and.rhs91:                                        ; preds = %merge87
-  %gt93 = icmp sgt i64 %call32, 0, !dbg !111
-  %gt.i6494 = zext i1 %gt93 to i64, !dbg !111
-  %and.r95 = trunc i64 %gt.i6494 to i1, !dbg !111
-  br label %and.merge92, !dbg !111
-
-and.merge92:                                      ; preds = %and.rhs91, %merge87
-  %and96 = phi i64 [ 0, %merge87 ], [ %gt.i6494, %and.rhs91 ], !dbg !111
-  %cond97 = trunc i64 %and96 to i1, !dbg !111
-  br i1 %cond97, label %then98, label %else99, !dbg !111
-
-then98:                                           ; preds = %and.merge92
-  %call101 = call i1 @is_int_to_float_narrowing(i64 %call20, i64 %call32), !dbg !112
-  %p.nat102 = zext i1 %call101 to i64, !dbg !112
-  %r.i1 = trunc i64 %p.nat102 to i1, !dbg !112
-  ret i1 %r.i1, !dbg !112
-
-else99:                                           ; preds = %and.merge92
-  br label %merge100, !dbg !112
-
-merge100:                                         ; preds = %else99
-  ret i1 false, !dbg !113
-}
-
-define i1 @is_cross_sign(ptr %0, ptr %1) !dbg !114 {
-entry:
-  %from = alloca ptr, align 8, !dbg !113
-  store ptr %0, ptr %from, align 8, !dbg !113
-  %to = alloca ptr, align 8, !dbg !113
-  store ptr %1, ptr %to, align 8, !dbg !113
-  %from1 = load ptr, ptr %from, align 8, !dbg !113
-  %v.i64 = ptrtoint ptr %from1 to i64, !dbg !113
-  %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !113
-  %call = call i1 @is_signed_integer(ptr %a.ptr), !dbg !113
-  %p.nat = zext i1 %call to i64, !dbg !113
-  %and.l = trunc i64 %p.nat to i1, !dbg !113
-  br i1 %and.l, label %and.rhs, label %and.merge, !dbg !113
-
-and.rhs:                                          ; preds = %entry
-  %to2 = load ptr, ptr %to, align 8, !dbg !113
-  %v.i643 = ptrtoint ptr %to2 to i64, !dbg !113
-  %a.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !113
-  %call5 = call i1 @is_unsigned_integer(ptr %a.ptr4), !dbg !113
-  %p.nat6 = zext i1 %call5 to i64, !dbg !113
-  %and.r = trunc i64 %p.nat6 to i1, !dbg !113
-  br label %and.merge, !dbg !113
-
-and.merge:                                        ; preds = %and.rhs, %entry
-  %and = phi i64 [ 0, %entry ], [ %p.nat6, %and.rhs ], !dbg !113
-  %cond = trunc i64 %and to i1, !dbg !113
-  br i1 %cond, label %then, label %else, !dbg !113
-
-then:                                             ; preds = %and.merge
-  ret i1 true, !dbg !118
-
-else:                                             ; preds = %and.merge
-  br label %merge, !dbg !118
-
-merge:                                            ; preds = %else
-  %from7 = load ptr, ptr %from, align 8, !dbg !118
-  %v.i648 = ptrtoint ptr %from7 to i64, !dbg !118
-  %a.ptr9 = inttoptr i64 %v.i648 to ptr, !dbg !118
-  %call10 = call i1 @is_unsigned_integer(ptr %a.ptr9), !dbg !118
-  %p.nat11 = zext i1 %call10 to i64, !dbg !118
-  %and.l12 = trunc i64 %p.nat11 to i1, !dbg !118
-  br i1 %and.l12, label %and.rhs13, label %and.merge14, !dbg !118
-
-and.rhs13:                                        ; preds = %merge
-  %to15 = load ptr, ptr %to, align 8, !dbg !118
-  %v.i6416 = ptrtoint ptr %to15 to i64, !dbg !118
-  %a.ptr17 = inttoptr i64 %v.i6416 to ptr, !dbg !118
-  %call18 = call i1 @is_signed_integer(ptr %a.ptr17), !dbg !118
-  %p.nat19 = zext i1 %call18 to i64, !dbg !118
-  %and.r20 = trunc i64 %p.nat19 to i1, !dbg !118
-  br label %and.merge14, !dbg !118
-
-and.merge14:                                      ; preds = %and.rhs13, %merge
-  %and21 = phi i64 [ 0, %merge ], [ %p.nat19, %and.rhs13 ], !dbg !118
-  %cond22 = trunc i64 %and21 to i1, !dbg !118
-  br i1 %cond22, label %then23, label %else24, !dbg !118
-
-then23:                                           ; preds = %and.merge14
-  %from26 = load ptr, ptr %from, align 8, !dbg !119
-  %v.i6427 = ptrtoint ptr %from26 to i64, !dbg !119
-  %a.ptr28 = inttoptr i64 %v.i6427 to ptr, !dbg !119
-  %call29 = call i64 @integer_bit_size(ptr %a.ptr28), !dbg !119
-  %from_bits = alloca i64, align 8, !dbg !119
-  store i64 %call29, ptr %from_bits, align 8, !dbg !119
-    #dbg_declare(ptr %from_bits, !116, !DIExpression(), !120)
-  %to30 = load ptr, ptr %to, align 8, !dbg !121
-  %v.i6431 = ptrtoint ptr %to30 to i64, !dbg !121
-  %a.ptr32 = inttoptr i64 %v.i6431 to ptr, !dbg !121
-  %call33 = call i64 @integer_bit_size(ptr %a.ptr32), !dbg !121
-  %to_bits = alloca i64, align 8, !dbg !121
-  store i64 %call33, ptr %to_bits, align 8, !dbg !121
-    #dbg_declare(ptr %to_bits, !117, !DIExpression(), !122)
-  %le = icmp sle i64 %call33, %call29, !dbg !121
-  %le.i64 = zext i1 %le to i64, !dbg !121
-  %cond34 = trunc i64 %le.i64 to i1, !dbg !121
-  br i1 %cond34, label %then35, label %else36, !dbg !121
-
-else24:                                           ; preds = %and.merge14
-  br label %merge25, !dbg !123
-
-merge25:                                          ; preds = %else24
-  ret i1 false, !dbg !124
-
-then35:                                           ; preds = %then23
-  ret i1 true, !dbg !125
-
-else36:                                           ; preds = %then23
-  br label %merge37, !dbg !125
-
-merge37:                                          ; preds = %else36
-  ret i1 false, !dbg !123
-}
-
-define internal i1 @is_int_to_float_narrowing(i64 %0, i64 %1) !dbg !126 {
-entry:
-  %int_bits = alloca i64, align 8, !dbg !124
-  store i64 %0, ptr %int_bits, align 8, !dbg !124
-  %float_bits = alloca i64, align 8, !dbg !124
-  store i64 %1, ptr %float_bits, align 8, !dbg !124
-  %F32_MANTISSA = alloca i64, align 8, !dbg !130
-  store i64 24, ptr %F32_MANTISSA, align 8, !dbg !130
-    #dbg_declare(ptr %F32_MANTISSA, !128, !DIExpression(), !131)
-  %F64_MANTISSA = alloca i64, align 8, !dbg !132
-  store i64 53, ptr %F64_MANTISSA, align 8, !dbg !132
-    #dbg_declare(ptr %F64_MANTISSA, !129, !DIExpression(), !133)
-  %float_bits1 = load i64, ptr %float_bits, align 8, !dbg !132
-  %eq = icmp eq i64 %float_bits1, 32, !dbg !132
-  %eq.i64 = zext i1 %eq to i64, !dbg !132
-  %cond = trunc i64 %eq.i64 to i1, !dbg !132
-  br i1 %cond, label %then, label %else, !dbg !132
-
-then:                                             ; preds = %entry
-  %int_bits2 = load i64, ptr %int_bits, align 8, !dbg !132
-  %gt = icmp sgt i64 %int_bits2, 24, !dbg !132
-  %gt.i64 = zext i1 %gt to i64, !dbg !132
-  %cond3 = trunc i64 %gt.i64 to i1, !dbg !132
-  br i1 %cond3, label %then4, label %else5, !dbg !132
-
-else:                                             ; preds = %entry
-  br label %merge, !dbg !134
-
-merge:                                            ; preds = %else
-  %float_bits7 = load i64, ptr %float_bits, align 8, !dbg !134
-  %eq8 = icmp eq i64 %float_bits7, 64, !dbg !134
-  %eq.i649 = zext i1 %eq8 to i64, !dbg !134
-  %cond10 = trunc i64 %eq.i649 to i1, !dbg !134
-  br i1 %cond10, label %then11, label %else12, !dbg !134
-
-then4:                                            ; preds = %then
-  ret i1 true, !dbg !135
-
-else5:                                            ; preds = %then
-  br label %merge6, !dbg !135
-
-merge6:                                           ; preds = %else5
-  ret i1 false, !dbg !134
-
-then11:                                           ; preds = %merge
-  %int_bits14 = load i64, ptr %int_bits, align 8, !dbg !134
-  %gt15 = icmp sgt i64 %int_bits14, 53, !dbg !134
-  %gt.i6416 = zext i1 %gt15 to i64, !dbg !134
-  %cond17 = trunc i64 %gt.i6416 to i1, !dbg !134
-  br i1 %cond17, label %then18, label %else19, !dbg !134
-
-else12:                                           ; preds = %merge
-  br label %merge13, !dbg !136
+else12:                                           ; preds = %merge8
+  br label %merge13, !dbg !59
 
 merge13:                                          ; preds = %else12
-  ret i1 false, !dbg !137
+  %streq14 = call i64 @str_eq(i64 %call, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.26, i32 0, i32 1) to i64)), !dbg !59
+  %cond15 = trunc i64 %streq14 to i1, !dbg !59
+  br i1 %cond15, label %then16, label %else17, !dbg !59
 
-then18:                                           ; preds = %then11
-  ret i1 true, !dbg !138
+then16:                                           ; preds = %merge13
+  %streq19 = call i64 @str_eq(i64 %call3, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.27, i32 0, i32 1) to i64)), !dbg !59
+  %cond20 = trunc i64 %streq19 to i1, !dbg !59
+  br i1 %cond20, label %then21, label %else22, !dbg !59
 
-else19:                                           ; preds = %then11
-  br label %merge20, !dbg !138
+else17:                                           ; preds = %merge13
+  br label %merge18, !dbg !60
 
-merge20:                                          ; preds = %else19
-  ret i1 false, !dbg !136
-}
+merge18:                                          ; preds = %else17
+  %streq34 = call i64 @str_eq(i64 %call, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.30, i32 0, i32 1) to i64)), !dbg !60
+  %cond35 = trunc i64 %streq34 to i1, !dbg !60
+  br i1 %cond35, label %then36, label %else37, !dbg !60
 
-define void @Checker.check_narrowing_conversion(ptr %0, i64 %1, ptr %2, ptr %3) !dbg !139 {
-entry:
-  %self = alloca ptr, align 8, !dbg !137
-  store ptr %0, ptr %self, align 8, !dbg !137
-  %pos = alloca i64, align 8, !dbg !137
-  store i64 %1, ptr %pos, align 8, !dbg !137
-  %from = alloca ptr, align 8, !dbg !137
-  store ptr %2, ptr %from, align 8, !dbg !137
-  %to = alloca ptr, align 8, !dbg !137
-  store ptr %3, ptr %to, align 8, !dbg !137
-  %from1 = load ptr, ptr %from, align 8, !dbg !137
-  %v.i64 = ptrtoint ptr %from1 to i64, !dbg !137
-  %match.res = alloca i64, align 8, !dbg !137
-  store i64 0, ptr %match.res, align 8, !dbg !137
-  %is.null = icmp eq i64 %v.i64, 0, !dbg !137
-  br i1 %is.null, label %tag.null, label %tag.gep, !dbg !137
+then21:                                           ; preds = %then16
+  ret i64 1, !dbg !61
 
-tag.gep:                                          ; preds = %entry
-  %subj.ptr = inttoptr i64 %v.i64 to ptr, !dbg !137
-  %tag.ptr = getelementptr inbounds nuw %Type, ptr %subj.ptr, i32 0, i32 0, !dbg !137
-  %tag.i8 = load i8, ptr %tag.ptr, align 1, !dbg !137
-  %tag.ext = zext i8 %tag.i8 to i64, !dbg !137
-  br label %tag.done, !dbg !137
+else22:                                           ; preds = %then16
+  br label %merge23, !dbg !61
 
-tag.null:                                         ; preds = %entry
-  %tag.mask = and i64 %v.i64, 255, !dbg !137
-  br label %tag.done, !dbg !137
+merge23:                                          ; preds = %else22
+  %streq24 = call i64 @str_eq(i64 %call3, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.28, i32 0, i32 1) to i64)), !dbg !61
+  %cond25 = trunc i64 %streq24 to i1, !dbg !61
+  br i1 %cond25, label %then26, label %else27, !dbg !61
 
-tag.done:                                         ; preds = %tag.null, %tag.gep
-  %tag = phi i64 [ %tag.ext, %tag.gep ], [ %tag.mask, %tag.null ], !dbg !137
-  %ctor.ptr = call ptr @Type.Error(), !dbg !137
-  %ctag.ptr = getelementptr inbounds nuw %Type, ptr %ctor.ptr, i32 0, i32 0, !dbg !137
-  %ctag.i8 = load i8, ptr %ctag.ptr, align 1, !dbg !137
-  %ctag = zext i8 %ctag.i8 to i64, !dbg !137
-  %match.cmp = icmp eq i64 %tag, %ctag, !dbg !137
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !137
+then26:                                           ; preds = %merge23
+  ret i64 1, !dbg !62
 
-match.end:                                        ; preds = %match.arm9
-  %match.val = load i64, ptr %match.res, align 8, !dbg !143
-  %to10 = load ptr, ptr %to, align 8, !dbg !143
-  %v.i6411 = ptrtoint ptr %to10 to i64, !dbg !143
-  %match.res12 = alloca i64, align 8, !dbg !143
-  store i64 0, ptr %match.res12, align 8, !dbg !143
-  %is.null13 = icmp eq i64 %v.i6411, 0, !dbg !143
-  br i1 %is.null13, label %tag.null15, label %tag.gep14, !dbg !143
+else27:                                           ; preds = %merge23
+  br label %merge28, !dbg !62
 
-match.arm:                                        ; preds = %tag.done
-  ret void, !dbg !144
+merge28:                                          ; preds = %else27
+  %streq29 = call i64 @str_eq(i64 %call3, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.29, i32 0, i32 1) to i64)), !dbg !62
+  %cond30 = trunc i64 %streq29 to i1, !dbg !62
+  br i1 %cond30, label %then31, label %else32, !dbg !62
 
-match.next:                                       ; preds = %tag.done
-  %ctor.ptr3 = call ptr @Type.Void(), !dbg !144
-  %ctag.ptr4 = getelementptr inbounds nuw %Type, ptr %ctor.ptr3, i32 0, i32 0, !dbg !144
-  %ctag.i85 = load i8, ptr %ctag.ptr4, align 1, !dbg !144
-  %ctag6 = zext i8 %ctag.i85 to i64, !dbg !144
-  %match.cmp7 = icmp eq i64 %tag, %ctag6, !dbg !144
-  br i1 %match.cmp7, label %match.arm2, label %match.next8, !dbg !144
+then31:                                           ; preds = %merge28
+  ret i64 1, !dbg !63
 
-match.arm2:                                       ; preds = %match.next
-  ret void, !dbg !143
+else32:                                           ; preds = %merge28
+  br label %merge33, !dbg !63
 
-match.next8:                                      ; preds = %match.next
-  br label %match.arm9, !dbg !143
+merge33:                                          ; preds = %else32
+  ret i64 0, !dbg !60
 
-match.arm9:                                       ; preds = %match.next8
-  br label %match.end, !dbg !143
+then36:                                           ; preds = %merge18
+  %streq39 = call i64 @str_eq(i64 %call3, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.31, i32 0, i32 1) to i64)), !dbg !60
+  %cond40 = trunc i64 %streq39 to i1, !dbg !60
+  br i1 %cond40, label %then41, label %else42, !dbg !60
 
-tag.gep14:                                        ; preds = %match.end
-  %subj.ptr17 = inttoptr i64 %v.i6411 to ptr, !dbg !143
-  %tag.ptr18 = getelementptr inbounds nuw %Type, ptr %subj.ptr17, i32 0, i32 0, !dbg !143
-  %tag.i819 = load i8, ptr %tag.ptr18, align 1, !dbg !143
-  %tag.ext20 = zext i8 %tag.i819 to i64, !dbg !143
-  br label %tag.done16, !dbg !143
+else37:                                           ; preds = %merge18
+  br label %merge38, !dbg !64
 
-tag.null15:                                       ; preds = %match.end
-  %tag.mask21 = and i64 %v.i6411, 255, !dbg !143
-  br label %tag.done16, !dbg !143
+merge38:                                          ; preds = %else37
+  %streq49 = call i64 @str_eq(i64 %call, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.33, i32 0, i32 1) to i64)), !dbg !64
+  %cond50 = trunc i64 %streq49 to i1, !dbg !64
+  br i1 %cond50, label %then51, label %else52, !dbg !64
 
-tag.done16:                                       ; preds = %tag.null15, %tag.gep14
-  %tag22 = phi i64 [ %tag.ext20, %tag.gep14 ], [ %tag.mask21, %tag.null15 ], !dbg !143
-  %ctor.ptr25 = call ptr @Type.Error(), !dbg !143
-  %ctag.ptr26 = getelementptr inbounds nuw %Type, ptr %ctor.ptr25, i32 0, i32 0, !dbg !143
-  %ctag.i827 = load i8, ptr %ctag.ptr26, align 1, !dbg !143
-  %ctag28 = zext i8 %ctag.i827 to i64, !dbg !143
-  %match.cmp29 = icmp eq i64 %tag22, %ctag28, !dbg !143
-  br i1 %match.cmp29, label %match.arm24, label %match.next30, !dbg !143
+then41:                                           ; preds = %then36
+  ret i64 1, !dbg !65
 
-match.end23:                                      ; preds = %match.arm38
-  %match.val39 = load i64, ptr %match.res12, align 8, !dbg !145
-  %from40 = load ptr, ptr %from, align 8, !dbg !146
-  %v.i6441 = ptrtoint ptr %from40 to i64, !dbg !146
-  %a.ptr = inttoptr i64 %v.i6441 to ptr, !dbg !146
-  %call = call ptr @normalize_byte(ptr %a.ptr), !dbg !146
-  %r.nat = ptrtoint ptr %call to i64, !dbg !146
-  %norm_from = alloca i64, align 8, !dbg !146
-  store i64 %r.nat, ptr %norm_from, align 8, !dbg !146
-    #dbg_declare(ptr %norm_from, !141, !DIExpression(), !147)
-  %to42 = load ptr, ptr %to, align 8, !dbg !148
-  %v.i6443 = ptrtoint ptr %to42 to i64, !dbg !148
-  %a.ptr44 = inttoptr i64 %v.i6443 to ptr, !dbg !148
-  %call45 = call ptr @normalize_byte(ptr %a.ptr44), !dbg !148
-  %r.nat46 = ptrtoint ptr %call45 to i64, !dbg !148
-  %norm_to = alloca i64, align 8, !dbg !148
-  store i64 %r.nat46, ptr %norm_to, align 8, !dbg !148
-    #dbg_declare(ptr %norm_to, !142, !DIExpression(), !149)
-  %call47 = call i64 @types_equal(i64 %r.nat, i64 %r.nat46), !dbg !148
-  %cond = trunc i64 %call47 to i1, !dbg !148
-  br i1 %cond, label %then, label %else, !dbg !148
+else42:                                           ; preds = %then36
+  br label %merge43, !dbg !65
 
-match.arm24:                                      ; preds = %tag.done16
-  ret void, !dbg !150
+merge43:                                          ; preds = %else42
+  %streq44 = call i64 @str_eq(i64 %call3, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.32, i32 0, i32 1) to i64)), !dbg !65
+  %cond45 = trunc i64 %streq44 to i1, !dbg !65
+  br i1 %cond45, label %then46, label %else47, !dbg !65
 
-match.next30:                                     ; preds = %tag.done16
-  %ctor.ptr32 = call ptr @Type.Void(), !dbg !150
-  %ctag.ptr33 = getelementptr inbounds nuw %Type, ptr %ctor.ptr32, i32 0, i32 0, !dbg !150
-  %ctag.i834 = load i8, ptr %ctag.ptr33, align 1, !dbg !150
-  %ctag35 = zext i8 %ctag.i834 to i64, !dbg !150
-  %match.cmp36 = icmp eq i64 %tag22, %ctag35, !dbg !150
-  br i1 %match.cmp36, label %match.arm31, label %match.next37, !dbg !150
+then46:                                           ; preds = %merge43
+  ret i64 1, !dbg !66
 
-match.arm31:                                      ; preds = %match.next30
-  ret void, !dbg !145
+else47:                                           ; preds = %merge43
+  br label %merge48, !dbg !66
 
-match.next37:                                     ; preds = %match.next30
-  br label %match.arm38, !dbg !145
+merge48:                                          ; preds = %else47
+  ret i64 0, !dbg !64
 
-match.arm38:                                      ; preds = %match.next37
-  br label %match.end23, !dbg !145
+then51:                                           ; preds = %merge38
+  %streq54 = call i64 @str_eq(i64 %call3, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.34, i32 0, i32 1) to i64)), !dbg !64
+  %cond55 = trunc i64 %streq54 to i1, !dbg !64
+  br i1 %cond55, label %then56, label %else57, !dbg !64
 
-then:                                             ; preds = %match.end23
-  ret void, !dbg !151
+else52:                                           ; preds = %merge38
+  br label %merge53, !dbg !67
 
-else:                                             ; preds = %match.end23
-  br label %merge, !dbg !151
+merge53:                                          ; preds = %else52
+  %streq59 = call i64 @str_eq(i64 %call, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.35, i32 0, i32 1) to i64)), !dbg !67
+  %cond60 = trunc i64 %streq59 to i1, !dbg !67
+  br i1 %cond60, label %then61, label %else62, !dbg !67
 
-merge:                                            ; preds = %else
-  %call48 = call i64 @is_numeric(i64 %r.nat), !dbg !151
-  %not.cmp = icmp eq i64 %call48, 0, !dbg !151
-  %not = zext i1 %not.cmp to i64, !dbg !151
-  %or.l = trunc i64 %not to i1, !dbg !151
-  br i1 %or.l, label %or.merge, label %or.rhs, !dbg !151
+then56:                                           ; preds = %then51
+  ret i64 1, !dbg !68
 
-or.rhs:                                           ; preds = %merge
-  %call49 = call i64 @is_numeric(i64 %r.nat46), !dbg !151
-  %not.cmp50 = icmp eq i64 %call49, 0, !dbg !151
-  %not51 = zext i1 %not.cmp50 to i64, !dbg !151
-  br label %or.merge, !dbg !151
+else57:                                           ; preds = %then51
+  br label %merge58, !dbg !68
 
-or.merge:                                         ; preds = %or.rhs, %merge
-  %or = phi i64 [ 1, %merge ], [ %not51, %or.rhs ], !dbg !151
-  %cond52 = trunc i64 %or to i1, !dbg !151
-  br i1 %cond52, label %then53, label %else54, !dbg !151
+merge58:                                          ; preds = %else57
+  ret i64 0, !dbg !67
 
-then53:                                           ; preds = %or.merge
-  %self56 = load i64, ptr %self, align 8, !dbg !151
-  %pos57 = load i64, ptr %pos, align 8, !dbg !151
-  %call58 = call i64 @Checker.error(i64 %self56, i64 %pos57, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.54, i32 0, i32 1) to i64)), !dbg !151
-  ret void, !dbg !152
+then61:                                           ; preds = %merge53
+  %streq64 = call i64 @str_eq(i64 %call3, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.36, i32 0, i32 1) to i64)), !dbg !67
+  %cond65 = trunc i64 %streq64 to i1, !dbg !67
+  br i1 %cond65, label %then66, label %else67, !dbg !67
 
-else54:                                           ; preds = %or.merge
-  br label %merge55, !dbg !152
+else62:                                           ; preds = %merge53
+  br label %merge63, !dbg !69
 
-merge55:                                          ; preds = %else54
-  %a.ptr59 = inttoptr i64 %r.nat to ptr, !dbg !152
-  %a.ptr60 = inttoptr i64 %r.nat46 to ptr, !dbg !152
-  %call61 = call i1 @is_widening(ptr %a.ptr59, ptr %a.ptr60), !dbg !152
-  %p.nat = zext i1 %call61 to i64, !dbg !152
-  %cond62 = trunc i64 %p.nat to i1, !dbg !152
-  br i1 %cond62, label %then63, label %else64, !dbg !152
+merge63:                                          ; preds = %else62
+  %streq94 = call i64 @str_eq(i64 %call, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.42, i32 0, i32 1) to i64)), !dbg !69
+  %cond95 = trunc i64 %streq94 to i1, !dbg !69
+  br i1 %cond95, label %then96, label %else97, !dbg !69
 
-then63:                                           ; preds = %merge55
-  ret void, !dbg !153
+then66:                                           ; preds = %then61
+  ret i64 1, !dbg !70
 
-else64:                                           ; preds = %merge55
-  br label %merge65, !dbg !153
+else67:                                           ; preds = %then61
+  br label %merge68, !dbg !70
 
-merge65:                                          ; preds = %else64
-  %a.ptr66 = inttoptr i64 %r.nat to ptr, !dbg !153
-  %a.ptr67 = inttoptr i64 %r.nat46 to ptr, !dbg !153
-  %call68 = call i1 @is_narrowing(ptr %a.ptr66, ptr %a.ptr67), !dbg !153
-  %p.nat69 = zext i1 %call68 to i64, !dbg !153
-  %not.cmp70 = icmp eq i64 %p.nat69, 0, !dbg !153
-  %not71 = zext i1 %not.cmp70 to i64, !dbg !153
-  %cond72 = trunc i64 %not71 to i1, !dbg !153
-  br i1 %cond72, label %then73, label %else74, !dbg !153
+merge68:                                          ; preds = %else67
+  %streq69 = call i64 @str_eq(i64 %call3, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.37, i32 0, i32 1) to i64)), !dbg !70
+  %cond70 = trunc i64 %streq69 to i1, !dbg !70
+  br i1 %cond70, label %then71, label %else72, !dbg !70
 
-then73:                                           ; preds = %merge65
-  ret void, !dbg !154
+then71:                                           ; preds = %merge68
+  ret i64 1, !dbg !71
 
-else74:                                           ; preds = %merge65
-  br label %merge75, !dbg !154
+else72:                                           ; preds = %merge68
+  br label %merge73, !dbg !71
 
-merge75:                                          ; preds = %else74
-  %a.ptr76 = inttoptr i64 %r.nat to ptr, !dbg !154
-  %a.ptr77 = inttoptr i64 %r.nat46 to ptr, !dbg !154
-  %call78 = call i1 @has_sign_mismatch(ptr %a.ptr76, ptr %a.ptr77), !dbg !154
-  %p.nat79 = zext i1 %call78 to i64, !dbg !154
-  %cond80 = trunc i64 %p.nat79 to i1, !dbg !154
-  br i1 %cond80, label %then81, label %else82, !dbg !154
+merge73:                                          ; preds = %else72
+  %streq74 = call i64 @str_eq(i64 %call3, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.38, i32 0, i32 1) to i64)), !dbg !71
+  %cond75 = trunc i64 %streq74 to i1, !dbg !71
+  br i1 %cond75, label %then76, label %else77, !dbg !71
 
-then81:                                           ; preds = %merge75
-  %self84 = load i64, ptr %self, align 8, !dbg !154
-  %pos85 = load i64, ptr %pos, align 8, !dbg !154
-  %call86 = call i64 @Checker.error(i64 %self84, i64 %pos85, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [44 x i8] }>, ptr @.vstr.55, i32 0, i32 1) to i64)), !dbg !154
-  ret void, !dbg !155
+then76:                                           ; preds = %merge73
+  ret i64 1, !dbg !72
 
-else82:                                           ; preds = %merge75
-  br label %merge83, !dbg !155
+else77:                                           ; preds = %merge73
+  br label %merge78, !dbg !72
+
+merge78:                                          ; preds = %else77
+  %streq79 = call i64 @str_eq(i64 %call3, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.39, i32 0, i32 1) to i64)), !dbg !72
+  %cond80 = trunc i64 %streq79 to i1, !dbg !72
+  br i1 %cond80, label %then81, label %else82, !dbg !72
+
+then81:                                           ; preds = %merge78
+  ret i64 1, !dbg !73
+
+else82:                                           ; preds = %merge78
+  br label %merge83, !dbg !73
 
 merge83:                                          ; preds = %else82
-  %call87 = call i64 @is_float(i64 %r.nat), !dbg !155
-  %and.l = trunc i64 %call87 to i1, !dbg !155
-  br i1 %and.l, label %and.rhs, label %and.merge, !dbg !155
+  %streq84 = call i64 @str_eq(i64 %call3, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.40, i32 0, i32 1) to i64)), !dbg !73
+  %cond85 = trunc i64 %streq84 to i1, !dbg !73
+  br i1 %cond85, label %then86, label %else87, !dbg !73
 
-and.rhs:                                          ; preds = %merge83
-  %call88 = call i64 @is_integer(i64 %r.nat46), !dbg !155
-  %and.r = trunc i64 %call88 to i1, !dbg !155
-  br label %and.merge, !dbg !155
+then86:                                           ; preds = %merge83
+  ret i64 1, !dbg !74
 
-and.merge:                                        ; preds = %and.rhs, %merge83
-  %and = phi i64 [ 0, %merge83 ], [ %call88, %and.rhs ], !dbg !155
-  %cond89 = trunc i64 %and to i1, !dbg !155
-  br i1 %cond89, label %then90, label %else91, !dbg !155
+else87:                                           ; preds = %merge83
+  br label %merge88, !dbg !74
 
-then90:                                           ; preds = %and.merge
-  %self93 = load i64, ptr %self, align 8, !dbg !155
-  %pos94 = load i64, ptr %pos, align 8, !dbg !155
-  %call95 = call i64 @Checker.error(i64 %self93, i64 %pos94, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [60 x i8] }>, ptr @.vstr.56, i32 0, i32 1) to i64)), !dbg !155
-  ret void, !dbg !156
+merge88:                                          ; preds = %else87
+  %streq89 = call i64 @str_eq(i64 %call3, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.41, i32 0, i32 1) to i64)), !dbg !74
+  %cond90 = trunc i64 %streq89 to i1, !dbg !74
+  br i1 %cond90, label %then91, label %else92, !dbg !74
 
-else91:                                           ; preds = %and.merge
-  br label %merge92, !dbg !156
+then91:                                           ; preds = %merge88
+  ret i64 1, !dbg !75
 
-merge92:                                          ; preds = %else91
-  %self96 = load i64, ptr %self, align 8, !dbg !156
-  %pos97 = load i64, ptr %pos, align 8, !dbg !156
-  %call98 = call i64 @Checker.error(i64 %self96, i64 %pos97, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [38 x i8] }>, ptr @.vstr.57, i32 0, i32 1) to i64)), !dbg !156
-  ret void, !dbg !156
+else92:                                           ; preds = %merge88
+  br label %merge93, !dbg !75
+
+merge93:                                          ; preds = %else92
+  ret i64 0, !dbg !69
+
+then96:                                           ; preds = %merge63
+  %streq99 = call i64 @str_eq(i64 %call3, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.43, i32 0, i32 1) to i64)), !dbg !69
+  %cond100 = trunc i64 %streq99 to i1, !dbg !69
+  br i1 %cond100, label %then101, label %else102, !dbg !69
+
+else97:                                           ; preds = %merge63
+  br label %merge98, !dbg !76
+
+merge98:                                          ; preds = %else97
+  %streq119 = call i64 @str_eq(i64 %call, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.47, i32 0, i32 1) to i64)), !dbg !76
+  %cond120 = trunc i64 %streq119 to i1, !dbg !76
+  br i1 %cond120, label %then121, label %else122, !dbg !76
+
+then101:                                          ; preds = %then96
+  ret i64 1, !dbg !77
+
+else102:                                          ; preds = %then96
+  br label %merge103, !dbg !77
+
+merge103:                                         ; preds = %else102
+  %streq104 = call i64 @str_eq(i64 %call3, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.44, i32 0, i32 1) to i64)), !dbg !77
+  %cond105 = trunc i64 %streq104 to i1, !dbg !77
+  br i1 %cond105, label %then106, label %else107, !dbg !77
+
+then106:                                          ; preds = %merge103
+  ret i64 1, !dbg !78
+
+else107:                                          ; preds = %merge103
+  br label %merge108, !dbg !78
+
+merge108:                                         ; preds = %else107
+  %streq109 = call i64 @str_eq(i64 %call3, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.45, i32 0, i32 1) to i64)), !dbg !78
+  %cond110 = trunc i64 %streq109 to i1, !dbg !78
+  br i1 %cond110, label %then111, label %else112, !dbg !78
+
+then111:                                          ; preds = %merge108
+  ret i64 1, !dbg !79
+
+else112:                                          ; preds = %merge108
+  br label %merge113, !dbg !79
+
+merge113:                                         ; preds = %else112
+  %streq114 = call i64 @str_eq(i64 %call3, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.46, i32 0, i32 1) to i64)), !dbg !79
+  %cond115 = trunc i64 %streq114 to i1, !dbg !79
+  br i1 %cond115, label %then116, label %else117, !dbg !79
+
+then116:                                          ; preds = %merge113
+  ret i64 1, !dbg !80
+
+else117:                                          ; preds = %merge113
+  br label %merge118, !dbg !80
+
+merge118:                                         ; preds = %else117
+  ret i64 0, !dbg !76
+
+then121:                                          ; preds = %merge98
+  %streq124 = call i64 @str_eq(i64 %call3, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.48, i32 0, i32 1) to i64)), !dbg !76
+  %cond125 = trunc i64 %streq124 to i1, !dbg !76
+  br i1 %cond125, label %then126, label %else127, !dbg !76
+
+else122:                                          ; preds = %merge98
+  br label %merge123, !dbg !81
+
+merge123:                                         ; preds = %else122
+  %streq134 = call i64 @str_eq(i64 %call, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.50, i32 0, i32 1) to i64)), !dbg !81
+  %cond135 = trunc i64 %streq134 to i1, !dbg !81
+  br i1 %cond135, label %then136, label %else137, !dbg !81
+
+then126:                                          ; preds = %then121
+  ret i64 1, !dbg !82
+
+else127:                                          ; preds = %then121
+  br label %merge128, !dbg !82
+
+merge128:                                         ; preds = %else127
+  %streq129 = call i64 @str_eq(i64 %call3, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.49, i32 0, i32 1) to i64)), !dbg !82
+  %cond130 = trunc i64 %streq129 to i1, !dbg !82
+  br i1 %cond130, label %then131, label %else132, !dbg !82
+
+then131:                                          ; preds = %merge128
+  ret i64 1, !dbg !83
+
+else132:                                          ; preds = %merge128
+  br label %merge133, !dbg !83
+
+merge133:                                         ; preds = %else132
+  ret i64 0, !dbg !81
+
+then136:                                          ; preds = %merge123
+  %streq139 = call i64 @str_eq(i64 %call3, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.51, i32 0, i32 1) to i64)), !dbg !81
+  %cond140 = trunc i64 %streq139 to i1, !dbg !81
+  br i1 %cond140, label %then141, label %else142, !dbg !81
+
+else137:                                          ; preds = %merge123
+  br label %merge138, !dbg !84
+
+merge138:                                         ; preds = %else137
+  ret i64 0, !dbg !85
+
+then141:                                          ; preds = %then136
+  ret i64 1, !dbg !86
+
+else142:                                          ; preds = %then136
+  br label %merge143, !dbg !86
+
+merge143:                                         ; preds = %else142
+  ret i64 0, !dbg !84
 }
 
-declare i64 @Type.Error()
+define i64 @is_narrowing(i64 %0, i64 %1) !dbg !87 {
+entry:
+  %from = alloca i64, align 8, !dbg !85
+  store i64 %0, ptr %from, align 8, !dbg !85
+  %to = alloca i64, align 8, !dbg !85
+  store i64 %1, ptr %to, align 8, !dbg !85
+  %from1 = load i64, ptr %from, align 8, !dbg !95, !tbaa !5
+  %call = call i64 @canonical_name(i64 %from1), !dbg !95
+  %from_name = alloca i64, align 8, !dbg !95
+  store i64 %call, ptr %from_name, align 8, !dbg !95
+    #dbg_declare(ptr %from_name, !89, !DIExpression(), !96)
+  %to2 = load i64, ptr %to, align 8, !dbg !97, !tbaa !5
+  %call3 = call i64 @canonical_name(i64 %to2), !dbg !97
+  %to_name = alloca i64, align 8, !dbg !97
+  store i64 %call3, ptr %to_name, align 8, !dbg !97
+    #dbg_declare(ptr %to_name, !90, !DIExpression(), !98)
+  %streq = call i64 @str_eq(i64 %call, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.52, i32 0, i32 1) to i64)), !dbg !97
+  %cond = trunc i64 %streq to i1, !dbg !97
+  br i1 %cond, label %then, label %else, !dbg !97
 
-declare i64 @Type.Void()
+then:                                             ; preds = %entry
+  ret i64 0, !dbg !99
+
+else:                                             ; preds = %entry
+  br label %merge, !dbg !99
+
+merge:                                            ; preds = %else
+  %streq4 = call i64 @str_eq(i64 %call3, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.53, i32 0, i32 1) to i64)), !dbg !99
+  %cond5 = trunc i64 %streq4 to i1, !dbg !99
+  br i1 %cond5, label %then6, label %else7, !dbg !99
+
+then6:                                            ; preds = %merge
+  ret i64 0, !dbg !100
+
+else7:                                            ; preds = %merge
+  br label %merge8, !dbg !100
+
+merge8:                                           ; preds = %else7
+  %streq9 = call i64 @str_eq(i64 %call, i64 %call3), !dbg !100
+  %cond10 = trunc i64 %streq9 to i1, !dbg !100
+  br i1 %cond10, label %then11, label %else12, !dbg !100
+
+then11:                                           ; preds = %merge8
+  ret i64 0, !dbg !101
+
+else12:                                           ; preds = %merge8
+  br label %merge13, !dbg !101
+
+merge13:                                          ; preds = %else12
+  %from14 = load i64, ptr %from, align 8, !dbg !102, !tbaa !5
+  %call15 = call i64 @integer_bit_size(i64 %from14), !dbg !102
+  %from_int = alloca i64, align 8, !dbg !102
+  store i64 %call15, ptr %from_int, align 8, !dbg !102
+    #dbg_declare(ptr %from_int, !91, !DIExpression(), !103)
+  %to16 = load i64, ptr %to, align 8, !dbg !104, !tbaa !5
+  %call17 = call i64 @integer_bit_size(i64 %to16), !dbg !104
+  %to_int = alloca i64, align 8, !dbg !104
+  store i64 %call17, ptr %to_int, align 8, !dbg !104
+    #dbg_declare(ptr %to_int, !92, !DIExpression(), !105)
+  %from18 = load i64, ptr %from, align 8, !dbg !106, !tbaa !5
+  %call19 = call i64 @float_bit_size(i64 %from18), !dbg !106
+  %from_flt = alloca i64, align 8, !dbg !106
+  store i64 %call19, ptr %from_flt, align 8, !dbg !106
+    #dbg_declare(ptr %from_flt, !93, !DIExpression(), !107)
+  %to20 = load i64, ptr %to, align 8, !dbg !108, !tbaa !5
+  %call21 = call i64 @float_bit_size(i64 %to20), !dbg !108
+  %to_flt = alloca i64, align 8, !dbg !108
+  store i64 %call21, ptr %to_flt, align 8, !dbg !108
+    #dbg_declare(ptr %to_flt, !94, !DIExpression(), !109)
+  %gt = icmp sgt i64 %call15, 0, !dbg !108
+  %gt.i64 = zext i1 %gt to i64, !dbg !108
+  %and.l = trunc i64 %gt.i64 to i1, !dbg !108
+  br i1 %and.l, label %and.rhs, label %and.merge, !dbg !108
+
+and.rhs:                                          ; preds = %merge13
+  %gt22 = icmp sgt i64 %call17, 0, !dbg !108
+  %gt.i6423 = zext i1 %gt22 to i64, !dbg !108
+  %and.r = trunc i64 %gt.i6423 to i1, !dbg !108
+  br label %and.merge, !dbg !108
+
+and.merge:                                        ; preds = %and.rhs, %merge13
+  %and = phi i64 [ 0, %merge13 ], [ %gt.i6423, %and.rhs ], !dbg !108
+  %cond24 = trunc i64 %and to i1, !dbg !108
+  br i1 %cond24, label %then25, label %else26, !dbg !108
+
+then25:                                           ; preds = %and.merge
+  %from28 = load i64, ptr %from, align 8, !dbg !108, !tbaa !5
+  %to29 = load i64, ptr %to, align 8, !dbg !108, !tbaa !5
+  %call30 = call i64 @is_cross_sign(i64 %from28, i64 %to29), !dbg !108
+  %cond31 = trunc i64 %call30 to i1, !dbg !108
+  br i1 %cond31, label %then32, label %else33, !dbg !108
+
+else26:                                           ; preds = %and.merge
+  br label %merge27, !dbg !110
+
+merge27:                                          ; preds = %else26
+  %gt41 = icmp sgt i64 %call19, 0, !dbg !110
+  %gt.i6442 = zext i1 %gt41 to i64, !dbg !110
+  %and.l43 = trunc i64 %gt.i6442 to i1, !dbg !110
+  br i1 %and.l43, label %and.rhs44, label %and.merge45, !dbg !110
+
+then32:                                           ; preds = %then25
+  ret i64 1, !dbg !111
+
+else33:                                           ; preds = %then25
+  br label %merge34, !dbg !111
+
+merge34:                                          ; preds = %else33
+  %gt35 = icmp sgt i64 %call15, %call17, !dbg !111
+  %gt.i6436 = zext i1 %gt35 to i64, !dbg !111
+  %cond37 = trunc i64 %gt.i6436 to i1, !dbg !111
+  br i1 %cond37, label %then38, label %else39, !dbg !111
+
+then38:                                           ; preds = %merge34
+  ret i64 1, !dbg !112
+
+else39:                                           ; preds = %merge34
+  br label %merge40, !dbg !112
+
+merge40:                                          ; preds = %else39
+  ret i64 0, !dbg !110
+
+and.rhs44:                                        ; preds = %merge27
+  %gt46 = icmp sgt i64 %call21, 0, !dbg !110
+  %gt.i6447 = zext i1 %gt46 to i64, !dbg !110
+  %and.r48 = trunc i64 %gt.i6447 to i1, !dbg !110
+  br label %and.merge45, !dbg !110
+
+and.merge45:                                      ; preds = %and.rhs44, %merge27
+  %and49 = phi i64 [ 0, %merge27 ], [ %gt.i6447, %and.rhs44 ], !dbg !110
+  %cond50 = trunc i64 %and49 to i1, !dbg !110
+  br i1 %cond50, label %then51, label %else52, !dbg !110
+
+then51:                                           ; preds = %and.merge45
+  %gt54 = icmp sgt i64 %call19, %call21, !dbg !110
+  %gt.i6455 = zext i1 %gt54 to i64, !dbg !110
+  %cond56 = trunc i64 %gt.i6455 to i1, !dbg !110
+  br i1 %cond56, label %then57, label %else58, !dbg !110
+
+else52:                                           ; preds = %and.merge45
+  br label %merge53, !dbg !113
+
+merge53:                                          ; preds = %else52
+  %gt60 = icmp sgt i64 %call19, 0, !dbg !113
+  %gt.i6461 = zext i1 %gt60 to i64, !dbg !113
+  %and.l62 = trunc i64 %gt.i6461 to i1, !dbg !113
+  br i1 %and.l62, label %and.rhs63, label %and.merge64, !dbg !113
+
+then57:                                           ; preds = %then51
+  ret i64 1, !dbg !114
+
+else58:                                           ; preds = %then51
+  br label %merge59, !dbg !114
+
+merge59:                                          ; preds = %else58
+  ret i64 0, !dbg !113
+
+and.rhs63:                                        ; preds = %merge53
+  %gt65 = icmp sgt i64 %call17, 0, !dbg !113
+  %gt.i6466 = zext i1 %gt65 to i64, !dbg !113
+  %and.r67 = trunc i64 %gt.i6466 to i1, !dbg !113
+  br label %and.merge64, !dbg !113
+
+and.merge64:                                      ; preds = %and.rhs63, %merge53
+  %and68 = phi i64 [ 0, %merge53 ], [ %gt.i6466, %and.rhs63 ], !dbg !113
+  %cond69 = trunc i64 %and68 to i1, !dbg !113
+  br i1 %cond69, label %then70, label %else71, !dbg !113
+
+then70:                                           ; preds = %and.merge64
+  ret i64 1, !dbg !115
+
+else71:                                           ; preds = %and.merge64
+  br label %merge72, !dbg !115
+
+merge72:                                          ; preds = %else71
+  %gt73 = icmp sgt i64 %call15, 0, !dbg !115
+  %gt.i6474 = zext i1 %gt73 to i64, !dbg !115
+  %and.l75 = trunc i64 %gt.i6474 to i1, !dbg !115
+  br i1 %and.l75, label %and.rhs76, label %and.merge77, !dbg !115
+
+and.rhs76:                                        ; preds = %merge72
+  %gt78 = icmp sgt i64 %call21, 0, !dbg !115
+  %gt.i6479 = zext i1 %gt78 to i64, !dbg !115
+  %and.r80 = trunc i64 %gt.i6479 to i1, !dbg !115
+  br label %and.merge77, !dbg !115
+
+and.merge77:                                      ; preds = %and.rhs76, %merge72
+  %and81 = phi i64 [ 0, %merge72 ], [ %gt.i6479, %and.rhs76 ], !dbg !115
+  %cond82 = trunc i64 %and81 to i1, !dbg !115
+  br i1 %cond82, label %then83, label %else84, !dbg !115
+
+then83:                                           ; preds = %and.merge77
+  %call86 = call i64 @is_int_to_float_narrowing(i64 %call15, i64 %call21), !dbg !116
+  ret i64 %call86, !dbg !116
+
+else84:                                           ; preds = %and.merge77
+  br label %merge85, !dbg !116
+
+merge85:                                          ; preds = %else84
+  ret i64 0, !dbg !117
+}
+
+define i64 @is_cross_sign(i64 %0, i64 %1) !dbg !118 {
+entry:
+  %from = alloca i64, align 8, !dbg !117
+  store i64 %0, ptr %from, align 8, !dbg !117
+  %to = alloca i64, align 8, !dbg !117
+  store i64 %1, ptr %to, align 8, !dbg !117
+  %from1 = load i64, ptr %from, align 8, !dbg !117, !tbaa !5
+  %call = call i64 @is_signed_integer(i64 %from1), !dbg !117
+  %and.l = trunc i64 %call to i1, !dbg !117
+  br i1 %and.l, label %and.rhs, label %and.merge, !dbg !117
+
+and.rhs:                                          ; preds = %entry
+  %to2 = load i64, ptr %to, align 8, !dbg !117, !tbaa !5
+  %call3 = call i64 @is_unsigned_integer(i64 %to2), !dbg !117
+  %and.r = trunc i64 %call3 to i1, !dbg !117
+  br label %and.merge, !dbg !117
+
+and.merge:                                        ; preds = %and.rhs, %entry
+  %and = phi i64 [ 0, %entry ], [ %call3, %and.rhs ], !dbg !117
+  %cond = trunc i64 %and to i1, !dbg !117
+  br i1 %cond, label %then, label %else, !dbg !117
+
+then:                                             ; preds = %and.merge
+  ret i64 1, !dbg !122
+
+else:                                             ; preds = %and.merge
+  br label %merge, !dbg !122
+
+merge:                                            ; preds = %else
+  %from4 = load i64, ptr %from, align 8, !dbg !122, !tbaa !5
+  %call5 = call i64 @is_unsigned_integer(i64 %from4), !dbg !122
+  %and.l6 = trunc i64 %call5 to i1, !dbg !122
+  br i1 %and.l6, label %and.rhs7, label %and.merge8, !dbg !122
+
+and.rhs7:                                         ; preds = %merge
+  %to9 = load i64, ptr %to, align 8, !dbg !122, !tbaa !5
+  %call10 = call i64 @is_signed_integer(i64 %to9), !dbg !122
+  %and.r11 = trunc i64 %call10 to i1, !dbg !122
+  br label %and.merge8, !dbg !122
+
+and.merge8:                                       ; preds = %and.rhs7, %merge
+  %and12 = phi i64 [ 0, %merge ], [ %call10, %and.rhs7 ], !dbg !122
+  %cond13 = trunc i64 %and12 to i1, !dbg !122
+  br i1 %cond13, label %then14, label %else15, !dbg !122
+
+then14:                                           ; preds = %and.merge8
+  %from17 = load i64, ptr %from, align 8, !dbg !123, !tbaa !5
+  %call18 = call i64 @integer_bit_size(i64 %from17), !dbg !123
+  %from_bits = alloca i64, align 8, !dbg !123
+  store i64 %call18, ptr %from_bits, align 8, !dbg !123
+    #dbg_declare(ptr %from_bits, !120, !DIExpression(), !124)
+  %to19 = load i64, ptr %to, align 8, !dbg !125, !tbaa !5
+  %call20 = call i64 @integer_bit_size(i64 %to19), !dbg !125
+  %to_bits = alloca i64, align 8, !dbg !125
+  store i64 %call20, ptr %to_bits, align 8, !dbg !125
+    #dbg_declare(ptr %to_bits, !121, !DIExpression(), !126)
+  %le = icmp sle i64 %call20, %call18, !dbg !125
+  %le.i64 = zext i1 %le to i64, !dbg !125
+  %cond21 = trunc i64 %le.i64 to i1, !dbg !125
+  br i1 %cond21, label %then22, label %else23, !dbg !125
+
+else15:                                           ; preds = %and.merge8
+  br label %merge16, !dbg !127
+
+merge16:                                          ; preds = %else15
+  ret i64 0, !dbg !128
+
+then22:                                           ; preds = %then14
+  ret i64 1, !dbg !129
+
+else23:                                           ; preds = %then14
+  br label %merge24, !dbg !129
+
+merge24:                                          ; preds = %else23
+  ret i64 0, !dbg !127
+}
+
+define internal i64 @is_int_to_float_narrowing(i64 %0, i64 %1) !dbg !130 {
+entry:
+  %int_bits = alloca i64, align 8, !dbg !128
+  store i64 %0, ptr %int_bits, align 8, !dbg !128
+  %float_bits = alloca i64, align 8, !dbg !128
+  store i64 %1, ptr %float_bits, align 8, !dbg !128
+  %F32_MANTISSA = alloca i64, align 8, !dbg !134
+  store i64 24, ptr %F32_MANTISSA, align 8, !dbg !134
+    #dbg_declare(ptr %F32_MANTISSA, !132, !DIExpression(), !135)
+  %F64_MANTISSA = alloca i64, align 8, !dbg !136
+  store i64 53, ptr %F64_MANTISSA, align 8, !dbg !136
+    #dbg_declare(ptr %F64_MANTISSA, !133, !DIExpression(), !137)
+  %float_bits1 = load i64, ptr %float_bits, align 8, !dbg !136, !tbaa !5
+  %eq = icmp eq i64 %float_bits1, 32, !dbg !136
+  %eq.i64 = zext i1 %eq to i64, !dbg !136
+  %cond = trunc i64 %eq.i64 to i1, !dbg !136
+  br i1 %cond, label %then, label %else, !dbg !136
+
+then:                                             ; preds = %entry
+  %int_bits2 = load i64, ptr %int_bits, align 8, !dbg !136, !tbaa !5
+  %gt = icmp sgt i64 %int_bits2, 24, !dbg !136
+  %gt.i64 = zext i1 %gt to i64, !dbg !136
+  %cond3 = trunc i64 %gt.i64 to i1, !dbg !136
+  br i1 %cond3, label %then4, label %else5, !dbg !136
+
+else:                                             ; preds = %entry
+  br label %merge, !dbg !138
+
+merge:                                            ; preds = %else
+  %float_bits7 = load i64, ptr %float_bits, align 8, !dbg !138, !tbaa !5
+  %eq8 = icmp eq i64 %float_bits7, 64, !dbg !138
+  %eq.i649 = zext i1 %eq8 to i64, !dbg !138
+  %cond10 = trunc i64 %eq.i649 to i1, !dbg !138
+  br i1 %cond10, label %then11, label %else12, !dbg !138
+
+then4:                                            ; preds = %then
+  ret i64 1, !dbg !139
+
+else5:                                            ; preds = %then
+  br label %merge6, !dbg !139
+
+merge6:                                           ; preds = %else5
+  ret i64 0, !dbg !138
+
+then11:                                           ; preds = %merge
+  %int_bits14 = load i64, ptr %int_bits, align 8, !dbg !138, !tbaa !5
+  %gt15 = icmp sgt i64 %int_bits14, 53, !dbg !138
+  %gt.i6416 = zext i1 %gt15 to i64, !dbg !138
+  %cond17 = trunc i64 %gt.i6416 to i1, !dbg !138
+  br i1 %cond17, label %then18, label %else19, !dbg !138
+
+else12:                                           ; preds = %merge
+  br label %merge13, !dbg !140
+
+merge13:                                          ; preds = %else12
+  ret i64 0, !dbg !141
+
+then18:                                           ; preds = %then11
+  ret i64 1, !dbg !142
+
+else19:                                           ; preds = %then11
+  br label %merge20, !dbg !142
+
+merge20:                                          ; preds = %else19
+  ret i64 0, !dbg !140
+}
+
+define i64 @Checker.check_narrowing_conversion(i64 %0, i64 %1, i64 %2, i64 %3) !dbg !143 {
+entry:
+  %self = alloca i64, align 8, !dbg !141
+  store i64 %0, ptr %self, align 8, !dbg !141
+  %pos = alloca i64, align 8, !dbg !141
+  store i64 %1, ptr %pos, align 8, !dbg !141
+  %from = alloca i64, align 8, !dbg !141
+  store i64 %2, ptr %from, align 8, !dbg !141
+  %to = alloca i64, align 8, !dbg !141
+  store i64 %3, ptr %to, align 8, !dbg !141
+  %from1 = load i64, ptr %from, align 8, !dbg !141, !tbaa !5
+  %match.res = alloca i64, align 8, !dbg !141
+  store i64 0, ptr %match.res, align 8, !dbg !141
+  %tag = and i64 %from1, 255, !dbg !141
+  %match.cmp = icmp eq i64 %tag, 11, !dbg !141
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !141
+
+match.end:                                        ; preds = %match.arm5
+  %match.val = load i64, ptr %match.res, align 8, !dbg !147
+  %to6 = load i64, ptr %to, align 8, !dbg !147, !tbaa !5
+  %match.res7 = alloca i64, align 8, !dbg !147
+  store i64 0, ptr %match.res7, align 8, !dbg !147
+  %tag8 = and i64 %to6, 255, !dbg !147
+  %match.cmp11 = icmp eq i64 %tag8, 11, !dbg !147
+  br i1 %match.cmp11, label %match.arm10, label %match.next12, !dbg !147
+
+match.arm:                                        ; preds = %entry
+  ret i64 0, !dbg !148
+
+match.next:                                       ; preds = %entry
+  %match.cmp3 = icmp eq i64 %tag, 1, !dbg !148
+  br i1 %match.cmp3, label %match.arm2, label %match.next4, !dbg !148
+
+match.arm2:                                       ; preds = %match.next
+  ret i64 0, !dbg !147
+
+match.next4:                                      ; preds = %match.next
+  br label %match.arm5, !dbg !147
+
+match.arm5:                                       ; preds = %match.next4
+  br label %match.end, !dbg !147
+
+match.end9:                                       ; preds = %match.arm16
+  %match.val17 = load i64, ptr %match.res7, align 8, !dbg !149
+  %from18 = load i64, ptr %from, align 8, !dbg !150, !tbaa !5
+  %call = call i64 @normalize_byte(i64 %from18), !dbg !150
+  %norm_from = alloca i64, align 8, !dbg !150
+  store i64 %call, ptr %norm_from, align 8, !dbg !150
+    #dbg_declare(ptr %norm_from, !145, !DIExpression(), !151)
+  %to19 = load i64, ptr %to, align 8, !dbg !152, !tbaa !5
+  %call20 = call i64 @normalize_byte(i64 %to19), !dbg !152
+  %norm_to = alloca i64, align 8, !dbg !152
+  store i64 %call20, ptr %norm_to, align 8, !dbg !152
+    #dbg_declare(ptr %norm_to, !146, !DIExpression(), !153)
+  %call21 = call i64 @types_equal(i64 %call, i64 %call20), !dbg !152
+  %cond = trunc i64 %call21 to i1, !dbg !152
+  br i1 %cond, label %then, label %else, !dbg !152
+
+match.arm10:                                      ; preds = %match.end
+  ret i64 0, !dbg !154
+
+match.next12:                                     ; preds = %match.end
+  %match.cmp14 = icmp eq i64 %tag8, 1, !dbg !154
+  br i1 %match.cmp14, label %match.arm13, label %match.next15, !dbg !154
+
+match.arm13:                                      ; preds = %match.next12
+  ret i64 0, !dbg !149
+
+match.next15:                                     ; preds = %match.next12
+  br label %match.arm16, !dbg !149
+
+match.arm16:                                      ; preds = %match.next15
+  br label %match.end9, !dbg !149
+
+then:                                             ; preds = %match.end9
+  ret i64 0, !dbg !155
+
+else:                                             ; preds = %match.end9
+  br label %merge, !dbg !155
+
+merge:                                            ; preds = %else
+  %call22 = call i64 @is_numeric(i64 %call), !dbg !155
+  %not.cmp = icmp eq i64 %call22, 0, !dbg !155
+  %not = zext i1 %not.cmp to i64, !dbg !155
+  %or.l = trunc i64 %not to i1, !dbg !155
+  br i1 %or.l, label %or.merge, label %or.rhs, !dbg !155
+
+or.rhs:                                           ; preds = %merge
+  %call23 = call i64 @is_numeric(i64 %call20), !dbg !155
+  %not.cmp24 = icmp eq i64 %call23, 0, !dbg !155
+  %not25 = zext i1 %not.cmp24 to i64, !dbg !155
+  br label %or.merge, !dbg !155
+
+or.merge:                                         ; preds = %or.rhs, %merge
+  %or = phi i64 [ 1, %merge ], [ %not25, %or.rhs ], !dbg !155
+  %cond26 = trunc i64 %or to i1, !dbg !155
+  br i1 %cond26, label %then27, label %else28, !dbg !155
+
+then27:                                           ; preds = %or.merge
+  %self30 = load i64, ptr %self, align 8, !dbg !155, !tbaa !5
+  %pos31 = load i64, ptr %pos, align 8, !dbg !155, !tbaa !5
+  %call32 = call i64 @Checker.error(i64 %self30, i64 %pos31, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.54, i32 0, i32 1) to i64)), !dbg !155
+  ret i64 0, !dbg !156
+
+else28:                                           ; preds = %or.merge
+  br label %merge29, !dbg !156
+
+merge29:                                          ; preds = %else28
+  %call33 = call i64 @is_widening(i64 %call, i64 %call20), !dbg !156
+  %cond34 = trunc i64 %call33 to i1, !dbg !156
+  br i1 %cond34, label %then35, label %else36, !dbg !156
+
+then35:                                           ; preds = %merge29
+  ret i64 0, !dbg !157
+
+else36:                                           ; preds = %merge29
+  br label %merge37, !dbg !157
+
+merge37:                                          ; preds = %else36
+  %call38 = call i64 @is_narrowing(i64 %call, i64 %call20), !dbg !157
+  %not.cmp39 = icmp eq i64 %call38, 0, !dbg !157
+  %not40 = zext i1 %not.cmp39 to i64, !dbg !157
+  %cond41 = trunc i64 %not40 to i1, !dbg !157
+  br i1 %cond41, label %then42, label %else43, !dbg !157
+
+then42:                                           ; preds = %merge37
+  ret i64 0, !dbg !158
+
+else43:                                           ; preds = %merge37
+  br label %merge44, !dbg !158
+
+merge44:                                          ; preds = %else43
+  %call45 = call i64 @has_sign_mismatch(i64 %call, i64 %call20), !dbg !158
+  %cond46 = trunc i64 %call45 to i1, !dbg !158
+  br i1 %cond46, label %then47, label %else48, !dbg !158
+
+then47:                                           ; preds = %merge44
+  %self50 = load i64, ptr %self, align 8, !dbg !158, !tbaa !5
+  %pos51 = load i64, ptr %pos, align 8, !dbg !158, !tbaa !5
+  %call52 = call i64 @Checker.error(i64 %self50, i64 %pos51, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [44 x i8] }>, ptr @.vstr.55, i32 0, i32 1) to i64)), !dbg !158
+  ret i64 0, !dbg !159
+
+else48:                                           ; preds = %merge44
+  br label %merge49, !dbg !159
+
+merge49:                                          ; preds = %else48
+  %call53 = call i64 @is_float(i64 %call), !dbg !159
+  %and.l = trunc i64 %call53 to i1, !dbg !159
+  br i1 %and.l, label %and.rhs, label %and.merge, !dbg !159
+
+and.rhs:                                          ; preds = %merge49
+  %call54 = call i64 @is_integer(i64 %call20), !dbg !159
+  %and.r = trunc i64 %call54 to i1, !dbg !159
+  br label %and.merge, !dbg !159
+
+and.merge:                                        ; preds = %and.rhs, %merge49
+  %and = phi i64 [ 0, %merge49 ], [ %call54, %and.rhs ], !dbg !159
+  %cond55 = trunc i64 %and to i1, !dbg !159
+  br i1 %cond55, label %then56, label %else57, !dbg !159
+
+then56:                                           ; preds = %and.merge
+  %self59 = load i64, ptr %self, align 8, !dbg !159, !tbaa !5
+  %pos60 = load i64, ptr %pos, align 8, !dbg !159, !tbaa !5
+  %call61 = call i64 @Checker.error(i64 %self59, i64 %pos60, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [60 x i8] }>, ptr @.vstr.56, i32 0, i32 1) to i64)), !dbg !159
+  ret i64 0, !dbg !160
+
+else57:                                           ; preds = %and.merge
+  br label %merge58, !dbg !160
+
+merge58:                                          ; preds = %else57
+  %self62 = load i64, ptr %self, align 8, !dbg !160, !tbaa !5
+  %pos63 = load i64, ptr %pos, align 8, !dbg !160, !tbaa !5
+  %call64 = call i64 @Checker.error(i64 %self62, i64 %pos63, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [38 x i8] }>, ptr @.vstr.57, i32 0, i32 1) to i64)), !dbg !160
+  ret i64 %call64, !dbg !160
+}
 
 declare i64 @types_equal(i64, i64)
 
@@ -1649,127 +1414,109 @@ declare i64 @is_numeric(i64)
 
 declare i64 @Checker.error(i64, i64, i64)
 
-define internal i1 @has_sign_mismatch(ptr %0, ptr %1) !dbg !157 {
+define internal i64 @has_sign_mismatch(i64 %0, i64 %1) !dbg !161 {
 entry:
-  %from = alloca ptr, align 8, !dbg !156
-  store ptr %0, ptr %from, align 8, !dbg !156
-  %to = alloca ptr, align 8, !dbg !156
-  store ptr %1, ptr %to, align 8, !dbg !156
-  %from1 = load ptr, ptr %from, align 8, !dbg !156
-  %v.i64 = ptrtoint ptr %from1 to i64, !dbg !156
-  %call = call i64 @is_integer(i64 %v.i64), !dbg !156
-  %not.cmp = icmp eq i64 %call, 0, !dbg !156
-  %not = zext i1 %not.cmp to i64, !dbg !156
-  %cond = trunc i64 %not to i1, !dbg !156
-  br i1 %cond, label %then, label %else, !dbg !156
+  %from = alloca i64, align 8, !dbg !160
+  store i64 %0, ptr %from, align 8, !dbg !160
+  %to = alloca i64, align 8, !dbg !160
+  store i64 %1, ptr %to, align 8, !dbg !160
+  %from1 = load i64, ptr %from, align 8, !dbg !160, !tbaa !5
+  %call = call i64 @is_integer(i64 %from1), !dbg !160
+  %not.cmp = icmp eq i64 %call, 0, !dbg !160
+  %not = zext i1 %not.cmp to i64, !dbg !160
+  %cond = trunc i64 %not to i1, !dbg !160
+  br i1 %cond, label %then, label %else, !dbg !160
 
 then:                                             ; preds = %entry
-  ret i1 false, !dbg !161
+  ret i64 0, !dbg !165
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !161
+  br label %merge, !dbg !165
 
 merge:                                            ; preds = %else
-  %to2 = load ptr, ptr %to, align 8, !dbg !161
-  %v.i643 = ptrtoint ptr %to2 to i64, !dbg !161
-  %call4 = call i64 @is_integer(i64 %v.i643), !dbg !161
-  %not.cmp5 = icmp eq i64 %call4, 0, !dbg !161
-  %not6 = zext i1 %not.cmp5 to i64, !dbg !161
-  %cond7 = trunc i64 %not6 to i1, !dbg !161
-  br i1 %cond7, label %then8, label %else9, !dbg !161
+  %to2 = load i64, ptr %to, align 8, !dbg !165, !tbaa !5
+  %call3 = call i64 @is_integer(i64 %to2), !dbg !165
+  %not.cmp4 = icmp eq i64 %call3, 0, !dbg !165
+  %not5 = zext i1 %not.cmp4 to i64, !dbg !165
+  %cond6 = trunc i64 %not5 to i1, !dbg !165
+  br i1 %cond6, label %then7, label %else8, !dbg !165
 
-then8:                                            ; preds = %merge
-  ret i1 false, !dbg !162
+then7:                                            ; preds = %merge
+  ret i64 0, !dbg !166
 
-else9:                                            ; preds = %merge
-  br label %merge10, !dbg !162
+else8:                                            ; preds = %merge
+  br label %merge9, !dbg !166
 
-merge10:                                          ; preds = %else9
-  %from11 = load ptr, ptr %from, align 8, !dbg !162
-  %v.i6412 = ptrtoint ptr %from11 to i64, !dbg !162
-  %a.ptr = inttoptr i64 %v.i6412 to ptr, !dbg !162
-  %call13 = call i1 @is_signed_integer(ptr %a.ptr), !dbg !162
-  %p.nat = zext i1 %call13 to i64, !dbg !162
-  %and.l = trunc i64 %p.nat to i1, !dbg !162
-  br i1 %and.l, label %and.rhs, label %and.merge, !dbg !162
+merge9:                                           ; preds = %else8
+  %from10 = load i64, ptr %from, align 8, !dbg !166, !tbaa !5
+  %call11 = call i64 @is_signed_integer(i64 %from10), !dbg !166
+  %and.l = trunc i64 %call11 to i1, !dbg !166
+  br i1 %and.l, label %and.rhs, label %and.merge, !dbg !166
 
-and.rhs:                                          ; preds = %merge10
-  %to14 = load ptr, ptr %to, align 8, !dbg !162
-  %v.i6415 = ptrtoint ptr %to14 to i64, !dbg !162
-  %a.ptr16 = inttoptr i64 %v.i6415 to ptr, !dbg !162
-  %call17 = call i1 @is_unsigned_integer(ptr %a.ptr16), !dbg !162
-  %p.nat18 = zext i1 %call17 to i64, !dbg !162
-  %and.r = trunc i64 %p.nat18 to i1, !dbg !162
-  br label %and.merge, !dbg !162
+and.rhs:                                          ; preds = %merge9
+  %to12 = load i64, ptr %to, align 8, !dbg !166, !tbaa !5
+  %call13 = call i64 @is_unsigned_integer(i64 %to12), !dbg !166
+  %and.r = trunc i64 %call13 to i1, !dbg !166
+  br label %and.merge, !dbg !166
 
-and.merge:                                        ; preds = %and.rhs, %merge10
-  %and = phi i64 [ 0, %merge10 ], [ %p.nat18, %and.rhs ], !dbg !162
-  %cond19 = trunc i64 %and to i1, !dbg !162
-  br i1 %cond19, label %then20, label %else21, !dbg !162
+and.merge:                                        ; preds = %and.rhs, %merge9
+  %and = phi i64 [ 0, %merge9 ], [ %call13, %and.rhs ], !dbg !166
+  %cond14 = trunc i64 %and to i1, !dbg !166
+  br i1 %cond14, label %then15, label %else16, !dbg !166
 
-then20:                                           ; preds = %and.merge
-  ret i1 true, !dbg !163
+then15:                                           ; preds = %and.merge
+  ret i64 1, !dbg !167
 
-else21:                                           ; preds = %and.merge
-  br label %merge22, !dbg !163
+else16:                                           ; preds = %and.merge
+  br label %merge17, !dbg !167
 
-merge22:                                          ; preds = %else21
-  %from23 = load ptr, ptr %from, align 8, !dbg !163
-  %v.i6424 = ptrtoint ptr %from23 to i64, !dbg !163
-  %a.ptr25 = inttoptr i64 %v.i6424 to ptr, !dbg !163
-  %call26 = call i1 @is_unsigned_integer(ptr %a.ptr25), !dbg !163
-  %p.nat27 = zext i1 %call26 to i64, !dbg !163
-  %and.l28 = trunc i64 %p.nat27 to i1, !dbg !163
-  br i1 %and.l28, label %and.rhs29, label %and.merge30, !dbg !163
+merge17:                                          ; preds = %else16
+  %from18 = load i64, ptr %from, align 8, !dbg !167, !tbaa !5
+  %call19 = call i64 @is_unsigned_integer(i64 %from18), !dbg !167
+  %and.l20 = trunc i64 %call19 to i1, !dbg !167
+  br i1 %and.l20, label %and.rhs21, label %and.merge22, !dbg !167
 
-and.rhs29:                                        ; preds = %merge22
-  %to31 = load ptr, ptr %to, align 8, !dbg !163
-  %v.i6432 = ptrtoint ptr %to31 to i64, !dbg !163
-  %a.ptr33 = inttoptr i64 %v.i6432 to ptr, !dbg !163
-  %call34 = call i1 @is_signed_integer(ptr %a.ptr33), !dbg !163
-  %p.nat35 = zext i1 %call34 to i64, !dbg !163
-  %and.r36 = trunc i64 %p.nat35 to i1, !dbg !163
-  br label %and.merge30, !dbg !163
+and.rhs21:                                        ; preds = %merge17
+  %to23 = load i64, ptr %to, align 8, !dbg !167, !tbaa !5
+  %call24 = call i64 @is_signed_integer(i64 %to23), !dbg !167
+  %and.r25 = trunc i64 %call24 to i1, !dbg !167
+  br label %and.merge22, !dbg !167
 
-and.merge30:                                      ; preds = %and.rhs29, %merge22
-  %and37 = phi i64 [ 0, %merge22 ], [ %p.nat35, %and.rhs29 ], !dbg !163
-  %cond38 = trunc i64 %and37 to i1, !dbg !163
-  br i1 %cond38, label %then39, label %else40, !dbg !163
+and.merge22:                                      ; preds = %and.rhs21, %merge17
+  %and26 = phi i64 [ 0, %merge17 ], [ %call24, %and.rhs21 ], !dbg !167
+  %cond27 = trunc i64 %and26 to i1, !dbg !167
+  br i1 %cond27, label %then28, label %else29, !dbg !167
 
-then39:                                           ; preds = %and.merge30
-  %from42 = load ptr, ptr %from, align 8, !dbg !164
-  %v.i6443 = ptrtoint ptr %from42 to i64, !dbg !164
-  %a.ptr44 = inttoptr i64 %v.i6443 to ptr, !dbg !164
-  %call45 = call i64 @integer_bit_size(ptr %a.ptr44), !dbg !164
-  %from_bits = alloca i64, align 8, !dbg !164
-  store i64 %call45, ptr %from_bits, align 8, !dbg !164
-    #dbg_declare(ptr %from_bits, !159, !DIExpression(), !165)
-  %to46 = load ptr, ptr %to, align 8, !dbg !166
-  %v.i6447 = ptrtoint ptr %to46 to i64, !dbg !166
-  %a.ptr48 = inttoptr i64 %v.i6447 to ptr, !dbg !166
-  %call49 = call i64 @integer_bit_size(ptr %a.ptr48), !dbg !166
-  %to_bits = alloca i64, align 8, !dbg !166
-  store i64 %call49, ptr %to_bits, align 8, !dbg !166
-    #dbg_declare(ptr %to_bits, !160, !DIExpression(), !167)
-  %le = icmp sle i64 %call49, %call45, !dbg !166
-  %le.i64 = zext i1 %le to i64, !dbg !166
-  %cond50 = trunc i64 %le.i64 to i1, !dbg !166
-  br i1 %cond50, label %then51, label %else52, !dbg !166
+then28:                                           ; preds = %and.merge22
+  %from31 = load i64, ptr %from, align 8, !dbg !168, !tbaa !5
+  %call32 = call i64 @integer_bit_size(i64 %from31), !dbg !168
+  %from_bits = alloca i64, align 8, !dbg !168
+  store i64 %call32, ptr %from_bits, align 8, !dbg !168
+    #dbg_declare(ptr %from_bits, !163, !DIExpression(), !169)
+  %to33 = load i64, ptr %to, align 8, !dbg !170, !tbaa !5
+  %call34 = call i64 @integer_bit_size(i64 %to33), !dbg !170
+  %to_bits = alloca i64, align 8, !dbg !170
+  store i64 %call34, ptr %to_bits, align 8, !dbg !170
+    #dbg_declare(ptr %to_bits, !164, !DIExpression(), !171)
+  %le = icmp sle i64 %call34, %call32, !dbg !170
+  %le.i64 = zext i1 %le to i64, !dbg !170
+  %cond35 = trunc i64 %le.i64 to i1, !dbg !170
+  br i1 %cond35, label %then36, label %else37, !dbg !170
 
-else40:                                           ; preds = %and.merge30
-  br label %merge41, !dbg !168
+else29:                                           ; preds = %and.merge22
+  br label %merge30, !dbg !172
 
-merge41:                                          ; preds = %else40
-  ret i1 false, !dbg !169
+merge30:                                          ; preds = %else29
+  ret i64 0, !dbg !173
 
-then51:                                           ; preds = %then39
-  ret i1 true, !dbg !170
+then36:                                           ; preds = %then28
+  ret i64 1, !dbg !174
 
-else52:                                           ; preds = %then39
-  br label %merge53, !dbg !170
+else37:                                           ; preds = %then28
+  br label %merge38, !dbg !174
 
-merge53:                                          ; preds = %else52
-  ret i1 false, !dbg !168
+merge38:                                          ; preds = %else37
+  ret i64 0, !dbg !172
 }
 
 declare i64 @is_float(i64)
@@ -1783,169 +1530,173 @@ declare i64 @is_integer(i64)
 !2 = distinct !DISubprogram(name: "integer_bit_size", linkageName: "integer_bit_size", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
 !3 = !DISubroutineType(types: !4)
 !4 = !{}
-!5 = !DILocation(line: 44, column: 16, scope: !2)
-!6 = !DILocation(line: 42, column: 13, scope: !2)
-!7 = !DILocation(line: 33, column: 33, scope: !2)
-!8 = !DILocation(line: 34, column: 33, scope: !2)
-!9 = !DILocation(line: 35, column: 35, scope: !2)
-!10 = !DILocation(line: 36, column: 34, scope: !2)
-!11 = !DILocation(line: 37, column: 34, scope: !2)
-!12 = !DILocation(line: 38, column: 34, scope: !2)
-!13 = !DILocation(line: 39, column: 34, scope: !2)
-!14 = !DILocation(line: 40, column: 34, scope: !2)
-!15 = !DILocation(line: 41, column: 34, scope: !2)
-!16 = distinct !DISubprogram(name: "float_bit_size", linkageName: "float_bit_size", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!17 = !DILocation(line: 56, column: 16, scope: !16)
-!18 = !DILocation(line: 54, column: 13, scope: !16)
-!19 = !DILocation(line: 52, column: 34, scope: !16)
-!20 = !DILocation(line: 53, column: 34, scope: !16)
-!21 = distinct !DISubprogram(name: "is_signed_integer", linkageName: "is_signed_integer", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!22 = !DILocation(line: 70, column: 16, scope: !21)
-!23 = !DILocation(line: 68, column: 13, scope: !21)
-!24 = !DILocation(line: 64, column: 33, scope: !21)
-!25 = !DILocation(line: 65, column: 34, scope: !21)
-!26 = !DILocation(line: 66, column: 34, scope: !21)
-!27 = !DILocation(line: 67, column: 34, scope: !21)
-!28 = distinct !DISubprogram(name: "is_unsigned_integer", linkageName: "is_unsigned_integer", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!29 = !DILocation(line: 85, column: 16, scope: !28)
-!30 = !DILocation(line: 83, column: 13, scope: !28)
-!31 = !DILocation(line: 78, column: 33, scope: !28)
-!32 = !DILocation(line: 79, column: 34, scope: !28)
-!33 = !DILocation(line: 80, column: 34, scope: !28)
-!34 = !DILocation(line: 81, column: 34, scope: !28)
-!35 = !DILocation(line: 82, column: 35, scope: !28)
-!36 = distinct !DISubprogram(name: "canonical_name", linkageName: "canonical_name", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!37 = !DILocation(line: 101, column: 16, scope: !36)
-!38 = !DILocation(line: 99, column: 13, scope: !36)
-!39 = !DILocation(line: 97, column: 17, scope: !36)
-!40 = distinct !DISubprogram(name: "normalize_byte", linkageName: "normalize_byte", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!41 = !DILocation(line: 114, column: 16, scope: !40)
-!42 = !DILocation(line: 112, column: 13, scope: !40)
-!43 = !DILocation(line: 110, column: 17, scope: !40)
-!44 = distinct !DISubprogram(name: "is_widening", linkageName: "is_widening", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !45)
-!45 = !{!46, !48}
-!46 = !DILocalVariable(name: "from_name", scope: !44, file: !1, line: 129, type: !47)
-!47 = !DIBasicType(name: "i64", size: 64, encoding: DW_ATE_signed)
-!48 = !DILocalVariable(name: "to_name", scope: !44, file: !1, line: 130, type: !47)
-!49 = !DILocation(line: 129, column: 5, scope: !44)
-!50 = !DILocation(line: 129, scope: !44)
-!51 = !DILocation(line: 130, column: 5, scope: !44)
-!52 = !DILocation(line: 130, scope: !44)
-!53 = !DILocation(line: 133, column: 26, scope: !44)
-!54 = !DILocation(line: 134, column: 24, scope: !44)
-!55 = !DILocation(line: 137, column: 31, scope: !44)
-!56 = !DILocation(line: 144, column: 9, scope: !44)
-!57 = !DILocation(line: 141, column: 31, scope: !44)
-!58 = !DILocation(line: 142, column: 31, scope: !44)
-!59 = !DILocation(line: 143, column: 31, scope: !44)
-!60 = !DILocation(line: 149, column: 9, scope: !44)
-!61 = !DILocation(line: 147, column: 31, scope: !44)
-!62 = !DILocation(line: 148, column: 31, scope: !44)
-!63 = !DILocation(line: 153, column: 9, scope: !44)
-!64 = !DILocation(line: 152, column: 31, scope: !44)
-!65 = !DILocation(line: 165, column: 9, scope: !44)
-!66 = !DILocation(line: 158, column: 31, scope: !44)
-!67 = !DILocation(line: 159, column: 31, scope: !44)
-!68 = !DILocation(line: 160, column: 31, scope: !44)
-!69 = !DILocation(line: 162, column: 31, scope: !44)
-!70 = !DILocation(line: 163, column: 31, scope: !44)
-!71 = !DILocation(line: 164, column: 31, scope: !44)
-!72 = !DILocation(line: 173, column: 9, scope: !44)
-!73 = !DILocation(line: 168, column: 31, scope: !44)
-!74 = !DILocation(line: 169, column: 31, scope: !44)
-!75 = !DILocation(line: 171, column: 31, scope: !44)
-!76 = !DILocation(line: 172, column: 31, scope: !44)
-!77 = !DILocation(line: 179, column: 9, scope: !44)
-!78 = !DILocation(line: 176, column: 31, scope: !44)
-!79 = !DILocation(line: 178, column: 31, scope: !44)
-!80 = !DILocation(line: 185, column: 9, scope: !44)
-!81 = !DILocation(line: 188, column: 5, scope: !44)
-!82 = !DILocation(line: 184, column: 31, scope: !44)
-!83 = distinct !DISubprogram(name: "is_narrowing", linkageName: "is_narrowing", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !84)
-!84 = !{!85, !86, !87, !88, !89, !90}
-!85 = !DILocalVariable(name: "from_name", scope: !83, file: !1, line: 203, type: !47)
-!86 = !DILocalVariable(name: "to_name", scope: !83, file: !1, line: 204, type: !47)
-!87 = !DILocalVariable(name: "from_int", scope: !83, file: !1, line: 210, type: !47)
-!88 = !DILocalVariable(name: "to_int", scope: !83, file: !1, line: 211, type: !47)
-!89 = !DILocalVariable(name: "from_flt", scope: !83, file: !1, line: 212, type: !47)
-!90 = !DILocalVariable(name: "to_flt", scope: !83, file: !1, line: 213, type: !47)
-!91 = !DILocation(line: 203, column: 5, scope: !83)
-!92 = !DILocation(line: 203, scope: !83)
-!93 = !DILocation(line: 204, column: 5, scope: !83)
-!94 = !DILocation(line: 204, scope: !83)
-!95 = !DILocation(line: 206, column: 26, scope: !83)
-!96 = !DILocation(line: 207, column: 24, scope: !83)
-!97 = !DILocation(line: 208, column: 31, scope: !83)
-!98 = !DILocation(line: 210, column: 5, scope: !83)
-!99 = !DILocation(line: 210, scope: !83)
-!100 = !DILocation(line: 211, column: 5, scope: !83)
-!101 = !DILocation(line: 211, scope: !83)
-!102 = !DILocation(line: 212, column: 5, scope: !83)
-!103 = !DILocation(line: 212, scope: !83)
-!104 = !DILocation(line: 213, column: 5, scope: !83)
-!105 = !DILocation(line: 213, scope: !83)
-!106 = !DILocation(line: 225, column: 9, scope: !83)
-!107 = !DILocation(line: 219, column: 13, scope: !83)
-!108 = !DILocation(line: 223, column: 13, scope: !83)
-!109 = !DILocation(line: 234, column: 9, scope: !83)
-!110 = !DILocation(line: 232, column: 13, scope: !83)
-!111 = !DILocation(line: 239, column: 9, scope: !83)
-!112 = !DILocation(line: 247, column: 9, scope: !83)
-!113 = !DILocation(line: 250, column: 5, scope: !83)
-!114 = distinct !DISubprogram(name: "is_cross_sign", linkageName: "is_cross_sign", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !115)
-!115 = !{!116, !117}
-!116 = !DILocalVariable(name: "from_bits", scope: !114, file: !1, line: 263, type: !47)
-!117 = !DILocalVariable(name: "to_bits", scope: !114, file: !1, line: 264, type: !47)
-!118 = !DILocation(line: 256, column: 9, scope: !114)
-!119 = !DILocation(line: 263, column: 9, scope: !114)
-!120 = !DILocation(line: 263, scope: !114)
-!121 = !DILocation(line: 264, column: 9, scope: !114)
-!122 = !DILocation(line: 264, scope: !114)
-!123 = !DILocation(line: 268, column: 9, scope: !114)
-!124 = !DILocation(line: 270, column: 5, scope: !114)
-!125 = !DILocation(line: 266, column: 13, scope: !114)
-!126 = distinct !DISubprogram(name: "is_int_to_float_narrowing", linkageName: "is_int_to_float_narrowing", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !127)
-!127 = !{!128, !129}
-!128 = !DILocalVariable(name: "F32_MANTISSA", scope: !126, file: !1, line: 276, type: !47)
-!129 = !DILocalVariable(name: "F64_MANTISSA", scope: !126, file: !1, line: 277, type: !47)
-!130 = !DILocation(line: 276, column: 5, scope: !126)
-!131 = !DILocation(line: 276, scope: !126)
-!132 = !DILocation(line: 277, column: 5, scope: !126)
-!133 = !DILocation(line: 277, scope: !126)
-!134 = !DILocation(line: 284, column: 9, scope: !126)
-!135 = !DILocation(line: 282, column: 13, scope: !126)
-!136 = !DILocation(line: 291, column: 9, scope: !126)
-!137 = !DILocation(line: 293, column: 5, scope: !126)
-!138 = !DILocation(line: 289, column: 13, scope: !126)
-!139 = distinct !DISubprogram(name: "Checker.check_narrowing_conversion", linkageName: "Checker.check_narrowing_conversion", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !140)
-!140 = !{!141, !142}
-!141 = !DILocalVariable(name: "norm_from", scope: !139, file: !1, line: 321, type: !47)
-!142 = !DILocalVariable(name: "norm_to", scope: !139, file: !1, line: 322, type: !47)
-!143 = !DILocation(line: 311, column: 28, scope: !139)
-!144 = !DILocation(line: 310, column: 29, scope: !139)
-!145 = !DILocation(line: 316, column: 28, scope: !139)
-!146 = !DILocation(line: 321, column: 9, scope: !139)
-!147 = !DILocation(line: 321, scope: !139)
-!148 = !DILocation(line: 322, column: 9, scope: !139)
-!149 = !DILocation(line: 322, scope: !139)
-!150 = !DILocation(line: 315, column: 29, scope: !139)
-!151 = !DILocation(line: 326, column: 13, scope: !139)
-!152 = !DILocation(line: 332, column: 13, scope: !139)
-!153 = !DILocation(line: 337, column: 13, scope: !139)
-!154 = !DILocation(line: 342, column: 13, scope: !139)
-!155 = !DILocation(line: 348, column: 13, scope: !139)
-!156 = !DILocation(line: 354, column: 13, scope: !139)
-!157 = distinct !DISubprogram(name: "has_sign_mismatch", linkageName: "has_sign_mismatch", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !158)
-!158 = !{!159, !160}
-!159 = !DILocalVariable(name: "from_bits", scope: !157, file: !1, line: 373, type: !47)
-!160 = !DILocalVariable(name: "to_bits", scope: !157, file: !1, line: 374, type: !47)
-!161 = !DILocation(line: 365, column: 31, scope: !157)
-!162 = !DILocation(line: 366, column: 29, scope: !157)
-!163 = !DILocation(line: 369, column: 9, scope: !157)
-!164 = !DILocation(line: 373, column: 9, scope: !157)
-!165 = !DILocation(line: 373, scope: !157)
-!166 = !DILocation(line: 374, column: 9, scope: !157)
-!167 = !DILocation(line: 374, scope: !157)
-!168 = !DILocation(line: 378, column: 9, scope: !157)
-!169 = !DILocation(line: 380, column: 5, scope: !157)
-!170 = !DILocation(line: 376, column: 13, scope: !157)
+!5 = !{!6, !6, i64 0}
+!6 = !{!"vela_i64", !7, i64 0}
+!7 = !{!"omnipotent_char", !8, i64 0}
+!8 = !{!"Vela TBAA"}
+!9 = !DILocation(line: 44, column: 16, scope: !2)
+!10 = !DILocation(line: 42, column: 13, scope: !2)
+!11 = !DILocation(line: 33, column: 33, scope: !2)
+!12 = !DILocation(line: 34, column: 33, scope: !2)
+!13 = !DILocation(line: 35, column: 35, scope: !2)
+!14 = !DILocation(line: 36, column: 34, scope: !2)
+!15 = !DILocation(line: 37, column: 34, scope: !2)
+!16 = !DILocation(line: 38, column: 34, scope: !2)
+!17 = !DILocation(line: 39, column: 34, scope: !2)
+!18 = !DILocation(line: 40, column: 34, scope: !2)
+!19 = !DILocation(line: 41, column: 34, scope: !2)
+!20 = distinct !DISubprogram(name: "float_bit_size", linkageName: "float_bit_size", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!21 = !DILocation(line: 56, column: 16, scope: !20)
+!22 = !DILocation(line: 54, column: 13, scope: !20)
+!23 = !DILocation(line: 52, column: 34, scope: !20)
+!24 = !DILocation(line: 53, column: 34, scope: !20)
+!25 = distinct !DISubprogram(name: "is_signed_integer", linkageName: "is_signed_integer", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!26 = !DILocation(line: 70, column: 16, scope: !25)
+!27 = !DILocation(line: 68, column: 13, scope: !25)
+!28 = !DILocation(line: 64, column: 33, scope: !25)
+!29 = !DILocation(line: 65, column: 34, scope: !25)
+!30 = !DILocation(line: 66, column: 34, scope: !25)
+!31 = !DILocation(line: 67, column: 34, scope: !25)
+!32 = distinct !DISubprogram(name: "is_unsigned_integer", linkageName: "is_unsigned_integer", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!33 = !DILocation(line: 85, column: 16, scope: !32)
+!34 = !DILocation(line: 83, column: 13, scope: !32)
+!35 = !DILocation(line: 78, column: 33, scope: !32)
+!36 = !DILocation(line: 79, column: 34, scope: !32)
+!37 = !DILocation(line: 80, column: 34, scope: !32)
+!38 = !DILocation(line: 81, column: 34, scope: !32)
+!39 = !DILocation(line: 82, column: 35, scope: !32)
+!40 = distinct !DISubprogram(name: "canonical_name", linkageName: "canonical_name", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!41 = !DILocation(line: 101, column: 16, scope: !40)
+!42 = !DILocation(line: 99, column: 13, scope: !40)
+!43 = !DILocation(line: 97, column: 17, scope: !40)
+!44 = distinct !DISubprogram(name: "normalize_byte", linkageName: "normalize_byte", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!45 = !DILocation(line: 114, column: 16, scope: !44)
+!46 = !DILocation(line: 112, column: 13, scope: !44)
+!47 = !DILocation(line: 110, column: 17, scope: !44)
+!48 = distinct !DISubprogram(name: "is_widening", linkageName: "is_widening", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !49)
+!49 = !{!50, !52}
+!50 = !DILocalVariable(name: "from_name", scope: !48, file: !1, line: 129, type: !51)
+!51 = !DIBasicType(name: "i64", size: 64, encoding: DW_ATE_signed)
+!52 = !DILocalVariable(name: "to_name", scope: !48, file: !1, line: 130, type: !51)
+!53 = !DILocation(line: 129, column: 5, scope: !48)
+!54 = !DILocation(line: 129, scope: !48)
+!55 = !DILocation(line: 130, column: 5, scope: !48)
+!56 = !DILocation(line: 130, scope: !48)
+!57 = !DILocation(line: 133, column: 26, scope: !48)
+!58 = !DILocation(line: 134, column: 24, scope: !48)
+!59 = !DILocation(line: 137, column: 31, scope: !48)
+!60 = !DILocation(line: 144, column: 9, scope: !48)
+!61 = !DILocation(line: 141, column: 31, scope: !48)
+!62 = !DILocation(line: 142, column: 31, scope: !48)
+!63 = !DILocation(line: 143, column: 31, scope: !48)
+!64 = !DILocation(line: 149, column: 9, scope: !48)
+!65 = !DILocation(line: 147, column: 31, scope: !48)
+!66 = !DILocation(line: 148, column: 31, scope: !48)
+!67 = !DILocation(line: 153, column: 9, scope: !48)
+!68 = !DILocation(line: 152, column: 31, scope: !48)
+!69 = !DILocation(line: 165, column: 9, scope: !48)
+!70 = !DILocation(line: 158, column: 31, scope: !48)
+!71 = !DILocation(line: 159, column: 31, scope: !48)
+!72 = !DILocation(line: 160, column: 31, scope: !48)
+!73 = !DILocation(line: 162, column: 31, scope: !48)
+!74 = !DILocation(line: 163, column: 31, scope: !48)
+!75 = !DILocation(line: 164, column: 31, scope: !48)
+!76 = !DILocation(line: 173, column: 9, scope: !48)
+!77 = !DILocation(line: 168, column: 31, scope: !48)
+!78 = !DILocation(line: 169, column: 31, scope: !48)
+!79 = !DILocation(line: 171, column: 31, scope: !48)
+!80 = !DILocation(line: 172, column: 31, scope: !48)
+!81 = !DILocation(line: 179, column: 9, scope: !48)
+!82 = !DILocation(line: 176, column: 31, scope: !48)
+!83 = !DILocation(line: 178, column: 31, scope: !48)
+!84 = !DILocation(line: 185, column: 9, scope: !48)
+!85 = !DILocation(line: 188, column: 5, scope: !48)
+!86 = !DILocation(line: 184, column: 31, scope: !48)
+!87 = distinct !DISubprogram(name: "is_narrowing", linkageName: "is_narrowing", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !88)
+!88 = !{!89, !90, !91, !92, !93, !94}
+!89 = !DILocalVariable(name: "from_name", scope: !87, file: !1, line: 203, type: !51)
+!90 = !DILocalVariable(name: "to_name", scope: !87, file: !1, line: 204, type: !51)
+!91 = !DILocalVariable(name: "from_int", scope: !87, file: !1, line: 210, type: !51)
+!92 = !DILocalVariable(name: "to_int", scope: !87, file: !1, line: 211, type: !51)
+!93 = !DILocalVariable(name: "from_flt", scope: !87, file: !1, line: 212, type: !51)
+!94 = !DILocalVariable(name: "to_flt", scope: !87, file: !1, line: 213, type: !51)
+!95 = !DILocation(line: 203, column: 5, scope: !87)
+!96 = !DILocation(line: 203, scope: !87)
+!97 = !DILocation(line: 204, column: 5, scope: !87)
+!98 = !DILocation(line: 204, scope: !87)
+!99 = !DILocation(line: 206, column: 26, scope: !87)
+!100 = !DILocation(line: 207, column: 24, scope: !87)
+!101 = !DILocation(line: 208, column: 31, scope: !87)
+!102 = !DILocation(line: 210, column: 5, scope: !87)
+!103 = !DILocation(line: 210, scope: !87)
+!104 = !DILocation(line: 211, column: 5, scope: !87)
+!105 = !DILocation(line: 211, scope: !87)
+!106 = !DILocation(line: 212, column: 5, scope: !87)
+!107 = !DILocation(line: 212, scope: !87)
+!108 = !DILocation(line: 213, column: 5, scope: !87)
+!109 = !DILocation(line: 213, scope: !87)
+!110 = !DILocation(line: 225, column: 9, scope: !87)
+!111 = !DILocation(line: 219, column: 13, scope: !87)
+!112 = !DILocation(line: 223, column: 13, scope: !87)
+!113 = !DILocation(line: 234, column: 9, scope: !87)
+!114 = !DILocation(line: 232, column: 13, scope: !87)
+!115 = !DILocation(line: 239, column: 9, scope: !87)
+!116 = !DILocation(line: 247, column: 9, scope: !87)
+!117 = !DILocation(line: 250, column: 5, scope: !87)
+!118 = distinct !DISubprogram(name: "is_cross_sign", linkageName: "is_cross_sign", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !119)
+!119 = !{!120, !121}
+!120 = !DILocalVariable(name: "from_bits", scope: !118, file: !1, line: 263, type: !51)
+!121 = !DILocalVariable(name: "to_bits", scope: !118, file: !1, line: 264, type: !51)
+!122 = !DILocation(line: 256, column: 9, scope: !118)
+!123 = !DILocation(line: 263, column: 9, scope: !118)
+!124 = !DILocation(line: 263, scope: !118)
+!125 = !DILocation(line: 264, column: 9, scope: !118)
+!126 = !DILocation(line: 264, scope: !118)
+!127 = !DILocation(line: 268, column: 9, scope: !118)
+!128 = !DILocation(line: 270, column: 5, scope: !118)
+!129 = !DILocation(line: 266, column: 13, scope: !118)
+!130 = distinct !DISubprogram(name: "is_int_to_float_narrowing", linkageName: "is_int_to_float_narrowing", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !131)
+!131 = !{!132, !133}
+!132 = !DILocalVariable(name: "F32_MANTISSA", scope: !130, file: !1, line: 276, type: !51)
+!133 = !DILocalVariable(name: "F64_MANTISSA", scope: !130, file: !1, line: 277, type: !51)
+!134 = !DILocation(line: 276, column: 5, scope: !130)
+!135 = !DILocation(line: 276, scope: !130)
+!136 = !DILocation(line: 277, column: 5, scope: !130)
+!137 = !DILocation(line: 277, scope: !130)
+!138 = !DILocation(line: 284, column: 9, scope: !130)
+!139 = !DILocation(line: 282, column: 13, scope: !130)
+!140 = !DILocation(line: 291, column: 9, scope: !130)
+!141 = !DILocation(line: 293, column: 5, scope: !130)
+!142 = !DILocation(line: 289, column: 13, scope: !130)
+!143 = distinct !DISubprogram(name: "Checker.check_narrowing_conversion", linkageName: "Checker.check_narrowing_conversion", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !144)
+!144 = !{!145, !146}
+!145 = !DILocalVariable(name: "norm_from", scope: !143, file: !1, line: 321, type: !51)
+!146 = !DILocalVariable(name: "norm_to", scope: !143, file: !1, line: 322, type: !51)
+!147 = !DILocation(line: 311, column: 28, scope: !143)
+!148 = !DILocation(line: 310, column: 29, scope: !143)
+!149 = !DILocation(line: 316, column: 28, scope: !143)
+!150 = !DILocation(line: 321, column: 9, scope: !143)
+!151 = !DILocation(line: 321, scope: !143)
+!152 = !DILocation(line: 322, column: 9, scope: !143)
+!153 = !DILocation(line: 322, scope: !143)
+!154 = !DILocation(line: 315, column: 29, scope: !143)
+!155 = !DILocation(line: 326, column: 13, scope: !143)
+!156 = !DILocation(line: 332, column: 13, scope: !143)
+!157 = !DILocation(line: 337, column: 13, scope: !143)
+!158 = !DILocation(line: 342, column: 13, scope: !143)
+!159 = !DILocation(line: 348, column: 13, scope: !143)
+!160 = !DILocation(line: 354, column: 13, scope: !143)
+!161 = distinct !DISubprogram(name: "has_sign_mismatch", linkageName: "has_sign_mismatch", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !162)
+!162 = !{!163, !164}
+!163 = !DILocalVariable(name: "from_bits", scope: !161, file: !1, line: 373, type: !51)
+!164 = !DILocalVariable(name: "to_bits", scope: !161, file: !1, line: 374, type: !51)
+!165 = !DILocation(line: 365, column: 31, scope: !161)
+!166 = !DILocation(line: 366, column: 29, scope: !161)
+!167 = !DILocation(line: 369, column: 9, scope: !161)
+!168 = !DILocation(line: 373, column: 9, scope: !161)
+!169 = !DILocation(line: 373, scope: !161)
+!170 = !DILocation(line: 374, column: 9, scope: !161)
+!171 = !DILocation(line: 374, scope: !161)
+!172 = !DILocation(line: 378, column: 9, scope: !161)
+!173 = !DILocation(line: 380, column: 5, scope: !161)
+!174 = !DILocation(line: 376, column: 13, scope: !161)

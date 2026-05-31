@@ -3,8 +3,6 @@ source_filename = "bootstrap/stage2/src/checker/resolve.vl"
 target datalayout = "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32"
 target triple = "arm64-apple-darwin24.6.0"
 
-%TypeExpr = type { i8, i64 }
-
 @.vstr = internal constant <{ i64, [1 x i8] }> zeroinitializer
 @.vstr.1 = internal constant <{ i64, [5 x i8] }> <{ i64 4, [5 x i8] c"List\00" }>
 @.vstr.2 = internal constant <{ i64, [29 x i8] }> <{ i64 28, [29 x i8] c"List expects 1 type argument\00" }>
@@ -35,703 +33,585 @@ target triple = "arm64-apple-darwin24.6.0"
 @.vstr.27 = internal constant <{ i64, [15 x i8] }> <{ i64 14, [15 x i8] c"unknown type '\00" }>
 @.vstr.28 = internal constant <{ i64, [2 x i8] }> <{ i64 1, [2 x i8] c"'\00" }>
 
-define ptr @Checker.resolve_type(ptr %0, ptr %1) !dbg !2 {
+define i64 @Checker.resolve_type(i64 %0, i64 %1) !dbg !2 {
 entry:
-  %self = alloca ptr, align 8
-  store ptr %0, ptr %self, align 8
-  %te = alloca ptr, align 8
-  store ptr %1, ptr %te, align 8
-  %te1 = load ptr, ptr %te, align 8
-  %v.i64 = ptrtoint ptr %te1 to i64
+  %self = alloca i64, align 8
+  store i64 %0, ptr %self, align 8
+  %te = alloca i64, align 8
+  store i64 %1, ptr %te, align 8
+  %te1 = load i64, ptr %te, align 8, !tbaa !26
   %match.res = alloca i64, align 8
   store i64 0, ptr %match.res, align 8
-  %is.null = icmp eq i64 %v.i64, 0
-  br i1 %is.null, label %tag.null, label %tag.gep
-
-tag.gep:                                          ; preds = %entry
-  %subj.ptr = inttoptr i64 %v.i64 to ptr
-  %tag.ptr = getelementptr inbounds nuw %TypeExpr, ptr %subj.ptr, i32 0, i32 0
-  %tag.i8 = load i8, ptr %tag.ptr, align 1
-  %tag.ext = zext i8 %tag.i8 to i64
-  br label %tag.done
-
-tag.null:                                         ; preds = %entry
-  %tag.mask = and i64 %v.i64, 255
-  br label %tag.done
-
-tag.done:                                         ; preds = %tag.null, %tag.gep
-  %tag = phi i64 [ %tag.ext, %tag.gep ], [ %tag.mask, %tag.null ]
-  %ctor.ptr = call ptr @TypeExpr.Named()
-  %ctag.ptr = getelementptr inbounds nuw %TypeExpr, ptr %ctor.ptr, i32 0, i32 0
-  %ctag.i8 = load i8, ptr %ctag.ptr, align 1
-  %ctag = zext i8 %ctag.i8 to i64
-  %match.cmp = icmp eq i64 %tag, %ctag
+  %tag = and i64 %te1, 255
+  %match.cmp = icmp eq i64 %tag, 0
   br i1 %match.cmp, label %match.arm, label %match.next
 
-match.end:                                        ; preds = %match.next143
-  %match.val = load i64, ptr %match.res, align 8, !dbg !26
-  %ret.ptr196 = inttoptr i64 %match.val to ptr, !dbg !26
-  ret ptr %ret.ptr196, !dbg !26
+match.end:                                        ; preds = %match.next90
+  %match.val = load i64, ptr %match.res, align 8, !dbg !30
+  ret i64 %match.val, !dbg !30
 
-match.arm:                                        ; preds = %tag.done
-  %subj.ptr2 = inttoptr i64 %v.i64 to ptr
-  %pay.ptr = getelementptr inbounds nuw %TypeExpr, ptr %subj.ptr2, i32 0, i32 1
-  %payload = load i64, ptr %pay.ptr, align 8
-  %self2 = load i64, ptr %self, align 8, !dbg !27
-  %xm.ptr = inttoptr i64 %payload to ptr, !dbg !27
-  %fget = call i64 @NamedTypeExpr.__field_get_name(ptr %xm.ptr), !dbg !27
-  %xm.ptr3 = inttoptr i64 %payload to ptr, !dbg !27
-  %fget4 = call i64 @NamedTypeExpr.__field_get_pos(ptr %xm.ptr3), !dbg !27
-  %a.ptr = inttoptr i64 %self2 to ptr, !dbg !27
-  %a.ptr5 = inttoptr i64 %fget to ptr, !dbg !27
-  %a.ptr6 = inttoptr i64 %fget4 to ptr, !dbg !27
-  %call = call i64 @Checker.resolve_builtin_or_named(ptr %a.ptr, ptr %a.ptr5, ptr %a.ptr6), !dbg !27
-  %ret.ptr = inttoptr i64 %call to ptr, !dbg !27
-  ret ptr %ret.ptr, !dbg !27
+match.arm:                                        ; preds = %entry
+  %payload = ashr i64 %te1, 8
+  %self2 = load i64, ptr %self, align 8, !dbg !31, !tbaa !26
+  %s.ptr = inttoptr i64 %payload to ptr, !dbg !31
+  %field = getelementptr inbounds nuw { i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !31
+  %name = load i64, ptr %field, align 8, !dbg !31
+  %s.ptr3 = inttoptr i64 %payload to ptr, !dbg !31
+  %field4 = getelementptr inbounds nuw { i64, i64 }, ptr %s.ptr3, i32 0, i32 1, !dbg !31
+  %pos = load i64, ptr %field4, align 8, !dbg !31
+  %call = call i64 @Checker.resolve_builtin_or_named(i64 %self2, i64 %name, i64 %pos), !dbg !31
+  ret i64 %call, !dbg !31
 
-match.next:                                       ; preds = %tag.done
-  %ctor.ptr8 = call ptr @TypeExpr.Generic(), !dbg !27
-  %ctag.ptr9 = getelementptr inbounds nuw %TypeExpr, ptr %ctor.ptr8, i32 0, i32 0, !dbg !27
-  %ctag.i810 = load i8, ptr %ctag.ptr9, align 1, !dbg !27
-  %ctag11 = zext i8 %ctag.i810 to i64, !dbg !27
-  %match.cmp12 = icmp eq i64 %tag, %ctag11, !dbg !27
-  br i1 %match.cmp12, label %match.arm7, label %match.next13, !dbg !27
+match.next:                                       ; preds = %entry
+  %match.cmp6 = icmp eq i64 %tag, 1, !dbg !31
+  br i1 %match.cmp6, label %match.arm5, label %match.next7, !dbg !31
 
-match.arm7:                                       ; preds = %match.next
-  %subj.ptr214 = inttoptr i64 %v.i64 to ptr, !dbg !27
-  %pay.ptr15 = getelementptr inbounds nuw %TypeExpr, ptr %subj.ptr214, i32 0, i32 1, !dbg !27
-  %payload16 = load i64, ptr %pay.ptr15, align 8, !dbg !27
-  %args = alloca i64, align 8, !dbg !28
-  %call17 = call i64 @List.new(), !dbg !28
-  store i64 %call17, ptr %args, align 8, !dbg !28
-    #dbg_declare(ptr %args, !6, !DIExpression(), !29)
-  %call18 = call i64 @GenericTypeExpr.__field_get_type_args(i64 %payload16), !dbg !30
-  %ta_list = alloca i64, align 8, !dbg !30
-  store i64 %call18, ptr %ta_list, align 8, !dbg !30
-    #dbg_declare(ptr %ta_list, !8, !DIExpression(), !31)
-  %call19 = call i64 @List.len(i64 %call18), !dbg !32
-  %ta_count = alloca i64, align 8, !dbg !32
-  store i64 %call19, ptr %ta_count, align 8, !dbg !32
-    #dbg_declare(ptr %ta_count, !9, !DIExpression(), !33)
-  %tai = alloca i64, align 8, !dbg !34
-  store i64 0, ptr %tai, align 8, !dbg !34
-    #dbg_declare(ptr %tai, !10, !DIExpression(), !35)
-  br label %while.cond, !dbg !36
-
-match.next13:                                     ; preds = %match.next
-  %ctor.ptr39 = call ptr @TypeExpr.Ref(), !dbg !37
-  %ctag.ptr40 = getelementptr inbounds nuw %TypeExpr, ptr %ctor.ptr39, i32 0, i32 0, !dbg !37
-  %ctag.i841 = load i8, ptr %ctag.ptr40, align 1, !dbg !37
-  %ctag42 = zext i8 %ctag.i841 to i64, !dbg !37
-  %match.cmp43 = icmp eq i64 %tag, %ctag42, !dbg !37
-  br i1 %match.cmp43, label %match.arm38, label %match.next44, !dbg !37
-
-while.cond:                                       ; preds = %while.body, %match.arm7
-  %tai20 = load i64, ptr %tai, align 8, !dbg !36
-  %lt = icmp slt i64 %tai20, %call19, !dbg !36
-  %lt.i64 = zext i1 %lt to i64, !dbg !36
-  %cond = trunc i64 %lt.i64 to i1, !dbg !36
-  br i1 %cond, label %while.body, label %while.end, !dbg !36
-
-while.body:                                       ; preds = %while.cond
-  %tai21 = load i64, ptr %tai, align 8, !dbg !38
-  %idx = call i64 @List.__index(i64 %call18, i64 %tai21), !dbg !38
-  %a = alloca i64, align 8, !dbg !38
-  store i64 %idx, ptr %a, align 8, !dbg !38
-    #dbg_declare(ptr %a, !11, !DIExpression(), !39)
-  %args22 = load i64, ptr %args, align 8, !dbg !38
-  %self23 = load i64, ptr %self, align 8, !dbg !38
-  %a.ptr24 = inttoptr i64 %self23 to ptr, !dbg !38
-  %a.ptr25 = inttoptr i64 %idx to ptr, !dbg !38
-  %call26 = call ptr @Checker.resolve_type(ptr %a.ptr24, ptr %a.ptr25), !dbg !38
-  %r.nat = ptrtoint ptr %call26 to i64, !dbg !38
-  %call27 = call i64 @List.push(i64 %args22, i64 %r.nat), !dbg !38
-  %tai28 = load i64, ptr %tai, align 8, !dbg !40
-  %add = add i64 %tai28, 1, !dbg !40
-  store i64 %add, ptr %tai, align 8, !dbg !40
+match.arm5:                                       ; preds = %match.next
+  %payload8 = ashr i64 %te1, 8, !dbg !31
+  %args = alloca i64, align 8, !dbg !32
+  %call9 = call i64 @List.new(), !dbg !32
+  store i64 %call9, ptr %args, align 8, !dbg !32, !tbaa !26
+    #dbg_declare(ptr %args, !6, !DIExpression(), !33)
+  %call10 = call i64 @GenericTypeExpr.__field_get_type_args(i64 %payload8), !dbg !34
+  %ta_list = alloca i64, align 8, !dbg !34
+  store i64 %call10, ptr %ta_list, align 8, !dbg !34
+    #dbg_declare(ptr %ta_list, !8, !DIExpression(), !35)
+  %call11 = call i64 @List.len(i64 %call10), !dbg !36
+  %ta_count = alloca i64, align 8, !dbg !36
+  store i64 %call11, ptr %ta_count, align 8, !dbg !36
+    #dbg_declare(ptr %ta_count, !9, !DIExpression(), !37)
+  %tai = alloca i64, align 8, !dbg !38
+  store i64 0, ptr %tai, align 8, !dbg !38, !tbaa !26
+    #dbg_declare(ptr %tai, !10, !DIExpression(), !39)
   br label %while.cond, !dbg !40
 
+match.next7:                                      ; preds = %match.next
+  %match.cmp27 = icmp eq i64 %tag, 2, !dbg !41
+  br i1 %match.cmp27, label %match.arm26, label %match.next28, !dbg !41
+
+while.cond:                                       ; preds = %while.body, %match.arm5
+  %tai12 = load i64, ptr %tai, align 8, !dbg !40, !tbaa !26
+  %lt = icmp slt i64 %tai12, %call11, !dbg !40
+  %lt.i64 = zext i1 %lt to i64, !dbg !40
+  %cond = trunc i64 %lt.i64 to i1, !dbg !40
+  br i1 %cond, label %while.body, label %while.end, !dbg !40
+
+while.body:                                       ; preds = %while.cond
+  %tai13 = load i64, ptr %tai, align 8, !dbg !42, !tbaa !26
+  %idx = call i64 @List.__index(i64 %call10, i64 %tai13), !dbg !42
+  %a = alloca i64, align 8, !dbg !42
+  store i64 %idx, ptr %a, align 8, !dbg !42
+    #dbg_declare(ptr %a, !11, !DIExpression(), !43)
+  %args14 = load i64, ptr %args, align 8, !dbg !42, !tbaa !26
+  %self15 = load i64, ptr %self, align 8, !dbg !42, !tbaa !26
+  %call16 = call i64 @Checker.resolve_type(i64 %self15, i64 %idx), !dbg !42
+  %call17 = call i64 @List.push(i64 %args14, i64 %call16), !dbg !42
+  %tai18 = load i64, ptr %tai, align 8, !dbg !44, !tbaa !26
+  %add = add i64 %tai18, 1, !dbg !44
+  store i64 %add, ptr %tai, align 8, !dbg !44, !tbaa !26
+  br label %while.cond, !dbg !44
+
 while.end:                                        ; preds = %while.cond
-  %call29 = call i64 @GenericTypeExpr.__field_get_name(i64 %payload16), !dbg !41
-  %gname = alloca i64, align 8, !dbg !41
-  store i64 %call29, ptr %gname, align 8, !dbg !41
-    #dbg_declare(ptr %gname, !12, !DIExpression(), !42)
-  %call30 = call i64 @GenericTypeExpr.__field_get_pos(i64 %payload16), !dbg !43
-  %gpos = alloca i64, align 8, !dbg !43
-  store i64 %call30, ptr %gpos, align 8, !dbg !43
-    #dbg_declare(ptr %gpos, !13, !DIExpression(), !44)
-  %self31 = load i64, ptr %self, align 8, !dbg !43
-  %a.ptr32 = inttoptr i64 %self31 to ptr, !dbg !43
-  %a.ptr33 = inttoptr i64 %call29 to ptr, !dbg !43
-  %a.ptr34 = inttoptr i64 %call30 to ptr, !dbg !43
-  call void @Checker.check_generic_arity(ptr %a.ptr32, ptr %a.ptr33, i64 %call19, ptr %a.ptr34), !dbg !43
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !37
-  %field = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !37
-  store i64 %call29, ptr %field, align 8, !dbg !37
-  %args35 = load i64, ptr %args, align 8, !dbg !37
-  %field36 = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !37
-  store i64 %args35, ptr %field36, align 8, !dbg !37
-  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !37
-  %enum.ptr = call ptr @Type.GenericInst(i64 %struct.i64), !dbg !37
-  %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !37
-  %ret.ptr37 = inttoptr i64 %enum.i64 to ptr, !dbg !37
-  ret ptr %ret.ptr37, !dbg !37
+  %call19 = call i64 @GenericTypeExpr.__field_get_name(i64 %payload8), !dbg !45
+  %gname = alloca i64, align 8, !dbg !45
+  store i64 %call19, ptr %gname, align 8, !dbg !45
+    #dbg_declare(ptr %gname, !12, !DIExpression(), !46)
+  %call20 = call i64 @GenericTypeExpr.__field_get_pos(i64 %payload8), !dbg !47
+  %gpos = alloca i64, align 8, !dbg !47
+  store i64 %call20, ptr %gpos, align 8, !dbg !47
+    #dbg_declare(ptr %gpos, !13, !DIExpression(), !48)
+  %self21 = load i64, ptr %self, align 8, !dbg !47, !tbaa !26
+  %call22 = call i64 @Checker.check_generic_arity(i64 %self21, i64 %call19, i64 %call11, i64 %call20), !dbg !47
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !41
+  %field23 = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !41
+  store i64 %call19, ptr %field23, align 8, !dbg !41
+  %args24 = load i64, ptr %args, align 8, !dbg !41, !tbaa !26
+  %field25 = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !41
+  store i64 %args24, ptr %field25, align 8, !dbg !41
+  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !41
+  %shl = shl i64 %struct.i64, 8, !dbg !41
+  %enum = or i64 %shl, 8, !dbg !41
+  ret i64 %enum, !dbg !41
 
-match.arm38:                                      ; preds = %match.next13
-  %subj.ptr245 = inttoptr i64 %v.i64 to ptr, !dbg !37
-  %pay.ptr46 = getelementptr inbounds nuw %TypeExpr, ptr %subj.ptr245, i32 0, i32 1, !dbg !37
-  %payload47 = load i64, ptr %pay.ptr46, align 8, !dbg !37
-  %self48 = load i64, ptr %self, align 8, !dbg !45
-  %xm.ptr49 = inttoptr i64 %payload47 to ptr, !dbg !45
-  %fget50 = call i64 @RefTypeExpr.__field_get_elem(ptr %xm.ptr49), !dbg !45
-  %a.ptr51 = inttoptr i64 %self48 to ptr, !dbg !45
-  %a.ptr52 = inttoptr i64 %fget50 to ptr, !dbg !45
-  %call53 = call ptr @Checker.resolve_type(ptr %a.ptr51, ptr %a.ptr52), !dbg !45
-  %r.nat54 = ptrtoint ptr %call53 to i64, !dbg !45
-  %elem = alloca i64, align 8, !dbg !45
-  store i64 %r.nat54, ptr %elem, align 8, !dbg !45
-    #dbg_declare(ptr %elem, !14, !DIExpression(), !46)
-  %struct55 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !47
-  %xm.ptr56 = inttoptr i64 %payload47 to ptr, !dbg !47
-  %fget57 = call i64 @RefTypeExpr.__field_get_mutable(ptr %xm.ptr56), !dbg !47
-  %field58 = getelementptr inbounds nuw { i64, i64 }, ptr %struct55, i32 0, i32 0, !dbg !47
-  store i64 %fget57, ptr %field58, align 8, !dbg !47
-  %field59 = getelementptr inbounds nuw { i64, i64 }, ptr %struct55, i32 0, i32 1, !dbg !47
-  store i64 %r.nat54, ptr %field59, align 8, !dbg !47
-  %struct.i6460 = ptrtoint ptr %struct55 to i64, !dbg !47
-  %enum.ptr61 = call ptr @Type.Ref(i64 %struct.i6460), !dbg !47
-  %enum.i6462 = ptrtoint ptr %enum.ptr61 to i64, !dbg !47
-  %ret.ptr63 = inttoptr i64 %enum.i6462 to ptr, !dbg !47
-  ret ptr %ret.ptr63, !dbg !47
+match.arm26:                                      ; preds = %match.next7
+  %payload29 = ashr i64 %te1, 8, !dbg !41
+  %self30 = load i64, ptr %self, align 8, !dbg !49, !tbaa !26
+  %s.ptr31 = inttoptr i64 %payload29 to ptr, !dbg !49
+  %field32 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr31, i32 0, i32 2, !dbg !49
+  %elem = load i64, ptr %field32, align 8, !dbg !49
+  %call33 = call i64 @Checker.resolve_type(i64 %self30, i64 %elem), !dbg !49
+  %elem34 = alloca i64, align 8, !dbg !49
+  store i64 %call33, ptr %elem34, align 8, !dbg !49
+    #dbg_declare(ptr %elem34, !14, !DIExpression(), !50)
+  %struct35 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !51
+  %s.ptr36 = inttoptr i64 %payload29 to ptr, !dbg !51
+  %field37 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr36, i32 0, i32 1, !dbg !51
+  %mutable = load i64, ptr %field37, align 8, !dbg !51
+  %field38 = getelementptr inbounds nuw { i64, i64 }, ptr %struct35, i32 0, i32 0, !dbg !51
+  store i64 %mutable, ptr %field38, align 8, !dbg !51
+  %field39 = getelementptr inbounds nuw { i64, i64 }, ptr %struct35, i32 0, i32 1, !dbg !51
+  store i64 %call33, ptr %field39, align 8, !dbg !51
+  %struct.i6440 = ptrtoint ptr %struct35 to i64, !dbg !51
+  %shl41 = shl i64 %struct.i6440, 8, !dbg !51
+  %enum42 = or i64 %shl41, 2, !dbg !51
+  ret i64 %enum42, !dbg !51
 
-match.next44:                                     ; preds = %match.next13
-  %ctor.ptr65 = call ptr @TypeExpr.RawPtr(), !dbg !47
-  %ctag.ptr66 = getelementptr inbounds nuw %TypeExpr, ptr %ctor.ptr65, i32 0, i32 0, !dbg !47
-  %ctag.i867 = load i8, ptr %ctag.ptr66, align 1, !dbg !47
-  %ctag68 = zext i8 %ctag.i867 to i64, !dbg !47
-  %match.cmp69 = icmp eq i64 %tag, %ctag68, !dbg !47
-  br i1 %match.cmp69, label %match.arm64, label %match.next70, !dbg !47
+match.next28:                                     ; preds = %match.next7
+  %match.cmp44 = icmp eq i64 %tag, 3, !dbg !51
+  br i1 %match.cmp44, label %match.arm43, label %match.next45, !dbg !51
 
-match.arm64:                                      ; preds = %match.next44
-  %subj.ptr271 = inttoptr i64 %v.i64 to ptr, !dbg !47
-  %pay.ptr72 = getelementptr inbounds nuw %TypeExpr, ptr %subj.ptr271, i32 0, i32 1, !dbg !47
-  %payload73 = load i64, ptr %pay.ptr72, align 8, !dbg !47
-  %call74 = call i64 @RawPtrTypeExpr.__field_get_elem(i64 %payload73), !dbg !48
-  %rp_elem_te = alloca i64, align 8, !dbg !48
-  store i64 %call74, ptr %rp_elem_te, align 8, !dbg !48
-    #dbg_declare(ptr %rp_elem_te, !15, !DIExpression(), !49)
-  %call75 = call i64 @RawPtrTypeExpr.__field_get_mutable(i64 %payload73), !dbg !50
-  %rp_mut = alloca i64, align 8, !dbg !50
-  store i64 %call75, ptr %rp_mut, align 8, !dbg !50
-    #dbg_declare(ptr %rp_mut, !16, !DIExpression(), !51)
-  %self76 = load i64, ptr %self, align 8, !dbg !52
-  %a.ptr77 = inttoptr i64 %self76 to ptr, !dbg !52
-  %a.ptr78 = inttoptr i64 %call74 to ptr, !dbg !52
-  %call79 = call ptr @Checker.resolve_type(ptr %a.ptr77, ptr %a.ptr78), !dbg !52
-  %r.nat80 = ptrtoint ptr %call79 to i64, !dbg !52
-  %rp_elem = alloca i64, align 8, !dbg !52
-  store i64 %r.nat80, ptr %rp_elem, align 8, !dbg !52
-    #dbg_declare(ptr %rp_elem, !17, !DIExpression(), !53)
-  %struct81 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !54
-  %field82 = getelementptr inbounds nuw { i64, i64 }, ptr %struct81, i32 0, i32 0, !dbg !54
-  store i64 %call75, ptr %field82, align 8, !dbg !54
-  %field83 = getelementptr inbounds nuw { i64, i64 }, ptr %struct81, i32 0, i32 1, !dbg !54
-  store i64 %r.nat80, ptr %field83, align 8, !dbg !54
-  %struct.i6484 = ptrtoint ptr %struct81 to i64, !dbg !54
-  %enum.ptr85 = call ptr @Type.Ref(i64 %struct.i6484), !dbg !54
-  %enum.i6486 = ptrtoint ptr %enum.ptr85 to i64, !dbg !54
-  %ret.ptr87 = inttoptr i64 %enum.i6486 to ptr, !dbg !54
-  ret ptr %ret.ptr87, !dbg !54
+match.arm43:                                      ; preds = %match.next28
+  %payload46 = ashr i64 %te1, 8, !dbg !51
+  %call47 = call i64 @RawPtrTypeExpr.__field_get_elem(i64 %payload46), !dbg !52
+  %rp_elem_te = alloca i64, align 8, !dbg !52
+  store i64 %call47, ptr %rp_elem_te, align 8, !dbg !52
+    #dbg_declare(ptr %rp_elem_te, !15, !DIExpression(), !53)
+  %call48 = call i64 @RawPtrTypeExpr.__field_get_mutable(i64 %payload46), !dbg !54
+  %rp_mut = alloca i64, align 8, !dbg !54
+  store i64 %call48, ptr %rp_mut, align 8, !dbg !54
+    #dbg_declare(ptr %rp_mut, !16, !DIExpression(), !55)
+  %self49 = load i64, ptr %self, align 8, !dbg !56, !tbaa !26
+  %call50 = call i64 @Checker.resolve_type(i64 %self49, i64 %call47), !dbg !56
+  %rp_elem = alloca i64, align 8, !dbg !56
+  store i64 %call50, ptr %rp_elem, align 8, !dbg !56
+    #dbg_declare(ptr %rp_elem, !17, !DIExpression(), !57)
+  %struct51 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !58
+  %field52 = getelementptr inbounds nuw { i64, i64 }, ptr %struct51, i32 0, i32 0, !dbg !58
+  store i64 %call48, ptr %field52, align 8, !dbg !58
+  %field53 = getelementptr inbounds nuw { i64, i64 }, ptr %struct51, i32 0, i32 1, !dbg !58
+  store i64 %call50, ptr %field53, align 8, !dbg !58
+  %struct.i6454 = ptrtoint ptr %struct51 to i64, !dbg !58
+  %shl55 = shl i64 %struct.i6454, 8, !dbg !58
+  %enum56 = or i64 %shl55, 2, !dbg !58
+  ret i64 %enum56, !dbg !58
 
-match.next70:                                     ; preds = %match.next44
-  %ctor.ptr89 = call ptr @TypeExpr.Slice(), !dbg !54
-  %ctag.ptr90 = getelementptr inbounds nuw %TypeExpr, ptr %ctor.ptr89, i32 0, i32 0, !dbg !54
-  %ctag.i891 = load i8, ptr %ctag.ptr90, align 1, !dbg !54
-  %ctag92 = zext i8 %ctag.i891 to i64, !dbg !54
-  %match.cmp93 = icmp eq i64 %tag, %ctag92, !dbg !54
-  br i1 %match.cmp93, label %match.arm88, label %match.next94, !dbg !54
+match.next45:                                     ; preds = %match.next28
+  %match.cmp58 = icmp eq i64 %tag, 4, !dbg !58
+  br i1 %match.cmp58, label %match.arm57, label %match.next59, !dbg !58
 
-match.arm88:                                      ; preds = %match.next70
-  %subj.ptr295 = inttoptr i64 %v.i64 to ptr, !dbg !54
-  %pay.ptr96 = getelementptr inbounds nuw %TypeExpr, ptr %subj.ptr295, i32 0, i32 1, !dbg !54
-  %payload97 = load i64, ptr %pay.ptr96, align 8, !dbg !54
-  %self98 = load i64, ptr %self, align 8, !dbg !55
-  %xm.ptr99 = inttoptr i64 %payload97 to ptr, !dbg !55
-  %fget100 = call i64 @SliceTypeExpr.__field_get_elem(ptr %xm.ptr99), !dbg !55
-  %a.ptr101 = inttoptr i64 %self98 to ptr, !dbg !55
-  %a.ptr102 = inttoptr i64 %fget100 to ptr, !dbg !55
-  %call103 = call ptr @Checker.resolve_type(ptr %a.ptr101, ptr %a.ptr102), !dbg !55
-  %r.nat104 = ptrtoint ptr %call103 to i64, !dbg !55
-  %elem105 = alloca i64, align 8, !dbg !55
-  store i64 %r.nat104, ptr %elem105, align 8, !dbg !55
-    #dbg_declare(ptr %elem105, !18, !DIExpression(), !56)
-  %struct106 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64 }, ptr null, i32 1) to i32)), !dbg !57
-  %field107 = getelementptr inbounds nuw { i64 }, ptr %struct106, i32 0, i32 0, !dbg !57
-  store i64 %r.nat104, ptr %field107, align 8, !dbg !57
-  %struct.i64108 = ptrtoint ptr %struct106 to i64, !dbg !57
-  %enum.ptr109 = call ptr @Type.Slice(i64 %struct.i64108), !dbg !57
-  %enum.i64110 = ptrtoint ptr %enum.ptr109 to i64, !dbg !57
-  %ret.ptr111 = inttoptr i64 %enum.i64110 to ptr, !dbg !57
-  ret ptr %ret.ptr111, !dbg !57
+match.arm57:                                      ; preds = %match.next45
+  %payload60 = ashr i64 %te1, 8, !dbg !58
+  %self61 = load i64, ptr %self, align 8, !dbg !59, !tbaa !26
+  %s.ptr62 = inttoptr i64 %payload60 to ptr, !dbg !59
+  %field63 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr62, i32 0, i32 2, !dbg !59
+  %elem64 = load i64, ptr %field63, align 8, !dbg !59
+  %call65 = call i64 @Checker.resolve_type(i64 %self61, i64 %elem64), !dbg !59
+  %elem66 = alloca i64, align 8, !dbg !59
+  store i64 %call65, ptr %elem66, align 8, !dbg !59
+    #dbg_declare(ptr %elem66, !18, !DIExpression(), !60)
+  %struct67 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64 }, ptr null, i32 1) to i32)), !dbg !61
+  %field68 = getelementptr inbounds nuw { i64 }, ptr %struct67, i32 0, i32 0, !dbg !61
+  store i64 %call65, ptr %field68, align 8, !dbg !61
+  %struct.i6469 = ptrtoint ptr %struct67 to i64, !dbg !61
+  %shl70 = shl i64 %struct.i6469, 8, !dbg !61
+  %enum71 = or i64 %shl70, 3, !dbg !61
+  ret i64 %enum71, !dbg !61
 
-match.next94:                                     ; preds = %match.next70
-  %ctor.ptr113 = call ptr @TypeExpr.Array(), !dbg !57
-  %ctag.ptr114 = getelementptr inbounds nuw %TypeExpr, ptr %ctor.ptr113, i32 0, i32 0, !dbg !57
-  %ctag.i8115 = load i8, ptr %ctag.ptr114, align 1, !dbg !57
-  %ctag116 = zext i8 %ctag.i8115 to i64, !dbg !57
-  %match.cmp117 = icmp eq i64 %tag, %ctag116, !dbg !57
-  br i1 %match.cmp117, label %match.arm112, label %match.next118, !dbg !57
+match.next59:                                     ; preds = %match.next45
+  %match.cmp73 = icmp eq i64 %tag, 5, !dbg !61
+  br i1 %match.cmp73, label %match.arm72, label %match.next74, !dbg !61
 
-match.arm112:                                     ; preds = %match.next94
-  %subj.ptr2119 = inttoptr i64 %v.i64 to ptr, !dbg !57
-  %pay.ptr120 = getelementptr inbounds nuw %TypeExpr, ptr %subj.ptr2119, i32 0, i32 1, !dbg !57
-  %payload121 = load i64, ptr %pay.ptr120, align 8, !dbg !57
-  %self122 = load i64, ptr %self, align 8, !dbg !58
-  %xm.ptr123 = inttoptr i64 %payload121 to ptr, !dbg !58
-  %fget124 = call i64 @ArrayTypeExpr.__field_get_elem(ptr %xm.ptr123), !dbg !58
-  %a.ptr125 = inttoptr i64 %self122 to ptr, !dbg !58
-  %a.ptr126 = inttoptr i64 %fget124 to ptr, !dbg !58
-  %call127 = call ptr @Checker.resolve_type(ptr %a.ptr125, ptr %a.ptr126), !dbg !58
-  %r.nat128 = ptrtoint ptr %call127 to i64, !dbg !58
-  %elem129 = alloca i64, align 8, !dbg !58
-  store i64 %r.nat128, ptr %elem129, align 8, !dbg !58
-    #dbg_declare(ptr %elem129, !19, !DIExpression(), !59)
-  %struct130 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !60
-  %field131 = getelementptr inbounds nuw { i64, i64 }, ptr %struct130, i32 0, i32 0, !dbg !60
-  store i64 0, ptr %field131, align 8, !dbg !60
-  %field132 = getelementptr inbounds nuw { i64, i64 }, ptr %struct130, i32 0, i32 1, !dbg !60
-  store i64 %r.nat128, ptr %field132, align 8, !dbg !60
-  %struct.i64133 = ptrtoint ptr %struct130 to i64, !dbg !60
-  %enum.ptr134 = call ptr @Type.Array(i64 %struct.i64133), !dbg !60
-  %enum.i64135 = ptrtoint ptr %enum.ptr134 to i64, !dbg !60
-  %ret.ptr136 = inttoptr i64 %enum.i64135 to ptr, !dbg !60
-  ret ptr %ret.ptr136, !dbg !60
+match.arm72:                                      ; preds = %match.next59
+  %payload75 = ashr i64 %te1, 8, !dbg !61
+  %self76 = load i64, ptr %self, align 8, !dbg !62, !tbaa !26
+  %s.ptr77 = inttoptr i64 %payload75 to ptr, !dbg !62
+  %field78 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr77, i32 0, i32 2, !dbg !62
+  %elem79 = load i64, ptr %field78, align 8, !dbg !62
+  %call80 = call i64 @Checker.resolve_type(i64 %self76, i64 %elem79), !dbg !62
+  %elem81 = alloca i64, align 8, !dbg !62
+  store i64 %call80, ptr %elem81, align 8, !dbg !62
+    #dbg_declare(ptr %elem81, !19, !DIExpression(), !63)
+  %struct82 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !64
+  %field83 = getelementptr inbounds nuw { i64, i64 }, ptr %struct82, i32 0, i32 0, !dbg !64
+  store i64 0, ptr %field83, align 8, !dbg !64
+  %field84 = getelementptr inbounds nuw { i64, i64 }, ptr %struct82, i32 0, i32 1, !dbg !64
+  store i64 %call80, ptr %field84, align 8, !dbg !64
+  %struct.i6485 = ptrtoint ptr %struct82 to i64, !dbg !64
+  %shl86 = shl i64 %struct.i6485, 8, !dbg !64
+  %enum87 = or i64 %shl86, 4, !dbg !64
+  ret i64 %enum87, !dbg !64
 
-match.next118:                                    ; preds = %match.next94
-  %ctor.ptr138 = call ptr @TypeExpr.Func(), !dbg !60
-  %ctag.ptr139 = getelementptr inbounds nuw %TypeExpr, ptr %ctor.ptr138, i32 0, i32 0, !dbg !60
-  %ctag.i8140 = load i8, ptr %ctag.ptr139, align 1, !dbg !60
-  %ctag141 = zext i8 %ctag.i8140 to i64, !dbg !60
-  %match.cmp142 = icmp eq i64 %tag, %ctag141, !dbg !60
-  br i1 %match.cmp142, label %match.arm137, label %match.next143, !dbg !60
+match.next74:                                     ; preds = %match.next59
+  %match.cmp89 = icmp eq i64 %tag, 6, !dbg !64
+  br i1 %match.cmp89, label %match.arm88, label %match.next90, !dbg !64
 
-match.arm137:                                     ; preds = %match.next118
-  %subj.ptr2144 = inttoptr i64 %v.i64 to ptr, !dbg !60
-  %pay.ptr145 = getelementptr inbounds nuw %TypeExpr, ptr %subj.ptr2144, i32 0, i32 1, !dbg !60
-  %payload146 = load i64, ptr %pay.ptr145, align 8, !dbg !60
-  %params = alloca i64, align 8, !dbg !61
-  %call147 = call i64 @List.new(), !dbg !61
-  store i64 %call147, ptr %params, align 8, !dbg !61
-    #dbg_declare(ptr %params, !20, !DIExpression(), !62)
-  %call148 = call i64 @FuncTypeExpr.__field_get_params(i64 %payload146), !dbg !63
-  %fp_list = alloca i64, align 8, !dbg !63
-  store i64 %call148, ptr %fp_list, align 8, !dbg !63
-    #dbg_declare(ptr %fp_list, !21, !DIExpression(), !64)
-  %call149 = call i64 @List.len(i64 %call148), !dbg !65
-  %fp_count = alloca i64, align 8, !dbg !65
-  store i64 %call149, ptr %fp_count, align 8, !dbg !65
-    #dbg_declare(ptr %fp_count, !22, !DIExpression(), !66)
-  %fpi = alloca i64, align 8, !dbg !67
-  store i64 0, ptr %fpi, align 8, !dbg !67
-    #dbg_declare(ptr %fpi, !23, !DIExpression(), !68)
-  br label %while.cond150, !dbg !69
+match.arm88:                                      ; preds = %match.next74
+  %payload91 = ashr i64 %te1, 8, !dbg !64
+  %params = alloca i64, align 8, !dbg !65
+  %call92 = call i64 @List.new(), !dbg !65
+  store i64 %call92, ptr %params, align 8, !dbg !65, !tbaa !26
+    #dbg_declare(ptr %params, !20, !DIExpression(), !66)
+  %call93 = call i64 @FuncTypeExpr.__field_get_params(i64 %payload91), !dbg !67
+  %fp_list = alloca i64, align 8, !dbg !67
+  store i64 %call93, ptr %fp_list, align 8, !dbg !67
+    #dbg_declare(ptr %fp_list, !21, !DIExpression(), !68)
+  %call94 = call i64 @List.len(i64 %call93), !dbg !69
+  %fp_count = alloca i64, align 8, !dbg !69
+  store i64 %call94, ptr %fp_count, align 8, !dbg !69
+    #dbg_declare(ptr %fp_count, !22, !DIExpression(), !70)
+  %fpi = alloca i64, align 8, !dbg !71
+  store i64 0, ptr %fpi, align 8, !dbg !71, !tbaa !26
+    #dbg_declare(ptr %fpi, !23, !DIExpression(), !72)
+  br label %while.cond95, !dbg !73
 
-match.next143:                                    ; preds = %match.next118
-  %ctor.ptr189 = call ptr @TypeExpr.Infer(), !dbg !70
-  %ctag.ptr190 = getelementptr inbounds nuw %TypeExpr, ptr %ctor.ptr189, i32 0, i32 0, !dbg !70
-  %ctag.i8191 = load i8, ptr %ctag.ptr190, align 1, !dbg !70
-  %ctag192 = zext i8 %ctag.i8191 to i64, !dbg !70
-  %match.cmp193 = icmp eq i64 %tag, %ctag192, !dbg !70
-  br i1 %match.cmp193, label %match.arm188, label %match.end, !dbg !70
+match.next90:                                     ; preds = %match.next74
+  %match.cmp128 = icmp eq i64 %tag, 7, !dbg !74
+  br i1 %match.cmp128, label %match.arm127, label %match.end, !dbg !74
 
-while.cond150:                                    ; preds = %while.body151, %match.arm137
-  %fpi153 = load i64, ptr %fpi, align 8, !dbg !69
-  %lt154 = icmp slt i64 %fpi153, %call149, !dbg !69
-  %lt.i64155 = zext i1 %lt154 to i64, !dbg !69
-  %cond156 = trunc i64 %lt.i64155 to i1, !dbg !69
-  br i1 %cond156, label %while.body151, label %while.end152, !dbg !69
+while.cond95:                                     ; preds = %while.body96, %match.arm88
+  %fpi98 = load i64, ptr %fpi, align 8, !dbg !73, !tbaa !26
+  %lt99 = icmp slt i64 %fpi98, %call94, !dbg !73
+  %lt.i64100 = zext i1 %lt99 to i64, !dbg !73
+  %cond101 = trunc i64 %lt.i64100 to i1, !dbg !73
+  br i1 %cond101, label %while.body96, label %while.end97, !dbg !73
 
-while.body151:                                    ; preds = %while.cond150
-  %fpi157 = load i64, ptr %fpi, align 8, !dbg !71
-  %idx158 = call i64 @List.__index(i64 %call148, i64 %fpi157), !dbg !71
-  %p = alloca i64, align 8, !dbg !71
-  store i64 %idx158, ptr %p, align 8, !dbg !71
-    #dbg_declare(ptr %p, !24, !DIExpression(), !72)
-  %params159 = load i64, ptr %params, align 8, !dbg !71
-  %self160 = load i64, ptr %self, align 8, !dbg !71
-  %a.ptr161 = inttoptr i64 %self160 to ptr, !dbg !71
-  %a.ptr162 = inttoptr i64 %idx158 to ptr, !dbg !71
-  %call163 = call ptr @Checker.resolve_type(ptr %a.ptr161, ptr %a.ptr162), !dbg !71
-  %r.nat164 = ptrtoint ptr %call163 to i64, !dbg !71
-  %call165 = call i64 @List.push(i64 %params159, i64 %r.nat164), !dbg !71
-  %fpi166 = load i64, ptr %fpi, align 8, !dbg !73
-  %add167 = add i64 %fpi166, 1, !dbg !73
-  store i64 %add167, ptr %fpi, align 8, !dbg !73
-  br label %while.cond150, !dbg !73
+while.body96:                                     ; preds = %while.cond95
+  %fpi102 = load i64, ptr %fpi, align 8, !dbg !75, !tbaa !26
+  %idx103 = call i64 @List.__index(i64 %call93, i64 %fpi102), !dbg !75
+  %p = alloca i64, align 8, !dbg !75
+  store i64 %idx103, ptr %p, align 8, !dbg !75
+    #dbg_declare(ptr %p, !24, !DIExpression(), !76)
+  %params104 = load i64, ptr %params, align 8, !dbg !75, !tbaa !26
+  %self105 = load i64, ptr %self, align 8, !dbg !75, !tbaa !26
+  %call106 = call i64 @Checker.resolve_type(i64 %self105, i64 %idx103), !dbg !75
+  %call107 = call i64 @List.push(i64 %params104, i64 %call106), !dbg !75
+  %fpi108 = load i64, ptr %fpi, align 8, !dbg !77, !tbaa !26
+  %add109 = add i64 %fpi108, 1, !dbg !77
+  store i64 %add109, ptr %fpi, align 8, !dbg !77, !tbaa !26
+  br label %while.cond95, !dbg !77
 
-while.end152:                                     ; preds = %while.cond150
-  %self168 = load i64, ptr %self, align 8, !dbg !74
-  %xm.ptr169 = inttoptr i64 %payload146 to ptr, !dbg !74
-  %fget170 = call i64 @FuncTypeExpr.__field_get_ret(ptr %xm.ptr169), !dbg !74
-  %a.ptr171 = inttoptr i64 %self168 to ptr, !dbg !74
-  %a.ptr172 = inttoptr i64 %fget170 to ptr, !dbg !74
-  %call173 = call ptr @Checker.resolve_type(ptr %a.ptr171, ptr %a.ptr172), !dbg !74
-  %r.nat174 = ptrtoint ptr %call173 to i64, !dbg !74
-  %ret = alloca i64, align 8, !dbg !74
-  store i64 %r.nat174, ptr %ret, align 8, !dbg !74
-    #dbg_declare(ptr %ret, !25, !DIExpression(), !75)
-  %struct175 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !70
-  %field176 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct175, i32 0, i32 0, !dbg !70
-  store i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64), ptr %field176, align 8, !dbg !70
-  %params177 = load i64, ptr %params, align 8, !dbg !70
-  %field178 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct175, i32 0, i32 1, !dbg !70
-  store i64 %params177, ptr %field178, align 8, !dbg !70
-  %field179 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct175, i32 0, i32 2, !dbg !70
-  store i64 %r.nat174, ptr %field179, align 8, !dbg !70
-  %call180 = call i64 @List.new(), !dbg !70
-  %field181 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct175, i32 0, i32 3, !dbg !70
-  store i64 %call180, ptr %field181, align 8, !dbg !70
-  %call182 = call i64 @List.new(), !dbg !70
-  %field183 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct175, i32 0, i32 4, !dbg !70
-  store i64 %call182, ptr %field183, align 8, !dbg !70
-  %struct.i64184 = ptrtoint ptr %struct175 to i64, !dbg !70
-  %enum.ptr185 = call ptr @Type.Func(i64 %struct.i64184), !dbg !70
-  %enum.i64186 = ptrtoint ptr %enum.ptr185 to i64, !dbg !70
-  %ret.ptr187 = inttoptr i64 %enum.i64186 to ptr, !dbg !70
-  ret ptr %ret.ptr187, !dbg !70
+while.end97:                                      ; preds = %while.cond95
+  %self110 = load i64, ptr %self, align 8, !dbg !78, !tbaa !26
+  %s.ptr111 = inttoptr i64 %payload91 to ptr, !dbg !78
+  %field112 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr111, i32 0, i32 2, !dbg !78
+  %ret = load i64, ptr %field112, align 8, !dbg !78
+  %call113 = call i64 @Checker.resolve_type(i64 %self110, i64 %ret), !dbg !78
+  %ret114 = alloca i64, align 8, !dbg !78
+  store i64 %call113, ptr %ret114, align 8, !dbg !78
+    #dbg_declare(ptr %ret114, !25, !DIExpression(), !79)
+  %struct115 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !74
+  %field116 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct115, i32 0, i32 0, !dbg !74
+  store i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64), ptr %field116, align 8, !dbg !74
+  %params117 = load i64, ptr %params, align 8, !dbg !74, !tbaa !26
+  %field118 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct115, i32 0, i32 1, !dbg !74
+  store i64 %params117, ptr %field118, align 8, !dbg !74
+  %field119 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct115, i32 0, i32 2, !dbg !74
+  store i64 %call113, ptr %field119, align 8, !dbg !74
+  %call120 = call i64 @List.new(), !dbg !74
+  %field121 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct115, i32 0, i32 3, !dbg !74
+  store i64 %call120, ptr %field121, align 8, !dbg !74
+  %call122 = call i64 @List.new(), !dbg !74
+  %field123 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct115, i32 0, i32 4, !dbg !74
+  store i64 %call122, ptr %field123, align 8, !dbg !74
+  %struct.i64124 = ptrtoint ptr %struct115 to i64, !dbg !74
+  %shl125 = shl i64 %struct.i64124, 8, !dbg !74
+  %enum126 = or i64 %shl125, 7, !dbg !74
+  ret i64 %enum126, !dbg !74
 
-match.arm188:                                     ; preds = %match.next143
-  %call194 = call i64 @mk_void(), !dbg !26
-  %ret.ptr195 = inttoptr i64 %call194 to ptr, !dbg !26
-  ret ptr %ret.ptr195, !dbg !26
+match.arm127:                                     ; preds = %match.next90
+  %call129 = call i64 @mk_void(), !dbg !30
+  ret i64 %call129, !dbg !30
 }
 
-declare ptr @TypeExpr.Named(i64)
-
-define i64 @Checker.resolve_builtin_or_named(ptr %0, ptr %1, i64 %2) !dbg !76 {
+define i64 @Checker.resolve_builtin_or_named(i64 %0, i64 %1, i64 %2) !dbg !80 {
 entry:
-  %self = alloca ptr, align 8, !dbg !80
-  store ptr %0, ptr %self, align 8, !dbg !80
-  %name = alloca ptr, align 8, !dbg !80
-  store ptr %1, ptr %name, align 8, !dbg !80
-  %pos = alloca i64, align 8, !dbg !80
-  store i64 %2, ptr %pos, align 8, !dbg !80
-  %name1 = load ptr, ptr %name, align 8, !dbg !80
-  %v.i64 = ptrtoint ptr %name1 to i64, !dbg !80
-  %streq = call i64 @str_eq(i64 %v.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.10, i32 0, i32 1) to i64)), !dbg !80
-  %cond = trunc i64 %streq to i1, !dbg !80
-  br i1 %cond, label %then, label %else, !dbg !80
+  %self = alloca i64, align 8, !dbg !84
+  store i64 %0, ptr %self, align 8, !dbg !84
+  %name = alloca i64, align 8, !dbg !84
+  store i64 %1, ptr %name, align 8, !dbg !84
+  %pos = alloca i64, align 8, !dbg !84
+  store i64 %2, ptr %pos, align 8, !dbg !84
+  %name1 = load i64, ptr %name, align 8, !dbg !84, !tbaa !26
+  %streq = call i64 @str_eq(i64 %name1, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.10, i32 0, i32 1) to i64)), !dbg !84
+  %cond = trunc i64 %streq to i1, !dbg !84
+  br i1 %cond, label %then, label %else, !dbg !84
 
 then:                                             ; preds = %entry
-  %call = call i64 @mk_i8(), !dbg !85
-  ret i64 %call, !dbg !85
+  %call = call i64 @mk_i8(), !dbg !89
+  ret i64 %call, !dbg !89
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !85
+  br label %merge, !dbg !89
 
 merge:                                            ; preds = %else
-  %name2 = load ptr, ptr %name, align 8, !dbg !85
-  %v.i643 = ptrtoint ptr %name2 to i64, !dbg !85
-  %streq4 = call i64 @str_eq(i64 %v.i643, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.11, i32 0, i32 1) to i64)), !dbg !85
-  %cond5 = trunc i64 %streq4 to i1, !dbg !85
-  br i1 %cond5, label %then6, label %else7, !dbg !85
+  %name2 = load i64, ptr %name, align 8, !dbg !89, !tbaa !26
+  %streq3 = call i64 @str_eq(i64 %name2, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.11, i32 0, i32 1) to i64)), !dbg !89
+  %cond4 = trunc i64 %streq3 to i1, !dbg !89
+  br i1 %cond4, label %then5, label %else6, !dbg !89
 
-then6:                                            ; preds = %merge
-  %call9 = call i64 @mk_i16(), !dbg !86
-  ret i64 %call9, !dbg !86
+then5:                                            ; preds = %merge
+  %call8 = call i64 @mk_i16(), !dbg !90
+  ret i64 %call8, !dbg !90
 
-else7:                                            ; preds = %merge
-  br label %merge8, !dbg !86
+else6:                                            ; preds = %merge
+  br label %merge7, !dbg !90
 
-merge8:                                           ; preds = %else7
-  %name10 = load ptr, ptr %name, align 8, !dbg !86
-  %v.i6411 = ptrtoint ptr %name10 to i64, !dbg !86
-  %streq12 = call i64 @str_eq(i64 %v.i6411, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.12, i32 0, i32 1) to i64)), !dbg !86
-  %cond13 = trunc i64 %streq12 to i1, !dbg !86
-  br i1 %cond13, label %then14, label %else15, !dbg !86
+merge7:                                           ; preds = %else6
+  %name9 = load i64, ptr %name, align 8, !dbg !90, !tbaa !26
+  %streq10 = call i64 @str_eq(i64 %name9, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.12, i32 0, i32 1) to i64)), !dbg !90
+  %cond11 = trunc i64 %streq10 to i1, !dbg !90
+  br i1 %cond11, label %then12, label %else13, !dbg !90
 
-then14:                                           ; preds = %merge8
-  %call17 = call i64 @mk_i32(), !dbg !87
-  ret i64 %call17, !dbg !87
+then12:                                           ; preds = %merge7
+  %call15 = call i64 @mk_i32(), !dbg !91
+  ret i64 %call15, !dbg !91
 
-else15:                                           ; preds = %merge8
-  br label %merge16, !dbg !87
+else13:                                           ; preds = %merge7
+  br label %merge14, !dbg !91
 
-merge16:                                          ; preds = %else15
-  %name18 = load ptr, ptr %name, align 8, !dbg !87
-  %v.i6419 = ptrtoint ptr %name18 to i64, !dbg !87
-  %streq20 = call i64 @str_eq(i64 %v.i6419, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.13, i32 0, i32 1) to i64)), !dbg !87
-  %cond21 = trunc i64 %streq20 to i1, !dbg !87
-  br i1 %cond21, label %then22, label %else23, !dbg !87
+merge14:                                          ; preds = %else13
+  %name16 = load i64, ptr %name, align 8, !dbg !91, !tbaa !26
+  %streq17 = call i64 @str_eq(i64 %name16, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.13, i32 0, i32 1) to i64)), !dbg !91
+  %cond18 = trunc i64 %streq17 to i1, !dbg !91
+  br i1 %cond18, label %then19, label %else20, !dbg !91
 
-then22:                                           ; preds = %merge16
-  %call25 = call i64 @mk_i64(), !dbg !88
-  ret i64 %call25, !dbg !88
+then19:                                           ; preds = %merge14
+  %call22 = call i64 @mk_i64(), !dbg !92
+  ret i64 %call22, !dbg !92
 
-else23:                                           ; preds = %merge16
-  br label %merge24, !dbg !88
+else20:                                           ; preds = %merge14
+  br label %merge21, !dbg !92
 
-merge24:                                          ; preds = %else23
-  %name26 = load ptr, ptr %name, align 8, !dbg !88
-  %v.i6427 = ptrtoint ptr %name26 to i64, !dbg !88
-  %streq28 = call i64 @str_eq(i64 %v.i6427, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.14, i32 0, i32 1) to i64)), !dbg !88
-  %cond29 = trunc i64 %streq28 to i1, !dbg !88
-  br i1 %cond29, label %then30, label %else31, !dbg !88
+merge21:                                          ; preds = %else20
+  %name23 = load i64, ptr %name, align 8, !dbg !92, !tbaa !26
+  %streq24 = call i64 @str_eq(i64 %name23, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.14, i32 0, i32 1) to i64)), !dbg !92
+  %cond25 = trunc i64 %streq24 to i1, !dbg !92
+  br i1 %cond25, label %then26, label %else27, !dbg !92
 
-then30:                                           ; preds = %merge24
-  %call33 = call i64 @mk_u8(), !dbg !89
-  ret i64 %call33, !dbg !89
+then26:                                           ; preds = %merge21
+  %call29 = call i64 @mk_u8(), !dbg !93
+  ret i64 %call29, !dbg !93
 
-else31:                                           ; preds = %merge24
-  br label %merge32, !dbg !89
+else27:                                           ; preds = %merge21
+  br label %merge28, !dbg !93
 
-merge32:                                          ; preds = %else31
-  %name34 = load ptr, ptr %name, align 8, !dbg !89
-  %v.i6435 = ptrtoint ptr %name34 to i64, !dbg !89
-  %streq36 = call i64 @str_eq(i64 %v.i6435, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.15, i32 0, i32 1) to i64)), !dbg !89
-  %cond37 = trunc i64 %streq36 to i1, !dbg !89
-  br i1 %cond37, label %then38, label %else39, !dbg !89
+merge28:                                          ; preds = %else27
+  %name30 = load i64, ptr %name, align 8, !dbg !93, !tbaa !26
+  %streq31 = call i64 @str_eq(i64 %name30, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.15, i32 0, i32 1) to i64)), !dbg !93
+  %cond32 = trunc i64 %streq31 to i1, !dbg !93
+  br i1 %cond32, label %then33, label %else34, !dbg !93
 
-then38:                                           ; preds = %merge32
-  %call41 = call i64 @mk_u16(), !dbg !90
-  ret i64 %call41, !dbg !90
+then33:                                           ; preds = %merge28
+  %call36 = call i64 @mk_u16(), !dbg !94
+  ret i64 %call36, !dbg !94
 
-else39:                                           ; preds = %merge32
-  br label %merge40, !dbg !90
+else34:                                           ; preds = %merge28
+  br label %merge35, !dbg !94
 
-merge40:                                          ; preds = %else39
-  %name42 = load ptr, ptr %name, align 8, !dbg !90
-  %v.i6443 = ptrtoint ptr %name42 to i64, !dbg !90
-  %streq44 = call i64 @str_eq(i64 %v.i6443, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.16, i32 0, i32 1) to i64)), !dbg !90
-  %cond45 = trunc i64 %streq44 to i1, !dbg !90
-  br i1 %cond45, label %then46, label %else47, !dbg !90
+merge35:                                          ; preds = %else34
+  %name37 = load i64, ptr %name, align 8, !dbg !94, !tbaa !26
+  %streq38 = call i64 @str_eq(i64 %name37, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.16, i32 0, i32 1) to i64)), !dbg !94
+  %cond39 = trunc i64 %streq38 to i1, !dbg !94
+  br i1 %cond39, label %then40, label %else41, !dbg !94
 
-then46:                                           ; preds = %merge40
-  %call49 = call i64 @mk_u32(), !dbg !91
-  ret i64 %call49, !dbg !91
+then40:                                           ; preds = %merge35
+  %call43 = call i64 @mk_u32(), !dbg !95
+  ret i64 %call43, !dbg !95
 
-else47:                                           ; preds = %merge40
-  br label %merge48, !dbg !91
+else41:                                           ; preds = %merge35
+  br label %merge42, !dbg !95
 
-merge48:                                          ; preds = %else47
-  %name50 = load ptr, ptr %name, align 8, !dbg !91
-  %v.i6451 = ptrtoint ptr %name50 to i64, !dbg !91
-  %streq52 = call i64 @str_eq(i64 %v.i6451, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.17, i32 0, i32 1) to i64)), !dbg !91
-  %cond53 = trunc i64 %streq52 to i1, !dbg !91
-  br i1 %cond53, label %then54, label %else55, !dbg !91
+merge42:                                          ; preds = %else41
+  %name44 = load i64, ptr %name, align 8, !dbg !95, !tbaa !26
+  %streq45 = call i64 @str_eq(i64 %name44, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.17, i32 0, i32 1) to i64)), !dbg !95
+  %cond46 = trunc i64 %streq45 to i1, !dbg !95
+  br i1 %cond46, label %then47, label %else48, !dbg !95
 
-then54:                                           ; preds = %merge48
-  %call57 = call i64 @mk_u64(), !dbg !92
-  ret i64 %call57, !dbg !92
+then47:                                           ; preds = %merge42
+  %call50 = call i64 @mk_u64(), !dbg !96
+  ret i64 %call50, !dbg !96
 
-else55:                                           ; preds = %merge48
-  br label %merge56, !dbg !92
+else48:                                           ; preds = %merge42
+  br label %merge49, !dbg !96
+
+merge49:                                          ; preds = %else48
+  %name51 = load i64, ptr %name, align 8, !dbg !96, !tbaa !26
+  %streq52 = call i64 @str_eq(i64 %name51, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.18, i32 0, i32 1) to i64)), !dbg !96
+  %cond53 = trunc i64 %streq52 to i1, !dbg !96
+  br i1 %cond53, label %then54, label %else55, !dbg !96
+
+then54:                                           ; preds = %merge49
+  %call57 = call i64 @mk_f32(), !dbg !97
+  ret i64 %call57, !dbg !97
+
+else55:                                           ; preds = %merge49
+  br label %merge56, !dbg !97
 
 merge56:                                          ; preds = %else55
-  %name58 = load ptr, ptr %name, align 8, !dbg !92
-  %v.i6459 = ptrtoint ptr %name58 to i64, !dbg !92
-  %streq60 = call i64 @str_eq(i64 %v.i6459, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.18, i32 0, i32 1) to i64)), !dbg !92
-  %cond61 = trunc i64 %streq60 to i1, !dbg !92
-  br i1 %cond61, label %then62, label %else63, !dbg !92
+  %name58 = load i64, ptr %name, align 8, !dbg !97, !tbaa !26
+  %streq59 = call i64 @str_eq(i64 %name58, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.19, i32 0, i32 1) to i64)), !dbg !97
+  %cond60 = trunc i64 %streq59 to i1, !dbg !97
+  br i1 %cond60, label %then61, label %else62, !dbg !97
 
-then62:                                           ; preds = %merge56
-  %call65 = call i64 @mk_f32(), !dbg !93
-  ret i64 %call65, !dbg !93
+then61:                                           ; preds = %merge56
+  %call64 = call i64 @mk_f64(), !dbg !98
+  ret i64 %call64, !dbg !98
 
-else63:                                           ; preds = %merge56
-  br label %merge64, !dbg !93
+else62:                                           ; preds = %merge56
+  br label %merge63, !dbg !98
 
-merge64:                                          ; preds = %else63
-  %name66 = load ptr, ptr %name, align 8, !dbg !93
-  %v.i6467 = ptrtoint ptr %name66 to i64, !dbg !93
-  %streq68 = call i64 @str_eq(i64 %v.i6467, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.19, i32 0, i32 1) to i64)), !dbg !93
-  %cond69 = trunc i64 %streq68 to i1, !dbg !93
-  br i1 %cond69, label %then70, label %else71, !dbg !93
+merge63:                                          ; preds = %else62
+  %name65 = load i64, ptr %name, align 8, !dbg !98, !tbaa !26
+  %streq66 = call i64 @str_eq(i64 %name65, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.20, i32 0, i32 1) to i64)), !dbg !98
+  %cond67 = trunc i64 %streq66 to i1, !dbg !98
+  br i1 %cond67, label %then68, label %else69, !dbg !98
 
-then70:                                           ; preds = %merge64
-  %call73 = call i64 @mk_f64(), !dbg !94
-  ret i64 %call73, !dbg !94
+then68:                                           ; preds = %merge63
+  %call71 = call i64 @mk_bool(), !dbg !99
+  ret i64 %call71, !dbg !99
 
-else71:                                           ; preds = %merge64
-  br label %merge72, !dbg !94
+else69:                                           ; preds = %merge63
+  br label %merge70, !dbg !99
 
-merge72:                                          ; preds = %else71
-  %name74 = load ptr, ptr %name, align 8, !dbg !94
-  %v.i6475 = ptrtoint ptr %name74 to i64, !dbg !94
-  %streq76 = call i64 @str_eq(i64 %v.i6475, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.20, i32 0, i32 1) to i64)), !dbg !94
-  %cond77 = trunc i64 %streq76 to i1, !dbg !94
-  br i1 %cond77, label %then78, label %else79, !dbg !94
+merge70:                                          ; preds = %else69
+  %name72 = load i64, ptr %name, align 8, !dbg !99, !tbaa !26
+  %streq73 = call i64 @str_eq(i64 %name72, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.21, i32 0, i32 1) to i64)), !dbg !99
+  %cond74 = trunc i64 %streq73 to i1, !dbg !99
+  br i1 %cond74, label %then75, label %else76, !dbg !99
 
-then78:                                           ; preds = %merge72
-  %call81 = call i64 @mk_bool(), !dbg !95
-  ret i64 %call81, !dbg !95
+then75:                                           ; preds = %merge70
+  %call78 = call i64 @mk_string(), !dbg !100
+  ret i64 %call78, !dbg !100
 
-else79:                                           ; preds = %merge72
-  br label %merge80, !dbg !95
+else76:                                           ; preds = %merge70
+  br label %merge77, !dbg !100
 
-merge80:                                          ; preds = %else79
-  %name82 = load ptr, ptr %name, align 8, !dbg !95
-  %v.i6483 = ptrtoint ptr %name82 to i64, !dbg !95
-  %streq84 = call i64 @str_eq(i64 %v.i6483, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.21, i32 0, i32 1) to i64)), !dbg !95
-  %cond85 = trunc i64 %streq84 to i1, !dbg !95
-  br i1 %cond85, label %then86, label %else87, !dbg !95
+merge77:                                          ; preds = %else76
+  %name79 = load i64, ptr %name, align 8, !dbg !100, !tbaa !26
+  %streq80 = call i64 @str_eq(i64 %name79, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.22, i32 0, i32 1) to i64)), !dbg !100
+  %cond81 = trunc i64 %streq80 to i1, !dbg !100
+  br i1 %cond81, label %then82, label %else83, !dbg !100
 
-then86:                                           ; preds = %merge80
-  %call89 = call i64 @mk_string(), !dbg !96
-  ret i64 %call89, !dbg !96
+then82:                                           ; preds = %merge77
+  %call85 = call i64 @mk_byte(), !dbg !101
+  ret i64 %call85, !dbg !101
 
-else87:                                           ; preds = %merge80
-  br label %merge88, !dbg !96
+else83:                                           ; preds = %merge77
+  br label %merge84, !dbg !101
 
-merge88:                                          ; preds = %else87
-  %name90 = load ptr, ptr %name, align 8, !dbg !96
-  %v.i6491 = ptrtoint ptr %name90 to i64, !dbg !96
-  %streq92 = call i64 @str_eq(i64 %v.i6491, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.22, i32 0, i32 1) to i64)), !dbg !96
-  %cond93 = trunc i64 %streq92 to i1, !dbg !96
-  br i1 %cond93, label %then94, label %else95, !dbg !96
+merge84:                                          ; preds = %else83
+  %name86 = load i64, ptr %name, align 8, !dbg !101, !tbaa !26
+  %streq87 = call i64 @str_eq(i64 %name86, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.23, i32 0, i32 1) to i64)), !dbg !101
+  %cond88 = trunc i64 %streq87 to i1, !dbg !101
+  br i1 %cond88, label %then89, label %else90, !dbg !101
 
-then94:                                           ; preds = %merge88
-  %call97 = call i64 @mk_byte(), !dbg !97
-  ret i64 %call97, !dbg !97
+then89:                                           ; preds = %merge84
+  %call92 = call i64 @mk_void(), !dbg !102
+  ret i64 %call92, !dbg !102
 
-else95:                                           ; preds = %merge88
-  br label %merge96, !dbg !97
+else90:                                           ; preds = %merge84
+  br label %merge91, !dbg !102
 
-merge96:                                          ; preds = %else95
-  %name98 = load ptr, ptr %name, align 8, !dbg !97
-  %v.i6499 = ptrtoint ptr %name98 to i64, !dbg !97
-  %streq100 = call i64 @str_eq(i64 %v.i6499, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.23, i32 0, i32 1) to i64)), !dbg !97
-  %cond101 = trunc i64 %streq100 to i1, !dbg !97
-  br i1 %cond101, label %then102, label %else103, !dbg !97
+merge91:                                          ; preds = %else90
+  %name93 = load i64, ptr %name, align 8, !dbg !102, !tbaa !26
+  %streq94 = call i64 @str_eq(i64 %name93, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.24, i32 0, i32 1) to i64)), !dbg !102
+  %cond95 = trunc i64 %streq94 to i1, !dbg !102
+  br i1 %cond95, label %then96, label %else97, !dbg !102
 
-then102:                                          ; preds = %merge96
-  %call105 = call i64 @mk_void(), !dbg !98
-  ret i64 %call105, !dbg !98
+then96:                                           ; preds = %merge91
+  %self99 = load i64, ptr %self, align 8, !dbg !102, !tbaa !26
+  %s.ptr = inttoptr i64 %self99 to ptr, !dbg !102
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 13, !dbg !102
+  %self_type_name = load i64, ptr %field, align 8, !dbg !102
+  %streq100 = call i64 @str_eq(i64 %self_type_name, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.25, i32 0, i32 1) to i64)), !dbg !102
+  %strne.cmp = icmp eq i64 %streq100, 0, !dbg !102
+  %strne = zext i1 %strne.cmp to i64, !dbg !102
+  %cond101 = trunc i64 %strne to i1, !dbg !102
+  br i1 %cond101, label %then102, label %else103, !dbg !102
 
-else103:                                          ; preds = %merge96
-  br label %merge104, !dbg !98
+else97:                                           ; preds = %merge91
+  br label %merge98, !dbg !103
+
+merge98:                                          ; preds = %else97
+  %self116 = load i64, ptr %self, align 8, !dbg !104, !tbaa !26
+  %s.ptr117 = inttoptr i64 %self116 to ptr, !dbg !104
+  %field118 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr117, i32 0, i32 10, !dbg !104
+  %type_aliases = load i64, ptr %field118, align 8, !dbg !104
+  %name119 = load i64, ptr %name, align 8, !dbg !104, !tbaa !26
+  %call120 = call i64 @Map.get(i64 %type_aliases, i64 %name119), !dbg !104
+  %alias = alloca i64, align 8, !dbg !104
+  store i64 %call120, ptr %alias, align 8, !dbg !104
+    #dbg_declare(ptr %alias, !82, !DIExpression(), !105)
+  %match.res = alloca i64, align 8, !dbg !104
+  store i64 0, ptr %match.res, align 8, !dbg !104
+  %tag = and i64 %call120, 255, !dbg !104
+  %tag.val = call i64 @Option.Some(), !dbg !104
+  %match.cmp = icmp eq i64 %tag, %tag.val, !dbg !104
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !104
+
+then102:                                          ; preds = %then96
+  %self105 = load i64, ptr %self, align 8, !dbg !106, !tbaa !26
+  %self106 = load i64, ptr %self, align 8, !dbg !106, !tbaa !26
+  %s.ptr107 = inttoptr i64 %self106 to ptr, !dbg !106
+  %field108 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr107, i32 0, i32 13, !dbg !106
+  %self_type_name109 = load i64, ptr %field108, align 8, !dbg !106
+  %pos110 = load i64, ptr %pos, align 8, !dbg !106, !tbaa !26
+  %call111 = call i64 @Checker.resolve_builtin_or_named(i64 %self105, i64 %self_type_name109, i64 %pos110), !dbg !106
+  ret i64 %call111, !dbg !106
+
+else103:                                          ; preds = %then96
+  br label %merge104, !dbg !106
 
 merge104:                                         ; preds = %else103
-  %name106 = load ptr, ptr %name, align 8, !dbg !98
-  %v.i64107 = ptrtoint ptr %name106 to i64, !dbg !98
-  %streq108 = call i64 @str_eq(i64 %v.i64107, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.24, i32 0, i32 1) to i64)), !dbg !98
-  %cond109 = trunc i64 %streq108 to i1, !dbg !98
-  br i1 %cond109, label %then110, label %else111, !dbg !98
+  %self112 = load i64, ptr %self, align 8, !dbg !106, !tbaa !26
+  %pos113 = load i64, ptr %pos, align 8, !dbg !106, !tbaa !26
+  %call114 = call i64 @Checker.error(i64 %self112, i64 %pos113, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [31 x i8] }>, ptr @.vstr.26, i32 0, i32 1) to i64)), !dbg !106
+  %call115 = call i64 @mk_error(), !dbg !103
+  ret i64 %call115, !dbg !103
 
-then110:                                          ; preds = %merge104
-  %self113 = load i64, ptr %self, align 8, !dbg !98
-  %xm.ptr = inttoptr i64 %self113 to ptr, !dbg !98
-  %fget = call i64 @Checker.__field_get_self_type_name(ptr %xm.ptr), !dbg !98
-  %streq114 = call i64 @str_eq(i64 %fget, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.25, i32 0, i32 1) to i64)), !dbg !98
-  %strne.cmp = icmp eq i64 %streq114, 0, !dbg !98
-  %strne = zext i1 %strne.cmp to i64, !dbg !98
-  %cond115 = trunc i64 %strne to i1, !dbg !98
-  br i1 %cond115, label %then116, label %else117, !dbg !98
+match.end:                                        ; preds = %match.arm121, %match.next
+  %match.val = load i64, ptr %match.res, align 8, !dbg !107
+  %self124 = load i64, ptr %self, align 8, !dbg !108, !tbaa !26
+  %s.ptr125 = inttoptr i64 %self124 to ptr, !dbg !108
+  %field126 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr125, i32 0, i32 3, !dbg !108
+  %types = load i64, ptr %field126, align 8, !dbg !108
+  %name127 = load i64, ptr %name, align 8, !dbg !108, !tbaa !26
+  %call128 = call i64 @Map.get(i64 %types, i64 %name127), !dbg !108
+  %found = alloca i64, align 8, !dbg !108
+  store i64 %call128, ptr %found, align 8, !dbg !108
+    #dbg_declare(ptr %found, !83, !DIExpression(), !109)
+  %match.res129 = alloca i64, align 8, !dbg !108
+  store i64 0, ptr %match.res129, align 8, !dbg !108
+  %tag130 = and i64 %call128, 255, !dbg !108
+  %tag.val133 = call i64 @Option.Some(), !dbg !108
+  %match.cmp134 = icmp eq i64 %tag130, %tag.val133, !dbg !108
+  br i1 %match.cmp134, label %match.arm132, label %match.next135, !dbg !108
 
-else111:                                          ; preds = %merge104
-  br label %merge112, !dbg !99
+match.arm:                                        ; preds = %merge98
+  %payload = ashr i64 %call120, 8, !dbg !104
+  ret i64 %payload, !dbg !107
 
-merge112:                                         ; preds = %else111
-  %self131 = load i64, ptr %self, align 8, !dbg !100
-  %xm.ptr132 = inttoptr i64 %self131 to ptr, !dbg !100
-  %fget133 = call i64 @Checker.__field_get_type_aliases(ptr %xm.ptr132), !dbg !100
-  %name134 = load ptr, ptr %name, align 8, !dbg !100
-  %v.i64135 = ptrtoint ptr %name134 to i64, !dbg !100
-  %call136 = call i64 @Map.get(i64 %fget133, i64 %v.i64135), !dbg !100
-  %alias = alloca i64, align 8, !dbg !100
-  store i64 %call136, ptr %alias, align 8, !dbg !100
-    #dbg_declare(ptr %alias, !78, !DIExpression(), !101)
-  %match.res = alloca i64, align 8, !dbg !100
-  store i64 0, ptr %match.res, align 8, !dbg !100
-  %tag = and i64 %call136, 255, !dbg !100
-  %tag.val = call i64 @Option.Some(), !dbg !100
-  %match.cmp = icmp eq i64 %tag, %tag.val, !dbg !100
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !100
+match.next:                                       ; preds = %merge98
+  %tag.val122 = call i64 @Option.None(), !dbg !107
+  %match.cmp123 = icmp eq i64 %tag, %tag.val122, !dbg !107
+  br i1 %match.cmp123, label %match.arm121, label %match.end, !dbg !107
 
-then116:                                          ; preds = %then110
-  %self119 = load i64, ptr %self, align 8, !dbg !102
-  %self120 = load i64, ptr %self, align 8, !dbg !102
-  %xm.ptr121 = inttoptr i64 %self120 to ptr, !dbg !102
-  %fget122 = call i64 @Checker.__field_get_self_type_name(ptr %xm.ptr121), !dbg !102
-  %pos123 = load i64, ptr %pos, align 8, !dbg !102
-  %a.ptr = inttoptr i64 %self119 to ptr, !dbg !102
-  %a.ptr124 = inttoptr i64 %fget122 to ptr, !dbg !102
-  %a.ptr125 = inttoptr i64 %pos123 to ptr, !dbg !102
-  %call126 = call ptr @Checker.resolve_builtin_or_named(ptr %a.ptr, ptr %a.ptr124, ptr %a.ptr125), !dbg !102
-  %r.nat = ptrtoint ptr %call126 to i64, !dbg !102
-  ret i64 %r.nat, !dbg !102
+match.arm121:                                     ; preds = %match.next
+  br label %match.end, !dbg !107
 
-else117:                                          ; preds = %then110
-  br label %merge118, !dbg !102
+match.end131:                                     ; preds = %match.next135
+  %match.val146 = load i64, ptr %match.res129, align 8, !dbg !110
+  ret i64 %match.val146, !dbg !110
 
-merge118:                                         ; preds = %else117
-  %self127 = load i64, ptr %self, align 8, !dbg !102
-  %pos128 = load i64, ptr %pos, align 8, !dbg !102
-  %call129 = call i64 @Checker.error(i64 %self127, i64 %pos128, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [31 x i8] }>, ptr @.vstr.26, i32 0, i32 1) to i64)), !dbg !102
-  %call130 = call i64 @mk_error(), !dbg !99
-  ret i64 %call130, !dbg !99
+match.arm132:                                     ; preds = %match.end
+  %payload136 = ashr i64 %call128, 8, !dbg !108
+  ret i64 %payload136, !dbg !111
 
-match.end:                                        ; preds = %match.arm137, %match.next
-  %match.val = load i64, ptr %match.res, align 8, !dbg !103
-  %self140 = load i64, ptr %self, align 8, !dbg !104
-  %xm.ptr141 = inttoptr i64 %self140 to ptr, !dbg !104
-  %fget142 = call i64 @Checker.__field_get_types(ptr %xm.ptr141), !dbg !104
-  %name143 = load ptr, ptr %name, align 8, !dbg !104
-  %v.i64144 = ptrtoint ptr %name143 to i64, !dbg !104
-  %call145 = call i64 @Map.get(i64 %fget142, i64 %v.i64144), !dbg !104
-  %found = alloca i64, align 8, !dbg !104
-  store i64 %call145, ptr %found, align 8, !dbg !104
-    #dbg_declare(ptr %found, !79, !DIExpression(), !105)
-  %match.res146 = alloca i64, align 8, !dbg !104
-  store i64 0, ptr %match.res146, align 8, !dbg !104
-  %tag147 = and i64 %call145, 255, !dbg !104
-  %tag.val150 = call i64 @Option.Some(), !dbg !104
-  %match.cmp151 = icmp eq i64 %tag147, %tag.val150, !dbg !104
-  br i1 %match.cmp151, label %match.arm149, label %match.next152, !dbg !104
+match.next135:                                    ; preds = %match.end
+  %tag.val138 = call i64 @Option.None(), !dbg !111
+  %match.cmp139 = icmp eq i64 %tag130, %tag.val138, !dbg !111
+  br i1 %match.cmp139, label %match.arm137, label %match.end131, !dbg !111
 
-match.arm:                                        ; preds = %merge112
-  %payload = ashr i64 %call136, 8, !dbg !100
-  ret i64 %payload, !dbg !103
-
-match.next:                                       ; preds = %merge112
-  %tag.val138 = call i64 @Option.None(), !dbg !103
-  %match.cmp139 = icmp eq i64 %tag, %tag.val138, !dbg !103
-  br i1 %match.cmp139, label %match.arm137, label %match.end, !dbg !103
-
-match.arm137:                                     ; preds = %match.next
-  br label %match.end, !dbg !103
-
-match.end148:                                     ; preds = %match.next152
-  %match.val164 = load i64, ptr %match.res146, align 8, !dbg !106
-  ret i64 %match.val164, !dbg !106
-
-match.arm149:                                     ; preds = %match.end
-  %payload153 = ashr i64 %call145, 8, !dbg !104
-  ret i64 %payload153, !dbg !107
-
-match.next152:                                    ; preds = %match.end
-  %tag.val155 = call i64 @Option.None(), !dbg !107
-  %match.cmp156 = icmp eq i64 %tag147, %tag.val155, !dbg !107
-  br i1 %match.cmp156, label %match.arm154, label %match.end148, !dbg !107
-
-match.arm154:                                     ; preds = %match.next152
-  %self157 = load i64, ptr %self, align 8, !dbg !107
-  %pos158 = load i64, ptr %pos, align 8, !dbg !107
-  %name159 = load ptr, ptr %name, align 8, !dbg !107
-  %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.27, i32 0, i32 1) to i64), ptr %name159), !dbg !107
-  %concat.i64 = ptrtoint ptr %concat to i64, !dbg !107
-  %concat160 = call ptr @__vela_string_concat(i64 %concat.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.28, i32 0, i32 1) to i64)), !dbg !107
-  %concat.i64161 = ptrtoint ptr %concat160 to i64, !dbg !107
-  %call162 = call i64 @Checker.error(i64 %self157, i64 %pos158, i64 %concat.i64161), !dbg !107
-  %call163 = call i64 @mk_error(), !dbg !106
-  ret i64 %call163, !dbg !106
+match.arm137:                                     ; preds = %match.next135
+  %self140 = load i64, ptr %self, align 8, !dbg !111, !tbaa !26
+  %pos141 = load i64, ptr %pos, align 8, !dbg !111, !tbaa !26
+  %name142 = load i64, ptr %name, align 8, !dbg !111, !tbaa !26
+  %concat = call i64 @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.27, i32 0, i32 1) to i64), i64 %name142), !dbg !111
+  %concat143 = call i64 @__vela_string_concat(i64 %concat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.28, i32 0, i32 1) to i64)), !dbg !111
+  %call144 = call i64 @Checker.error(i64 %self140, i64 %pos141, i64 %concat143), !dbg !111
+  %call145 = call i64 @mk_error(), !dbg !110
+  ret i64 %call145, !dbg !110
 }
-
-declare i64 @NamedTypeExpr.__field_get_name(i64)
-
-declare i64 @NamedTypeExpr.__field_get_pos(i64)
-
-declare ptr @TypeExpr.Generic(i64)
 
 declare i64 @List.new()
 
@@ -747,258 +627,218 @@ declare i64 @GenericTypeExpr.__field_get_name(i64)
 
 declare i64 @GenericTypeExpr.__field_get_pos(i64)
 
-define void @Checker.check_generic_arity(ptr %0, ptr %1, i64 %2, i64 %3) !dbg !81 {
+define i64 @Checker.check_generic_arity(i64 %0, i64 %1, i64 %2, i64 %3) !dbg !85 {
 entry:
-  %self = alloca ptr, align 8, !dbg !26
-  store ptr %0, ptr %self, align 8, !dbg !26
-  %name = alloca ptr, align 8, !dbg !26
-  store ptr %1, ptr %name, align 8, !dbg !26
-  %arg_count = alloca i64, align 8, !dbg !26
-  store i64 %2, ptr %arg_count, align 8, !dbg !26
-  %pos = alloca i64, align 8, !dbg !26
-  store i64 %3, ptr %pos, align 8, !dbg !26
-  %name1 = load ptr, ptr %name, align 8, !dbg !26
-  %v.i64 = ptrtoint ptr %name1 to i64, !dbg !26
-  %streq = call i64 @str_eq(i64 %v.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64)), !dbg !26
-  %cond = trunc i64 %streq to i1, !dbg !26
-  br i1 %cond, label %then, label %else, !dbg !26
+  %self = alloca i64, align 8, !dbg !30
+  store i64 %0, ptr %self, align 8, !dbg !30
+  %name = alloca i64, align 8, !dbg !30
+  store i64 %1, ptr %name, align 8, !dbg !30
+  %arg_count = alloca i64, align 8, !dbg !30
+  store i64 %2, ptr %arg_count, align 8, !dbg !30
+  %pos = alloca i64, align 8, !dbg !30
+  store i64 %3, ptr %pos, align 8, !dbg !30
+  %name1 = load i64, ptr %name, align 8, !dbg !30, !tbaa !26
+  %streq = call i64 @str_eq(i64 %name1, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64)), !dbg !30
+  %cond = trunc i64 %streq to i1, !dbg !30
+  br i1 %cond, label %then, label %else, !dbg !30
 
 then:                                             ; preds = %entry
-  %arg_count2 = load i64, ptr %arg_count, align 8, !dbg !26
-  %ne = icmp ne i64 %arg_count2, 1, !dbg !26
-  %ne.i64 = zext i1 %ne to i64, !dbg !26
-  %cond3 = trunc i64 %ne.i64 to i1, !dbg !26
-  br i1 %cond3, label %then4, label %else5, !dbg !26
+  %arg_count2 = load i64, ptr %arg_count, align 8, !dbg !30, !tbaa !26
+  %ne = icmp ne i64 %arg_count2, 1, !dbg !30
+  %ne.i64 = zext i1 %ne to i64, !dbg !30
+  %cond3 = trunc i64 %ne.i64 to i1, !dbg !30
+  br i1 %cond3, label %then4, label %else5, !dbg !30
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !108
+  br label %merge, !dbg !112
 
 merge:                                            ; preds = %else
-  %name9 = load ptr, ptr %name, align 8, !dbg !108
-  %v.i6410 = ptrtoint ptr %name9 to i64, !dbg !108
-  %streq11 = call i64 @str_eq(i64 %v.i6410, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.3, i32 0, i32 1) to i64)), !dbg !108
-  %cond12 = trunc i64 %streq11 to i1, !dbg !108
-  br i1 %cond12, label %then13, label %else14, !dbg !108
+  %name9 = load i64, ptr %name, align 8, !dbg !112, !tbaa !26
+  %streq10 = call i64 @str_eq(i64 %name9, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [4 x i8] }>, ptr @.vstr.3, i32 0, i32 1) to i64)), !dbg !112
+  %cond11 = trunc i64 %streq10 to i1, !dbg !112
+  br i1 %cond11, label %then12, label %else13, !dbg !112
 
 then4:                                            ; preds = %then
-  %self7 = load i64, ptr %self, align 8, !dbg !26
-  %pos8 = load i64, ptr %pos, align 8, !dbg !26
-  %call = call i64 @Checker.error(i64 %self7, i64 %pos8, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [29 x i8] }>, ptr @.vstr.2, i32 0, i32 1) to i64)), !dbg !26
-  br label %merge6, !dbg !26
+  %self7 = load i64, ptr %self, align 8, !dbg !30, !tbaa !26
+  %pos8 = load i64, ptr %pos, align 8, !dbg !30, !tbaa !26
+  %call = call i64 @Checker.error(i64 %self7, i64 %pos8, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [29 x i8] }>, ptr @.vstr.2, i32 0, i32 1) to i64)), !dbg !30
+  br label %merge6, !dbg !30
 
 else5:                                            ; preds = %then
-  br label %merge6, !dbg !26
+  br label %merge6, !dbg !30
 
 merge6:                                           ; preds = %else5, %then4
-  %ifval = phi i64 [ %call, %then4 ], [ 0, %else5 ], !dbg !26
-  ret void, !dbg !108
+  %ifval = phi i64 [ %call, %then4 ], [ 0, %else5 ], !dbg !30
+  ret i64 0, !dbg !112
 
-then13:                                           ; preds = %merge
-  %arg_count16 = load i64, ptr %arg_count, align 8, !dbg !108
-  %ne17 = icmp ne i64 %arg_count16, 2, !dbg !108
-  %ne.i6418 = zext i1 %ne17 to i64, !dbg !108
-  %cond19 = trunc i64 %ne.i6418 to i1, !dbg !108
-  br i1 %cond19, label %then20, label %else21, !dbg !108
+then12:                                           ; preds = %merge
+  %arg_count15 = load i64, ptr %arg_count, align 8, !dbg !112, !tbaa !26
+  %ne16 = icmp ne i64 %arg_count15, 2, !dbg !112
+  %ne.i6417 = zext i1 %ne16 to i64, !dbg !112
+  %cond18 = trunc i64 %ne.i6417 to i1, !dbg !112
+  br i1 %cond18, label %then19, label %else20, !dbg !112
 
-else14:                                           ; preds = %merge
-  br label %merge15, !dbg !109
+else13:                                           ; preds = %merge
+  br label %merge14, !dbg !113
 
-merge15:                                          ; preds = %else14
-  %name27 = load ptr, ptr %name, align 8, !dbg !109
-  %v.i6428 = ptrtoint ptr %name27 to i64, !dbg !109
-  %streq29 = call i64 @str_eq(i64 %v.i6428, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.5, i32 0, i32 1) to i64)), !dbg !109
-  %cond30 = trunc i64 %streq29 to i1, !dbg !109
-  br i1 %cond30, label %then31, label %else32, !dbg !109
+merge14:                                          ; preds = %else13
+  %name26 = load i64, ptr %name, align 8, !dbg !113, !tbaa !26
+  %streq27 = call i64 @str_eq(i64 %name26, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.5, i32 0, i32 1) to i64)), !dbg !113
+  %cond28 = trunc i64 %streq27 to i1, !dbg !113
+  br i1 %cond28, label %then29, label %else30, !dbg !113
 
-then20:                                           ; preds = %then13
-  %self23 = load i64, ptr %self, align 8, !dbg !108
-  %pos24 = load i64, ptr %pos, align 8, !dbg !108
-  %call25 = call i64 @Checker.error(i64 %self23, i64 %pos24, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [29 x i8] }>, ptr @.vstr.4, i32 0, i32 1) to i64)), !dbg !108
-  br label %merge22, !dbg !108
+then19:                                           ; preds = %then12
+  %self22 = load i64, ptr %self, align 8, !dbg !112, !tbaa !26
+  %pos23 = load i64, ptr %pos, align 8, !dbg !112, !tbaa !26
+  %call24 = call i64 @Checker.error(i64 %self22, i64 %pos23, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [29 x i8] }>, ptr @.vstr.4, i32 0, i32 1) to i64)), !dbg !112
+  br label %merge21, !dbg !112
 
-else21:                                           ; preds = %then13
-  br label %merge22, !dbg !108
+else20:                                           ; preds = %then12
+  br label %merge21, !dbg !112
 
-merge22:                                          ; preds = %else21, %then20
-  %ifval26 = phi i64 [ %call25, %then20 ], [ 0, %else21 ], !dbg !108
-  ret void, !dbg !109
+merge21:                                          ; preds = %else20, %then19
+  %ifval25 = phi i64 [ %call24, %then19 ], [ 0, %else20 ], !dbg !112
+  ret i64 0, !dbg !113
 
-then31:                                           ; preds = %merge15
-  %arg_count34 = load i64, ptr %arg_count, align 8, !dbg !109
-  %ne35 = icmp ne i64 %arg_count34, 1, !dbg !109
-  %ne.i6436 = zext i1 %ne35 to i64, !dbg !109
-  %cond37 = trunc i64 %ne.i6436 to i1, !dbg !109
-  br i1 %cond37, label %then38, label %else39, !dbg !109
+then29:                                           ; preds = %merge14
+  %arg_count32 = load i64, ptr %arg_count, align 8, !dbg !113, !tbaa !26
+  %ne33 = icmp ne i64 %arg_count32, 1, !dbg !113
+  %ne.i6434 = zext i1 %ne33 to i64, !dbg !113
+  %cond35 = trunc i64 %ne.i6434 to i1, !dbg !113
+  br i1 %cond35, label %then36, label %else37, !dbg !113
 
-else32:                                           ; preds = %merge15
-  br label %merge33, !dbg !110
+else30:                                           ; preds = %merge14
+  br label %merge31, !dbg !114
 
-merge33:                                          ; preds = %else32
-  %name45 = load ptr, ptr %name, align 8, !dbg !110
-  %v.i6446 = ptrtoint ptr %name45 to i64, !dbg !110
-  %streq47 = call i64 @str_eq(i64 %v.i6446, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.7, i32 0, i32 1) to i64)), !dbg !110
-  %cond48 = trunc i64 %streq47 to i1, !dbg !110
-  br i1 %cond48, label %then49, label %else50, !dbg !110
+merge31:                                          ; preds = %else30
+  %name43 = load i64, ptr %name, align 8, !dbg !114, !tbaa !26
+  %streq44 = call i64 @str_eq(i64 %name43, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.7, i32 0, i32 1) to i64)), !dbg !114
+  %cond45 = trunc i64 %streq44 to i1, !dbg !114
+  br i1 %cond45, label %then46, label %else47, !dbg !114
 
-then38:                                           ; preds = %then31
-  %self41 = load i64, ptr %self, align 8, !dbg !109
-  %pos42 = load i64, ptr %pos, align 8, !dbg !109
-  %call43 = call i64 @Checker.error(i64 %self41, i64 %pos42, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [31 x i8] }>, ptr @.vstr.6, i32 0, i32 1) to i64)), !dbg !109
-  br label %merge40, !dbg !109
+then36:                                           ; preds = %then29
+  %self39 = load i64, ptr %self, align 8, !dbg !113, !tbaa !26
+  %pos40 = load i64, ptr %pos, align 8, !dbg !113, !tbaa !26
+  %call41 = call i64 @Checker.error(i64 %self39, i64 %pos40, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [31 x i8] }>, ptr @.vstr.6, i32 0, i32 1) to i64)), !dbg !113
+  br label %merge38, !dbg !113
 
-else39:                                           ; preds = %then31
-  br label %merge40, !dbg !109
+else37:                                           ; preds = %then29
+  br label %merge38, !dbg !113
 
-merge40:                                          ; preds = %else39, %then38
-  %ifval44 = phi i64 [ %call43, %then38 ], [ 0, %else39 ], !dbg !109
-  ret void, !dbg !110
+merge38:                                          ; preds = %else37, %then36
+  %ifval42 = phi i64 [ %call41, %then36 ], [ 0, %else37 ], !dbg !113
+  ret i64 0, !dbg !114
 
-then49:                                           ; preds = %merge33
-  %arg_count52 = load i64, ptr %arg_count, align 8, !dbg !110
-  %ne53 = icmp ne i64 %arg_count52, 2, !dbg !110
-  %ne.i6454 = zext i1 %ne53 to i64, !dbg !110
-  %cond55 = trunc i64 %ne.i6454 to i1, !dbg !110
-  br i1 %cond55, label %then56, label %else57, !dbg !110
+then46:                                           ; preds = %merge31
+  %arg_count49 = load i64, ptr %arg_count, align 8, !dbg !114, !tbaa !26
+  %ne50 = icmp ne i64 %arg_count49, 2, !dbg !114
+  %ne.i6451 = zext i1 %ne50 to i64, !dbg !114
+  %cond52 = trunc i64 %ne.i6451 to i1, !dbg !114
+  br i1 %cond52, label %then53, label %else54, !dbg !114
 
-else50:                                           ; preds = %merge33
-  br label %merge51, !dbg !111
+else47:                                           ; preds = %merge31
+  br label %merge48, !dbg !115
 
-merge51:                                          ; preds = %else50
-  %self63 = load i64, ptr %self, align 8, !dbg !112
-  %xm.ptr = inttoptr i64 %self63 to ptr, !dbg !112
-  %fget = call i64 @Checker.__field_get_types(ptr %xm.ptr), !dbg !112
-  %name64 = load ptr, ptr %name, align 8, !dbg !112
-  %v.i6465 = ptrtoint ptr %name64 to i64, !dbg !112
-  %call66 = call i64 @Map.get(i64 %fget, i64 %v.i6465), !dbg !112
-  %found = alloca i64, align 8, !dbg !112
-  store i64 %call66, ptr %found, align 8, !dbg !112
-    #dbg_declare(ptr %found, !83, !DIExpression(), !113)
-  %match.res = alloca i64, align 8, !dbg !112
-  store i64 0, ptr %match.res, align 8, !dbg !112
-  %tag = and i64 %call66, 255, !dbg !112
-  %tag.val = call i64 @Option.Some(), !dbg !112
-  %match.cmp = icmp eq i64 %tag, %tag.val, !dbg !112
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !112
+merge48:                                          ; preds = %else47
+  %self60 = load i64, ptr %self, align 8, !dbg !116, !tbaa !26
+  %s.ptr = inttoptr i64 %self60 to ptr, !dbg !116
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !116
+  %types = load i64, ptr %field, align 8, !dbg !116
+  %name61 = load i64, ptr %name, align 8, !dbg !116, !tbaa !26
+  %call62 = call i64 @Map.get(i64 %types, i64 %name61), !dbg !116
+  %found = alloca i64, align 8, !dbg !116
+  store i64 %call62, ptr %found, align 8, !dbg !116
+    #dbg_declare(ptr %found, !87, !DIExpression(), !117)
+  %match.res = alloca i64, align 8, !dbg !116
+  store i64 0, ptr %match.res, align 8, !dbg !116
+  %tag = and i64 %call62, 255, !dbg !116
+  %tag.val = call i64 @Option.Some(), !dbg !116
+  %match.cmp = icmp eq i64 %tag, %tag.val, !dbg !116
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !116
 
-then56:                                           ; preds = %then49
-  %self59 = load i64, ptr %self, align 8, !dbg !110
-  %pos60 = load i64, ptr %pos, align 8, !dbg !110
-  %call61 = call i64 @Checker.error(i64 %self59, i64 %pos60, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [32 x i8] }>, ptr @.vstr.8, i32 0, i32 1) to i64)), !dbg !110
-  br label %merge58, !dbg !110
+then53:                                           ; preds = %then46
+  %self56 = load i64, ptr %self, align 8, !dbg !114, !tbaa !26
+  %pos57 = load i64, ptr %pos, align 8, !dbg !114, !tbaa !26
+  %call58 = call i64 @Checker.error(i64 %self56, i64 %pos57, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [32 x i8] }>, ptr @.vstr.8, i32 0, i32 1) to i64)), !dbg !114
+  br label %merge55, !dbg !114
 
-else57:                                           ; preds = %then49
-  br label %merge58, !dbg !110
+else54:                                           ; preds = %then46
+  br label %merge55, !dbg !114
 
-merge58:                                          ; preds = %else57, %then56
-  %ifval62 = phi i64 [ %call61, %then56 ], [ 0, %else57 ], !dbg !110
-  ret void, !dbg !111
+merge55:                                          ; preds = %else54, %then53
+  %ifval59 = phi i64 [ %call58, %then53 ], [ 0, %else54 ], !dbg !114
+  ret i64 0, !dbg !115
 
-match.end:                                        ; preds = %match.arm67, %match.next
-  %match.val = load i64, ptr %match.res, align 8, !dbg !114
-  %self70 = load i64, ptr %self, align 8, !dbg !115
-  %xm.ptr71 = inttoptr i64 %self70 to ptr, !dbg !115
-  %fget72 = call i64 @Checker.__field_get_traits(ptr %xm.ptr71), !dbg !115
-  %name73 = load ptr, ptr %name, align 8, !dbg !115
-  %v.i6474 = ptrtoint ptr %name73 to i64, !dbg !115
-  %call75 = call i64 @Map.get(i64 %fget72, i64 %v.i6474), !dbg !115
-  %found_trait = alloca i64, align 8, !dbg !115
-  store i64 %call75, ptr %found_trait, align 8, !dbg !115
-    #dbg_declare(ptr %found_trait, !84, !DIExpression(), !116)
-  %match.res76 = alloca i64, align 8, !dbg !115
-  store i64 0, ptr %match.res76, align 8, !dbg !115
-  %tag77 = and i64 %call75, 255, !dbg !115
-  %tag.val80 = call i64 @Option.Some(), !dbg !115
-  %match.cmp81 = icmp eq i64 %tag77, %tag.val80, !dbg !115
-  br i1 %match.cmp81, label %match.arm79, label %match.next82, !dbg !115
+match.end:                                        ; preds = %match.arm63, %match.next
+  %match.val = load i64, ptr %match.res, align 8, !dbg !118
+  %self66 = load i64, ptr %self, align 8, !dbg !119, !tbaa !26
+  %s.ptr67 = inttoptr i64 %self66 to ptr, !dbg !119
+  %field68 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr67, i32 0, i32 5, !dbg !119
+  %traits = load i64, ptr %field68, align 8, !dbg !119
+  %name69 = load i64, ptr %name, align 8, !dbg !119, !tbaa !26
+  %call70 = call i64 @Map.get(i64 %traits, i64 %name69), !dbg !119
+  %found_trait = alloca i64, align 8, !dbg !119
+  store i64 %call70, ptr %found_trait, align 8, !dbg !119
+    #dbg_declare(ptr %found_trait, !88, !DIExpression(), !120)
+  %match.res71 = alloca i64, align 8, !dbg !119
+  store i64 0, ptr %match.res71, align 8, !dbg !119
+  %tag72 = and i64 %call70, 255, !dbg !119
+  %tag.val75 = call i64 @Option.Some(), !dbg !119
+  %match.cmp76 = icmp eq i64 %tag72, %tag.val75, !dbg !119
+  br i1 %match.cmp76, label %match.arm74, label %match.next77, !dbg !119
 
-match.arm:                                        ; preds = %merge51
-  %payload = ashr i64 %call66, 8, !dbg !112
-  ret void, !dbg !114
+match.arm:                                        ; preds = %merge48
+  %payload = ashr i64 %call62, 8, !dbg !116
+  ret i64 0, !dbg !118
 
-match.next:                                       ; preds = %merge51
-  %tag.val68 = call i64 @Option.None(), !dbg !114
-  %match.cmp69 = icmp eq i64 %tag, %tag.val68, !dbg !114
-  br i1 %match.cmp69, label %match.arm67, label %match.end, !dbg !114
+match.next:                                       ; preds = %merge48
+  %tag.val64 = call i64 @Option.None(), !dbg !118
+  %match.cmp65 = icmp eq i64 %tag, %tag.val64, !dbg !118
+  br i1 %match.cmp65, label %match.arm63, label %match.end, !dbg !118
 
-match.arm67:                                      ; preds = %match.next
-  br label %match.end, !dbg !114
+match.arm63:                                      ; preds = %match.next
+  br label %match.end, !dbg !118
 
-match.end78:                                      ; preds = %match.arm84, %match.next82
-  %match.val90 = load i64, ptr %match.res76, align 8, !dbg !80
-  ret void, !dbg !80
+match.end73:                                      ; preds = %match.arm79, %match.next77
+  %match.val85 = load i64, ptr %match.res71, align 8, !dbg !84
+  ret i64 %match.val85, !dbg !84
 
-match.arm79:                                      ; preds = %match.end
-  %payload83 = ashr i64 %call75, 8, !dbg !115
-  ret void, !dbg !80
+match.arm74:                                      ; preds = %match.end
+  %payload78 = ashr i64 %call70, 8, !dbg !119
+  ret i64 0, !dbg !84
 
-match.next82:                                     ; preds = %match.end
-  %tag.val85 = call i64 @Option.None(), !dbg !80
-  %match.cmp86 = icmp eq i64 %tag77, %tag.val85, !dbg !80
-  br i1 %match.cmp86, label %match.arm84, label %match.end78, !dbg !80
+match.next77:                                     ; preds = %match.end
+  %tag.val80 = call i64 @Option.None(), !dbg !84
+  %match.cmp81 = icmp eq i64 %tag72, %tag.val80, !dbg !84
+  br i1 %match.cmp81, label %match.arm79, label %match.end73, !dbg !84
 
-match.arm84:                                      ; preds = %match.next82
-  %self87 = load i64, ptr %self, align 8, !dbg !80
-  %pos88 = load i64, ptr %pos, align 8, !dbg !80
-  %call89 = call i64 @Checker.error(i64 %self87, i64 %pos88, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.9, i32 0, i32 1) to i64)), !dbg !80
-  store i64 %call89, ptr %match.res76, align 8, !dbg !80
-  br label %match.end78, !dbg !80
+match.arm79:                                      ; preds = %match.next77
+  %self82 = load i64, ptr %self, align 8, !dbg !84, !tbaa !26
+  %pos83 = load i64, ptr %pos, align 8, !dbg !84, !tbaa !26
+  %call84 = call i64 @Checker.error(i64 %self82, i64 %pos83, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.9, i32 0, i32 1) to i64)), !dbg !84
+  store i64 %call84, ptr %match.res71, align 8, !dbg !84
+  br label %match.end73, !dbg !84
 }
 
-declare ptr @Type.GenericInst(i64)
-
 declare noalias ptr @malloc(i32)
-
-declare ptr @TypeExpr.Ref(i64)
-
-declare i64 @RefTypeExpr.__field_get_elem(i64)
-
-declare ptr @Type.Ref(i64)
-
-declare i64 @RefTypeExpr.__field_get_mutable(i64)
-
-declare i64 @TypeExpr.RawPtr()
 
 declare i64 @RawPtrTypeExpr.__field_get_elem(i64)
 
 declare i64 @RawPtrTypeExpr.__field_get_mutable(i64)
 
-declare ptr @TypeExpr.Slice(i64)
-
-declare i64 @SliceTypeExpr.__field_get_elem(i64)
-
-declare ptr @Type.Slice(i64)
-
-declare ptr @TypeExpr.Array(i64)
-
-declare i64 @ArrayTypeExpr.__field_get_elem(i64)
-
-declare ptr @Type.Array(i64)
-
-declare ptr @TypeExpr.Func(i64)
-
 declare i64 @FuncTypeExpr.__field_get_params(i64)
-
-declare i64 @FuncTypeExpr.__field_get_ret(i64)
-
-declare ptr @Type.Func(i64)
-
-declare i64 @TypeExpr.Infer()
 
 declare i64 @mk_void()
 
-declare i64 @str_eq(ptr, ptr)
+declare i64 @str_eq(i64, i64)
 
 declare i64 @Checker.error(i64, i64, i64)
 
 declare i64 @Map.get(i64, i64)
 
-declare i64 @Checker.__field_get_types(i64)
-
 declare i64 @Option.Some()
 
 declare i64 @Option.None()
-
-declare i64 @Checker.__field_get_traits(i64)
 
 declare i64 @mk_i8()
 
@@ -1026,13 +866,9 @@ declare i64 @mk_string()
 
 declare i64 @mk_byte()
 
-declare i64 @Checker.__field_get_self_type_name(i64)
-
 declare i64 @mk_error()
 
-declare i64 @Checker.__field_get_type_aliases(i64)
-
-declare ptr @__vela_string_concat(ptr, ptr)
+declare i64 @__vela_string_concat(i64, i64)
 
 !llvm.dbg.cu = !{!0}
 
@@ -1062,94 +898,98 @@ declare ptr @__vela_string_concat(ptr, ptr)
 !23 = !DILocalVariable(name: "fpi", scope: !2, file: !1, line: 69, type: !7)
 !24 = !DILocalVariable(name: "p", scope: !2, file: !1, line: 71, type: !7)
 !25 = !DILocalVariable(name: "ret", scope: !2, file: !1, line: 75, type: !7)
-!26 = !DILocation(line: 85, column: 17, scope: !2)
-!27 = !DILocation(line: 26, column: 17, scope: !2)
-!28 = !DILocation(line: 30, column: 17, scope: !2)
-!29 = !DILocation(line: 30, scope: !2)
-!30 = !DILocation(line: 31, column: 17, scope: !2)
-!31 = !DILocation(line: 31, scope: !2)
-!32 = !DILocation(line: 32, column: 17, scope: !2)
-!33 = !DILocation(line: 32, scope: !2)
-!34 = !DILocation(line: 33, column: 17, scope: !2)
-!35 = !DILocation(line: 33, scope: !2)
-!36 = !DILocation(line: 34, column: 17, scope: !2)
-!37 = !DILocation(line: 43, column: 17, scope: !2)
-!38 = !DILocation(line: 35, column: 21, scope: !2)
-!39 = !DILocation(line: 35, scope: !2)
-!40 = !DILocation(line: 37, column: 25, scope: !2)
-!41 = !DILocation(line: 40, column: 17, scope: !2)
-!42 = !DILocation(line: 40, scope: !2)
-!43 = !DILocation(line: 41, column: 17, scope: !2)
-!44 = !DILocation(line: 41, scope: !2)
-!45 = !DILocation(line: 46, column: 17, scope: !2)
-!46 = !DILocation(line: 46, scope: !2)
-!47 = !DILocation(line: 47, column: 17, scope: !2)
-!48 = !DILocation(line: 52, column: 17, scope: !2)
-!49 = !DILocation(line: 52, scope: !2)
-!50 = !DILocation(line: 53, column: 17, scope: !2)
-!51 = !DILocation(line: 53, scope: !2)
-!52 = !DILocation(line: 54, column: 17, scope: !2)
-!53 = !DILocation(line: 54, scope: !2)
-!54 = !DILocation(line: 55, column: 17, scope: !2)
-!55 = !DILocation(line: 58, column: 17, scope: !2)
-!56 = !DILocation(line: 58, scope: !2)
-!57 = !DILocation(line: 59, column: 17, scope: !2)
-!58 = !DILocation(line: 62, column: 17, scope: !2)
-!59 = !DILocation(line: 62, scope: !2)
-!60 = !DILocation(line: 63, column: 17, scope: !2)
-!61 = !DILocation(line: 66, column: 17, scope: !2)
-!62 = !DILocation(line: 66, scope: !2)
-!63 = !DILocation(line: 67, column: 17, scope: !2)
-!64 = !DILocation(line: 67, scope: !2)
-!65 = !DILocation(line: 68, column: 17, scope: !2)
-!66 = !DILocation(line: 68, scope: !2)
-!67 = !DILocation(line: 69, column: 17, scope: !2)
-!68 = !DILocation(line: 69, scope: !2)
-!69 = !DILocation(line: 70, column: 17, scope: !2)
-!70 = !DILocation(line: 76, column: 17, scope: !2)
-!71 = !DILocation(line: 71, column: 21, scope: !2)
-!72 = !DILocation(line: 71, scope: !2)
-!73 = !DILocation(line: 73, column: 25, scope: !2)
-!74 = !DILocation(line: 75, column: 17, scope: !2)
-!75 = !DILocation(line: 75, scope: !2)
-!76 = distinct !DISubprogram(name: "Checker.resolve_builtin_or_named", linkageName: "Checker.resolve_builtin_or_named", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !77)
-!77 = !{!78, !79}
-!78 = !DILocalVariable(name: "alias", scope: !76, file: !1, line: 147, type: !7)
-!79 = !DILocalVariable(name: "found", scope: !76, file: !1, line: 154, type: !7)
-!80 = !DILocation(line: 116, column: 33, scope: !81)
-!81 = distinct !DISubprogram(name: "Checker.check_generic_arity", linkageName: "Checker.check_generic_arity", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !82)
-!82 = !{!83, !84}
-!83 = !DILocalVariable(name: "found", scope: !81, file: !1, line: 109, type: !7)
-!84 = !DILocalVariable(name: "found_trait", scope: !81, file: !1, line: 114, type: !7)
-!85 = !DILocation(line: 124, column: 27, scope: !76)
-!86 = !DILocation(line: 125, column: 28, scope: !76)
-!87 = !DILocation(line: 126, column: 28, scope: !76)
-!88 = !DILocation(line: 127, column: 28, scope: !76)
-!89 = !DILocation(line: 128, column: 27, scope: !76)
-!90 = !DILocation(line: 129, column: 28, scope: !76)
-!91 = !DILocation(line: 130, column: 28, scope: !76)
-!92 = !DILocation(line: 131, column: 28, scope: !76)
-!93 = !DILocation(line: 132, column: 28, scope: !76)
-!94 = !DILocation(line: 133, column: 28, scope: !76)
-!95 = !DILocation(line: 134, column: 29, scope: !76)
-!96 = !DILocation(line: 135, column: 31, scope: !76)
-!97 = !DILocation(line: 136, column: 29, scope: !76)
-!98 = !DILocation(line: 137, column: 29, scope: !76)
-!99 = !DILocation(line: 143, column: 13, scope: !76)
-!100 = !DILocation(line: 147, column: 9, scope: !76)
-!101 = !DILocation(line: 147, scope: !76)
-!102 = !DILocation(line: 140, column: 17, scope: !76)
-!103 = !DILocation(line: 149, column: 33, scope: !76)
-!104 = !DILocation(line: 154, column: 9, scope: !76)
-!105 = !DILocation(line: 154, scope: !76)
-!106 = !DILocation(line: 159, column: 17, scope: !76)
-!107 = !DILocation(line: 156, column: 33, scope: !76)
-!108 = !DILocation(line: 94, column: 13, scope: !81)
-!109 = !DILocation(line: 98, column: 13, scope: !81)
-!110 = !DILocation(line: 102, column: 13, scope: !81)
-!111 = !DILocation(line: 106, column: 13, scope: !81)
-!112 = !DILocation(line: 109, column: 9, scope: !81)
-!113 = !DILocation(line: 109, scope: !81)
-!114 = !DILocation(line: 111, column: 33, scope: !81)
-!115 = !DILocation(line: 114, column: 9, scope: !81)
-!116 = !DILocation(line: 114, scope: !81)
+!26 = !{!27, !27, i64 0}
+!27 = !{!"vela_i64", !28, i64 0}
+!28 = !{!"omnipotent_char", !29, i64 0}
+!29 = !{!"Vela TBAA"}
+!30 = !DILocation(line: 85, column: 17, scope: !2)
+!31 = !DILocation(line: 26, column: 17, scope: !2)
+!32 = !DILocation(line: 30, column: 17, scope: !2)
+!33 = !DILocation(line: 30, scope: !2)
+!34 = !DILocation(line: 31, column: 17, scope: !2)
+!35 = !DILocation(line: 31, scope: !2)
+!36 = !DILocation(line: 32, column: 17, scope: !2)
+!37 = !DILocation(line: 32, scope: !2)
+!38 = !DILocation(line: 33, column: 17, scope: !2)
+!39 = !DILocation(line: 33, scope: !2)
+!40 = !DILocation(line: 34, column: 17, scope: !2)
+!41 = !DILocation(line: 43, column: 17, scope: !2)
+!42 = !DILocation(line: 35, column: 21, scope: !2)
+!43 = !DILocation(line: 35, scope: !2)
+!44 = !DILocation(line: 37, column: 25, scope: !2)
+!45 = !DILocation(line: 40, column: 17, scope: !2)
+!46 = !DILocation(line: 40, scope: !2)
+!47 = !DILocation(line: 41, column: 17, scope: !2)
+!48 = !DILocation(line: 41, scope: !2)
+!49 = !DILocation(line: 46, column: 17, scope: !2)
+!50 = !DILocation(line: 46, scope: !2)
+!51 = !DILocation(line: 47, column: 17, scope: !2)
+!52 = !DILocation(line: 52, column: 17, scope: !2)
+!53 = !DILocation(line: 52, scope: !2)
+!54 = !DILocation(line: 53, column: 17, scope: !2)
+!55 = !DILocation(line: 53, scope: !2)
+!56 = !DILocation(line: 54, column: 17, scope: !2)
+!57 = !DILocation(line: 54, scope: !2)
+!58 = !DILocation(line: 55, column: 17, scope: !2)
+!59 = !DILocation(line: 58, column: 17, scope: !2)
+!60 = !DILocation(line: 58, scope: !2)
+!61 = !DILocation(line: 59, column: 17, scope: !2)
+!62 = !DILocation(line: 62, column: 17, scope: !2)
+!63 = !DILocation(line: 62, scope: !2)
+!64 = !DILocation(line: 63, column: 17, scope: !2)
+!65 = !DILocation(line: 66, column: 17, scope: !2)
+!66 = !DILocation(line: 66, scope: !2)
+!67 = !DILocation(line: 67, column: 17, scope: !2)
+!68 = !DILocation(line: 67, scope: !2)
+!69 = !DILocation(line: 68, column: 17, scope: !2)
+!70 = !DILocation(line: 68, scope: !2)
+!71 = !DILocation(line: 69, column: 17, scope: !2)
+!72 = !DILocation(line: 69, scope: !2)
+!73 = !DILocation(line: 70, column: 17, scope: !2)
+!74 = !DILocation(line: 76, column: 17, scope: !2)
+!75 = !DILocation(line: 71, column: 21, scope: !2)
+!76 = !DILocation(line: 71, scope: !2)
+!77 = !DILocation(line: 73, column: 25, scope: !2)
+!78 = !DILocation(line: 75, column: 17, scope: !2)
+!79 = !DILocation(line: 75, scope: !2)
+!80 = distinct !DISubprogram(name: "Checker.resolve_builtin_or_named", linkageName: "Checker.resolve_builtin_or_named", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !81)
+!81 = !{!82, !83}
+!82 = !DILocalVariable(name: "alias", scope: !80, file: !1, line: 147, type: !7)
+!83 = !DILocalVariable(name: "found", scope: !80, file: !1, line: 154, type: !7)
+!84 = !DILocation(line: 116, column: 33, scope: !85)
+!85 = distinct !DISubprogram(name: "Checker.check_generic_arity", linkageName: "Checker.check_generic_arity", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !86)
+!86 = !{!87, !88}
+!87 = !DILocalVariable(name: "found", scope: !85, file: !1, line: 109, type: !7)
+!88 = !DILocalVariable(name: "found_trait", scope: !85, file: !1, line: 114, type: !7)
+!89 = !DILocation(line: 124, column: 27, scope: !80)
+!90 = !DILocation(line: 125, column: 28, scope: !80)
+!91 = !DILocation(line: 126, column: 28, scope: !80)
+!92 = !DILocation(line: 127, column: 28, scope: !80)
+!93 = !DILocation(line: 128, column: 27, scope: !80)
+!94 = !DILocation(line: 129, column: 28, scope: !80)
+!95 = !DILocation(line: 130, column: 28, scope: !80)
+!96 = !DILocation(line: 131, column: 28, scope: !80)
+!97 = !DILocation(line: 132, column: 28, scope: !80)
+!98 = !DILocation(line: 133, column: 28, scope: !80)
+!99 = !DILocation(line: 134, column: 29, scope: !80)
+!100 = !DILocation(line: 135, column: 31, scope: !80)
+!101 = !DILocation(line: 136, column: 29, scope: !80)
+!102 = !DILocation(line: 137, column: 29, scope: !80)
+!103 = !DILocation(line: 143, column: 13, scope: !80)
+!104 = !DILocation(line: 147, column: 9, scope: !80)
+!105 = !DILocation(line: 147, scope: !80)
+!106 = !DILocation(line: 140, column: 17, scope: !80)
+!107 = !DILocation(line: 149, column: 33, scope: !80)
+!108 = !DILocation(line: 154, column: 9, scope: !80)
+!109 = !DILocation(line: 154, scope: !80)
+!110 = !DILocation(line: 159, column: 17, scope: !80)
+!111 = !DILocation(line: 156, column: 33, scope: !80)
+!112 = !DILocation(line: 94, column: 13, scope: !85)
+!113 = !DILocation(line: 98, column: 13, scope: !85)
+!114 = !DILocation(line: 102, column: 13, scope: !85)
+!115 = !DILocation(line: 106, column: 13, scope: !85)
+!116 = !DILocation(line: 109, column: 9, scope: !85)
+!117 = !DILocation(line: 109, scope: !85)
+!118 = !DILocation(line: 111, column: 33, scope: !85)
+!119 = !DILocation(line: 114, column: 9, scope: !85)
+!120 = !DILocation(line: 114, scope: !85)

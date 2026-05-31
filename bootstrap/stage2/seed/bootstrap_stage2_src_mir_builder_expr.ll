@@ -3,10 +3,6 @@ source_filename = "bootstrap/stage2/src/mir/builder_expr.vl"
 target datalayout = "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32"
 target triple = "arm64-apple-darwin24.6.0"
 
-%HirExpr = type { i8, i64 }
-%Type = type { i8, i64 }
-%HirPattern = type { i8, i64 }
-
 @TYPE_VOID = external global i64
 @TYPE_I64 = external global i64
 @TYPE_BOOL = external global i64
@@ -27,2092 +23,1746 @@ target triple = "arm64-apple-darwin24.6.0"
 @.vstr.12 = internal constant <{ i64, [2 x i8] }> <{ i64 1, [2 x i8] c".\00" }>
 @.vstr.13 = internal constant <{ i64, [10 x i8] }> <{ i64 9, [10 x i8] c"<unknown>\00" }>
 
-declare void @eprintln(ptr)
+declare i64 @eprintln(i64)
 
-declare void @eprint(ptr)
+declare i64 @eprint(i64)
 
-declare ptr @__vela_i64_to_string(i64)
+declare i64 @__vela_i64_to_string(i64)
 
-define internal ptr @safe_const_int(i64 %0) !dbg !2 {
+define internal i64 @safe_const_int(i64 %0) !dbg !2 {
 entry:
   %value = alloca i64, align 8
   store i64 %0, ptr %value, align 8
   %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !8
-  %tag = call i64 @MirConstKind.Int(), !dbg !8
-  %value1 = load i64, ptr %value, align 8, !dbg !8
+  %value1 = load i64, ptr %value, align 8, !dbg !8, !tbaa !9
   %shl = shl i64 %value1, 8, !dbg !8
-  %enum = or i64 %shl, %tag, !dbg !8
+  %enum = or i64 %shl, 0, !dbg !8
   %field = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !8
   store i64 %enum, ptr %field, align 8, !dbg !8
-  %TYPE_I64 = load i64, ptr @TYPE_I64, align 8, !dbg !8
+  %TYPE_I64 = load i64, ptr @TYPE_I64, align 8, !dbg !8, !tbaa !9
   %field2 = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !8
   store i64 %TYPE_I64, ptr %field2, align 8, !dbg !8
   %struct.i64 = ptrtoint ptr %struct to i64, !dbg !8
   %c = alloca i64, align 8, !dbg !8
   store i64 %struct.i64, ptr %c, align 8, !dbg !8
-    #dbg_declare(ptr %c, !6, !DIExpression(), !9)
-  %enum.ptr = call ptr @MirOp.Constant(i64 %struct.i64), !dbg !10
-  %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !10
-  %ret.ptr = inttoptr i64 %enum.i64 to ptr, !dbg !10
-  ret ptr %ret.ptr, !dbg !10
+    #dbg_declare(ptr %c, !6, !DIExpression(), !13)
+  %shl3 = shl i64 %struct.i64, 8, !dbg !14
+  %enum4 = or i64 %shl3, 0, !dbg !14
+  ret i64 %enum4, !dbg !14
 }
 
 declare noalias ptr @malloc(i32)
 
-declare i64 @MirConstKind.Int()
-
-declare ptr @MirOp.Constant(i64)
-
-define internal ptr @safe_const_bool(i1 %0) !dbg !11 {
+define internal i64 @safe_const_bool(i64 %0) !dbg !15 {
 entry:
-  %value = alloca i64, align 8, !dbg !10
-  %p.nat = zext i1 %0 to i64, !dbg !10
-  store i64 %p.nat, ptr %value, align 8, !dbg !10
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !14
-  %tag = call i64 @MirConstKind.Bool(), !dbg !14
-  %value1 = load i64, ptr %value, align 8, !dbg !14
-  %shl = shl i64 %value1, 8, !dbg !14
-  %enum = or i64 %shl, %tag, !dbg !14
-  %field = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !14
-  store i64 %enum, ptr %field, align 8, !dbg !14
-  %TYPE_BOOL = load i64, ptr @TYPE_BOOL, align 8, !dbg !14
-  %field2 = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !14
-  store i64 %TYPE_BOOL, ptr %field2, align 8, !dbg !14
-  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !14
-  %c = alloca i64, align 8, !dbg !14
-  store i64 %struct.i64, ptr %c, align 8, !dbg !14
-    #dbg_declare(ptr %c, !13, !DIExpression(), !15)
-  %enum.ptr = call ptr @MirOp.Constant(i64 %struct.i64), !dbg !16
-  %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !16
-  %ret.ptr = inttoptr i64 %enum.i64 to ptr, !dbg !16
-  ret ptr %ret.ptr, !dbg !16
+  %value = alloca i64, align 8, !dbg !14
+  store i64 %0, ptr %value, align 8, !dbg !14
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !18
+  %value1 = load i64, ptr %value, align 8, !dbg !18, !tbaa !9
+  %shl = shl i64 %value1, 8, !dbg !18
+  %enum = or i64 %shl, 2, !dbg !18
+  %field = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !18
+  store i64 %enum, ptr %field, align 8, !dbg !18
+  %TYPE_BOOL = load i64, ptr @TYPE_BOOL, align 8, !dbg !18, !tbaa !9
+  %field2 = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !18
+  store i64 %TYPE_BOOL, ptr %field2, align 8, !dbg !18
+  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !18
+  %c = alloca i64, align 8, !dbg !18
+  store i64 %struct.i64, ptr %c, align 8, !dbg !18
+    #dbg_declare(ptr %c, !17, !DIExpression(), !19)
+  %shl3 = shl i64 %struct.i64, 8, !dbg !20
+  %enum4 = or i64 %shl3, 0, !dbg !20
+  ret i64 %enum4, !dbg !20
 }
 
-declare i64 @MirConstKind.Bool()
-
-define internal ptr @safe_const_string(ptr %0) !dbg !17 {
+define internal i64 @safe_const_string(i64 %0) !dbg !21 {
 entry:
-  %value = alloca ptr, align 8, !dbg !16
-  store ptr %0, ptr %value, align 8, !dbg !16
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !20
-  %tag = call i64 @MirConstKind.Str(), !dbg !20
-  %value1 = load ptr, ptr %value, align 8, !dbg !20
-  %v.i64 = ptrtoint ptr %value1 to i64, !dbg !20
-  %shl = shl i64 %v.i64, 8, !dbg !20
-  %enum = or i64 %shl, %tag, !dbg !20
-  %field = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !20
-  store i64 %enum, ptr %field, align 8, !dbg !20
-  %TYPE_STRING = load i64, ptr @TYPE_STRING, align 8, !dbg !20
-  %field2 = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !20
-  store i64 %TYPE_STRING, ptr %field2, align 8, !dbg !20
-  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !20
-  %c = alloca i64, align 8, !dbg !20
-  store i64 %struct.i64, ptr %c, align 8, !dbg !20
-    #dbg_declare(ptr %c, !19, !DIExpression(), !21)
-  %enum.ptr = call ptr @MirOp.Constant(i64 %struct.i64), !dbg !22
-  %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !22
-  %ret.ptr = inttoptr i64 %enum.i64 to ptr, !dbg !22
-  ret ptr %ret.ptr, !dbg !22
+  %value = alloca i64, align 8, !dbg !20
+  store i64 %0, ptr %value, align 8, !dbg !20
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !24
+  %value1 = load i64, ptr %value, align 8, !dbg !24, !tbaa !9
+  %shl = shl i64 %value1, 8, !dbg !24
+  %enum = or i64 %shl, 3, !dbg !24
+  %field = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !24
+  store i64 %enum, ptr %field, align 8, !dbg !24
+  %TYPE_STRING = load i64, ptr @TYPE_STRING, align 8, !dbg !24, !tbaa !9
+  %field2 = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !24
+  store i64 %TYPE_STRING, ptr %field2, align 8, !dbg !24
+  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !24
+  %c = alloca i64, align 8, !dbg !24
+  store i64 %struct.i64, ptr %c, align 8, !dbg !24
+    #dbg_declare(ptr %c, !23, !DIExpression(), !25)
+  %shl3 = shl i64 %struct.i64, 8, !dbg !26
+  %enum4 = or i64 %shl3, 0, !dbg !26
+  ret i64 %enum4, !dbg !26
 }
 
-declare i64 @MirConstKind.Str()
-
-define internal ptr @safe_const_float(ptr %0) !dbg !23 {
+define internal i64 @safe_const_float(i64 %0) !dbg !27 {
 entry:
-  %value = alloca ptr, align 8, !dbg !22
-  store ptr %0, ptr %value, align 8, !dbg !22
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !26
-  %tag = call i64 @MirConstKind.Float(), !dbg !26
-  %value1 = load ptr, ptr %value, align 8, !dbg !26
-  %v.i64 = ptrtoint ptr %value1 to i64, !dbg !26
-  %shl = shl i64 %v.i64, 8, !dbg !26
-  %enum = or i64 %shl, %tag, !dbg !26
-  %field = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !26
-  store i64 %enum, ptr %field, align 8, !dbg !26
-  %TYPE_F64 = load i64, ptr @TYPE_F64, align 8, !dbg !26
-  %field2 = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !26
-  store i64 %TYPE_F64, ptr %field2, align 8, !dbg !26
-  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !26
-  %c = alloca i64, align 8, !dbg !26
-  store i64 %struct.i64, ptr %c, align 8, !dbg !26
-    #dbg_declare(ptr %c, !25, !DIExpression(), !27)
-  %enum.ptr = call ptr @MirOp.Constant(i64 %struct.i64), !dbg !28
-  %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !28
-  %ret.ptr = inttoptr i64 %enum.i64 to ptr, !dbg !28
-  ret ptr %ret.ptr, !dbg !28
+  %value = alloca i64, align 8, !dbg !26
+  store i64 %0, ptr %value, align 8, !dbg !26
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !30
+  %value1 = load i64, ptr %value, align 8, !dbg !30, !tbaa !9
+  %shl = shl i64 %value1, 8, !dbg !30
+  %enum = or i64 %shl, 1, !dbg !30
+  %field = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !30
+  store i64 %enum, ptr %field, align 8, !dbg !30
+  %TYPE_F64 = load i64, ptr @TYPE_F64, align 8, !dbg !30, !tbaa !9
+  %field2 = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !30
+  store i64 %TYPE_F64, ptr %field2, align 8, !dbg !30
+  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !30
+  %c = alloca i64, align 8, !dbg !30
+  store i64 %struct.i64, ptr %c, align 8, !dbg !30
+    #dbg_declare(ptr %c, !29, !DIExpression(), !31)
+  %shl3 = shl i64 %struct.i64, 8, !dbg !32
+  %enum4 = or i64 %shl3, 0, !dbg !32
+  ret i64 %enum4, !dbg !32
 }
 
-declare i64 @MirConstKind.Float()
-
-define internal ptr @safe_const_unit() !dbg !29 {
+define internal i64 @safe_const_unit() !dbg !33 {
 entry:
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !32
-  %etag = call i64 @MirConstKind.Unit(), !dbg !32
-  %field = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !32
-  store i64 %etag, ptr %field, align 8, !dbg !32
-  %TYPE_VOID = load i64, ptr @TYPE_VOID, align 8, !dbg !32
-  %field1 = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !32
-  store i64 %TYPE_VOID, ptr %field1, align 8, !dbg !32
-  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !32
-  %c = alloca i64, align 8, !dbg !32
-  store i64 %struct.i64, ptr %c, align 8, !dbg !32
-    #dbg_declare(ptr %c, !31, !DIExpression(), !33)
-  %enum.ptr = call ptr @MirOp.Constant(i64 %struct.i64), !dbg !34
-  %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !34
-  %ret.ptr = inttoptr i64 %enum.i64 to ptr, !dbg !34
-  ret ptr %ret.ptr, !dbg !34
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !36
+  %field = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !36
+  store i64 4, ptr %field, align 8, !dbg !36
+  %TYPE_VOID = load i64, ptr @TYPE_VOID, align 8, !dbg !36, !tbaa !9
+  %field1 = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !36
+  store i64 %TYPE_VOID, ptr %field1, align 8, !dbg !36
+  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !36
+  %c = alloca i64, align 8, !dbg !36
+  store i64 %struct.i64, ptr %c, align 8, !dbg !36
+    #dbg_declare(ptr %c, !35, !DIExpression(), !37)
+  %shl = shl i64 %struct.i64, 8, !dbg !38
+  %enum = or i64 %shl, 0, !dbg !38
+  ret i64 %enum, !dbg !38
 }
 
-declare i64 @MirConstKind.Unit()
-
-define ptr @MirBuilder.build_expr(ptr %0, ptr %1) !dbg !35 {
+define i64 @MirBuilder.build_expr(i64 %0, i64 %1) !dbg !39 {
 entry:
-  %self = alloca ptr, align 8, !dbg !34
-  store ptr %0, ptr %self, align 8, !dbg !34
-  %e = alloca ptr, align 8, !dbg !34
-  store ptr %1, ptr %e, align 8, !dbg !34
-  %e1 = load ptr, ptr %e, align 8, !dbg !34
-  %v.i64 = ptrtoint ptr %e1 to i64, !dbg !34
-  %match.res = alloca i64, align 8, !dbg !34
-  store i64 0, ptr %match.res, align 8, !dbg !34
-  %is.null = icmp eq i64 %v.i64, 0, !dbg !34
-  br i1 %is.null, label %tag.null, label %tag.gep, !dbg !34
-
-tag.gep:                                          ; preds = %entry
-  %subj.ptr = inttoptr i64 %v.i64 to ptr, !dbg !34
-  %tag.ptr = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr, i32 0, i32 0, !dbg !34
-  %tag.i8 = load i8, ptr %tag.ptr, align 1, !dbg !34
-  %tag.ext = zext i8 %tag.i8 to i64, !dbg !34
-  br label %tag.done, !dbg !34
-
-tag.null:                                         ; preds = %entry
-  %tag.mask = and i64 %v.i64, 255, !dbg !34
-  br label %tag.done, !dbg !34
-
-tag.done:                                         ; preds = %tag.null, %tag.gep
-  %tag = phi i64 [ %tag.ext, %tag.gep ], [ %tag.mask, %tag.null ], !dbg !34
-  %ctor.ptr = call ptr @HirExpr.IntLit(), !dbg !34
-  %ctag.ptr = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr, i32 0, i32 0, !dbg !34
-  %ctag.i8 = load i8, ptr %ctag.ptr, align 1, !dbg !34
-  %ctag = zext i8 %ctag.i8 to i64, !dbg !34
-  %match.cmp = icmp eq i64 %tag, %ctag, !dbg !34
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !34
-
-match.end:                                        ; preds = %match.next205
-  %match.val = load i64, ptr %match.res, align 8, !dbg !36
-  %ret.ptr225 = inttoptr i64 %match.val to ptr, !dbg !36
-  ret ptr %ret.ptr225, !dbg !36
-
-match.arm:                                        ; preds = %tag.done
-  %subj.ptr2 = inttoptr i64 %v.i64 to ptr, !dbg !34
-  %pay.ptr = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr2, i32 0, i32 1, !dbg !34
-  %payload = load i64, ptr %pay.ptr, align 8, !dbg !34
-  %self2 = load i64, ptr %self, align 8, !dbg !37
-  %a.ptr = inttoptr i64 %self2 to ptr, !dbg !37
-  %a.ptr3 = inttoptr i64 %payload to ptr, !dbg !37
-  %call = call i64 @MirBuilder.build_int_lit(ptr %a.ptr, ptr %a.ptr3), !dbg !37
-  %ret.ptr = inttoptr i64 %call to ptr, !dbg !37
-  ret ptr %ret.ptr, !dbg !37
-
-match.next:                                       ; preds = %tag.done
-  %ctor.ptr5 = call ptr @HirExpr.FloatLit(), !dbg !37
-  %ctag.ptr6 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr5, i32 0, i32 0, !dbg !37
-  %ctag.i87 = load i8, ptr %ctag.ptr6, align 1, !dbg !37
-  %ctag8 = zext i8 %ctag.i87 to i64, !dbg !37
-  %match.cmp9 = icmp eq i64 %tag, %ctag8, !dbg !37
-  br i1 %match.cmp9, label %match.arm4, label %match.next10, !dbg !37
-
-match.arm4:                                       ; preds = %match.next
-  %subj.ptr211 = inttoptr i64 %v.i64 to ptr, !dbg !37
-  %pay.ptr12 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr211, i32 0, i32 1, !dbg !37
-  %payload13 = load i64, ptr %pay.ptr12, align 8, !dbg !37
-  %self14 = load i64, ptr %self, align 8, !dbg !38
-  %a.ptr15 = inttoptr i64 %self14 to ptr, !dbg !38
-  %a.ptr16 = inttoptr i64 %payload13 to ptr, !dbg !38
-  %call17 = call i64 @MirBuilder.build_float_lit(ptr %a.ptr15, ptr %a.ptr16), !dbg !38
-  %ret.ptr18 = inttoptr i64 %call17 to ptr, !dbg !38
-  ret ptr %ret.ptr18, !dbg !38
-
-match.next10:                                     ; preds = %match.next
-  %ctor.ptr20 = call ptr @HirExpr.StringLit(), !dbg !38
-  %ctag.ptr21 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr20, i32 0, i32 0, !dbg !38
-  %ctag.i822 = load i8, ptr %ctag.ptr21, align 1, !dbg !38
-  %ctag23 = zext i8 %ctag.i822 to i64, !dbg !38
-  %match.cmp24 = icmp eq i64 %tag, %ctag23, !dbg !38
-  br i1 %match.cmp24, label %match.arm19, label %match.next25, !dbg !38
-
-match.arm19:                                      ; preds = %match.next10
-  %subj.ptr226 = inttoptr i64 %v.i64 to ptr, !dbg !38
-  %pay.ptr27 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr226, i32 0, i32 1, !dbg !38
-  %payload28 = load i64, ptr %pay.ptr27, align 8, !dbg !38
-  %self29 = load i64, ptr %self, align 8, !dbg !39
-  %a.ptr30 = inttoptr i64 %self29 to ptr, !dbg !39
-  %a.ptr31 = inttoptr i64 %payload28 to ptr, !dbg !39
-  %call32 = call i64 @MirBuilder.build_string_lit(ptr %a.ptr30, ptr %a.ptr31), !dbg !39
-  %ret.ptr33 = inttoptr i64 %call32 to ptr, !dbg !39
-  ret ptr %ret.ptr33, !dbg !39
-
-match.next25:                                     ; preds = %match.next10
-  %ctor.ptr35 = call ptr @HirExpr.BoolLit(), !dbg !39
-  %ctag.ptr36 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr35, i32 0, i32 0, !dbg !39
-  %ctag.i837 = load i8, ptr %ctag.ptr36, align 1, !dbg !39
-  %ctag38 = zext i8 %ctag.i837 to i64, !dbg !39
-  %match.cmp39 = icmp eq i64 %tag, %ctag38, !dbg !39
-  br i1 %match.cmp39, label %match.arm34, label %match.next40, !dbg !39
-
-match.arm34:                                      ; preds = %match.next25
-  %subj.ptr241 = inttoptr i64 %v.i64 to ptr, !dbg !39
-  %pay.ptr42 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr241, i32 0, i32 1, !dbg !39
-  %payload43 = load i64, ptr %pay.ptr42, align 8, !dbg !39
-  %self44 = load i64, ptr %self, align 8, !dbg !40
-  %a.ptr45 = inttoptr i64 %self44 to ptr, !dbg !40
-  %a.ptr46 = inttoptr i64 %payload43 to ptr, !dbg !40
-  %call47 = call i64 @MirBuilder.build_bool_lit(ptr %a.ptr45, ptr %a.ptr46), !dbg !40
-  %ret.ptr48 = inttoptr i64 %call47 to ptr, !dbg !40
-  ret ptr %ret.ptr48, !dbg !40
-
-match.next40:                                     ; preds = %match.next25
-  %ctor.ptr50 = call ptr @HirExpr.Ident(), !dbg !40
-  %ctag.ptr51 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr50, i32 0, i32 0, !dbg !40
-  %ctag.i852 = load i8, ptr %ctag.ptr51, align 1, !dbg !40
-  %ctag53 = zext i8 %ctag.i852 to i64, !dbg !40
-  %match.cmp54 = icmp eq i64 %tag, %ctag53, !dbg !40
-  br i1 %match.cmp54, label %match.arm49, label %match.next55, !dbg !40
-
-match.arm49:                                      ; preds = %match.next40
-  %subj.ptr256 = inttoptr i64 %v.i64 to ptr, !dbg !40
-  %pay.ptr57 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr256, i32 0, i32 1, !dbg !40
-  %payload58 = load i64, ptr %pay.ptr57, align 8, !dbg !40
-  %self59 = load i64, ptr %self, align 8, !dbg !41
-  %a.ptr60 = inttoptr i64 %self59 to ptr, !dbg !41
-  %a.ptr61 = inttoptr i64 %payload58 to ptr, !dbg !41
-  %call62 = call i64 @MirBuilder.build_ident(ptr %a.ptr60, ptr %a.ptr61), !dbg !41
-  %ret.ptr63 = inttoptr i64 %call62 to ptr, !dbg !41
-  ret ptr %ret.ptr63, !dbg !41
-
-match.next55:                                     ; preds = %match.next40
-  %ctor.ptr65 = call ptr @HirExpr.Binary(), !dbg !41
-  %ctag.ptr66 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr65, i32 0, i32 0, !dbg !41
-  %ctag.i867 = load i8, ptr %ctag.ptr66, align 1, !dbg !41
-  %ctag68 = zext i8 %ctag.i867 to i64, !dbg !41
-  %match.cmp69 = icmp eq i64 %tag, %ctag68, !dbg !41
-  br i1 %match.cmp69, label %match.arm64, label %match.next70, !dbg !41
-
-match.arm64:                                      ; preds = %match.next55
-  %subj.ptr271 = inttoptr i64 %v.i64 to ptr, !dbg !41
-  %pay.ptr72 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr271, i32 0, i32 1, !dbg !41
-  %payload73 = load i64, ptr %pay.ptr72, align 8, !dbg !41
-  %self74 = load i64, ptr %self, align 8, !dbg !42
-  %a.ptr75 = inttoptr i64 %self74 to ptr, !dbg !42
-  %a.ptr76 = inttoptr i64 %payload73 to ptr, !dbg !42
-  %call77 = call i64 @MirBuilder.build_binary(ptr %a.ptr75, ptr %a.ptr76), !dbg !42
-  %ret.ptr78 = inttoptr i64 %call77 to ptr, !dbg !42
-  ret ptr %ret.ptr78, !dbg !42
-
-match.next70:                                     ; preds = %match.next55
-  %ctor.ptr80 = call ptr @HirExpr.Unary(), !dbg !42
-  %ctag.ptr81 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr80, i32 0, i32 0, !dbg !42
-  %ctag.i882 = load i8, ptr %ctag.ptr81, align 1, !dbg !42
-  %ctag83 = zext i8 %ctag.i882 to i64, !dbg !42
-  %match.cmp84 = icmp eq i64 %tag, %ctag83, !dbg !42
-  br i1 %match.cmp84, label %match.arm79, label %match.next85, !dbg !42
-
-match.arm79:                                      ; preds = %match.next70
-  %subj.ptr286 = inttoptr i64 %v.i64 to ptr, !dbg !42
-  %pay.ptr87 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr286, i32 0, i32 1, !dbg !42
-  %payload88 = load i64, ptr %pay.ptr87, align 8, !dbg !42
-  %self89 = load i64, ptr %self, align 8, !dbg !43
-  %a.ptr90 = inttoptr i64 %self89 to ptr, !dbg !43
-  %a.ptr91 = inttoptr i64 %payload88 to ptr, !dbg !43
-  %call92 = call i64 @MirBuilder.build_unary(ptr %a.ptr90, ptr %a.ptr91), !dbg !43
-  %ret.ptr93 = inttoptr i64 %call92 to ptr, !dbg !43
-  ret ptr %ret.ptr93, !dbg !43
-
-match.next85:                                     ; preds = %match.next70
-  %ctor.ptr95 = call ptr @HirExpr.Call(), !dbg !43
-  %ctag.ptr96 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr95, i32 0, i32 0, !dbg !43
-  %ctag.i897 = load i8, ptr %ctag.ptr96, align 1, !dbg !43
-  %ctag98 = zext i8 %ctag.i897 to i64, !dbg !43
-  %match.cmp99 = icmp eq i64 %tag, %ctag98, !dbg !43
-  br i1 %match.cmp99, label %match.arm94, label %match.next100, !dbg !43
-
-match.arm94:                                      ; preds = %match.next85
-  %subj.ptr2101 = inttoptr i64 %v.i64 to ptr, !dbg !43
-  %pay.ptr102 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr2101, i32 0, i32 1, !dbg !43
-  %payload103 = load i64, ptr %pay.ptr102, align 8, !dbg !43
-  %self104 = load i64, ptr %self, align 8, !dbg !44
-  %a.ptr105 = inttoptr i64 %self104 to ptr, !dbg !44
-  %a.ptr106 = inttoptr i64 %payload103 to ptr, !dbg !44
-  %call107 = call i64 @MirBuilder.build_call_expr(ptr %a.ptr105, ptr %a.ptr106), !dbg !44
-  %ret.ptr108 = inttoptr i64 %call107 to ptr, !dbg !44
-  ret ptr %ret.ptr108, !dbg !44
-
-match.next100:                                    ; preds = %match.next85
-  %ctor.ptr110 = call ptr @HirExpr.FieldAccess(), !dbg !44
-  %ctag.ptr111 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr110, i32 0, i32 0, !dbg !44
-  %ctag.i8112 = load i8, ptr %ctag.ptr111, align 1, !dbg !44
-  %ctag113 = zext i8 %ctag.i8112 to i64, !dbg !44
-  %match.cmp114 = icmp eq i64 %tag, %ctag113, !dbg !44
-  br i1 %match.cmp114, label %match.arm109, label %match.next115, !dbg !44
-
-match.arm109:                                     ; preds = %match.next100
-  %subj.ptr2116 = inttoptr i64 %v.i64 to ptr, !dbg !44
-  %pay.ptr117 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr2116, i32 0, i32 1, !dbg !44
-  %payload118 = load i64, ptr %pay.ptr117, align 8, !dbg !44
-  %self119 = load i64, ptr %self, align 8, !dbg !45
-  %a.ptr120 = inttoptr i64 %self119 to ptr, !dbg !45
-  %a.ptr121 = inttoptr i64 %payload118 to ptr, !dbg !45
-  %call122 = call i64 @MirBuilder.build_field_access(ptr %a.ptr120, ptr %a.ptr121), !dbg !45
-  %ret.ptr123 = inttoptr i64 %call122 to ptr, !dbg !45
-  ret ptr %ret.ptr123, !dbg !45
-
-match.next115:                                    ; preds = %match.next100
-  %ctor.ptr125 = call ptr @HirExpr.Index(), !dbg !45
-  %ctag.ptr126 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr125, i32 0, i32 0, !dbg !45
-  %ctag.i8127 = load i8, ptr %ctag.ptr126, align 1, !dbg !45
-  %ctag128 = zext i8 %ctag.i8127 to i64, !dbg !45
-  %match.cmp129 = icmp eq i64 %tag, %ctag128, !dbg !45
-  br i1 %match.cmp129, label %match.arm124, label %match.next130, !dbg !45
-
-match.arm124:                                     ; preds = %match.next115
-  %subj.ptr2131 = inttoptr i64 %v.i64 to ptr, !dbg !45
-  %pay.ptr132 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr2131, i32 0, i32 1, !dbg !45
-  %payload133 = load i64, ptr %pay.ptr132, align 8, !dbg !45
-  %self134 = load i64, ptr %self, align 8, !dbg !46
-  %a.ptr135 = inttoptr i64 %self134 to ptr, !dbg !46
-  %a.ptr136 = inttoptr i64 %payload133 to ptr, !dbg !46
-  %call137 = call i64 @MirBuilder.build_index_expr(ptr %a.ptr135, ptr %a.ptr136), !dbg !46
-  %ret.ptr138 = inttoptr i64 %call137 to ptr, !dbg !46
-  ret ptr %ret.ptr138, !dbg !46
-
-match.next130:                                    ; preds = %match.next115
-  %ctor.ptr140 = call ptr @HirExpr.StructLit(), !dbg !46
-  %ctag.ptr141 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr140, i32 0, i32 0, !dbg !46
-  %ctag.i8142 = load i8, ptr %ctag.ptr141, align 1, !dbg !46
-  %ctag143 = zext i8 %ctag.i8142 to i64, !dbg !46
-  %match.cmp144 = icmp eq i64 %tag, %ctag143, !dbg !46
-  br i1 %match.cmp144, label %match.arm139, label %match.next145, !dbg !46
-
-match.arm139:                                     ; preds = %match.next130
-  %subj.ptr2146 = inttoptr i64 %v.i64 to ptr, !dbg !46
-  %pay.ptr147 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr2146, i32 0, i32 1, !dbg !46
-  %payload148 = load i64, ptr %pay.ptr147, align 8, !dbg !46
-  %self149 = load i64, ptr %self, align 8, !dbg !47
-  %a.ptr150 = inttoptr i64 %self149 to ptr, !dbg !47
-  %a.ptr151 = inttoptr i64 %payload148 to ptr, !dbg !47
-  %call152 = call i64 @MirBuilder.build_struct_lit(ptr %a.ptr150, ptr %a.ptr151), !dbg !47
-  %ret.ptr153 = inttoptr i64 %call152 to ptr, !dbg !47
-  ret ptr %ret.ptr153, !dbg !47
-
-match.next145:                                    ; preds = %match.next130
-  %ctor.ptr155 = call ptr @HirExpr.ArrayLit(), !dbg !47
-  %ctag.ptr156 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr155, i32 0, i32 0, !dbg !47
-  %ctag.i8157 = load i8, ptr %ctag.ptr156, align 1, !dbg !47
-  %ctag158 = zext i8 %ctag.i8157 to i64, !dbg !47
-  %match.cmp159 = icmp eq i64 %tag, %ctag158, !dbg !47
-  br i1 %match.cmp159, label %match.arm154, label %match.next160, !dbg !47
-
-match.arm154:                                     ; preds = %match.next145
-  %subj.ptr2161 = inttoptr i64 %v.i64 to ptr, !dbg !47
-  %pay.ptr162 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr2161, i32 0, i32 1, !dbg !47
-  %payload163 = load i64, ptr %pay.ptr162, align 8, !dbg !47
-  %self164 = load i64, ptr %self, align 8, !dbg !48
-  %a.ptr165 = inttoptr i64 %self164 to ptr, !dbg !48
-  %a.ptr166 = inttoptr i64 %payload163 to ptr, !dbg !48
-  %call167 = call i64 @MirBuilder.build_array_lit(ptr %a.ptr165, ptr %a.ptr166), !dbg !48
-  %ret.ptr168 = inttoptr i64 %call167 to ptr, !dbg !48
-  ret ptr %ret.ptr168, !dbg !48
-
-match.next160:                                    ; preds = %match.next145
-  %ctor.ptr170 = call ptr @HirExpr.If(), !dbg !48
-  %ctag.ptr171 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr170, i32 0, i32 0, !dbg !48
-  %ctag.i8172 = load i8, ptr %ctag.ptr171, align 1, !dbg !48
-  %ctag173 = zext i8 %ctag.i8172 to i64, !dbg !48
-  %match.cmp174 = icmp eq i64 %tag, %ctag173, !dbg !48
-  br i1 %match.cmp174, label %match.arm169, label %match.next175, !dbg !48
-
-match.arm169:                                     ; preds = %match.next160
-  %subj.ptr2176 = inttoptr i64 %v.i64 to ptr, !dbg !48
-  %pay.ptr177 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr2176, i32 0, i32 1, !dbg !48
-  %payload178 = load i64, ptr %pay.ptr177, align 8, !dbg !48
-  %self179 = load i64, ptr %self, align 8, !dbg !49
-  %a.ptr180 = inttoptr i64 %self179 to ptr, !dbg !49
-  %a.ptr181 = inttoptr i64 %payload178 to ptr, !dbg !49
-  %call182 = call i64 @MirBuilder.build_if_expr(ptr %a.ptr180, ptr %a.ptr181), !dbg !49
-  %ret.ptr183 = inttoptr i64 %call182 to ptr, !dbg !49
-  ret ptr %ret.ptr183, !dbg !49
-
-match.next175:                                    ; preds = %match.next160
-  %ctor.ptr185 = call ptr @HirExpr.Match(), !dbg !49
-  %ctag.ptr186 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr185, i32 0, i32 0, !dbg !49
-  %ctag.i8187 = load i8, ptr %ctag.ptr186, align 1, !dbg !49
-  %ctag188 = zext i8 %ctag.i8187 to i64, !dbg !49
-  %match.cmp189 = icmp eq i64 %tag, %ctag188, !dbg !49
-  br i1 %match.cmp189, label %match.arm184, label %match.next190, !dbg !49
-
-match.arm184:                                     ; preds = %match.next175
-  %subj.ptr2191 = inttoptr i64 %v.i64 to ptr, !dbg !49
-  %pay.ptr192 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr2191, i32 0, i32 1, !dbg !49
-  %payload193 = load i64, ptr %pay.ptr192, align 8, !dbg !49
-  %self194 = load i64, ptr %self, align 8, !dbg !50
-  %a.ptr195 = inttoptr i64 %self194 to ptr, !dbg !50
-  %a.ptr196 = inttoptr i64 %payload193 to ptr, !dbg !50
-  %call197 = call i64 @MirBuilder.build_match_expr(ptr %a.ptr195, ptr %a.ptr196), !dbg !50
-  %ret.ptr198 = inttoptr i64 %call197 to ptr, !dbg !50
-  ret ptr %ret.ptr198, !dbg !50
-
-match.next190:                                    ; preds = %match.next175
-  %ctor.ptr200 = call ptr @HirExpr.Block(), !dbg !50
-  %ctag.ptr201 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr200, i32 0, i32 0, !dbg !50
-  %ctag.i8202 = load i8, ptr %ctag.ptr201, align 1, !dbg !50
-  %ctag203 = zext i8 %ctag.i8202 to i64, !dbg !50
-  %match.cmp204 = icmp eq i64 %tag, %ctag203, !dbg !50
-  br i1 %match.cmp204, label %match.arm199, label %match.next205, !dbg !50
-
-match.arm199:                                     ; preds = %match.next190
-  %subj.ptr2206 = inttoptr i64 %v.i64 to ptr, !dbg !50
-  %pay.ptr207 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr2206, i32 0, i32 1, !dbg !50
-  %payload208 = load i64, ptr %pay.ptr207, align 8, !dbg !50
-  %self209 = load i64, ptr %self, align 8, !dbg !51
-  %a.ptr210 = inttoptr i64 %self209 to ptr, !dbg !51
-  %a.ptr211 = inttoptr i64 %payload208 to ptr, !dbg !51
-  %call212 = call i64 @MirBuilder.build_block_expr(ptr %a.ptr210, ptr %a.ptr211), !dbg !51
-  %ret.ptr213 = inttoptr i64 %call212 to ptr, !dbg !51
-  ret ptr %ret.ptr213, !dbg !51
-
-match.next205:                                    ; preds = %match.next190
-  %ctor.ptr215 = call ptr @HirExpr.Closure(), !dbg !51
-  %ctag.ptr216 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr215, i32 0, i32 0, !dbg !51
-  %ctag.i8217 = load i8, ptr %ctag.ptr216, align 1, !dbg !51
-  %ctag218 = zext i8 %ctag.i8217 to i64, !dbg !51
-  %match.cmp219 = icmp eq i64 %tag, %ctag218, !dbg !51
-  br i1 %match.cmp219, label %match.arm214, label %match.end, !dbg !51
-
-match.arm214:                                     ; preds = %match.next205
-  %subj.ptr2220 = inttoptr i64 %v.i64 to ptr, !dbg !51
-  %pay.ptr221 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr2220, i32 0, i32 1, !dbg !51
-  %payload222 = load i64, ptr %pay.ptr221, align 8, !dbg !51
-  %call223 = call ptr @safe_const_unit(), !dbg !36
-  %r.nat = ptrtoint ptr %call223 to i64, !dbg !36
-  %ret.ptr224 = inttoptr i64 %r.nat to ptr, !dbg !36
-  ret ptr %ret.ptr224, !dbg !36
-}
-
-declare ptr @HirExpr.IntLit(i64)
-
-define i64 @MirBuilder.build_int_lit(ptr %0, ptr %1) !dbg !52 {
-entry:
-  %self = alloca ptr, align 8, !dbg !36
-  store ptr %0, ptr %self, align 8, !dbg !36
-  %e = alloca ptr, align 8, !dbg !36
-  store ptr %1, ptr %e, align 8, !dbg !36
-  %e1 = load i64, ptr %e, align 8, !dbg !53
-  %xm.ptr = inttoptr i64 %e1 to ptr, !dbg !53
-  %fget = call i64 @IntLitHirExpr.__field_get_value(ptr %xm.ptr), !dbg !53
-  %call = call ptr @safe_const_int(i64 %fget), !dbg !53
-  %r.nat = ptrtoint ptr %call to i64, !dbg !53
-  ret i64 %r.nat, !dbg !53
-}
-
-declare ptr @HirExpr.FloatLit(i64)
-
-define i64 @MirBuilder.build_float_lit(ptr %0, ptr %1) !dbg !54 {
-entry:
-  %self = alloca ptr, align 8, !dbg !53
-  store ptr %0, ptr %self, align 8, !dbg !53
-  %e = alloca ptr, align 8, !dbg !53
-  store ptr %1, ptr %e, align 8, !dbg !53
-  %e1 = load i64, ptr %e, align 8, !dbg !57
-  %field = call i64 @FloatLitHirExpr.__field_get_value(i64 %e1), !dbg !57
-  %s = alloca i64, align 8, !dbg !57
-  store i64 %field, ptr %s, align 8, !dbg !57
-    #dbg_declare(ptr %s, !56, !DIExpression(), !58)
-  %a.ptr = inttoptr i64 %field to ptr, !dbg !59
-  %call = call ptr @safe_const_float(ptr %a.ptr), !dbg !59
-  %r.nat = ptrtoint ptr %call to i64, !dbg !59
-  ret i64 %r.nat, !dbg !59
-}
-
-declare ptr @HirExpr.StringLit(i64)
-
-define i64 @MirBuilder.build_string_lit(ptr %0, ptr %1) !dbg !60 {
-entry:
-  %self = alloca ptr, align 8, !dbg !59
-  store ptr %0, ptr %self, align 8, !dbg !59
-  %e = alloca ptr, align 8, !dbg !59
-  store ptr %1, ptr %e, align 8, !dbg !59
-  %e1 = load i64, ptr %e, align 8, !dbg !61
-  %xm.ptr = inttoptr i64 %e1 to ptr, !dbg !61
-  %fget = call i64 @StringLitHirExpr.__field_get_value(ptr %xm.ptr), !dbg !61
-  %a.ptr = inttoptr i64 %fget to ptr, !dbg !61
-  %call = call ptr @safe_const_string(ptr %a.ptr), !dbg !61
-  %r.nat = ptrtoint ptr %call to i64, !dbg !61
-  ret i64 %r.nat, !dbg !61
-}
-
-declare ptr @HirExpr.BoolLit(i64)
-
-define i64 @MirBuilder.build_bool_lit(ptr %0, ptr %1) !dbg !62 {
-entry:
-  %self = alloca ptr, align 8, !dbg !61
-  store ptr %0, ptr %self, align 8, !dbg !61
-  %e = alloca ptr, align 8, !dbg !61
-  store ptr %1, ptr %e, align 8, !dbg !61
-  %e1 = load i64, ptr %e, align 8, !dbg !63
-  %xm.ptr = inttoptr i64 %e1 to ptr, !dbg !63
-  %fget = call i64 @BoolLitHirExpr.__field_get_value(ptr %xm.ptr), !dbg !63
-  %a.i1 = trunc i64 %fget to i1, !dbg !63
-  %call = call ptr @safe_const_bool(i1 %a.i1), !dbg !63
-  %r.nat = ptrtoint ptr %call to i64, !dbg !63
-  ret i64 %r.nat, !dbg !63
-}
-
-declare ptr @HirExpr.Ident(i64)
-
-define i64 @MirBuilder.build_ident(ptr %0, ptr %1) !dbg !64 {
-entry:
-  %self = alloca ptr, align 8, !dbg !63
-  store ptr %0, ptr %self, align 8, !dbg !63
-  %e = alloca ptr, align 8, !dbg !63
-  store ptr %1, ptr %e, align 8, !dbg !63
-  %self1 = load i64, ptr %self, align 8, !dbg !67
-  %e2 = load i64, ptr %e, align 8, !dbg !67
-  %xm.ptr = inttoptr i64 %e2 to ptr, !dbg !67
-  %fget = call i64 @IdentHirExpr.__field_get_id(ptr %xm.ptr), !dbg !67
-  %call = call i64 @MirBuilder.resolve_binding(i64 %self1, i64 %fget), !dbg !67
-  %lid = alloca i64, align 8, !dbg !67
-  store i64 %call, ptr %lid, align 8, !dbg !67
-    #dbg_declare(ptr %lid, !66, !DIExpression(), !68)
-  %call3 = call i64 @local_place(i64 %call), !dbg !69
-  %call4 = call i64 @place_operand(i64 %call3), !dbg !69
-  ret i64 %call4, !dbg !69
-}
-
-declare ptr @HirExpr.Binary(i64)
-
-define i64 @MirBuilder.build_binary(ptr %0, ptr %1) !dbg !70 {
-entry:
-  %self = alloca ptr, align 8, !dbg !69
-  store ptr %0, ptr %self, align 8, !dbg !69
-  %e = alloca ptr, align 8, !dbg !69
-  store ptr %1, ptr %e, align 8, !dbg !69
-  %e1 = load i64, ptr %e, align 8, !dbg !69
-  %xm.ptr = inttoptr i64 %e1 to ptr, !dbg !69
-  %fget = call i64 @BinaryHirExpr.__field_get_op(ptr %xm.ptr), !dbg !69
-  %etag = call i64 @TokenKind.KwAnd(), !dbg !69
-  %eq = icmp eq i64 %fget, %etag, !dbg !69
-  %eq.i64 = zext i1 %eq to i64, !dbg !69
-  %cond = trunc i64 %eq.i64 to i1, !dbg !69
-  br i1 %cond, label %then, label %else, !dbg !69
-
-then:                                             ; preds = %entry
-  %self2 = load i64, ptr %self, align 8, !dbg !76
-  %e3 = load i64, ptr %e, align 8, !dbg !76
-  %a.ptr = inttoptr i64 %self2 to ptr, !dbg !76
-  %a.ptr4 = inttoptr i64 %e3 to ptr, !dbg !76
-  %call = call i64 @MirBuilder.build_short_circuit_and(ptr %a.ptr, ptr %a.ptr4), !dbg !76
-  ret i64 %call, !dbg !76
-
-else:                                             ; preds = %entry
-  br label %merge, !dbg !76
-
-merge:                                            ; preds = %else
-  %e5 = load i64, ptr %e, align 8, !dbg !76
-  %xm.ptr6 = inttoptr i64 %e5 to ptr, !dbg !76
-  %fget7 = call i64 @BinaryHirExpr.__field_get_op(ptr %xm.ptr6), !dbg !76
-  %etag8 = call i64 @TokenKind.KwOr(), !dbg !76
-  %eq9 = icmp eq i64 %fget7, %etag8, !dbg !76
-  %eq.i6410 = zext i1 %eq9 to i64, !dbg !76
-  %cond11 = trunc i64 %eq.i6410 to i1, !dbg !76
-  br i1 %cond11, label %then12, label %else13, !dbg !76
-
-then12:                                           ; preds = %merge
-  %self15 = load i64, ptr %self, align 8, !dbg !77
-  %e16 = load i64, ptr %e, align 8, !dbg !77
-  %a.ptr17 = inttoptr i64 %self15 to ptr, !dbg !77
-  %a.ptr18 = inttoptr i64 %e16 to ptr, !dbg !77
-  %call19 = call i64 @MirBuilder.build_short_circuit_or(ptr %a.ptr17, ptr %a.ptr18), !dbg !77
-  ret i64 %call19, !dbg !77
-
-else13:                                           ; preds = %merge
-  br label %merge14, !dbg !77
-
-merge14:                                          ; preds = %else13
-  %self20 = load i64, ptr %self, align 8, !dbg !78
-  %e21 = load i64, ptr %e, align 8, !dbg !78
-  %xm.ptr22 = inttoptr i64 %e21 to ptr, !dbg !78
-  %fget23 = call i64 @BinaryHirExpr.__field_get_left(ptr %xm.ptr22), !dbg !78
-  %a.ptr24 = inttoptr i64 %self20 to ptr, !dbg !78
-  %a.ptr25 = inttoptr i64 %fget23 to ptr, !dbg !78
-  %call26 = call ptr @MirBuilder.build_expr(ptr %a.ptr24, ptr %a.ptr25), !dbg !78
-  %r.nat = ptrtoint ptr %call26 to i64, !dbg !78
-  %left = alloca i64, align 8, !dbg !78
-  store i64 %r.nat, ptr %left, align 8, !dbg !78
-    #dbg_declare(ptr %left, !72, !DIExpression(), !79)
-  %self27 = load i64, ptr %self, align 8, !dbg !80
-  %e28 = load i64, ptr %e, align 8, !dbg !80
-  %xm.ptr29 = inttoptr i64 %e28 to ptr, !dbg !80
-  %fget30 = call i64 @BinaryHirExpr.__field_get_right(ptr %xm.ptr29), !dbg !80
-  %a.ptr31 = inttoptr i64 %self27 to ptr, !dbg !80
-  %a.ptr32 = inttoptr i64 %fget30 to ptr, !dbg !80
-  %call33 = call ptr @MirBuilder.build_expr(ptr %a.ptr31, ptr %a.ptr32), !dbg !80
-  %r.nat34 = ptrtoint ptr %call33 to i64, !dbg !80
-  %right = alloca i64, align 8, !dbg !80
-  store i64 %r.nat34, ptr %right, align 8, !dbg !80
-    #dbg_declare(ptr %right, !73, !DIExpression(), !81)
-  %self35 = load i64, ptr %self, align 8, !dbg !82
-  %e36 = load i64, ptr %e, align 8, !dbg !82
-  %xm.ptr37 = inttoptr i64 %e36 to ptr, !dbg !82
-  %fget38 = call i64 @BinaryHirExpr.__field_get_typ(ptr %xm.ptr37), !dbg !82
-  %call39 = call i64 @MirBuilder.new_temp(i64 %self35, i64 %fget38), !dbg !82
-  %tmp = alloca i64, align 8, !dbg !82
-  store i64 %call39, ptr %tmp, align 8, !dbg !82
-    #dbg_declare(ptr %tmp, !74, !DIExpression(), !83)
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !84
-  %e40 = load i64, ptr %e, align 8, !dbg !84
-  %xm.ptr41 = inttoptr i64 %e40 to ptr, !dbg !84
-  %fget42 = call i64 @BinaryHirExpr.__field_get_op(ptr %xm.ptr41), !dbg !84
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !84
-  store i64 %fget42, ptr %field, align 8, !dbg !84
-  %field43 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !84
-  store i64 %r.nat, ptr %field43, align 8, !dbg !84
-  %field44 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !84
-  store i64 %r.nat34, ptr %field44, align 8, !dbg !84
-  %e45 = load i64, ptr %e, align 8, !dbg !84
-  %xm.ptr46 = inttoptr i64 %e45 to ptr, !dbg !84
-  %fget47 = call i64 @BinaryHirExpr.__field_get_typ(ptr %xm.ptr46), !dbg !84
-  %field48 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !84
-  store i64 %fget47, ptr %field48, align 8, !dbg !84
-  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !84
-  %enum.ptr = call ptr @MirRVal.BinaryOp(i64 %struct.i64), !dbg !84
-  %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !84
-  %rval = alloca i64, align 8, !dbg !84
-  store i64 %enum.i64, ptr %rval, align 8, !dbg !84
-    #dbg_declare(ptr %rval, !75, !DIExpression(), !85)
-  %self49 = load i64, ptr %self, align 8, !dbg !84
-  %call50 = call i64 @local_place(i64 %call39), !dbg !84
-  %e51 = load i64, ptr %e, align 8, !dbg !84
-  %xm.ptr52 = inttoptr i64 %e51 to ptr, !dbg !84
-  %fget53 = call i64 @BinaryHirExpr.__field_get_pos(ptr %xm.ptr52), !dbg !84
-  %call54 = call i64 @MirBuilder.emit_assign(i64 %self49, i64 %call50, i64 %enum.i64, i64 %fget53), !dbg !84
-  %call55 = call i64 @local_place(i64 %call39), !dbg !86
-  %call56 = call i64 @place_operand(i64 %call55), !dbg !86
-  ret i64 %call56, !dbg !86
-}
-
-declare ptr @HirExpr.Unary(i64)
-
-define i64 @MirBuilder.build_unary(ptr %0, ptr %1) !dbg !87 {
-entry:
-  %self = alloca ptr, align 8, !dbg !92
-  store ptr %0, ptr %self, align 8, !dbg !92
-  %e = alloca ptr, align 8, !dbg !92
-  store ptr %1, ptr %e, align 8, !dbg !92
-  %self1 = load i64, ptr %self, align 8, !dbg !101
-  %e2 = load i64, ptr %e, align 8, !dbg !101
-  %xm.ptr = inttoptr i64 %e2 to ptr, !dbg !101
-  %fget = call i64 @UnaryHirExpr.__field_get_operand(ptr %xm.ptr), !dbg !101
-  %a.ptr = inttoptr i64 %self1 to ptr, !dbg !101
-  %a.ptr3 = inttoptr i64 %fget to ptr, !dbg !101
-  %call = call ptr @MirBuilder.build_expr(ptr %a.ptr, ptr %a.ptr3), !dbg !101
-  %r.nat = ptrtoint ptr %call to i64, !dbg !101
-  %operand = alloca i64, align 8, !dbg !101
-  store i64 %r.nat, ptr %operand, align 8, !dbg !101
-    #dbg_declare(ptr %operand, !89, !DIExpression(), !102)
-  %self4 = load i64, ptr %self, align 8, !dbg !103
-  %e5 = load i64, ptr %e, align 8, !dbg !103
-  %xm.ptr6 = inttoptr i64 %e5 to ptr, !dbg !103
-  %fget7 = call i64 @UnaryHirExpr.__field_get_typ(ptr %xm.ptr6), !dbg !103
-  %call8 = call i64 @MirBuilder.new_temp(i64 %self4, i64 %fget7), !dbg !103
-  %tmp = alloca i64, align 8, !dbg !103
-  store i64 %call8, ptr %tmp, align 8, !dbg !103
-    #dbg_declare(ptr %tmp, !90, !DIExpression(), !104)
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !105
-  %e9 = load i64, ptr %e, align 8, !dbg !105
-  %xm.ptr10 = inttoptr i64 %e9 to ptr, !dbg !105
-  %fget11 = call i64 @UnaryHirExpr.__field_get_op(ptr %xm.ptr10), !dbg !105
-  %field = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !105
-  store i64 %fget11, ptr %field, align 8, !dbg !105
-  %field12 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !105
-  store i64 %r.nat, ptr %field12, align 8, !dbg !105
-  %e13 = load i64, ptr %e, align 8, !dbg !105
-  %xm.ptr14 = inttoptr i64 %e13 to ptr, !dbg !105
-  %fget15 = call i64 @UnaryHirExpr.__field_get_typ(ptr %xm.ptr14), !dbg !105
-  %field16 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !105
-  store i64 %fget15, ptr %field16, align 8, !dbg !105
-  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !105
-  %enum.ptr = call ptr @MirRVal.UnaryOp(i64 %struct.i64), !dbg !105
-  %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !105
-  %rval = alloca i64, align 8, !dbg !105
-  store i64 %enum.i64, ptr %rval, align 8, !dbg !105
-    #dbg_declare(ptr %rval, !91, !DIExpression(), !106)
-  %self17 = load i64, ptr %self, align 8, !dbg !105
-  %call18 = call i64 @local_place(i64 %call8), !dbg !105
-  %e19 = load i64, ptr %e, align 8, !dbg !105
-  %xm.ptr20 = inttoptr i64 %e19 to ptr, !dbg !105
-  %fget21 = call i64 @UnaryHirExpr.__field_get_pos(ptr %xm.ptr20), !dbg !105
-  %call22 = call i64 @MirBuilder.emit_assign(i64 %self17, i64 %call18, i64 %enum.i64, i64 %fget21), !dbg !105
-  %call23 = call i64 @local_place(i64 %call8), !dbg !107
-  %call24 = call i64 @place_operand(i64 %call23), !dbg !107
-  ret i64 %call24, !dbg !107
-}
-
-declare ptr @HirExpr.Call(i64)
-
-define i64 @MirBuilder.build_call_expr(ptr %0, ptr %1) !dbg !108 {
-entry:
-  %self = alloca ptr, align 8, !dbg !107
-  store ptr %0, ptr %self, align 8, !dbg !107
-  %e = alloca ptr, align 8, !dbg !107
-  store ptr %1, ptr %e, align 8, !dbg !107
-  %e1 = load i64, ptr %e, align 8, !dbg !116
-  %xm.ptr = inttoptr i64 %e1 to ptr, !dbg !116
-  %fget = call i64 @CallHirExpr.__field_get_func(ptr %xm.ptr), !dbg !116
-  %a.ptr = inttoptr i64 %fget to ptr, !dbg !116
-  %call = call ptr @extract_func_name(ptr %a.ptr), !dbg !116
-  %r.nat = ptrtoint ptr %call to i64, !dbg !116
-  %func_name = alloca i64, align 8, !dbg !116
-  store i64 %r.nat, ptr %func_name, align 8, !dbg !116
-    #dbg_declare(ptr %func_name, !110, !DIExpression(), !117)
-  %args = alloca i64, align 8, !dbg !118
-  %call2 = call i64 @List.new(), !dbg !118
-  store i64 %call2, ptr %args, align 8, !dbg !118
-    #dbg_declare(ptr %args, !111, !DIExpression(), !119)
-  %e3 = load i64, ptr %e, align 8, !dbg !120
-  %xm.ptr4 = inttoptr i64 %e3 to ptr, !dbg !120
-  %fget5 = call i64 @CallHirExpr.__field_get_args(ptr %xm.ptr4), !dbg !120
-  %call6 = call i64 @List.len(i64 %fget5), !dbg !120
-  %i = alloca i64, align 8, !dbg !120
-  store i64 0, ptr %i, align 8, !dbg !120
-  br label %for.cond, !dbg !120
-
-for.cond:                                         ; preds = %for.inc, %entry
-  %i7 = load i64, ptr %i, align 8, !dbg !120
-  %cmp = icmp slt i64 %i7, %call6, !dbg !120
-  br i1 %cmp, label %for.body, label %for.end, !dbg !120
-
-for.body:                                         ; preds = %for.cond
-  %e8 = load i64, ptr %e, align 8, !dbg !121
-  %xm.ptr9 = inttoptr i64 %e8 to ptr, !dbg !121
-  %fget10 = call i64 @CallHirExpr.__field_get_args(ptr %xm.ptr9), !dbg !121
-  %i11 = load i64, ptr %i, align 8, !dbg !121
-  %idx = call i64 @List.__index(i64 %fget10, i64 %i11), !dbg !121
-  %arg = alloca i64, align 8, !dbg !121
-  store i64 %idx, ptr %arg, align 8, !dbg !121
-    #dbg_declare(ptr %arg, !112, !DIExpression(), !122)
-  %self12 = load i64, ptr %self, align 8, !dbg !123
-  %a.ptr13 = inttoptr i64 %self12 to ptr, !dbg !123
-  %a.ptr14 = inttoptr i64 %idx to ptr, !dbg !123
-  %call15 = call ptr @MirBuilder.build_expr(ptr %a.ptr13, ptr %a.ptr14), !dbg !123
-  %r.nat16 = ptrtoint ptr %call15 to i64, !dbg !123
-  %arg_op = alloca i64, align 8, !dbg !123
-  store i64 %r.nat16, ptr %arg_op, align 8, !dbg !123
-    #dbg_declare(ptr %arg_op, !113, !DIExpression(), !124)
-  %args17 = load i64, ptr %args, align 8, !dbg !123
-  %call18 = call i64 @List.push(i64 %args17, i64 %r.nat16), !dbg !123
-  br label %for.inc, !dbg !123
-
-for.inc:                                          ; preds = %for.body
-  %i.cur = load i64, ptr %i, align 8, !dbg !123
-  %i.next = add i64 %i.cur, 1, !dbg !123
-  store i64 %i.next, ptr %i, align 8, !dbg !123
-  br label %for.cond, !dbg !123
-
-for.end:                                          ; preds = %for.cond
-  %e19 = load i64, ptr %e, align 8, !dbg !125
-  %xm.ptr20 = inttoptr i64 %e19 to ptr, !dbg !125
-  %fget21 = call i64 @CallHirExpr.__field_get_typ(ptr %xm.ptr20), !dbg !125
-  %ret_type = alloca i64, align 8, !dbg !125
-  store i64 %fget21, ptr %ret_type, align 8, !dbg !125
-    #dbg_declare(ptr %ret_type, !114, !DIExpression(), !126)
-  %match.res = alloca i64, align 8, !dbg !125
-  store i64 0, ptr %match.res, align 8, !dbg !125
-  %is.null = icmp eq i64 %fget21, 0, !dbg !125
-  br i1 %is.null, label %tag.null, label %tag.gep, !dbg !125
-
-tag.gep:                                          ; preds = %for.end
-  %subj.ptr = inttoptr i64 %fget21 to ptr, !dbg !125
-  %tag.ptr = getelementptr inbounds nuw %Type, ptr %subj.ptr, i32 0, i32 0, !dbg !125
-  %tag.i8 = load i8, ptr %tag.ptr, align 1, !dbg !125
-  %tag.ext = zext i8 %tag.i8 to i64, !dbg !125
-  br label %tag.done, !dbg !125
-
-tag.null:                                         ; preds = %for.end
-  %tag.mask = and i64 %fget21, 255, !dbg !125
-  br label %tag.done, !dbg !125
-
-tag.done:                                         ; preds = %tag.null, %tag.gep
-  %tag = phi i64 [ %tag.ext, %tag.gep ], [ %tag.mask, %tag.null ], !dbg !125
-  %ctor.ptr = call ptr @Type.Void(), !dbg !125
-  %ctag.ptr = getelementptr inbounds nuw %Type, ptr %ctor.ptr, i32 0, i32 0, !dbg !125
-  %ctag.i8 = load i8, ptr %ctag.ptr, align 1, !dbg !125
-  %ctag = zext i8 %ctag.i8 to i64, !dbg !125
-  %match.cmp = icmp eq i64 %tag, %ctag, !dbg !125
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !125
-
-match.end:                                        ; No predecessors!
-  %match.val = load i64, ptr %match.res, align 8, !dbg !127
-  ret i64 %match.val, !dbg !127
-
-match.arm:                                        ; preds = %tag.done
-  %self22 = load i64, ptr %self, align 8, !dbg !125
-  %args23 = load i64, ptr %args, align 8, !dbg !125
-  %e24 = load i64, ptr %e, align 8, !dbg !125
-  %xm.ptr25 = inttoptr i64 %e24 to ptr, !dbg !125
-  %fget26 = call i64 @CallHirExpr.__field_get_pos(ptr %xm.ptr25), !dbg !125
-  %call27 = call i64 @MirBuilder.emit_void_call(i64 %self22, i64 %r.nat, i64 %args23, i64 %fget26), !dbg !125
-  %call28 = call ptr @safe_const_unit(), !dbg !128
-  %r.nat29 = ptrtoint ptr %call28 to i64, !dbg !128
-  ret i64 %r.nat29, !dbg !128
-
-match.next:                                       ; preds = %tag.done
-  br label %match.arm30, !dbg !128
-
-match.arm30:                                      ; preds = %match.next
-  %self31 = load i64, ptr %self, align 8, !dbg !129
-  %call32 = call i64 @MirBuilder.new_temp(i64 %self31, i64 %fget21), !dbg !129
-  %tmp = alloca i64, align 8, !dbg !129
-  store i64 %call32, ptr %tmp, align 8, !dbg !129
-    #dbg_declare(ptr %tmp, !115, !DIExpression(), !130)
-  %self33 = load i64, ptr %self, align 8, !dbg !129
-  %call34 = call i64 @local_place(i64 %call32), !dbg !129
-  %args35 = load i64, ptr %args, align 8, !dbg !129
-  %e36 = load i64, ptr %e, align 8, !dbg !129
-  %xm.ptr37 = inttoptr i64 %e36 to ptr, !dbg !129
-  %fget38 = call i64 @CallHirExpr.__field_get_pos(ptr %xm.ptr37), !dbg !129
-  %call39 = call i64 @MirBuilder.emit_call(i64 %self33, i64 %call34, i64 %r.nat, i64 %args35, i64 %fget21, i64 %fget38), !dbg !129
-  %call40 = call i64 @local_place(i64 %call32), !dbg !127
-  %call41 = call i64 @place_operand(i64 %call40), !dbg !127
-  ret i64 %call41, !dbg !127
-}
-
-declare ptr @HirExpr.FieldAccess(i64)
-
-define i64 @MirBuilder.build_field_access(ptr %0, ptr %1) !dbg !131 {
-entry:
-  %self = alloca ptr, align 8, !dbg !127
-  store ptr %0, ptr %self, align 8, !dbg !127
-  %e = alloca ptr, align 8, !dbg !127
-  store ptr %1, ptr %e, align 8, !dbg !127
-  %self1 = load i64, ptr %self, align 8, !dbg !137
-  %e2 = load i64, ptr %e, align 8, !dbg !137
-  %xm.ptr = inttoptr i64 %e2 to ptr, !dbg !137
-  %fget = call i64 @FieldAccessHirExpr.__field_get_object(ptr %xm.ptr), !dbg !137
-  %call = call i64 @MirBuilder.build_place(i64 %self1, i64 %fget), !dbg !137
-  %base = alloca i64, align 8, !dbg !137
-  store i64 %call, ptr %base, align 8, !dbg !137
-    #dbg_declare(ptr %base, !133, !DIExpression(), !138)
-  %projs = alloca i64, align 8, !dbg !139
-  %call3 = call i64 @List.new(), !dbg !139
-  store i64 %call3, ptr %projs, align 8, !dbg !139
-    #dbg_declare(ptr %projs, !134, !DIExpression(), !140)
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !141
-  %e4 = load i64, ptr %e, align 8, !dbg !141
-  %xm.ptr5 = inttoptr i64 %e4 to ptr, !dbg !141
-  %fget6 = call i64 @FieldAccessHirExpr.__field_get_field_index(ptr %xm.ptr5), !dbg !141
-  %field = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !141
-  store i64 %fget6, ptr %field, align 8, !dbg !141
-  %e7 = load i64, ptr %e, align 8, !dbg !141
-  %xm.ptr8 = inttoptr i64 %e7 to ptr, !dbg !141
-  %fget9 = call i64 @FieldAccessHirExpr.__field_get_field_name(ptr %xm.ptr8), !dbg !141
-  %field10 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !141
-  store i64 %fget9, ptr %field10, align 8, !dbg !141
-  %e11 = load i64, ptr %e, align 8, !dbg !141
-  %xm.ptr12 = inttoptr i64 %e11 to ptr, !dbg !141
-  %fget13 = call i64 @FieldAccessHirExpr.__field_get_typ(ptr %xm.ptr12), !dbg !141
-  %field14 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !141
-  store i64 %fget13, ptr %field14, align 8, !dbg !141
-  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !141
-  %enum.ptr = call ptr @MirProj.Field(i64 %struct.i64), !dbg !141
-  %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !141
-  %fp = alloca i64, align 8, !dbg !141
-  store i64 %enum.i64, ptr %fp, align 8, !dbg !141
-    #dbg_declare(ptr %fp, !135, !DIExpression(), !142)
-  %projs15 = load i64, ptr %projs, align 8, !dbg !141
-  %call16 = call i64 @List.push(i64 %projs15, i64 %enum.i64), !dbg !141
-  %struct17 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !143
-  %call18 = call i64 @PlaceMirOp.__field_get_local_id(i64 %call), !dbg !143
-  %field19 = getelementptr inbounds nuw { i64, i64 }, ptr %struct17, i32 0, i32 0, !dbg !143
-  store i64 %call18, ptr %field19, align 8, !dbg !143
-  %projs20 = load i64, ptr %projs, align 8, !dbg !143
-  %field21 = getelementptr inbounds nuw { i64, i64 }, ptr %struct17, i32 0, i32 1, !dbg !143
-  store i64 %projs20, ptr %field21, align 8, !dbg !143
-  %struct.i6422 = ptrtoint ptr %struct17 to i64, !dbg !143
-  %place = alloca i64, align 8, !dbg !143
-  store i64 %struct.i6422, ptr %place, align 8, !dbg !143
-    #dbg_declare(ptr %place, !136, !DIExpression(), !144)
-  %call23 = call i64 @place_operand(i64 %struct.i6422), !dbg !145
-  ret i64 %call23, !dbg !145
-}
-
-declare ptr @HirExpr.Index(i64)
-
-define i64 @MirBuilder.build_index_expr(ptr %0, ptr %1) !dbg !146 {
-entry:
-  %self = alloca ptr, align 8, !dbg !145
-  store ptr %0, ptr %self, align 8, !dbg !145
-  %e = alloca ptr, align 8, !dbg !145
-  store ptr %1, ptr %e, align 8, !dbg !145
-  %self1 = load i64, ptr %self, align 8, !dbg !155
-  %e2 = load i64, ptr %e, align 8, !dbg !155
-  %xm.ptr = inttoptr i64 %e2 to ptr, !dbg !155
-  %fget = call i64 @IndexHirExpr.__field_get_object(ptr %xm.ptr), !dbg !155
-  %call = call i64 @MirBuilder.build_place(i64 %self1, i64 %fget), !dbg !155
-  %base = alloca i64, align 8, !dbg !155
-  store i64 %call, ptr %base, align 8, !dbg !155
-    #dbg_declare(ptr %base, !148, !DIExpression(), !156)
-  %self3 = load i64, ptr %self, align 8, !dbg !157
-  %e4 = load i64, ptr %e, align 8, !dbg !157
-  %xm.ptr5 = inttoptr i64 %e4 to ptr, !dbg !157
-  %fget6 = call i64 @IndexHirExpr.__field_get_index(ptr %xm.ptr5), !dbg !157
-  %a.ptr = inttoptr i64 %self3 to ptr, !dbg !157
-  %a.ptr7 = inttoptr i64 %fget6 to ptr, !dbg !157
-  %call8 = call ptr @MirBuilder.build_expr(ptr %a.ptr, ptr %a.ptr7), !dbg !157
-  %r.nat = ptrtoint ptr %call8 to i64, !dbg !157
-  %index_op = alloca i64, align 8, !dbg !157
-  store i64 %r.nat, ptr %index_op, align 8, !dbg !157
-    #dbg_declare(ptr %index_op, !149, !DIExpression(), !158)
-  %self9 = load i64, ptr %self, align 8, !dbg !159
-  %e10 = load i64, ptr %e, align 8, !dbg !159
-  %xm.ptr11 = inttoptr i64 %e10 to ptr, !dbg !159
-  %fget12 = call i64 @IndexHirExpr.__field_get_index(ptr %xm.ptr11), !dbg !159
-  %call13 = call i64 @hir_expr_type(i64 %fget12), !dbg !159
-  %call14 = call i64 @MirBuilder.new_temp(i64 %self9, i64 %call13), !dbg !159
-  %index_local = alloca i64, align 8, !dbg !159
-  store i64 %call14, ptr %index_local, align 8, !dbg !159
-    #dbg_declare(ptr %index_local, !150, !DIExpression(), !160)
-  %e15 = load i64, ptr %e, align 8, !dbg !161
-  %xm.ptr16 = inttoptr i64 %e15 to ptr, !dbg !161
-  %fget17 = call i64 @IndexHirExpr.__field_get_index(ptr %xm.ptr16), !dbg !161
-  %call18 = call i64 @hir_expr_pos(i64 %fget17), !dbg !161
-  %pos = alloca i64, align 8, !dbg !161
-  store i64 %call18, ptr %pos, align 8, !dbg !161
-    #dbg_declare(ptr %pos, !151, !DIExpression(), !162)
-  %self19 = load i64, ptr %self, align 8, !dbg !161
-  %call20 = call i64 @local_place(i64 %call14), !dbg !161
-  %call21 = call i64 @use_operand(i64 %r.nat), !dbg !161
-  %call22 = call i64 @MirBuilder.emit_assign(i64 %self19, i64 %call20, i64 %call21, i64 %call18), !dbg !161
-  %projs = alloca i64, align 8, !dbg !163
-  %call23 = call i64 @List.new(), !dbg !163
-  store i64 %call23, ptr %projs, align 8, !dbg !163
-    #dbg_declare(ptr %projs, !152, !DIExpression(), !164)
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !165
-  %field = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !165
-  store i64 %call14, ptr %field, align 8, !dbg !165
-  %e24 = load i64, ptr %e, align 8, !dbg !165
-  %xm.ptr25 = inttoptr i64 %e24 to ptr, !dbg !165
-  %fget26 = call i64 @IndexHirExpr.__field_get_typ(ptr %xm.ptr25), !dbg !165
-  %field27 = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !165
-  store i64 %fget26, ptr %field27, align 8, !dbg !165
-  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !165
-  %enum.ptr = call ptr @MirProj.Index(i64 %struct.i64), !dbg !165
-  %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !165
-  %ip = alloca i64, align 8, !dbg !165
-  store i64 %enum.i64, ptr %ip, align 8, !dbg !165
-    #dbg_declare(ptr %ip, !153, !DIExpression(), !166)
-  %projs28 = load i64, ptr %projs, align 8, !dbg !165
-  %call29 = call i64 @List.push(i64 %projs28, i64 %enum.i64), !dbg !165
-  %struct30 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !167
-  %call31 = call i64 @PlaceMirOp.__field_get_local_id(i64 %call), !dbg !167
-  %field32 = getelementptr inbounds nuw { i64, i64 }, ptr %struct30, i32 0, i32 0, !dbg !167
-  store i64 %call31, ptr %field32, align 8, !dbg !167
-  %projs33 = load i64, ptr %projs, align 8, !dbg !167
-  %field34 = getelementptr inbounds nuw { i64, i64 }, ptr %struct30, i32 0, i32 1, !dbg !167
-  store i64 %projs33, ptr %field34, align 8, !dbg !167
-  %struct.i6435 = ptrtoint ptr %struct30 to i64, !dbg !167
-  %place = alloca i64, align 8, !dbg !167
-  store i64 %struct.i6435, ptr %place, align 8, !dbg !167
-    #dbg_declare(ptr %place, !154, !DIExpression(), !168)
-  %call36 = call i64 @place_operand(i64 %struct.i6435), !dbg !169
-  ret i64 %call36, !dbg !169
-}
-
-declare ptr @HirExpr.StructLit(i64)
-
-define i64 @MirBuilder.build_struct_lit(ptr %0, ptr %1) !dbg !170 {
-entry:
-  %self = alloca ptr, align 8, !dbg !169
-  store ptr %0, ptr %self, align 8, !dbg !169
-  %e = alloca ptr, align 8, !dbg !169
-  store ptr %1, ptr %e, align 8, !dbg !169
-  %fields = alloca i64, align 8, !dbg !177
-  %call = call i64 @List.new(), !dbg !177
-  store i64 %call, ptr %fields, align 8, !dbg !177
-    #dbg_declare(ptr %fields, !172, !DIExpression(), !178)
-  %e1 = load i64, ptr %e, align 8, !dbg !179
-  %xm.ptr = inttoptr i64 %e1 to ptr, !dbg !179
-  %fget = call i64 @StructLitHirExpr.__field_get_fields(ptr %xm.ptr), !dbg !179
-  %call2 = call i64 @List.len(i64 %fget), !dbg !179
-  %i = alloca i64, align 8, !dbg !179
-  store i64 0, ptr %i, align 8, !dbg !179
-  br label %for.cond, !dbg !179
-
-for.cond:                                         ; preds = %for.inc, %entry
-  %i3 = load i64, ptr %i, align 8, !dbg !179
-  %cmp = icmp slt i64 %i3, %call2, !dbg !179
-  br i1 %cmp, label %for.body, label %for.end, !dbg !179
-
-for.body:                                         ; preds = %for.cond
-  %e4 = load i64, ptr %e, align 8, !dbg !180
-  %xm.ptr5 = inttoptr i64 %e4 to ptr, !dbg !180
-  %fget6 = call i64 @StructLitHirExpr.__field_get_fields(ptr %xm.ptr5), !dbg !180
-  %i7 = load i64, ptr %i, align 8, !dbg !180
-  %idx = call i64 @List.__index(i64 %fget6, i64 %i7), !dbg !180
-  %field = alloca i64, align 8, !dbg !180
-  store i64 %idx, ptr %field, align 8, !dbg !180
-    #dbg_declare(ptr %field, !173, !DIExpression(), !181)
-  %self8 = load i64, ptr %self, align 8, !dbg !182
-  %call9 = call i64 @HirFieldInit.__field_get_value(i64 %idx), !dbg !182
-  %a.ptr = inttoptr i64 %self8 to ptr, !dbg !182
-  %a.ptr10 = inttoptr i64 %call9 to ptr, !dbg !182
-  %call11 = call ptr @MirBuilder.build_expr(ptr %a.ptr, ptr %a.ptr10), !dbg !182
-  %r.nat = ptrtoint ptr %call11 to i64, !dbg !182
-  %val = alloca i64, align 8, !dbg !182
-  store i64 %r.nat, ptr %val, align 8, !dbg !182
-    #dbg_declare(ptr %val, !174, !DIExpression(), !183)
-  %fields12 = load i64, ptr %fields, align 8, !dbg !182
-  %call13 = call i64 @List.push(i64 %fields12, i64 %r.nat), !dbg !182
-  br label %for.inc, !dbg !182
-
-for.inc:                                          ; preds = %for.body
-  %i.cur = load i64, ptr %i, align 8, !dbg !182
-  %i.next = add i64 %i.cur, 1, !dbg !182
-  store i64 %i.next, ptr %i, align 8, !dbg !182
-  br label %for.cond, !dbg !182
-
-for.end:                                          ; preds = %for.cond
-  %self14 = load i64, ptr %self, align 8, !dbg !184
-  %e15 = load i64, ptr %e, align 8, !dbg !184
-  %xm.ptr16 = inttoptr i64 %e15 to ptr, !dbg !184
-  %fget17 = call i64 @StructLitHirExpr.__field_get_typ(ptr %xm.ptr16), !dbg !184
-  %call18 = call i64 @MirBuilder.new_temp(i64 %self14, i64 %fget17), !dbg !184
-  %tmp = alloca i64, align 8, !dbg !184
-  store i64 %call18, ptr %tmp, align 8, !dbg !184
-    #dbg_declare(ptr %tmp, !175, !DIExpression(), !185)
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !186
-  %e19 = load i64, ptr %e, align 8, !dbg !186
-  %xm.ptr20 = inttoptr i64 %e19 to ptr, !dbg !186
-  %fget21 = call i64 @StructLitHirExpr.__field_get_name(ptr %xm.ptr20), !dbg !186
-  %enum.ptr = call ptr @MirAggKind.Struct(i64 %fget21), !dbg !186
-  %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !186
-  %field22 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !186
-  store i64 %enum.i64, ptr %field22, align 8, !dbg !186
-  %fields23 = load i64, ptr %fields, align 8, !dbg !186
-  %field24 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !186
-  store i64 %fields23, ptr %field24, align 8, !dbg !186
-  %e25 = load i64, ptr %e, align 8, !dbg !186
-  %xm.ptr26 = inttoptr i64 %e25 to ptr, !dbg !186
-  %fget27 = call i64 @StructLitHirExpr.__field_get_typ(ptr %xm.ptr26), !dbg !186
-  %field28 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !186
-  store i64 %fget27, ptr %field28, align 8, !dbg !186
-  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !186
-  %enum.ptr29 = call ptr @MirRVal.Aggregate(i64 %struct.i64), !dbg !186
-  %enum.i6430 = ptrtoint ptr %enum.ptr29 to i64, !dbg !186
-  %rval = alloca i64, align 8, !dbg !186
-  store i64 %enum.i6430, ptr %rval, align 8, !dbg !186
-    #dbg_declare(ptr %rval, !176, !DIExpression(), !187)
-  %self31 = load i64, ptr %self, align 8, !dbg !186
-  %call32 = call i64 @local_place(i64 %call18), !dbg !186
-  %e33 = load i64, ptr %e, align 8, !dbg !186
-  %xm.ptr34 = inttoptr i64 %e33 to ptr, !dbg !186
-  %fget35 = call i64 @StructLitHirExpr.__field_get_pos(ptr %xm.ptr34), !dbg !186
-  %call36 = call i64 @MirBuilder.emit_assign(i64 %self31, i64 %call32, i64 %enum.i6430, i64 %fget35), !dbg !186
-  %call37 = call i64 @local_place(i64 %call18), !dbg !188
-  %call38 = call i64 @place_operand(i64 %call37), !dbg !188
-  ret i64 %call38, !dbg !188
-}
-
-declare ptr @HirExpr.ArrayLit(i64)
-
-define i64 @MirBuilder.build_array_lit(ptr %0, ptr %1) !dbg !189 {
-entry:
-  %self = alloca ptr, align 8, !dbg !188
-  store ptr %0, ptr %self, align 8, !dbg !188
-  %e = alloca ptr, align 8, !dbg !188
-  store ptr %1, ptr %e, align 8, !dbg !188
-  %elems = alloca i64, align 8, !dbg !196
-  %call = call i64 @List.new(), !dbg !196
-  store i64 %call, ptr %elems, align 8, !dbg !196
-    #dbg_declare(ptr %elems, !191, !DIExpression(), !197)
-  %e1 = load i64, ptr %e, align 8, !dbg !198
-  %xm.ptr = inttoptr i64 %e1 to ptr, !dbg !198
-  %fget = call i64 @ArrayLitHirExpr.__field_get_elems(ptr %xm.ptr), !dbg !198
-  %call2 = call i64 @List.len(i64 %fget), !dbg !198
-  %i = alloca i64, align 8, !dbg !198
-  store i64 0, ptr %i, align 8, !dbg !198
-  br label %for.cond, !dbg !198
-
-for.cond:                                         ; preds = %for.inc, %entry
-  %i3 = load i64, ptr %i, align 8, !dbg !198
-  %cmp = icmp slt i64 %i3, %call2, !dbg !198
-  br i1 %cmp, label %for.body, label %for.end, !dbg !198
-
-for.body:                                         ; preds = %for.cond
-  %e4 = load i64, ptr %e, align 8, !dbg !199
-  %xm.ptr5 = inttoptr i64 %e4 to ptr, !dbg !199
-  %fget6 = call i64 @ArrayLitHirExpr.__field_get_elems(ptr %xm.ptr5), !dbg !199
-  %i7 = load i64, ptr %i, align 8, !dbg !199
-  %idx = call i64 @List.__index(i64 %fget6, i64 %i7), !dbg !199
-  %elem = alloca i64, align 8, !dbg !199
-  store i64 %idx, ptr %elem, align 8, !dbg !199
-    #dbg_declare(ptr %elem, !192, !DIExpression(), !200)
-  %self8 = load i64, ptr %self, align 8, !dbg !201
-  %a.ptr = inttoptr i64 %self8 to ptr, !dbg !201
-  %a.ptr9 = inttoptr i64 %idx to ptr, !dbg !201
-  %call10 = call ptr @MirBuilder.build_expr(ptr %a.ptr, ptr %a.ptr9), !dbg !201
-  %r.nat = ptrtoint ptr %call10 to i64, !dbg !201
-  %val = alloca i64, align 8, !dbg !201
-  store i64 %r.nat, ptr %val, align 8, !dbg !201
-    #dbg_declare(ptr %val, !193, !DIExpression(), !202)
-  %elems11 = load i64, ptr %elems, align 8, !dbg !201
-  %call12 = call i64 @List.push(i64 %elems11, i64 %r.nat), !dbg !201
-  br label %for.inc, !dbg !201
-
-for.inc:                                          ; preds = %for.body
-  %i.cur = load i64, ptr %i, align 8, !dbg !201
-  %i.next = add i64 %i.cur, 1, !dbg !201
-  store i64 %i.next, ptr %i, align 8, !dbg !201
-  br label %for.cond, !dbg !201
-
-for.end:                                          ; preds = %for.cond
-  %self13 = load i64, ptr %self, align 8, !dbg !203
-  %e14 = load i64, ptr %e, align 8, !dbg !203
-  %xm.ptr15 = inttoptr i64 %e14 to ptr, !dbg !203
-  %fget16 = call i64 @ArrayLitHirExpr.__field_get_typ(ptr %xm.ptr15), !dbg !203
-  %call17 = call i64 @MirBuilder.new_temp(i64 %self13, i64 %fget16), !dbg !203
-  %tmp = alloca i64, align 8, !dbg !203
-  store i64 %call17, ptr %tmp, align 8, !dbg !203
-    #dbg_declare(ptr %tmp, !194, !DIExpression(), !204)
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !205
-  %etag = call ptr @MirAggKind.Array(), !dbg !205
-  %enum.i64 = ptrtoint ptr %etag to i64, !dbg !205
-  %field = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !205
-  store i64 %enum.i64, ptr %field, align 8, !dbg !205
-  %elems18 = load i64, ptr %elems, align 8, !dbg !205
-  %field19 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !205
-  store i64 %elems18, ptr %field19, align 8, !dbg !205
-  %e20 = load i64, ptr %e, align 8, !dbg !205
-  %xm.ptr21 = inttoptr i64 %e20 to ptr, !dbg !205
-  %fget22 = call i64 @ArrayLitHirExpr.__field_get_typ(ptr %xm.ptr21), !dbg !205
-  %field23 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !205
-  store i64 %fget22, ptr %field23, align 8, !dbg !205
-  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !205
-  %enum.ptr = call ptr @MirRVal.Aggregate(i64 %struct.i64), !dbg !205
-  %enum.i6424 = ptrtoint ptr %enum.ptr to i64, !dbg !205
-  %rval = alloca i64, align 8, !dbg !205
-  store i64 %enum.i6424, ptr %rval, align 8, !dbg !205
-    #dbg_declare(ptr %rval, !195, !DIExpression(), !206)
-  %self25 = load i64, ptr %self, align 8, !dbg !205
-  %call26 = call i64 @local_place(i64 %call17), !dbg !205
-  %e27 = load i64, ptr %e, align 8, !dbg !205
-  %xm.ptr28 = inttoptr i64 %e27 to ptr, !dbg !205
-  %fget29 = call i64 @ArrayLitHirExpr.__field_get_pos(ptr %xm.ptr28), !dbg !205
-  %call30 = call i64 @MirBuilder.emit_assign(i64 %self25, i64 %call26, i64 %enum.i6424, i64 %fget29), !dbg !205
-  %call31 = call i64 @local_place(i64 %call17), !dbg !207
-  %call32 = call i64 @place_operand(i64 %call31), !dbg !207
-  ret i64 %call32, !dbg !207
-}
-
-declare ptr @HirExpr.If(i64)
-
-define i64 @MirBuilder.build_if_expr(ptr %0, ptr %1) !dbg !208 {
-entry:
-  %self = alloca ptr, align 8, !dbg !207
-  store ptr %0, ptr %self, align 8, !dbg !207
-  %e = alloca ptr, align 8, !dbg !207
-  store ptr %1, ptr %e, align 8, !dbg !207
-  %self1 = load i64, ptr %self, align 8, !dbg !222
-  %e2 = load i64, ptr %e, align 8, !dbg !222
-  %xm.ptr = inttoptr i64 %e2 to ptr, !dbg !222
-  %fget = call i64 @IfHirExpr.__field_get_cond(ptr %xm.ptr), !dbg !222
-  %a.ptr = inttoptr i64 %self1 to ptr, !dbg !222
-  %a.ptr3 = inttoptr i64 %fget to ptr, !dbg !222
-  %call = call ptr @MirBuilder.build_expr(ptr %a.ptr, ptr %a.ptr3), !dbg !222
-  %r.nat = ptrtoint ptr %call to i64, !dbg !222
-  %cond_op = alloca i64, align 8, !dbg !222
-  store i64 %r.nat, ptr %cond_op, align 8, !dbg !222
-    #dbg_declare(ptr %cond_op, !210, !DIExpression(), !223)
-  %self4 = load i64, ptr %self, align 8, !dbg !224
-  %call5 = call i64 @MirBuilder.create_block(i64 %self4, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.6, i32 0, i32 1) to i64)), !dbg !224
-  %then_bb = alloca i64, align 8, !dbg !224
-  store i64 %call5, ptr %then_bb, align 8, !dbg !224
-    #dbg_declare(ptr %then_bb, !211, !DIExpression(), !225)
-  %self6 = load i64, ptr %self, align 8, !dbg !226
-  %call7 = call i64 @MirBuilder.create_block(i64 %self6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.7, i32 0, i32 1) to i64)), !dbg !226
-  %else_bb = alloca i64, align 8, !dbg !226
-  store i64 %call7, ptr %else_bb, align 8, !dbg !226
-    #dbg_declare(ptr %else_bb, !212, !DIExpression(), !227)
-  %self8 = load i64, ptr %self, align 8, !dbg !228
-  %call9 = call i64 @MirBuilder.create_block(i64 %self8, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.8, i32 0, i32 1) to i64)), !dbg !228
-  %merge_bb = alloca i64, align 8, !dbg !228
-  store i64 %call9, ptr %merge_bb, align 8, !dbg !228
-    #dbg_declare(ptr %merge_bb, !213, !DIExpression(), !229)
-  %e10 = load i64, ptr %e, align 8, !dbg !230
-  %xm.ptr11 = inttoptr i64 %e10 to ptr, !dbg !230
-  %fget12 = call i64 @IfHirExpr.__field_get_typ(ptr %xm.ptr11), !dbg !230
-  %result_type = alloca i64, align 8, !dbg !230
-  store i64 %fget12, ptr %result_type, align 8, !dbg !230
-    #dbg_declare(ptr %result_type, !214, !DIExpression(), !231)
-  %has_result = alloca i64, align 8, !dbg !232
-  store i64 0, ptr %has_result, align 8, !dbg !232
-    #dbg_declare(ptr %has_result, !215, !DIExpression(), !233)
-  %result_local = alloca i64, align 8, !dbg !234
-  store i64 0, ptr %result_local, align 8, !dbg !234
-    #dbg_declare(ptr %result_local, !216, !DIExpression(), !235)
-  %match.res = alloca i64, align 8, !dbg !234
-  store i64 0, ptr %match.res, align 8, !dbg !234
-  %is.null = icmp eq i64 %fget12, 0, !dbg !234
-  br i1 %is.null, label %tag.null, label %tag.gep, !dbg !234
-
-tag.gep:                                          ; preds = %entry
-  %subj.ptr = inttoptr i64 %fget12 to ptr, !dbg !234
-  %tag.ptr = getelementptr inbounds nuw %Type, ptr %subj.ptr, i32 0, i32 0, !dbg !234
-  %tag.i8 = load i8, ptr %tag.ptr, align 1, !dbg !234
-  %tag.ext = zext i8 %tag.i8 to i64, !dbg !234
-  br label %tag.done, !dbg !234
-
-tag.null:                                         ; preds = %entry
-  %tag.mask = and i64 %fget12, 255, !dbg !234
-  br label %tag.done, !dbg !234
-
-tag.done:                                         ; preds = %tag.null, %tag.gep
-  %tag = phi i64 [ %tag.ext, %tag.gep ], [ %tag.mask, %tag.null ], !dbg !234
-  %ctor.ptr = call ptr @Type.Void(), !dbg !234
-  %ctag.ptr = getelementptr inbounds nuw %Type, ptr %ctor.ptr, i32 0, i32 0, !dbg !234
-  %ctag.i8 = load i8, ptr %ctag.ptr, align 1, !dbg !234
-  %ctag = zext i8 %ctag.i8 to i64, !dbg !234
-  %match.cmp = icmp eq i64 %tag, %ctag, !dbg !234
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !234
-
-match.end:                                        ; preds = %match.arm13, %match.arm
-  %match.val = load i64, ptr %match.res, align 8, !dbg !236
-  %self16 = load i64, ptr %self, align 8, !dbg !236
-  %call17 = call i64 @MirBuilder.emit_branch(i64 %self16, i64 %r.nat, i64 %call5, i64 %call7), !dbg !236
-  %self18 = load i64, ptr %self, align 8, !dbg !236
-  %call19 = call i64 @MirBuilder.switch_to_block(i64 %self18, i64 %call5), !dbg !236
-  %self20 = load i64, ptr %self, align 8, !dbg !236
-  %e21 = load i64, ptr %e, align 8, !dbg !236
-  %xm.ptr22 = inttoptr i64 %e21 to ptr, !dbg !236
-  %fget23 = call i64 @IfHirExpr.__field_get_then_block(ptr %xm.ptr22), !dbg !236
-  %call24 = call i64 @MirBuilder.build_block_stmts(i64 %self20, i64 %fget23), !dbg !236
-  %e25 = load i64, ptr %e, align 8, !dbg !237
-  %call26 = call i64 @IfHirExpr.__field_get_then_block(i64 %e25), !dbg !237
-  %then_blk = alloca i64, align 8, !dbg !237
-  store i64 %call26, ptr %then_blk, align 8, !dbg !237
-    #dbg_declare(ptr %then_blk, !217, !DIExpression(), !238)
-  %call27 = call i64 @BlockHirExpr.__field_get_result(i64 %call26), !dbg !237
-  %match.res28 = alloca i64, align 8, !dbg !237
-  store i64 0, ptr %match.res28, align 8, !dbg !237
-  %tag29 = and i64 %call27, 255, !dbg !237
-  %tag.val = call i64 @Option.Some(), !dbg !237
-  %match.cmp32 = icmp eq i64 %tag29, %tag.val, !dbg !237
-  br i1 %match.cmp32, label %match.arm31, label %match.next33, !dbg !237
-
-match.arm:                                        ; preds = %tag.done
-  br label %match.end, !dbg !234
-
-match.next:                                       ; preds = %tag.done
-  br label %match.arm13, !dbg !234
-
-match.arm13:                                      ; preds = %match.next
-  store i64 1, ptr %has_result, align 8, !dbg !239
-  %self14 = load i64, ptr %self, align 8, !dbg !236
-  %call15 = call i64 @MirBuilder.new_temp(i64 %self14, i64 %fget12), !dbg !236
-  store i64 %call15, ptr %result_local, align 8, !dbg !236
-  store i64 %call15, ptr %match.res, align 8, !dbg !236
-  br label %match.end, !dbg !236
-
-match.end30:                                      ; preds = %match.arm48, %match.next33, %merge
-  %match.val51 = load i64, ptr %match.res28, align 8, !dbg !240
-  %self52 = load i64, ptr %self, align 8, !dbg !240
-  %call53 = call i64 @MirBuilder.current_block_terminated(i64 %self52), !dbg !240
-  %not.cmp = icmp eq i64 %call53, 0, !dbg !240
-  %not = zext i1 %not.cmp to i64, !dbg !240
-  %cond54 = trunc i64 %not to i1, !dbg !240
-  br i1 %cond54, label %then55, label %else56, !dbg !240
-
-match.arm31:                                      ; preds = %match.end
-  %payload = ashr i64 %call27, 8, !dbg !237
-  %has_result34 = load i64, ptr %has_result, align 8, !dbg !237
-  %cond = trunc i64 %has_result34 to i1, !dbg !237
-  br i1 %cond, label %then, label %else, !dbg !237
-
-match.next33:                                     ; preds = %match.end
-  %tag.val49 = call i64 @Option.None(), !dbg !240
-  %match.cmp50 = icmp eq i64 %tag29, %tag.val49, !dbg !240
-  br i1 %match.cmp50, label %match.arm48, label %match.end30, !dbg !240
-
-then:                                             ; preds = %match.arm31
-  %self35 = load i64, ptr %self, align 8, !dbg !240
-  %a.ptr36 = inttoptr i64 %self35 to ptr, !dbg !240
-  %a.ptr37 = inttoptr i64 %payload to ptr, !dbg !240
-  %call38 = call ptr @MirBuilder.build_expr(ptr %a.ptr36, ptr %a.ptr37), !dbg !240
-  %r.nat39 = ptrtoint ptr %call38 to i64, !dbg !240
-  %then_val = alloca i64, align 8, !dbg !240
-  store i64 %r.nat39, ptr %then_val, align 8, !dbg !240
-    #dbg_declare(ptr %then_val, !218, !DIExpression(), !241)
-  %self40 = load i64, ptr %self, align 8, !dbg !240
-  %result_local41 = load i64, ptr %result_local, align 8, !dbg !240
-  %call42 = call i64 @local_place(i64 %result_local41), !dbg !240
-  %call43 = call i64 @use_operand(i64 %r.nat39), !dbg !240
-  %e44 = load i64, ptr %e, align 8, !dbg !240
-  %xm.ptr45 = inttoptr i64 %e44 to ptr, !dbg !240
-  %fget46 = call i64 @IfHirExpr.__field_get_pos(ptr %xm.ptr45), !dbg !240
-  %call47 = call i64 @MirBuilder.emit_assign(i64 %self40, i64 %call42, i64 %call43, i64 %fget46), !dbg !240
-  br label %merge, !dbg !240
-
-else:                                             ; preds = %match.arm31
-  br label %merge, !dbg !240
-
-merge:                                            ; preds = %else, %then
-  %ifval = phi i64 [ %call47, %then ], [ 0, %else ], !dbg !240
-  store i64 %ifval, ptr %match.res28, align 8, !dbg !240
-  br label %match.end30, !dbg !240
-
-match.arm48:                                      ; preds = %match.next33
-  br label %match.end30, !dbg !240
-
-then55:                                           ; preds = %match.end30
-  %self58 = load i64, ptr %self, align 8, !dbg !240
-  %call59 = call i64 @MirBuilder.emit_goto(i64 %self58, i64 %call9), !dbg !240
-  br label %merge57, !dbg !240
-
-else56:                                           ; preds = %match.end30
-  br label %merge57, !dbg !240
-
-merge57:                                          ; preds = %else56, %then55
-  %ifval60 = phi i64 [ %call59, %then55 ], [ 0, %else56 ], !dbg !240
-  %self61 = load i64, ptr %self, align 8, !dbg !240
-  %call62 = call i64 @MirBuilder.switch_to_block(i64 %self61, i64 %call7), !dbg !240
-  %e63 = load i64, ptr %e, align 8, !dbg !240
-  %xm.ptr64 = inttoptr i64 %e63 to ptr, !dbg !240
-  %fget65 = call i64 @IfHirExpr.__field_get_else_branch(ptr %xm.ptr64), !dbg !240
-  %match.res66 = alloca i64, align 8, !dbg !240
-  store i64 0, ptr %match.res66, align 8, !dbg !240
-  %tag67 = and i64 %fget65, 255, !dbg !240
-  %tag.val70 = call i64 @Option.Some(), !dbg !240
-  %match.cmp71 = icmp eq i64 %tag67, %tag.val70, !dbg !240
-  br i1 %match.cmp71, label %match.arm69, label %match.next72, !dbg !240
-
-match.end68:                                      ; preds = %match.arm180, %match.next72, %match.end85
-  %match.val183 = load i64, ptr %match.res66, align 8, !dbg !242
-  %self184 = load i64, ptr %self, align 8, !dbg !242
-  %call185 = call i64 @MirBuilder.current_block_terminated(i64 %self184), !dbg !242
-  %not.cmp186 = icmp eq i64 %call185, 0, !dbg !242
-  %not187 = zext i1 %not.cmp186 to i64, !dbg !242
-  %cond188 = trunc i64 %not187 to i1, !dbg !242
-  br i1 %cond188, label %then189, label %else190, !dbg !242
-
-match.arm69:                                      ; preds = %merge57
-  %payload73 = ashr i64 %fget65, 8, !dbg !240
-  %match.res74 = alloca i64, align 8, !dbg !240
-  store i64 0, ptr %match.res74, align 8, !dbg !240
-  %is.null75 = icmp eq i64 %payload73, 0, !dbg !240
-  br i1 %is.null75, label %tag.null77, label %tag.gep76, !dbg !240
-
-match.next72:                                     ; preds = %merge57
-  %tag.val181 = call i64 @Option.None(), !dbg !242
-  %match.cmp182 = icmp eq i64 %tag67, %tag.val181, !dbg !242
-  br i1 %match.cmp182, label %match.arm180, label %match.end68, !dbg !242
-
-tag.gep76:                                        ; preds = %match.arm69
-  %subj.ptr79 = inttoptr i64 %payload73 to ptr, !dbg !240
-  %tag.ptr80 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr79, i32 0, i32 0, !dbg !240
-  %tag.i881 = load i8, ptr %tag.ptr80, align 1, !dbg !240
-  %tag.ext82 = zext i8 %tag.i881 to i64, !dbg !240
-  br label %tag.done78, !dbg !240
-
-tag.null77:                                       ; preds = %match.arm69
-  %tag.mask83 = and i64 %payload73, 255, !dbg !240
-  br label %tag.done78, !dbg !240
-
-tag.done78:                                       ; preds = %tag.null77, %tag.gep76
-  %tag84 = phi i64 [ %tag.ext82, %tag.gep76 ], [ %tag.mask83, %tag.null77 ], !dbg !240
-  %ctor.ptr87 = call ptr @HirExpr.Block(), !dbg !240
-  %ctag.ptr88 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr87, i32 0, i32 0, !dbg !240
-  %ctag.i889 = load i8, ptr %ctag.ptr88, align 1, !dbg !240
-  %ctag90 = zext i8 %ctag.i889 to i64, !dbg !240
-  %match.cmp91 = icmp eq i64 %tag84, %ctag90, !dbg !240
-  br i1 %match.cmp91, label %match.arm86, label %match.next92, !dbg !240
-
-match.end85:                                      ; preds = %merge169, %merge148, %match.end100
-  %match.val179 = load i64, ptr %match.res74, align 8, !dbg !242
-  store i64 %match.val179, ptr %match.res66, align 8, !dbg !242
-  br label %match.end68, !dbg !242
-
-match.arm86:                                      ; preds = %tag.done78
-  %subj.ptr2 = inttoptr i64 %payload73 to ptr, !dbg !240
-  %pay.ptr = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr2, i32 0, i32 1, !dbg !240
-  %payload93 = load i64, ptr %pay.ptr, align 8, !dbg !240
-  %self94 = load i64, ptr %self, align 8, !dbg !240
-  %call95 = call i64 @MirBuilder.build_block_stmts(i64 %self94, i64 %payload93), !dbg !240
-  %xm.ptr96 = inttoptr i64 %payload93 to ptr, !dbg !240
-  %fget97 = call i64 @BlockHirExpr.__field_get_result(ptr %xm.ptr96), !dbg !240
-  %match.res98 = alloca i64, align 8, !dbg !240
-  store i64 0, ptr %match.res98, align 8, !dbg !240
-  %tag99 = and i64 %fget97, 255, !dbg !240
-  %tag.val102 = call i64 @Option.Some(), !dbg !240
-  %match.cmp103 = icmp eq i64 %tag99, %tag.val102, !dbg !240
-  br i1 %match.cmp103, label %match.arm101, label %match.next104, !dbg !240
-
-match.next92:                                     ; preds = %tag.done78
-  %ctor.ptr130 = call ptr @HirExpr.If(), !dbg !243
-  %ctag.ptr131 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr130, i32 0, i32 0, !dbg !243
-  %ctag.i8132 = load i8, ptr %ctag.ptr131, align 1, !dbg !243
-  %ctag133 = zext i8 %ctag.i8132 to i64, !dbg !243
-  %match.cmp134 = icmp eq i64 %tag84, %ctag133, !dbg !243
-  br i1 %match.cmp134, label %match.arm129, label %match.next135, !dbg !243
-
-match.end100:                                     ; preds = %match.arm125, %match.next104, %merge110
-  %match.val128 = load i64, ptr %match.res98, align 8, !dbg !243
-  store i64 %match.val128, ptr %match.res74, align 8, !dbg !243
-  br label %match.end85, !dbg !243
-
-match.arm101:                                     ; preds = %match.arm86
-  %payload105 = ashr i64 %fget97, 8, !dbg !240
-  %has_result106 = load i64, ptr %has_result, align 8, !dbg !240
-  %cond107 = trunc i64 %has_result106 to i1, !dbg !240
-  br i1 %cond107, label %then108, label %else109, !dbg !240
-
-match.next104:                                    ; preds = %match.arm86
-  %tag.val126 = call i64 @Option.None(), !dbg !243
-  %match.cmp127 = icmp eq i64 %tag99, %tag.val126, !dbg !243
-  br i1 %match.cmp127, label %match.arm125, label %match.end100, !dbg !243
-
-then108:                                          ; preds = %match.arm101
-  %self111 = load i64, ptr %self, align 8, !dbg !243
-  %a.ptr112 = inttoptr i64 %self111 to ptr, !dbg !243
-  %a.ptr113 = inttoptr i64 %payload105 to ptr, !dbg !243
-  %call114 = call ptr @MirBuilder.build_expr(ptr %a.ptr112, ptr %a.ptr113), !dbg !243
-  %r.nat115 = ptrtoint ptr %call114 to i64, !dbg !243
-  %else_val = alloca i64, align 8, !dbg !243
-  store i64 %r.nat115, ptr %else_val, align 8, !dbg !243
-    #dbg_declare(ptr %else_val, !219, !DIExpression(), !244)
-  %self116 = load i64, ptr %self, align 8, !dbg !243
-  %result_local117 = load i64, ptr %result_local, align 8, !dbg !243
-  %call118 = call i64 @local_place(i64 %result_local117), !dbg !243
-  %call119 = call i64 @use_operand(i64 %r.nat115), !dbg !243
-  %e120 = load i64, ptr %e, align 8, !dbg !243
-  %xm.ptr121 = inttoptr i64 %e120 to ptr, !dbg !243
-  %fget122 = call i64 @IfHirExpr.__field_get_pos(ptr %xm.ptr121), !dbg !243
-  %call123 = call i64 @MirBuilder.emit_assign(i64 %self116, i64 %call118, i64 %call119, i64 %fget122), !dbg !243
-  br label %merge110, !dbg !243
-
-else109:                                          ; preds = %match.arm101
-  br label %merge110, !dbg !243
-
-merge110:                                         ; preds = %else109, %then108
-  %ifval124 = phi i64 [ %call123, %then108 ], [ 0, %else109 ], !dbg !243
-  store i64 %ifval124, ptr %match.res98, align 8, !dbg !243
-  br label %match.end100, !dbg !243
-
-match.arm125:                                     ; preds = %match.next104
-  br label %match.end100, !dbg !243
-
-match.arm129:                                     ; preds = %match.next92
-  %subj.ptr2136 = inttoptr i64 %payload73 to ptr, !dbg !243
-  %pay.ptr137 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr2136, i32 0, i32 1, !dbg !243
-  %payload138 = load i64, ptr %pay.ptr137, align 8, !dbg !243
-  %self139 = load i64, ptr %self, align 8, !dbg !245
-  %a.ptr140 = inttoptr i64 %self139 to ptr, !dbg !245
-  %a.ptr141 = inttoptr i64 %payload138 to ptr, !dbg !245
-  %call142 = call ptr @MirBuilder.build_if_expr(ptr %a.ptr140, ptr %a.ptr141), !dbg !245
-  %r.nat143 = ptrtoint ptr %call142 to i64, !dbg !245
-  %nested_val = alloca i64, align 8, !dbg !245
-  store i64 %r.nat143, ptr %nested_val, align 8, !dbg !245
-    #dbg_declare(ptr %nested_val, !220, !DIExpression(), !246)
-  %has_result144 = load i64, ptr %has_result, align 8, !dbg !245
-  %cond145 = trunc i64 %has_result144 to i1, !dbg !245
-  br i1 %cond145, label %then146, label %else147, !dbg !245
-
-match.next135:                                    ; preds = %match.next92
-  br label %match.arm158, !dbg !245
-
-then146:                                          ; preds = %match.arm129
-  %self149 = load i64, ptr %self, align 8, !dbg !245
-  %result_local150 = load i64, ptr %result_local, align 8, !dbg !245
-  %call151 = call i64 @local_place(i64 %result_local150), !dbg !245
-  %call152 = call i64 @use_operand(i64 %r.nat143), !dbg !245
-  %e153 = load i64, ptr %e, align 8, !dbg !245
-  %xm.ptr154 = inttoptr i64 %e153 to ptr, !dbg !245
-  %fget155 = call i64 @IfHirExpr.__field_get_pos(ptr %xm.ptr154), !dbg !245
-  %call156 = call i64 @MirBuilder.emit_assign(i64 %self149, i64 %call151, i64 %call152, i64 %fget155), !dbg !245
-  br label %merge148, !dbg !245
-
-else147:                                          ; preds = %match.arm129
-  br label %merge148, !dbg !245
-
-merge148:                                         ; preds = %else147, %then146
-  %ifval157 = phi i64 [ %call156, %then146 ], [ 0, %else147 ], !dbg !245
-  store i64 %ifval157, ptr %match.res74, align 8, !dbg !245
-  br label %match.end85, !dbg !245
-
-match.arm158:                                     ; preds = %match.next135
-  %self159 = load i64, ptr %self, align 8, !dbg !242
-  %a.ptr160 = inttoptr i64 %self159 to ptr, !dbg !242
-  %a.ptr161 = inttoptr i64 %payload73 to ptr, !dbg !242
-  %call162 = call ptr @MirBuilder.build_expr(ptr %a.ptr160, ptr %a.ptr161), !dbg !242
-  %r.nat163 = ptrtoint ptr %call162 to i64, !dbg !242
-  %else_val164 = alloca i64, align 8, !dbg !242
-  store i64 %r.nat163, ptr %else_val164, align 8, !dbg !242
-    #dbg_declare(ptr %else_val164, !221, !DIExpression(), !247)
-  %has_result165 = load i64, ptr %has_result, align 8, !dbg !242
-  %cond166 = trunc i64 %has_result165 to i1, !dbg !242
-  br i1 %cond166, label %then167, label %else168, !dbg !242
-
-then167:                                          ; preds = %match.arm158
-  %self170 = load i64, ptr %self, align 8, !dbg !242
-  %result_local171 = load i64, ptr %result_local, align 8, !dbg !242
-  %call172 = call i64 @local_place(i64 %result_local171), !dbg !242
-  %call173 = call i64 @use_operand(i64 %r.nat163), !dbg !242
-  %e174 = load i64, ptr %e, align 8, !dbg !242
-  %xm.ptr175 = inttoptr i64 %e174 to ptr, !dbg !242
-  %fget176 = call i64 @IfHirExpr.__field_get_pos(ptr %xm.ptr175), !dbg !242
-  %call177 = call i64 @MirBuilder.emit_assign(i64 %self170, i64 %call172, i64 %call173, i64 %fget176), !dbg !242
-  br label %merge169, !dbg !242
-
-else168:                                          ; preds = %match.arm158
-  br label %merge169, !dbg !242
-
-merge169:                                         ; preds = %else168, %then167
-  %ifval178 = phi i64 [ %call177, %then167 ], [ 0, %else168 ], !dbg !242
-  store i64 %ifval178, ptr %match.res74, align 8, !dbg !242
-  br label %match.end85, !dbg !242
-
-match.arm180:                                     ; preds = %match.next72
-  br label %match.end68, !dbg !242
-
-then189:                                          ; preds = %match.end68
-  %self192 = load i64, ptr %self, align 8, !dbg !242
-  %call193 = call i64 @MirBuilder.emit_goto(i64 %self192, i64 %call9), !dbg !242
-  br label %merge191, !dbg !242
-
-else190:                                          ; preds = %match.end68
-  br label %merge191, !dbg !242
-
-merge191:                                         ; preds = %else190, %then189
-  %ifval194 = phi i64 [ %call193, %then189 ], [ 0, %else190 ], !dbg !242
-  %self195 = load i64, ptr %self, align 8, !dbg !242
-  %call196 = call i64 @MirBuilder.switch_to_block(i64 %self195, i64 %call9), !dbg !242
-  %has_result197 = load i64, ptr %has_result, align 8, !dbg !242
-  %cond198 = trunc i64 %has_result197 to i1, !dbg !242
-  br i1 %cond198, label %then199, label %else200, !dbg !242
-
-then199:                                          ; preds = %merge191
-  %result_local202 = load i64, ptr %result_local, align 8, !dbg !248
-  %call203 = call i64 @local_place(i64 %result_local202), !dbg !248
-  %call204 = call i64 @place_operand(i64 %call203), !dbg !248
-  ret i64 %call204, !dbg !248
-
-else200:                                          ; preds = %merge191
-  br label %merge201, !dbg !248
-
-merge201:                                         ; preds = %else200
-  %call205 = call ptr @safe_const_unit(), !dbg !249
-  %r.nat206 = ptrtoint ptr %call205 to i64, !dbg !249
-  ret i64 %r.nat206, !dbg !249
-}
-
-declare ptr @HirExpr.Match(i64)
-
-define i64 @MirBuilder.build_match_expr(ptr %0, ptr %1) !dbg !250 {
-entry:
-  %self = alloca ptr, align 8, !dbg !249
-  store ptr %0, ptr %self, align 8, !dbg !249
-  %e = alloca ptr, align 8, !dbg !249
-  store ptr %1, ptr %e, align 8, !dbg !249
-  %self1 = load i64, ptr %self, align 8, !dbg !266
-  %e2 = load i64, ptr %e, align 8, !dbg !266
-  %xm.ptr = inttoptr i64 %e2 to ptr, !dbg !266
-  %fget = call i64 @MatchHirExpr.__field_get_subject(ptr %xm.ptr), !dbg !266
-  %a.ptr = inttoptr i64 %self1 to ptr, !dbg !266
-  %a.ptr3 = inttoptr i64 %fget to ptr, !dbg !266
-  %call = call ptr @MirBuilder.build_expr(ptr %a.ptr, ptr %a.ptr3), !dbg !266
-  %r.nat = ptrtoint ptr %call to i64, !dbg !266
-  %subject_op = alloca i64, align 8, !dbg !266
-  store i64 %r.nat, ptr %subject_op, align 8, !dbg !266
-    #dbg_declare(ptr %subject_op, !252, !DIExpression(), !267)
-  %self4 = load i64, ptr %self, align 8, !dbg !268
-  %call5 = call i64 @MirBuilder.create_block(i64 %self4, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.9, i32 0, i32 1) to i64)), !dbg !268
-  %merge_bb = alloca i64, align 8, !dbg !268
-  store i64 %call5, ptr %merge_bb, align 8, !dbg !268
-    #dbg_declare(ptr %merge_bb, !253, !DIExpression(), !269)
-  %e6 = load i64, ptr %e, align 8, !dbg !270
-  %xm.ptr7 = inttoptr i64 %e6 to ptr, !dbg !270
-  %fget8 = call i64 @MatchHirExpr.__field_get_typ(ptr %xm.ptr7), !dbg !270
-  %result_type = alloca i64, align 8, !dbg !270
-  store i64 %fget8, ptr %result_type, align 8, !dbg !270
-    #dbg_declare(ptr %result_type, !254, !DIExpression(), !271)
-  %has_result = alloca i64, align 8, !dbg !272
-  store i64 0, ptr %has_result, align 8, !dbg !272
-    #dbg_declare(ptr %has_result, !255, !DIExpression(), !273)
-  %result_local = alloca i64, align 8, !dbg !274
-  store i64 0, ptr %result_local, align 8, !dbg !274
-    #dbg_declare(ptr %result_local, !256, !DIExpression(), !275)
-  %match.res = alloca i64, align 8, !dbg !274
-  store i64 0, ptr %match.res, align 8, !dbg !274
-  %is.null = icmp eq i64 %fget8, 0, !dbg !274
-  br i1 %is.null, label %tag.null, label %tag.gep, !dbg !274
-
-tag.gep:                                          ; preds = %entry
-  %subj.ptr = inttoptr i64 %fget8 to ptr, !dbg !274
-  %tag.ptr = getelementptr inbounds nuw %Type, ptr %subj.ptr, i32 0, i32 0, !dbg !274
-  %tag.i8 = load i8, ptr %tag.ptr, align 1, !dbg !274
-  %tag.ext = zext i8 %tag.i8 to i64, !dbg !274
-  br label %tag.done, !dbg !274
-
-tag.null:                                         ; preds = %entry
-  %tag.mask = and i64 %fget8, 255, !dbg !274
-  br label %tag.done, !dbg !274
-
-tag.done:                                         ; preds = %tag.null, %tag.gep
-  %tag = phi i64 [ %tag.ext, %tag.gep ], [ %tag.mask, %tag.null ], !dbg !274
-  %ctor.ptr = call ptr @Type.Void(), !dbg !274
-  %ctag.ptr = getelementptr inbounds nuw %Type, ptr %ctor.ptr, i32 0, i32 0, !dbg !274
-  %ctag.i8 = load i8, ptr %ctag.ptr, align 1, !dbg !274
-  %ctag = zext i8 %ctag.i8 to i64, !dbg !274
-  %match.cmp = icmp eq i64 %tag, %ctag, !dbg !274
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !274
-
-match.end:                                        ; preds = %match.arm9, %match.arm
-  %match.val = load i64, ptr %match.res, align 8, !dbg !276
-  %e12 = load i64, ptr %e, align 8, !dbg !277
-  %xm.ptr13 = inttoptr i64 %e12 to ptr, !dbg !277
-  %fget14 = call i64 @MatchHirExpr.__field_get_arms(ptr %xm.ptr13), !dbg !277
-  %call15 = call i64 @List.len(i64 %fget14), !dbg !277
-  %num_arms = alloca i64, align 8, !dbg !277
-  store i64 %call15, ptr %num_arms, align 8, !dbg !277
-    #dbg_declare(ptr %num_arms, !257, !DIExpression(), !278)
-  %i = alloca i64, align 8, !dbg !279
-  store i64 0, ptr %i, align 8, !dbg !279
-  br label %for.cond, !dbg !279
-
-match.arm:                                        ; preds = %tag.done
-  br label %match.end, !dbg !274
-
-match.next:                                       ; preds = %tag.done
-  br label %match.arm9, !dbg !274
-
-match.arm9:                                       ; preds = %match.next
-  store i64 1, ptr %has_result, align 8, !dbg !280
-  %self10 = load i64, ptr %self, align 8, !dbg !276
-  %call11 = call i64 @MirBuilder.new_temp(i64 %self10, i64 %fget8), !dbg !276
-  store i64 %call11, ptr %result_local, align 8, !dbg !276
-  store i64 %call11, ptr %match.res, align 8, !dbg !276
-  br label %match.end, !dbg !276
-
-for.cond:                                         ; preds = %for.inc, %match.end
-  %i16 = load i64, ptr %i, align 8, !dbg !279
-  %cmp = icmp slt i64 %i16, %call15, !dbg !279
-  br i1 %cmp, label %for.body, label %for.end, !dbg !279
-
-for.body:                                         ; preds = %for.cond
-  %e17 = load i64, ptr %e, align 8, !dbg !281
-  %xm.ptr18 = inttoptr i64 %e17 to ptr, !dbg !281
-  %fget19 = call i64 @MatchHirExpr.__field_get_arms(ptr %xm.ptr18), !dbg !281
-  %i20 = load i64, ptr %i, align 8, !dbg !281
-  %idx = call i64 @List.__index(i64 %fget19, i64 %i20), !dbg !281
-  %arm = alloca i64, align 8, !dbg !281
-  store i64 %idx, ptr %arm, align 8, !dbg !281
-    #dbg_declare(ptr %arm, !258, !DIExpression(), !282)
-  %call21 = call i64 @HirMatchArm.__field_get_pattern(i64 %idx), !dbg !283
-  %arm_pat = alloca i64, align 8, !dbg !283
-  store i64 %call21, ptr %arm_pat, align 8, !dbg !283
-    #dbg_declare(ptr %arm_pat, !259, !DIExpression(), !284)
-  %call22 = call i64 @HirMatchArm.__field_get_pos(i64 %idx), !dbg !285
-  %arm_pos = alloca i64, align 8, !dbg !285
-  store i64 %call22, ptr %arm_pos, align 8, !dbg !285
-    #dbg_declare(ptr %arm_pos, !260, !DIExpression(), !286)
-  %call23 = call i64 @HirMatchArm.__field_get_body(i64 %idx), !dbg !287
-  %arm_body = alloca i64, align 8, !dbg !287
-  store i64 %call23, ptr %arm_body, align 8, !dbg !287
-    #dbg_declare(ptr %arm_body, !261, !DIExpression(), !288)
-  %self24 = load i64, ptr %self, align 8, !dbg !289
-  %call25 = call i64 @MirBuilder.create_block(i64 %self24, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.10, i32 0, i32 1) to i64)), !dbg !289
-  %body_bb = alloca i64, align 8, !dbg !289
-  store i64 %call25, ptr %body_bb, align 8, !dbg !289
-    #dbg_declare(ptr %body_bb, !262, !DIExpression(), !290)
-  %next_bb = alloca i64, align 8, !dbg !291
-  store i64 %call5, ptr %next_bb, align 8, !dbg !291
-    #dbg_declare(ptr %next_bb, !263, !DIExpression(), !292)
-  %i26 = load i64, ptr %i, align 8, !dbg !291
-  %add = add i64 %i26, 1, !dbg !291
-  %lt = icmp slt i64 %add, %call15, !dbg !291
-  %lt.i64 = zext i1 %lt to i64, !dbg !291
-  %cond = trunc i64 %lt.i64 to i1, !dbg !291
-  br i1 %cond, label %then, label %else, !dbg !291
-
-for.inc:                                          ; preds = %merge81
-  %i.cur = load i64, ptr %i, align 8, !dbg !293
-  %i.next = add i64 %i.cur, 1, !dbg !293
-  store i64 %i.next, ptr %i, align 8, !dbg !293
-  br label %for.cond, !dbg !293
-
-for.end:                                          ; preds = %for.cond
-  %self86 = load i64, ptr %self, align 8, !dbg !293
-  %call87 = call i64 @MirBuilder.switch_to_block(i64 %self86, i64 %call5), !dbg !293
-  %has_result88 = load i64, ptr %has_result, align 8, !dbg !293
-  %cond89 = trunc i64 %has_result88 to i1, !dbg !293
-  br i1 %cond89, label %then90, label %else91, !dbg !293
-
-then:                                             ; preds = %for.body
-  %self27 = load i64, ptr %self, align 8, !dbg !294
-  %call28 = call i64 @MirBuilder.create_block(i64 %self27, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.11, i32 0, i32 1) to i64)), !dbg !294
-  store i64 %call28, ptr %next_bb, align 8, !dbg !294
-  br label %merge, !dbg !294
-
-else:                                             ; preds = %for.body
-  br label %merge, !dbg !294
-
-merge:                                            ; preds = %else, %then
-  %ifval = phi i64 [ %call28, %then ], [ 0, %else ], !dbg !294
-  %self29 = load i64, ptr %self, align 8, !dbg !295
-  %a.ptr30 = inttoptr i64 %self29 to ptr, !dbg !295
-  %a.ptr31 = inttoptr i64 %r.nat to ptr, !dbg !295
-  %a.ptr32 = inttoptr i64 %call21 to ptr, !dbg !295
-  %a.ptr33 = inttoptr i64 %call22 to ptr, !dbg !295
-  %call34 = call i64 @MirBuilder.build_pattern_test(ptr %a.ptr30, ptr %a.ptr31, ptr %a.ptr32, ptr %a.ptr33), !dbg !295
-  %matches = alloca i64, align 8, !dbg !295
-  store i64 %call34, ptr %matches, align 8, !dbg !295
-    #dbg_declare(ptr %matches, !264, !DIExpression(), !296)
-  %self35 = load i64, ptr %self, align 8, !dbg !295
-  %next_bb36 = load i64, ptr %next_bb, align 8, !dbg !295
-  %call37 = call i64 @MirBuilder.emit_branch(i64 %self35, i64 %call34, i64 %call25, i64 %next_bb36), !dbg !295
-  %self38 = load i64, ptr %self, align 8, !dbg !295
-  %call39 = call i64 @MirBuilder.switch_to_block(i64 %self38, i64 %call25), !dbg !295
-  %self40 = load i64, ptr %self, align 8, !dbg !295
-  %e41 = load i64, ptr %e, align 8, !dbg !295
-  %xm.ptr42 = inttoptr i64 %e41 to ptr, !dbg !295
-  %fget43 = call i64 @MatchHirExpr.__field_get_subject(ptr %xm.ptr42), !dbg !295
-  %call44 = call i64 @hir_expr_type(i64 %fget43), !dbg !295
-  %a.ptr45 = inttoptr i64 %self40 to ptr, !dbg !295
-  %a.ptr46 = inttoptr i64 %r.nat to ptr, !dbg !295
-  %a.ptr47 = inttoptr i64 %call21 to ptr, !dbg !295
-  %a.ptr48 = inttoptr i64 %call44 to ptr, !dbg !295
-  call void @MirBuilder.bind_pattern(ptr %a.ptr45, ptr %a.ptr46, ptr %a.ptr47, ptr %a.ptr48), !dbg !295
-  %self49 = load i64, ptr %self, align 8, !dbg !293
-  %a.ptr50 = inttoptr i64 %self49 to ptr, !dbg !293
-  %a.ptr51 = inttoptr i64 %call23 to ptr, !dbg !293
-  %call52 = call ptr @MirBuilder.build_expr(ptr %a.ptr50, ptr %a.ptr51), !dbg !293
-  %r.nat53 = ptrtoint ptr %call52 to i64, !dbg !293
-  %arm_val = alloca i64, align 8, !dbg !293
-  store i64 %r.nat53, ptr %arm_val, align 8, !dbg !293
-    #dbg_declare(ptr %arm_val, !265, !DIExpression(), !297)
-  %has_result54 = load i64, ptr %has_result, align 8, !dbg !293
-  %cond55 = trunc i64 %has_result54 to i1, !dbg !293
-  br i1 %cond55, label %then56, label %else57, !dbg !293
-
-then56:                                           ; preds = %merge
-  %self59 = load i64, ptr %self, align 8, !dbg !293
-  %result_local60 = load i64, ptr %result_local, align 8, !dbg !293
-  %call61 = call i64 @local_place(i64 %result_local60), !dbg !293
-  %call62 = call i64 @use_operand(i64 %r.nat53), !dbg !293
-  %call63 = call i64 @MirBuilder.emit_assign(i64 %self59, i64 %call61, i64 %call62, i64 %call22), !dbg !293
-  br label %merge58, !dbg !293
-
-else57:                                           ; preds = %merge
-  br label %merge58, !dbg !293
-
-merge58:                                          ; preds = %else57, %then56
-  %ifval64 = phi i64 [ %call63, %then56 ], [ 0, %else57 ], !dbg !293
-  %self65 = load i64, ptr %self, align 8, !dbg !293
-  %call66 = call i64 @MirBuilder.current_block_terminated(i64 %self65), !dbg !293
-  %not.cmp = icmp eq i64 %call66, 0, !dbg !293
-  %not = zext i1 %not.cmp to i64, !dbg !293
-  %cond67 = trunc i64 %not to i1, !dbg !293
-  br i1 %cond67, label %then68, label %else69, !dbg !293
-
-then68:                                           ; preds = %merge58
-  %self71 = load i64, ptr %self, align 8, !dbg !293
-  %call72 = call i64 @MirBuilder.emit_goto(i64 %self71, i64 %call5), !dbg !293
-  br label %merge70, !dbg !293
-
-else69:                                           ; preds = %merge58
-  br label %merge70, !dbg !293
-
-merge70:                                          ; preds = %else69, %then68
-  %ifval73 = phi i64 [ %call72, %then68 ], [ 0, %else69 ], !dbg !293
-  %i74 = load i64, ptr %i, align 8, !dbg !293
-  %add75 = add i64 %i74, 1, !dbg !293
-  %lt76 = icmp slt i64 %add75, %call15, !dbg !293
-  %lt.i6477 = zext i1 %lt76 to i64, !dbg !293
-  %cond78 = trunc i64 %lt.i6477 to i1, !dbg !293
-  br i1 %cond78, label %then79, label %else80, !dbg !293
-
-then79:                                           ; preds = %merge70
-  %self82 = load i64, ptr %self, align 8, !dbg !293
-  %next_bb83 = load i64, ptr %next_bb, align 8, !dbg !293
-  %call84 = call i64 @MirBuilder.switch_to_block(i64 %self82, i64 %next_bb83), !dbg !293
-  br label %merge81, !dbg !293
-
-else80:                                           ; preds = %merge70
-  br label %merge81, !dbg !293
-
-merge81:                                          ; preds = %else80, %then79
-  %ifval85 = phi i64 [ %call84, %then79 ], [ 0, %else80 ], !dbg !293
-  br label %for.inc, !dbg !293
-
-then90:                                           ; preds = %for.end
-  %result_local93 = load i64, ptr %result_local, align 8, !dbg !298
-  %call94 = call i64 @local_place(i64 %result_local93), !dbg !298
-  %call95 = call i64 @place_operand(i64 %call94), !dbg !298
-  ret i64 %call95, !dbg !298
-
-else91:                                           ; preds = %for.end
-  br label %merge92, !dbg !298
-
-merge92:                                          ; preds = %else91
-  %call96 = call ptr @safe_const_unit(), !dbg !299
-  %r.nat97 = ptrtoint ptr %call96 to i64, !dbg !299
-  ret i64 %r.nat97, !dbg !299
-}
-
-declare ptr @HirExpr.Block(i64)
-
-define i64 @MirBuilder.build_block_expr(ptr %0, ptr %1) !dbg !300 {
-entry:
-  %self = alloca ptr, align 8, !dbg !301
-  store ptr %0, ptr %self, align 8, !dbg !301
-  %b = alloca ptr, align 8, !dbg !301
-  store ptr %1, ptr %b, align 8, !dbg !301
-  %self1 = load i64, ptr %self, align 8, !dbg !301
-  %b2 = load i64, ptr %b, align 8, !dbg !301
-  %call = call i64 @MirBuilder.build_block_stmts(i64 %self1, i64 %b2), !dbg !301
-  %b3 = load i64, ptr %b, align 8, !dbg !301
-  %xm.ptr = inttoptr i64 %b3 to ptr, !dbg !301
-  %fget = call i64 @BlockHirExpr.__field_get_result(ptr %xm.ptr), !dbg !301
-  %match.res = alloca i64, align 8, !dbg !301
-  store i64 0, ptr %match.res, align 8, !dbg !301
-  %tag = and i64 %fget, 255, !dbg !301
-  %tag.val = call i64 @Option.Some(), !dbg !301
-  %match.cmp = icmp eq i64 %tag, %tag.val, !dbg !301
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !301
-
-match.end:                                        ; preds = %match.next
-  %match.val = load i64, ptr %match.res, align 8, !dbg !307
-  ret i64 %match.val, !dbg !307
+  %self = alloca i64, align 8, !dbg !38
+  store i64 %0, ptr %self, align 8, !dbg !38
+  %e = alloca i64, align 8, !dbg !38
+  store i64 %1, ptr %e, align 8, !dbg !38
+  %e1 = load i64, ptr %e, align 8, !dbg !38, !tbaa !9
+  %match.res = alloca i64, align 8, !dbg !38
+  store i64 0, ptr %match.res, align 8, !dbg !38
+  %tag = and i64 %e1, 255, !dbg !38
+  %match.cmp = icmp eq i64 %tag, 1, !dbg !38
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !38
+
+match.end:                                        ; preds = %match.next83
+  %match.val = load i64, ptr %match.res, align 8, !dbg !40
+  ret i64 %match.val, !dbg !40
 
 match.arm:                                        ; preds = %entry
-  %payload = ashr i64 %fget, 8, !dbg !301
-  %self4 = load i64, ptr %self, align 8, !dbg !308
-  %a.ptr = inttoptr i64 %self4 to ptr, !dbg !308
-  %a.ptr5 = inttoptr i64 %payload to ptr, !dbg !308
-  %call6 = call ptr @MirBuilder.build_expr(ptr %a.ptr, ptr %a.ptr5), !dbg !308
-  %r.nat = ptrtoint ptr %call6 to i64, !dbg !308
-  ret i64 %r.nat, !dbg !308
+  %payload = ashr i64 %e1, 8, !dbg !38
+  %self2 = load i64, ptr %self, align 8, !dbg !41, !tbaa !9
+  %call = call i64 @MirBuilder.build_int_lit(i64 %self2, i64 %payload), !dbg !41
+  ret i64 %call, !dbg !41
 
 match.next:                                       ; preds = %entry
-  %tag.val8 = call i64 @Option.None(), !dbg !308
-  %match.cmp9 = icmp eq i64 %tag, %tag.val8, !dbg !308
-  br i1 %match.cmp9, label %match.arm7, label %match.end, !dbg !308
+  %match.cmp4 = icmp eq i64 %tag, 2, !dbg !41
+  br i1 %match.cmp4, label %match.arm3, label %match.next5, !dbg !41
 
-match.arm7:                                       ; preds = %match.next
-  %call10 = call ptr @safe_const_unit(), !dbg !307
-  %r.nat11 = ptrtoint ptr %call10 to i64, !dbg !307
-  ret i64 %r.nat11, !dbg !307
+match.arm3:                                       ; preds = %match.next
+  %payload6 = ashr i64 %e1, 8, !dbg !41
+  %self7 = load i64, ptr %self, align 8, !dbg !42, !tbaa !9
+  %call8 = call i64 @MirBuilder.build_float_lit(i64 %self7, i64 %payload6), !dbg !42
+  ret i64 %call8, !dbg !42
+
+match.next5:                                      ; preds = %match.next
+  %match.cmp10 = icmp eq i64 %tag, 3, !dbg !42
+  br i1 %match.cmp10, label %match.arm9, label %match.next11, !dbg !42
+
+match.arm9:                                       ; preds = %match.next5
+  %payload12 = ashr i64 %e1, 8, !dbg !42
+  %self13 = load i64, ptr %self, align 8, !dbg !43, !tbaa !9
+  %call14 = call i64 @MirBuilder.build_string_lit(i64 %self13, i64 %payload12), !dbg !43
+  ret i64 %call14, !dbg !43
+
+match.next11:                                     ; preds = %match.next5
+  %match.cmp16 = icmp eq i64 %tag, 4, !dbg !43
+  br i1 %match.cmp16, label %match.arm15, label %match.next17, !dbg !43
+
+match.arm15:                                      ; preds = %match.next11
+  %payload18 = ashr i64 %e1, 8, !dbg !43
+  %self19 = load i64, ptr %self, align 8, !dbg !44, !tbaa !9
+  %call20 = call i64 @MirBuilder.build_bool_lit(i64 %self19, i64 %payload18), !dbg !44
+  ret i64 %call20, !dbg !44
+
+match.next17:                                     ; preds = %match.next11
+  %match.cmp22 = icmp eq i64 %tag, 0, !dbg !44
+  br i1 %match.cmp22, label %match.arm21, label %match.next23, !dbg !44
+
+match.arm21:                                      ; preds = %match.next17
+  %payload24 = ashr i64 %e1, 8, !dbg !44
+  %self25 = load i64, ptr %self, align 8, !dbg !45, !tbaa !9
+  %call26 = call i64 @MirBuilder.build_ident(i64 %self25, i64 %payload24), !dbg !45
+  ret i64 %call26, !dbg !45
+
+match.next23:                                     ; preds = %match.next17
+  %match.cmp28 = icmp eq i64 %tag, 5, !dbg !45
+  br i1 %match.cmp28, label %match.arm27, label %match.next29, !dbg !45
+
+match.arm27:                                      ; preds = %match.next23
+  %payload30 = ashr i64 %e1, 8, !dbg !45
+  %self31 = load i64, ptr %self, align 8, !dbg !46, !tbaa !9
+  %call32 = call i64 @MirBuilder.build_binary(i64 %self31, i64 %payload30), !dbg !46
+  ret i64 %call32, !dbg !46
+
+match.next29:                                     ; preds = %match.next23
+  %match.cmp34 = icmp eq i64 %tag, 6, !dbg !46
+  br i1 %match.cmp34, label %match.arm33, label %match.next35, !dbg !46
+
+match.arm33:                                      ; preds = %match.next29
+  %payload36 = ashr i64 %e1, 8, !dbg !46
+  %self37 = load i64, ptr %self, align 8, !dbg !47, !tbaa !9
+  %call38 = call i64 @MirBuilder.build_unary(i64 %self37, i64 %payload36), !dbg !47
+  ret i64 %call38, !dbg !47
+
+match.next35:                                     ; preds = %match.next29
+  %match.cmp40 = icmp eq i64 %tag, 7, !dbg !47
+  br i1 %match.cmp40, label %match.arm39, label %match.next41, !dbg !47
+
+match.arm39:                                      ; preds = %match.next35
+  %payload42 = ashr i64 %e1, 8, !dbg !47
+  %self43 = load i64, ptr %self, align 8, !dbg !48, !tbaa !9
+  %call44 = call i64 @MirBuilder.build_call_expr(i64 %self43, i64 %payload42), !dbg !48
+  ret i64 %call44, !dbg !48
+
+match.next41:                                     ; preds = %match.next35
+  %match.cmp46 = icmp eq i64 %tag, 8, !dbg !48
+  br i1 %match.cmp46, label %match.arm45, label %match.next47, !dbg !48
+
+match.arm45:                                      ; preds = %match.next41
+  %payload48 = ashr i64 %e1, 8, !dbg !48
+  %self49 = load i64, ptr %self, align 8, !dbg !49, !tbaa !9
+  %call50 = call i64 @MirBuilder.build_field_access(i64 %self49, i64 %payload48), !dbg !49
+  ret i64 %call50, !dbg !49
+
+match.next47:                                     ; preds = %match.next41
+  %match.cmp52 = icmp eq i64 %tag, 9, !dbg !49
+  br i1 %match.cmp52, label %match.arm51, label %match.next53, !dbg !49
+
+match.arm51:                                      ; preds = %match.next47
+  %payload54 = ashr i64 %e1, 8, !dbg !49
+  %self55 = load i64, ptr %self, align 8, !dbg !50, !tbaa !9
+  %call56 = call i64 @MirBuilder.build_index_expr(i64 %self55, i64 %payload54), !dbg !50
+  ret i64 %call56, !dbg !50
+
+match.next53:                                     ; preds = %match.next47
+  %match.cmp58 = icmp eq i64 %tag, 10, !dbg !50
+  br i1 %match.cmp58, label %match.arm57, label %match.next59, !dbg !50
+
+match.arm57:                                      ; preds = %match.next53
+  %payload60 = ashr i64 %e1, 8, !dbg !50
+  %self61 = load i64, ptr %self, align 8, !dbg !51, !tbaa !9
+  %call62 = call i64 @MirBuilder.build_struct_lit(i64 %self61, i64 %payload60), !dbg !51
+  ret i64 %call62, !dbg !51
+
+match.next59:                                     ; preds = %match.next53
+  %match.cmp64 = icmp eq i64 %tag, 11, !dbg !51
+  br i1 %match.cmp64, label %match.arm63, label %match.next65, !dbg !51
+
+match.arm63:                                      ; preds = %match.next59
+  %payload66 = ashr i64 %e1, 8, !dbg !51
+  %self67 = load i64, ptr %self, align 8, !dbg !52, !tbaa !9
+  %call68 = call i64 @MirBuilder.build_array_lit(i64 %self67, i64 %payload66), !dbg !52
+  ret i64 %call68, !dbg !52
+
+match.next65:                                     ; preds = %match.next59
+  %match.cmp70 = icmp eq i64 %tag, 12, !dbg !52
+  br i1 %match.cmp70, label %match.arm69, label %match.next71, !dbg !52
+
+match.arm69:                                      ; preds = %match.next65
+  %payload72 = ashr i64 %e1, 8, !dbg !52
+  %self73 = load i64, ptr %self, align 8, !dbg !53, !tbaa !9
+  %call74 = call i64 @MirBuilder.build_if_expr(i64 %self73, i64 %payload72), !dbg !53
+  ret i64 %call74, !dbg !53
+
+match.next71:                                     ; preds = %match.next65
+  %match.cmp76 = icmp eq i64 %tag, 13, !dbg !53
+  br i1 %match.cmp76, label %match.arm75, label %match.next77, !dbg !53
+
+match.arm75:                                      ; preds = %match.next71
+  %payload78 = ashr i64 %e1, 8, !dbg !53
+  %self79 = load i64, ptr %self, align 8, !dbg !54, !tbaa !9
+  %call80 = call i64 @MirBuilder.build_match_expr(i64 %self79, i64 %payload78), !dbg !54
+  ret i64 %call80, !dbg !54
+
+match.next77:                                     ; preds = %match.next71
+  %match.cmp82 = icmp eq i64 %tag, 14, !dbg !54
+  br i1 %match.cmp82, label %match.arm81, label %match.next83, !dbg !54
+
+match.arm81:                                      ; preds = %match.next77
+  %payload84 = ashr i64 %e1, 8, !dbg !54
+  %self85 = load i64, ptr %self, align 8, !dbg !55, !tbaa !9
+  %call86 = call i64 @MirBuilder.build_block_expr(i64 %self85, i64 %payload84), !dbg !55
+  ret i64 %call86, !dbg !55
+
+match.next83:                                     ; preds = %match.next77
+  %match.cmp88 = icmp eq i64 %tag, 15, !dbg !55
+  br i1 %match.cmp88, label %match.arm87, label %match.end, !dbg !55
+
+match.arm87:                                      ; preds = %match.next83
+  %payload89 = ashr i64 %e1, 8, !dbg !55
+  %call90 = call i64 @safe_const_unit(), !dbg !40
+  ret i64 %call90, !dbg !40
 }
 
-declare ptr @HirExpr.Closure(i64)
+define i64 @MirBuilder.build_int_lit(i64 %0, i64 %1) !dbg !56 {
+entry:
+  %self = alloca i64, align 8, !dbg !40
+  store i64 %0, ptr %self, align 8, !dbg !40
+  %e = alloca i64, align 8, !dbg !40
+  store i64 %1, ptr %e, align 8, !dbg !40
+  %e1 = load i64, ptr %e, align 8, !dbg !57, !tbaa !9
+  %s.ptr = inttoptr i64 %e1 to ptr, !dbg !57
+  %field = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !57
+  %value = load i64, ptr %field, align 8, !dbg !57
+  %call = call i64 @safe_const_int(i64 %value), !dbg !57
+  ret i64 %call, !dbg !57
+}
 
-declare i64 @IntLitHirExpr.__field_get_value(i64)
+define i64 @MirBuilder.build_float_lit(i64 %0, i64 %1) !dbg !58 {
+entry:
+  %self = alloca i64, align 8, !dbg !57
+  store i64 %0, ptr %self, align 8, !dbg !57
+  %e = alloca i64, align 8, !dbg !57
+  store i64 %1, ptr %e, align 8, !dbg !57
+  %e1 = load i64, ptr %e, align 8, !dbg !61, !tbaa !9
+  %s.ptr = inttoptr i64 %e1 to ptr, !dbg !61
+  %field = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !61
+  %value = load i64, ptr %field, align 8, !dbg !61
+  %istr = call i64 @__vela_i64_to_string(i64 %value), !dbg !61
+  %s = alloca i64, align 8, !dbg !61
+  store i64 %istr, ptr %s, align 8, !dbg !61
+    #dbg_declare(ptr %s, !60, !DIExpression(), !62)
+  %call = call i64 @safe_const_float(i64 %istr), !dbg !63
+  ret i64 %call, !dbg !63
+}
 
-declare i64 @FloatLitHirExpr.__field_get_value(i64)
+define i64 @MirBuilder.build_string_lit(i64 %0, i64 %1) !dbg !64 {
+entry:
+  %self = alloca i64, align 8, !dbg !63
+  store i64 %0, ptr %self, align 8, !dbg !63
+  %e = alloca i64, align 8, !dbg !63
+  store i64 %1, ptr %e, align 8, !dbg !63
+  %e1 = load i64, ptr %e, align 8, !dbg !65, !tbaa !9
+  %s.ptr = inttoptr i64 %e1 to ptr, !dbg !65
+  %field = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !65
+  %value = load i64, ptr %field, align 8, !dbg !65
+  %call = call i64 @safe_const_string(i64 %value), !dbg !65
+  ret i64 %call, !dbg !65
+}
 
-declare i64 @StringLitHirExpr.__field_get_value(i64)
+define i64 @MirBuilder.build_bool_lit(i64 %0, i64 %1) !dbg !66 {
+entry:
+  %self = alloca i64, align 8, !dbg !65
+  store i64 %0, ptr %self, align 8, !dbg !65
+  %e = alloca i64, align 8, !dbg !65
+  store i64 %1, ptr %e, align 8, !dbg !65
+  %e1 = load i64, ptr %e, align 8, !dbg !67, !tbaa !9
+  %s.ptr = inttoptr i64 %e1 to ptr, !dbg !67
+  %field = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !67
+  %value = load i64, ptr %field, align 8, !dbg !67
+  %call = call i64 @safe_const_bool(i64 %value), !dbg !67
+  ret i64 %call, !dbg !67
+}
 
-declare i64 @BoolLitHirExpr.__field_get_value(i64)
+define i64 @MirBuilder.build_ident(i64 %0, i64 %1) !dbg !68 {
+entry:
+  %self = alloca i64, align 8, !dbg !67
+  store i64 %0, ptr %self, align 8, !dbg !67
+  %e = alloca i64, align 8, !dbg !67
+  store i64 %1, ptr %e, align 8, !dbg !67
+  %self1 = load i64, ptr %self, align 8, !dbg !71, !tbaa !9
+  %e2 = load i64, ptr %e, align 8, !dbg !71, !tbaa !9
+  %s.ptr = inttoptr i64 %e2 to ptr, !dbg !71
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !71
+  %id = load i64, ptr %field, align 8, !dbg !71
+  %call = call i64 @MirBuilder.resolve_binding(i64 %self1, i64 %id), !dbg !71
+  %lid = alloca i64, align 8, !dbg !71
+  store i64 %call, ptr %lid, align 8, !dbg !71
+    #dbg_declare(ptr %lid, !70, !DIExpression(), !72)
+  %call3 = call i64 @local_place(i64 %call), !dbg !73
+  %call4 = call i64 @place_operand(i64 %call3), !dbg !73
+  ret i64 %call4, !dbg !73
+}
+
+define i64 @MirBuilder.build_binary(i64 %0, i64 %1) !dbg !74 {
+entry:
+  %self = alloca i64, align 8, !dbg !73
+  store i64 %0, ptr %self, align 8, !dbg !73
+  %e = alloca i64, align 8, !dbg !73
+  store i64 %1, ptr %e, align 8, !dbg !73
+  %e1 = load i64, ptr %e, align 8, !dbg !73, !tbaa !9
+  %s.ptr = inttoptr i64 %e1 to ptr, !dbg !73
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !73
+  %op = load i64, ptr %field, align 8, !dbg !73
+  %eq = icmp eq i64 %op, 30, !dbg !73
+  %eq.i64 = zext i1 %eq to i64, !dbg !73
+  %cond = trunc i64 %eq.i64 to i1, !dbg !73
+  br i1 %cond, label %then, label %else, !dbg !73
+
+then:                                             ; preds = %entry
+  %self2 = load i64, ptr %self, align 8, !dbg !80, !tbaa !9
+  %e3 = load i64, ptr %e, align 8, !dbg !80, !tbaa !9
+  %call = call i64 @MirBuilder.build_short_circuit_and(i64 %self2, i64 %e3), !dbg !80
+  ret i64 %call, !dbg !80
+
+else:                                             ; preds = %entry
+  br label %merge, !dbg !80
+
+merge:                                            ; preds = %else
+  %e4 = load i64, ptr %e, align 8, !dbg !80, !tbaa !9
+  %s.ptr5 = inttoptr i64 %e4 to ptr, !dbg !80
+  %field6 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr5, i32 0, i32 1, !dbg !80
+  %op7 = load i64, ptr %field6, align 8, !dbg !80
+  %eq8 = icmp eq i64 %op7, 31, !dbg !80
+  %eq.i649 = zext i1 %eq8 to i64, !dbg !80
+  %cond10 = trunc i64 %eq.i649 to i1, !dbg !80
+  br i1 %cond10, label %then11, label %else12, !dbg !80
+
+then11:                                           ; preds = %merge
+  %self14 = load i64, ptr %self, align 8, !dbg !81, !tbaa !9
+  %e15 = load i64, ptr %e, align 8, !dbg !81, !tbaa !9
+  %call16 = call i64 @MirBuilder.build_short_circuit_or(i64 %self14, i64 %e15), !dbg !81
+  ret i64 %call16, !dbg !81
+
+else12:                                           ; preds = %merge
+  br label %merge13, !dbg !81
+
+merge13:                                          ; preds = %else12
+  %self17 = load i64, ptr %self, align 8, !dbg !82, !tbaa !9
+  %e18 = load i64, ptr %e, align 8, !dbg !82, !tbaa !9
+  %s.ptr19 = inttoptr i64 %e18 to ptr, !dbg !82
+  %field20 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr19, i32 0, i32 0, !dbg !82
+  %left = load i64, ptr %field20, align 8, !dbg !82
+  %call21 = call i64 @MirBuilder.build_expr(i64 %self17, i64 %left), !dbg !82
+  %left22 = alloca i64, align 8, !dbg !82
+  store i64 %call21, ptr %left22, align 8, !dbg !82
+    #dbg_declare(ptr %left22, !76, !DIExpression(), !83)
+  %self23 = load i64, ptr %self, align 8, !dbg !84, !tbaa !9
+  %e24 = load i64, ptr %e, align 8, !dbg !84, !tbaa !9
+  %s.ptr25 = inttoptr i64 %e24 to ptr, !dbg !84
+  %field26 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr25, i32 0, i32 3, !dbg !84
+  %right = load i64, ptr %field26, align 8, !dbg !84
+  %call27 = call i64 @MirBuilder.build_expr(i64 %self23, i64 %right), !dbg !84
+  %right28 = alloca i64, align 8, !dbg !84
+  store i64 %call27, ptr %right28, align 8, !dbg !84
+    #dbg_declare(ptr %right28, !77, !DIExpression(), !85)
+  %self29 = load i64, ptr %self, align 8, !dbg !86, !tbaa !9
+  %e30 = load i64, ptr %e, align 8, !dbg !86, !tbaa !9
+  %s.ptr31 = inttoptr i64 %e30 to ptr, !dbg !86
+  %field32 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr31, i32 0, i32 4, !dbg !86
+  %typ = load i64, ptr %field32, align 8, !dbg !86
+  %call33 = call i64 @MirBuilder.new_temp(i64 %self29, i64 %typ), !dbg !86
+  %tmp = alloca i64, align 8, !dbg !86
+  store i64 %call33, ptr %tmp, align 8, !dbg !86
+    #dbg_declare(ptr %tmp, !78, !DIExpression(), !87)
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !88
+  %e34 = load i64, ptr %e, align 8, !dbg !88, !tbaa !9
+  %s.ptr35 = inttoptr i64 %e34 to ptr, !dbg !88
+  %field36 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr35, i32 0, i32 1, !dbg !88
+  %op37 = load i64, ptr %field36, align 8, !dbg !88
+  %field38 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !88
+  store i64 %op37, ptr %field38, align 8, !dbg !88
+  %field39 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !88
+  store i64 %call21, ptr %field39, align 8, !dbg !88
+  %field40 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !88
+  store i64 %call27, ptr %field40, align 8, !dbg !88
+  %e41 = load i64, ptr %e, align 8, !dbg !88, !tbaa !9
+  %s.ptr42 = inttoptr i64 %e41 to ptr, !dbg !88
+  %field43 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr42, i32 0, i32 4, !dbg !88
+  %typ44 = load i64, ptr %field43, align 8, !dbg !88
+  %field45 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !88
+  store i64 %typ44, ptr %field45, align 8, !dbg !88
+  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !88
+  %shl = shl i64 %struct.i64, 8, !dbg !88
+  %enum = or i64 %shl, 1, !dbg !88
+  %rval = alloca i64, align 8, !dbg !88
+  store i64 %enum, ptr %rval, align 8, !dbg !88
+    #dbg_declare(ptr %rval, !79, !DIExpression(), !89)
+  %self46 = load i64, ptr %self, align 8, !dbg !88, !tbaa !9
+  %call47 = call i64 @local_place(i64 %call33), !dbg !88
+  %e48 = load i64, ptr %e, align 8, !dbg !88, !tbaa !9
+  %s.ptr49 = inttoptr i64 %e48 to ptr, !dbg !88
+  %field50 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr49, i32 0, i32 2, !dbg !88
+  %pos = load i64, ptr %field50, align 8, !dbg !88
+  %call51 = call i64 @MirBuilder.emit_assign(i64 %self46, i64 %call47, i64 %enum, i64 %pos), !dbg !88
+  %call52 = call i64 @local_place(i64 %call33), !dbg !90
+  %call53 = call i64 @place_operand(i64 %call52), !dbg !90
+  ret i64 %call53, !dbg !90
+}
+
+define i64 @MirBuilder.build_unary(i64 %0, i64 %1) !dbg !91 {
+entry:
+  %self = alloca i64, align 8, !dbg !96
+  store i64 %0, ptr %self, align 8, !dbg !96
+  %e = alloca i64, align 8, !dbg !96
+  store i64 %1, ptr %e, align 8, !dbg !96
+  %self1 = load i64, ptr %self, align 8, !dbg !105, !tbaa !9
+  %e2 = load i64, ptr %e, align 8, !dbg !105, !tbaa !9
+  %s.ptr = inttoptr i64 %e2 to ptr, !dbg !105
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !105
+  %operand = load i64, ptr %field, align 8, !dbg !105
+  %call = call i64 @MirBuilder.build_expr(i64 %self1, i64 %operand), !dbg !105
+  %operand3 = alloca i64, align 8, !dbg !105
+  store i64 %call, ptr %operand3, align 8, !dbg !105
+    #dbg_declare(ptr %operand3, !93, !DIExpression(), !106)
+  %self4 = load i64, ptr %self, align 8, !dbg !107, !tbaa !9
+  %e5 = load i64, ptr %e, align 8, !dbg !107, !tbaa !9
+  %s.ptr6 = inttoptr i64 %e5 to ptr, !dbg !107
+  %field7 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr6, i32 0, i32 3, !dbg !107
+  %typ = load i64, ptr %field7, align 8, !dbg !107
+  %call8 = call i64 @MirBuilder.new_temp(i64 %self4, i64 %typ), !dbg !107
+  %tmp = alloca i64, align 8, !dbg !107
+  store i64 %call8, ptr %tmp, align 8, !dbg !107
+    #dbg_declare(ptr %tmp, !94, !DIExpression(), !108)
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !109
+  %e9 = load i64, ptr %e, align 8, !dbg !109, !tbaa !9
+  %s.ptr10 = inttoptr i64 %e9 to ptr, !dbg !109
+  %field11 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr10, i32 0, i32 0, !dbg !109
+  %op = load i64, ptr %field11, align 8, !dbg !109
+  %field12 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !109
+  store i64 %op, ptr %field12, align 8, !dbg !109
+  %field13 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !109
+  store i64 %call, ptr %field13, align 8, !dbg !109
+  %e14 = load i64, ptr %e, align 8, !dbg !109, !tbaa !9
+  %s.ptr15 = inttoptr i64 %e14 to ptr, !dbg !109
+  %field16 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr15, i32 0, i32 3, !dbg !109
+  %typ17 = load i64, ptr %field16, align 8, !dbg !109
+  %field18 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !109
+  store i64 %typ17, ptr %field18, align 8, !dbg !109
+  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !109
+  %shl = shl i64 %struct.i64, 8, !dbg !109
+  %enum = or i64 %shl, 2, !dbg !109
+  %rval = alloca i64, align 8, !dbg !109
+  store i64 %enum, ptr %rval, align 8, !dbg !109
+    #dbg_declare(ptr %rval, !95, !DIExpression(), !110)
+  %self19 = load i64, ptr %self, align 8, !dbg !109, !tbaa !9
+  %call20 = call i64 @local_place(i64 %call8), !dbg !109
+  %e21 = load i64, ptr %e, align 8, !dbg !109, !tbaa !9
+  %s.ptr22 = inttoptr i64 %e21 to ptr, !dbg !109
+  %field23 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr22, i32 0, i32 1, !dbg !109
+  %pos = load i64, ptr %field23, align 8, !dbg !109
+  %call24 = call i64 @MirBuilder.emit_assign(i64 %self19, i64 %call20, i64 %enum, i64 %pos), !dbg !109
+  %call25 = call i64 @local_place(i64 %call8), !dbg !111
+  %call26 = call i64 @place_operand(i64 %call25), !dbg !111
+  ret i64 %call26, !dbg !111
+}
+
+define i64 @MirBuilder.build_call_expr(i64 %0, i64 %1) !dbg !112 {
+entry:
+  %self = alloca i64, align 8, !dbg !111
+  store i64 %0, ptr %self, align 8, !dbg !111
+  %e = alloca i64, align 8, !dbg !111
+  store i64 %1, ptr %e, align 8, !dbg !111
+  %e1 = load i64, ptr %e, align 8, !dbg !120, !tbaa !9
+  %s.ptr = inttoptr i64 %e1 to ptr, !dbg !120
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !120
+  %func = load i64, ptr %field, align 8, !dbg !120
+  %call = call i64 @extract_func_name(i64 %func), !dbg !120
+  %func_name = alloca i64, align 8, !dbg !120
+  store i64 %call, ptr %func_name, align 8, !dbg !120
+    #dbg_declare(ptr %func_name, !114, !DIExpression(), !121)
+  %args = alloca i64, align 8, !dbg !122
+  %call2 = call i64 @List.new(), !dbg !122
+  store i64 %call2, ptr %args, align 8, !dbg !122, !tbaa !9
+    #dbg_declare(ptr %args, !115, !DIExpression(), !123)
+  %e3 = load i64, ptr %e, align 8, !dbg !124, !tbaa !9
+  %s.ptr4 = inttoptr i64 %e3 to ptr, !dbg !124
+  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 2, !dbg !124
+  %args6 = load i64, ptr %field5, align 8, !dbg !124
+  %call7 = call i64 @List.len(i64 %args6), !dbg !124
+  %i = alloca i64, align 8, !dbg !124
+  store i64 0, ptr %i, align 8, !dbg !124
+  br label %for.cond, !dbg !124
+
+for.cond:                                         ; preds = %for.inc, %entry
+  %i8 = load i64, ptr %i, align 8, !dbg !124
+  %cmp = icmp slt i64 %i8, %call7, !dbg !124
+  br i1 %cmp, label %for.body, label %for.end, !dbg !124
+
+for.body:                                         ; preds = %for.cond
+  %e9 = load i64, ptr %e, align 8, !dbg !125, !tbaa !9
+  %s.ptr10 = inttoptr i64 %e9 to ptr, !dbg !125
+  %field11 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr10, i32 0, i32 2, !dbg !125
+  %args12 = load i64, ptr %field11, align 8, !dbg !125
+  %i13 = load i64, ptr %i, align 8, !dbg !125, !tbaa !9
+  %idx = call i64 @List.__index(i64 %args12, i64 %i13), !dbg !125
+  %arg = alloca i64, align 8, !dbg !125
+  store i64 %idx, ptr %arg, align 8, !dbg !125
+    #dbg_declare(ptr %arg, !116, !DIExpression(), !126)
+  %self14 = load i64, ptr %self, align 8, !dbg !127, !tbaa !9
+  %call15 = call i64 @MirBuilder.build_expr(i64 %self14, i64 %idx), !dbg !127
+  %arg_op = alloca i64, align 8, !dbg !127
+  store i64 %call15, ptr %arg_op, align 8, !dbg !127
+    #dbg_declare(ptr %arg_op, !117, !DIExpression(), !128)
+  %args16 = load i64, ptr %args, align 8, !dbg !127, !tbaa !9
+  %call17 = call i64 @List.push(i64 %args16, i64 %call15), !dbg !127
+  br label %for.inc, !dbg !127
+
+for.inc:                                          ; preds = %for.body
+  %i.cur = load i64, ptr %i, align 8, !dbg !127
+  %i.next = add i64 %i.cur, 1, !dbg !127
+  store i64 %i.next, ptr %i, align 8, !dbg !127
+  br label %for.cond, !dbg !127
+
+for.end:                                          ; preds = %for.cond
+  %e18 = load i64, ptr %e, align 8, !dbg !129, !tbaa !9
+  %s.ptr19 = inttoptr i64 %e18 to ptr, !dbg !129
+  %field20 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr19, i32 0, i32 3, !dbg !129
+  %typ = load i64, ptr %field20, align 8, !dbg !129
+  %ret_type = alloca i64, align 8, !dbg !129
+  store i64 %typ, ptr %ret_type, align 8, !dbg !129
+    #dbg_declare(ptr %ret_type, !118, !DIExpression(), !130)
+  %match.res = alloca i64, align 8, !dbg !129
+  store i64 0, ptr %match.res, align 8, !dbg !129
+  %tag = and i64 %typ, 255, !dbg !129
+  %match.cmp = icmp eq i64 %tag, 1, !dbg !129
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !129
+
+match.end:                                        ; No predecessors!
+  %match.val = load i64, ptr %match.res, align 8, !dbg !131
+  ret i64 %match.val, !dbg !131
+
+match.arm:                                        ; preds = %for.end
+  %self21 = load i64, ptr %self, align 8, !dbg !129, !tbaa !9
+  %args22 = load i64, ptr %args, align 8, !dbg !129, !tbaa !9
+  %e23 = load i64, ptr %e, align 8, !dbg !129, !tbaa !9
+  %s.ptr24 = inttoptr i64 %e23 to ptr, !dbg !129
+  %field25 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr24, i32 0, i32 1, !dbg !129
+  %pos = load i64, ptr %field25, align 8, !dbg !129
+  %call26 = call i64 @MirBuilder.emit_void_call(i64 %self21, i64 %call, i64 %args22, i64 %pos), !dbg !129
+  %call27 = call i64 @safe_const_unit(), !dbg !132
+  ret i64 %call27, !dbg !132
+
+match.next:                                       ; preds = %for.end
+  br label %match.arm28, !dbg !132
+
+match.arm28:                                      ; preds = %match.next
+  %self29 = load i64, ptr %self, align 8, !dbg !133, !tbaa !9
+  %call30 = call i64 @MirBuilder.new_temp(i64 %self29, i64 %typ), !dbg !133
+  %tmp = alloca i64, align 8, !dbg !133
+  store i64 %call30, ptr %tmp, align 8, !dbg !133
+    #dbg_declare(ptr %tmp, !119, !DIExpression(), !134)
+  %self31 = load i64, ptr %self, align 8, !dbg !133, !tbaa !9
+  %call32 = call i64 @local_place(i64 %call30), !dbg !133
+  %args33 = load i64, ptr %args, align 8, !dbg !133, !tbaa !9
+  %e34 = load i64, ptr %e, align 8, !dbg !133, !tbaa !9
+  %s.ptr35 = inttoptr i64 %e34 to ptr, !dbg !133
+  %field36 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr35, i32 0, i32 1, !dbg !133
+  %pos37 = load i64, ptr %field36, align 8, !dbg !133
+  %call38 = call i64 @MirBuilder.emit_call(i64 %self31, i64 %call32, i64 %call, i64 %args33, i64 %typ, i64 %pos37), !dbg !133
+  %call39 = call i64 @local_place(i64 %call30), !dbg !131
+  %call40 = call i64 @place_operand(i64 %call39), !dbg !131
+  ret i64 %call40, !dbg !131
+}
+
+define i64 @MirBuilder.build_field_access(i64 %0, i64 %1) !dbg !135 {
+entry:
+  %self = alloca i64, align 8, !dbg !131
+  store i64 %0, ptr %self, align 8, !dbg !131
+  %e = alloca i64, align 8, !dbg !131
+  store i64 %1, ptr %e, align 8, !dbg !131
+  %self1 = load i64, ptr %self, align 8, !dbg !141, !tbaa !9
+  %e2 = load i64, ptr %e, align 8, !dbg !141, !tbaa !9
+  %s.ptr = inttoptr i64 %e2 to ptr, !dbg !141
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !141
+  %object = load i64, ptr %field, align 8, !dbg !141
+  %call = call i64 @MirBuilder.build_place(i64 %self1, i64 %object), !dbg !141
+  %base = alloca i64, align 8, !dbg !141
+  store i64 %call, ptr %base, align 8, !dbg !141
+    #dbg_declare(ptr %base, !137, !DIExpression(), !142)
+  %projs = alloca i64, align 8, !dbg !143
+  %call3 = call i64 @List.new(), !dbg !143
+  store i64 %call3, ptr %projs, align 8, !dbg !143, !tbaa !9
+    #dbg_declare(ptr %projs, !138, !DIExpression(), !144)
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !145
+  %e4 = load i64, ptr %e, align 8, !dbg !145, !tbaa !9
+  %s.ptr5 = inttoptr i64 %e4 to ptr, !dbg !145
+  %field6 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr5, i32 0, i32 2, !dbg !145
+  %field_index = load i64, ptr %field6, align 8, !dbg !145
+  %field7 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !145
+  store i64 %field_index, ptr %field7, align 8, !dbg !145
+  %e8 = load i64, ptr %e, align 8, !dbg !145, !tbaa !9
+  %s.ptr9 = inttoptr i64 %e8 to ptr, !dbg !145
+  %field10 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr9, i32 0, i32 1, !dbg !145
+  %field_name = load i64, ptr %field10, align 8, !dbg !145
+  %field11 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !145
+  store i64 %field_name, ptr %field11, align 8, !dbg !145
+  %e12 = load i64, ptr %e, align 8, !dbg !145, !tbaa !9
+  %s.ptr13 = inttoptr i64 %e12 to ptr, !dbg !145
+  %field14 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr13, i32 0, i32 4, !dbg !145
+  %typ = load i64, ptr %field14, align 8, !dbg !145
+  %field15 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !145
+  store i64 %typ, ptr %field15, align 8, !dbg !145
+  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !145
+  %shl = shl i64 %struct.i64, 8, !dbg !145
+  %enum = or i64 %shl, 1, !dbg !145
+  %fp = alloca i64, align 8, !dbg !145
+  store i64 %enum, ptr %fp, align 8, !dbg !145
+    #dbg_declare(ptr %fp, !139, !DIExpression(), !146)
+  %projs16 = load i64, ptr %projs, align 8, !dbg !145, !tbaa !9
+  %call17 = call i64 @List.push(i64 %projs16, i64 %enum), !dbg !145
+  %struct18 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !147
+  %call19 = call i64 @PlaceMirOp.__field_get_local_id(i64 %call), !dbg !147
+  %field20 = getelementptr inbounds nuw { i64, i64 }, ptr %struct18, i32 0, i32 0, !dbg !147
+  store i64 %call19, ptr %field20, align 8, !dbg !147
+  %projs21 = load i64, ptr %projs, align 8, !dbg !147, !tbaa !9
+  %field22 = getelementptr inbounds nuw { i64, i64 }, ptr %struct18, i32 0, i32 1, !dbg !147
+  store i64 %projs21, ptr %field22, align 8, !dbg !147
+  %struct.i6423 = ptrtoint ptr %struct18 to i64, !dbg !147
+  %place = alloca i64, align 8, !dbg !147
+  store i64 %struct.i6423, ptr %place, align 8, !dbg !147
+    #dbg_declare(ptr %place, !140, !DIExpression(), !148)
+  %call24 = call i64 @place_operand(i64 %struct.i6423), !dbg !149
+  ret i64 %call24, !dbg !149
+}
+
+define i64 @MirBuilder.build_index_expr(i64 %0, i64 %1) !dbg !150 {
+entry:
+  %self = alloca i64, align 8, !dbg !149
+  store i64 %0, ptr %self, align 8, !dbg !149
+  %e = alloca i64, align 8, !dbg !149
+  store i64 %1, ptr %e, align 8, !dbg !149
+  %self1 = load i64, ptr %self, align 8, !dbg !159, !tbaa !9
+  %e2 = load i64, ptr %e, align 8, !dbg !159, !tbaa !9
+  %s.ptr = inttoptr i64 %e2 to ptr, !dbg !159
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !159
+  %object = load i64, ptr %field, align 8, !dbg !159
+  %call = call i64 @MirBuilder.build_place(i64 %self1, i64 %object), !dbg !159
+  %base = alloca i64, align 8, !dbg !159
+  store i64 %call, ptr %base, align 8, !dbg !159
+    #dbg_declare(ptr %base, !152, !DIExpression(), !160)
+  %self3 = load i64, ptr %self, align 8, !dbg !161, !tbaa !9
+  %e4 = load i64, ptr %e, align 8, !dbg !161, !tbaa !9
+  %s.ptr5 = inttoptr i64 %e4 to ptr, !dbg !161
+  %field6 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr5, i32 0, i32 1, !dbg !161
+  %index = load i64, ptr %field6, align 8, !dbg !161
+  %call7 = call i64 @MirBuilder.build_expr(i64 %self3, i64 %index), !dbg !161
+  %index_op = alloca i64, align 8, !dbg !161
+  store i64 %call7, ptr %index_op, align 8, !dbg !161
+    #dbg_declare(ptr %index_op, !153, !DIExpression(), !162)
+  %self8 = load i64, ptr %self, align 8, !dbg !163, !tbaa !9
+  %e9 = load i64, ptr %e, align 8, !dbg !163, !tbaa !9
+  %s.ptr10 = inttoptr i64 %e9 to ptr, !dbg !163
+  %field11 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr10, i32 0, i32 1, !dbg !163
+  %index12 = load i64, ptr %field11, align 8, !dbg !163
+  %call13 = call i64 @hir_expr_type(i64 %index12), !dbg !163
+  %call14 = call i64 @MirBuilder.new_temp(i64 %self8, i64 %call13), !dbg !163
+  %index_local = alloca i64, align 8, !dbg !163
+  store i64 %call14, ptr %index_local, align 8, !dbg !163
+    #dbg_declare(ptr %index_local, !154, !DIExpression(), !164)
+  %e15 = load i64, ptr %e, align 8, !dbg !165, !tbaa !9
+  %s.ptr16 = inttoptr i64 %e15 to ptr, !dbg !165
+  %field17 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr16, i32 0, i32 1, !dbg !165
+  %index18 = load i64, ptr %field17, align 8, !dbg !165
+  %call19 = call i64 @hir_expr_pos(i64 %index18), !dbg !165
+  %pos = alloca i64, align 8, !dbg !165
+  store i64 %call19, ptr %pos, align 8, !dbg !165
+    #dbg_declare(ptr %pos, !155, !DIExpression(), !166)
+  %self20 = load i64, ptr %self, align 8, !dbg !165, !tbaa !9
+  %call21 = call i64 @local_place(i64 %call14), !dbg !165
+  %call22 = call i64 @use_operand(i64 %call7), !dbg !165
+  %call23 = call i64 @MirBuilder.emit_assign(i64 %self20, i64 %call21, i64 %call22, i64 %call19), !dbg !165
+  %projs = alloca i64, align 8, !dbg !167
+  %call24 = call i64 @List.new(), !dbg !167
+  store i64 %call24, ptr %projs, align 8, !dbg !167, !tbaa !9
+    #dbg_declare(ptr %projs, !156, !DIExpression(), !168)
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !169
+  %field25 = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !169
+  store i64 %call14, ptr %field25, align 8, !dbg !169
+  %e26 = load i64, ptr %e, align 8, !dbg !169, !tbaa !9
+  %s.ptr27 = inttoptr i64 %e26 to ptr, !dbg !169
+  %field28 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr27, i32 0, i32 3, !dbg !169
+  %typ = load i64, ptr %field28, align 8, !dbg !169
+  %field29 = getelementptr inbounds nuw { i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !169
+  store i64 %typ, ptr %field29, align 8, !dbg !169
+  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !169
+  %shl = shl i64 %struct.i64, 8, !dbg !169
+  %enum = or i64 %shl, 2, !dbg !169
+  %ip = alloca i64, align 8, !dbg !169
+  store i64 %enum, ptr %ip, align 8, !dbg !169
+    #dbg_declare(ptr %ip, !157, !DIExpression(), !170)
+  %projs30 = load i64, ptr %projs, align 8, !dbg !169, !tbaa !9
+  %call31 = call i64 @List.push(i64 %projs30, i64 %enum), !dbg !169
+  %struct32 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64 }, ptr null, i32 1) to i32)), !dbg !171
+  %call33 = call i64 @PlaceMirOp.__field_get_local_id(i64 %call), !dbg !171
+  %field34 = getelementptr inbounds nuw { i64, i64 }, ptr %struct32, i32 0, i32 0, !dbg !171
+  store i64 %call33, ptr %field34, align 8, !dbg !171
+  %projs35 = load i64, ptr %projs, align 8, !dbg !171, !tbaa !9
+  %field36 = getelementptr inbounds nuw { i64, i64 }, ptr %struct32, i32 0, i32 1, !dbg !171
+  store i64 %projs35, ptr %field36, align 8, !dbg !171
+  %struct.i6437 = ptrtoint ptr %struct32 to i64, !dbg !171
+  %place = alloca i64, align 8, !dbg !171
+  store i64 %struct.i6437, ptr %place, align 8, !dbg !171
+    #dbg_declare(ptr %place, !158, !DIExpression(), !172)
+  %call38 = call i64 @place_operand(i64 %struct.i6437), !dbg !173
+  ret i64 %call38, !dbg !173
+}
+
+define i64 @MirBuilder.build_struct_lit(i64 %0, i64 %1) !dbg !174 {
+entry:
+  %self = alloca i64, align 8, !dbg !173
+  store i64 %0, ptr %self, align 8, !dbg !173
+  %e = alloca i64, align 8, !dbg !173
+  store i64 %1, ptr %e, align 8, !dbg !173
+  %fields = alloca i64, align 8, !dbg !181
+  %call = call i64 @List.new(), !dbg !181
+  store i64 %call, ptr %fields, align 8, !dbg !181, !tbaa !9
+    #dbg_declare(ptr %fields, !176, !DIExpression(), !182)
+  %e1 = load i64, ptr %e, align 8, !dbg !183, !tbaa !9
+  %s.ptr = inttoptr i64 %e1 to ptr, !dbg !183
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !183
+  %fields2 = load i64, ptr %field, align 8, !dbg !183
+  %call3 = call i64 @List.len(i64 %fields2), !dbg !183
+  %i = alloca i64, align 8, !dbg !183
+  store i64 0, ptr %i, align 8, !dbg !183
+  br label %for.cond, !dbg !183
+
+for.cond:                                         ; preds = %for.inc, %entry
+  %i4 = load i64, ptr %i, align 8, !dbg !183
+  %cmp = icmp slt i64 %i4, %call3, !dbg !183
+  br i1 %cmp, label %for.body, label %for.end, !dbg !183
+
+for.body:                                         ; preds = %for.cond
+  %e5 = load i64, ptr %e, align 8, !dbg !184, !tbaa !9
+  %s.ptr6 = inttoptr i64 %e5 to ptr, !dbg !184
+  %field7 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr6, i32 0, i32 2, !dbg !184
+  %fields8 = load i64, ptr %field7, align 8, !dbg !184
+  %i9 = load i64, ptr %i, align 8, !dbg !184, !tbaa !9
+  %idx = call i64 @List.__index(i64 %fields8, i64 %i9), !dbg !184
+  %field10 = alloca i64, align 8, !dbg !184
+  store i64 %idx, ptr %field10, align 8, !dbg !184
+    #dbg_declare(ptr %field10, !177, !DIExpression(), !185)
+  %self11 = load i64, ptr %self, align 8, !dbg !186, !tbaa !9
+  %call12 = call i64 @HirFieldInit.__field_get_value(i64 %idx), !dbg !186
+  %call13 = call i64 @MirBuilder.build_expr(i64 %self11, i64 %call12), !dbg !186
+  %val = alloca i64, align 8, !dbg !186
+  store i64 %call13, ptr %val, align 8, !dbg !186
+    #dbg_declare(ptr %val, !178, !DIExpression(), !187)
+  %fields14 = load i64, ptr %fields, align 8, !dbg !186, !tbaa !9
+  %call15 = call i64 @List.push(i64 %fields14, i64 %call13), !dbg !186
+  br label %for.inc, !dbg !186
+
+for.inc:                                          ; preds = %for.body
+  %i.cur = load i64, ptr %i, align 8, !dbg !186
+  %i.next = add i64 %i.cur, 1, !dbg !186
+  store i64 %i.next, ptr %i, align 8, !dbg !186
+  br label %for.cond, !dbg !186
+
+for.end:                                          ; preds = %for.cond
+  %self16 = load i64, ptr %self, align 8, !dbg !188, !tbaa !9
+  %e17 = load i64, ptr %e, align 8, !dbg !188, !tbaa !9
+  %s.ptr18 = inttoptr i64 %e17 to ptr, !dbg !188
+  %field19 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr18, i32 0, i32 3, !dbg !188
+  %typ = load i64, ptr %field19, align 8, !dbg !188
+  %call20 = call i64 @MirBuilder.new_temp(i64 %self16, i64 %typ), !dbg !188
+  %tmp = alloca i64, align 8, !dbg !188
+  store i64 %call20, ptr %tmp, align 8, !dbg !188
+    #dbg_declare(ptr %tmp, !179, !DIExpression(), !189)
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !190
+  %e21 = load i64, ptr %e, align 8, !dbg !190, !tbaa !9
+  %s.ptr22 = inttoptr i64 %e21 to ptr, !dbg !190
+  %field23 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr22, i32 0, i32 0, !dbg !190
+  %name = load i64, ptr %field23, align 8, !dbg !190
+  %shl = shl i64 %name, 8, !dbg !190
+  %enum = or i64 %shl, 0, !dbg !190
+  %field24 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !190
+  store i64 %enum, ptr %field24, align 8, !dbg !190
+  %fields25 = load i64, ptr %fields, align 8, !dbg !190, !tbaa !9
+  %field26 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !190
+  store i64 %fields25, ptr %field26, align 8, !dbg !190
+  %e27 = load i64, ptr %e, align 8, !dbg !190, !tbaa !9
+  %s.ptr28 = inttoptr i64 %e27 to ptr, !dbg !190
+  %field29 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr28, i32 0, i32 3, !dbg !190
+  %typ30 = load i64, ptr %field29, align 8, !dbg !190
+  %field31 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !190
+  store i64 %typ30, ptr %field31, align 8, !dbg !190
+  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !190
+  %shl32 = shl i64 %struct.i64, 8, !dbg !190
+  %enum33 = or i64 %shl32, 4, !dbg !190
+  %rval = alloca i64, align 8, !dbg !190
+  store i64 %enum33, ptr %rval, align 8, !dbg !190
+    #dbg_declare(ptr %rval, !180, !DIExpression(), !191)
+  %self34 = load i64, ptr %self, align 8, !dbg !190, !tbaa !9
+  %call35 = call i64 @local_place(i64 %call20), !dbg !190
+  %e36 = load i64, ptr %e, align 8, !dbg !190, !tbaa !9
+  %s.ptr37 = inttoptr i64 %e36 to ptr, !dbg !190
+  %field38 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr37, i32 0, i32 1, !dbg !190
+  %pos = load i64, ptr %field38, align 8, !dbg !190
+  %call39 = call i64 @MirBuilder.emit_assign(i64 %self34, i64 %call35, i64 %enum33, i64 %pos), !dbg !190
+  %call40 = call i64 @local_place(i64 %call20), !dbg !192
+  %call41 = call i64 @place_operand(i64 %call40), !dbg !192
+  ret i64 %call41, !dbg !192
+}
+
+define i64 @MirBuilder.build_array_lit(i64 %0, i64 %1) !dbg !193 {
+entry:
+  %self = alloca i64, align 8, !dbg !192
+  store i64 %0, ptr %self, align 8, !dbg !192
+  %e = alloca i64, align 8, !dbg !192
+  store i64 %1, ptr %e, align 8, !dbg !192
+  %elems = alloca i64, align 8, !dbg !200
+  %call = call i64 @List.new(), !dbg !200
+  store i64 %call, ptr %elems, align 8, !dbg !200, !tbaa !9
+    #dbg_declare(ptr %elems, !195, !DIExpression(), !201)
+  %e1 = load i64, ptr %e, align 8, !dbg !202, !tbaa !9
+  %s.ptr = inttoptr i64 %e1 to ptr, !dbg !202
+  %field = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !202
+  %elems2 = load i64, ptr %field, align 8, !dbg !202
+  %call3 = call i64 @List.len(i64 %elems2), !dbg !202
+  %i = alloca i64, align 8, !dbg !202
+  store i64 0, ptr %i, align 8, !dbg !202
+  br label %for.cond, !dbg !202
+
+for.cond:                                         ; preds = %for.inc, %entry
+  %i4 = load i64, ptr %i, align 8, !dbg !202
+  %cmp = icmp slt i64 %i4, %call3, !dbg !202
+  br i1 %cmp, label %for.body, label %for.end, !dbg !202
+
+for.body:                                         ; preds = %for.cond
+  %e5 = load i64, ptr %e, align 8, !dbg !203, !tbaa !9
+  %s.ptr6 = inttoptr i64 %e5 to ptr, !dbg !203
+  %field7 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr6, i32 0, i32 1, !dbg !203
+  %elems8 = load i64, ptr %field7, align 8, !dbg !203
+  %i9 = load i64, ptr %i, align 8, !dbg !203, !tbaa !9
+  %idx = call i64 @List.__index(i64 %elems8, i64 %i9), !dbg !203
+  %elem = alloca i64, align 8, !dbg !203
+  store i64 %idx, ptr %elem, align 8, !dbg !203
+    #dbg_declare(ptr %elem, !196, !DIExpression(), !204)
+  %self10 = load i64, ptr %self, align 8, !dbg !205, !tbaa !9
+  %call11 = call i64 @MirBuilder.build_expr(i64 %self10, i64 %idx), !dbg !205
+  %val = alloca i64, align 8, !dbg !205
+  store i64 %call11, ptr %val, align 8, !dbg !205
+    #dbg_declare(ptr %val, !197, !DIExpression(), !206)
+  %elems12 = load i64, ptr %elems, align 8, !dbg !205, !tbaa !9
+  %call13 = call i64 @List.push(i64 %elems12, i64 %call11), !dbg !205
+  br label %for.inc, !dbg !205
+
+for.inc:                                          ; preds = %for.body
+  %i.cur = load i64, ptr %i, align 8, !dbg !205
+  %i.next = add i64 %i.cur, 1, !dbg !205
+  store i64 %i.next, ptr %i, align 8, !dbg !205
+  br label %for.cond, !dbg !205
+
+for.end:                                          ; preds = %for.cond
+  %self14 = load i64, ptr %self, align 8, !dbg !207, !tbaa !9
+  %e15 = load i64, ptr %e, align 8, !dbg !207, !tbaa !9
+  %s.ptr16 = inttoptr i64 %e15 to ptr, !dbg !207
+  %field17 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr16, i32 0, i32 2, !dbg !207
+  %typ = load i64, ptr %field17, align 8, !dbg !207
+  %call18 = call i64 @MirBuilder.new_temp(i64 %self14, i64 %typ), !dbg !207
+  %tmp = alloca i64, align 8, !dbg !207
+  store i64 %call18, ptr %tmp, align 8, !dbg !207
+    #dbg_declare(ptr %tmp, !198, !DIExpression(), !208)
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !209
+  %field19 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !209
+  store i64 1, ptr %field19, align 8, !dbg !209
+  %elems20 = load i64, ptr %elems, align 8, !dbg !209, !tbaa !9
+  %field21 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !209
+  store i64 %elems20, ptr %field21, align 8, !dbg !209
+  %e22 = load i64, ptr %e, align 8, !dbg !209, !tbaa !9
+  %s.ptr23 = inttoptr i64 %e22 to ptr, !dbg !209
+  %field24 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr23, i32 0, i32 2, !dbg !209
+  %typ25 = load i64, ptr %field24, align 8, !dbg !209
+  %field26 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !209
+  store i64 %typ25, ptr %field26, align 8, !dbg !209
+  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !209
+  %shl = shl i64 %struct.i64, 8, !dbg !209
+  %enum = or i64 %shl, 4, !dbg !209
+  %rval = alloca i64, align 8, !dbg !209
+  store i64 %enum, ptr %rval, align 8, !dbg !209
+    #dbg_declare(ptr %rval, !199, !DIExpression(), !210)
+  %self27 = load i64, ptr %self, align 8, !dbg !209, !tbaa !9
+  %call28 = call i64 @local_place(i64 %call18), !dbg !209
+  %e29 = load i64, ptr %e, align 8, !dbg !209, !tbaa !9
+  %s.ptr30 = inttoptr i64 %e29 to ptr, !dbg !209
+  %field31 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr30, i32 0, i32 0, !dbg !209
+  %pos = load i64, ptr %field31, align 8, !dbg !209
+  %call32 = call i64 @MirBuilder.emit_assign(i64 %self27, i64 %call28, i64 %enum, i64 %pos), !dbg !209
+  %call33 = call i64 @local_place(i64 %call18), !dbg !211
+  %call34 = call i64 @place_operand(i64 %call33), !dbg !211
+  ret i64 %call34, !dbg !211
+}
+
+define i64 @MirBuilder.build_if_expr(i64 %0, i64 %1) !dbg !212 {
+entry:
+  %self = alloca i64, align 8, !dbg !211
+  store i64 %0, ptr %self, align 8, !dbg !211
+  %e = alloca i64, align 8, !dbg !211
+  store i64 %1, ptr %e, align 8, !dbg !211
+  %self1 = load i64, ptr %self, align 8, !dbg !226, !tbaa !9
+  %e2 = load i64, ptr %e, align 8, !dbg !226, !tbaa !9
+  %s.ptr = inttoptr i64 %e2 to ptr, !dbg !226
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !226
+  %cond = load i64, ptr %field, align 8, !dbg !226
+  %call = call i64 @MirBuilder.build_expr(i64 %self1, i64 %cond), !dbg !226
+  %cond_op = alloca i64, align 8, !dbg !226
+  store i64 %call, ptr %cond_op, align 8, !dbg !226
+    #dbg_declare(ptr %cond_op, !214, !DIExpression(), !227)
+  %self3 = load i64, ptr %self, align 8, !dbg !228, !tbaa !9
+  %call4 = call i64 @MirBuilder.create_block(i64 %self3, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.6, i32 0, i32 1) to i64)), !dbg !228
+  %then_bb = alloca i64, align 8, !dbg !228
+  store i64 %call4, ptr %then_bb, align 8, !dbg !228
+    #dbg_declare(ptr %then_bb, !215, !DIExpression(), !229)
+  %self5 = load i64, ptr %self, align 8, !dbg !230, !tbaa !9
+  %call6 = call i64 @MirBuilder.create_block(i64 %self5, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.7, i32 0, i32 1) to i64)), !dbg !230
+  %else_bb = alloca i64, align 8, !dbg !230
+  store i64 %call6, ptr %else_bb, align 8, !dbg !230
+    #dbg_declare(ptr %else_bb, !216, !DIExpression(), !231)
+  %self7 = load i64, ptr %self, align 8, !dbg !232, !tbaa !9
+  %call8 = call i64 @MirBuilder.create_block(i64 %self7, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.8, i32 0, i32 1) to i64)), !dbg !232
+  %merge_bb = alloca i64, align 8, !dbg !232
+  store i64 %call8, ptr %merge_bb, align 8, !dbg !232
+    #dbg_declare(ptr %merge_bb, !217, !DIExpression(), !233)
+  %e9 = load i64, ptr %e, align 8, !dbg !234, !tbaa !9
+  %s.ptr10 = inttoptr i64 %e9 to ptr, !dbg !234
+  %field11 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr10, i32 0, i32 4, !dbg !234
+  %typ = load i64, ptr %field11, align 8, !dbg !234
+  %result_type = alloca i64, align 8, !dbg !234
+  store i64 %typ, ptr %result_type, align 8, !dbg !234
+    #dbg_declare(ptr %result_type, !218, !DIExpression(), !235)
+  %has_result = alloca i64, align 8, !dbg !236
+  store i64 0, ptr %has_result, align 8, !dbg !236, !tbaa !9
+    #dbg_declare(ptr %has_result, !219, !DIExpression(), !237)
+  %result_local = alloca i64, align 8, !dbg !238
+  store i64 0, ptr %result_local, align 8, !dbg !238, !tbaa !9
+    #dbg_declare(ptr %result_local, !220, !DIExpression(), !239)
+  %match.res = alloca i64, align 8, !dbg !238
+  store i64 0, ptr %match.res, align 8, !dbg !238
+  %tag = and i64 %typ, 255, !dbg !238
+  %match.cmp = icmp eq i64 %tag, 1, !dbg !238
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !238
+
+match.end:                                        ; preds = %match.arm12, %match.arm
+  %match.val = load i64, ptr %match.res, align 8, !dbg !240
+  %self15 = load i64, ptr %self, align 8, !dbg !240, !tbaa !9
+  %call16 = call i64 @MirBuilder.emit_branch(i64 %self15, i64 %call, i64 %call4, i64 %call6), !dbg !240
+  %self17 = load i64, ptr %self, align 8, !dbg !240, !tbaa !9
+  %call18 = call i64 @MirBuilder.switch_to_block(i64 %self17, i64 %call4), !dbg !240
+  %self19 = load i64, ptr %self, align 8, !dbg !240, !tbaa !9
+  %e20 = load i64, ptr %e, align 8, !dbg !240, !tbaa !9
+  %s.ptr21 = inttoptr i64 %e20 to ptr, !dbg !240
+  %field22 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr21, i32 0, i32 2, !dbg !240
+  %then_block = load i64, ptr %field22, align 8, !dbg !240
+  %call23 = call i64 @MirBuilder.build_block_stmts(i64 %self19, i64 %then_block), !dbg !240
+  %e24 = load i64, ptr %e, align 8, !dbg !241, !tbaa !9
+  %call25 = call i64 @IfHirExpr.__field_get_then_block(i64 %e24), !dbg !241
+  %then_blk = alloca i64, align 8, !dbg !241
+  store i64 %call25, ptr %then_blk, align 8, !dbg !241
+    #dbg_declare(ptr %then_blk, !221, !DIExpression(), !242)
+  %call26 = call i64 @BlockHirExpr.__field_get_result(i64 %call25), !dbg !241
+  %match.res27 = alloca i64, align 8, !dbg !241
+  store i64 0, ptr %match.res27, align 8, !dbg !241
+  %tag28 = and i64 %call26, 255, !dbg !241
+  %tag.val = call i64 @Option.Some(), !dbg !241
+  %match.cmp31 = icmp eq i64 %tag28, %tag.val, !dbg !241
+  br i1 %match.cmp31, label %match.arm30, label %match.next32, !dbg !241
+
+match.arm:                                        ; preds = %entry
+  br label %match.end, !dbg !238
+
+match.next:                                       ; preds = %entry
+  br label %match.arm12, !dbg !238
+
+match.arm12:                                      ; preds = %match.next
+  store i64 1, ptr %has_result, align 8, !dbg !243, !tbaa !9
+  %self13 = load i64, ptr %self, align 8, !dbg !240, !tbaa !9
+  %call14 = call i64 @MirBuilder.new_temp(i64 %self13, i64 %typ), !dbg !240
+  store i64 %call14, ptr %result_local, align 8, !dbg !240, !tbaa !9
+  store i64 %call14, ptr %match.res, align 8, !dbg !240
+  br label %match.end, !dbg !240
+
+match.end29:                                      ; preds = %match.arm45, %match.next32, %merge
+  %match.val48 = load i64, ptr %match.res27, align 8, !dbg !244
+  %self49 = load i64, ptr %self, align 8, !dbg !244, !tbaa !9
+  %call50 = call i64 @MirBuilder.current_block_terminated(i64 %self49), !dbg !244
+  %not.cmp = icmp eq i64 %call50, 0, !dbg !244
+  %not = zext i1 %not.cmp to i64, !dbg !244
+  %cond51 = trunc i64 %not to i1, !dbg !244
+  br i1 %cond51, label %then52, label %else53, !dbg !244
+
+match.arm30:                                      ; preds = %match.end
+  %payload = ashr i64 %call26, 8, !dbg !241
+  %has_result33 = load i64, ptr %has_result, align 8, !dbg !241, !tbaa !9
+  %cond34 = trunc i64 %has_result33 to i1, !dbg !241
+  br i1 %cond34, label %then, label %else, !dbg !241
+
+match.next32:                                     ; preds = %match.end
+  %tag.val46 = call i64 @Option.None(), !dbg !244
+  %match.cmp47 = icmp eq i64 %tag28, %tag.val46, !dbg !244
+  br i1 %match.cmp47, label %match.arm45, label %match.end29, !dbg !244
+
+then:                                             ; preds = %match.arm30
+  %self35 = load i64, ptr %self, align 8, !dbg !244, !tbaa !9
+  %call36 = call i64 @MirBuilder.build_expr(i64 %self35, i64 %payload), !dbg !244
+  %then_val = alloca i64, align 8, !dbg !244
+  store i64 %call36, ptr %then_val, align 8, !dbg !244
+    #dbg_declare(ptr %then_val, !222, !DIExpression(), !245)
+  %self37 = load i64, ptr %self, align 8, !dbg !244, !tbaa !9
+  %result_local38 = load i64, ptr %result_local, align 8, !dbg !244, !tbaa !9
+  %call39 = call i64 @local_place(i64 %result_local38), !dbg !244
+  %call40 = call i64 @use_operand(i64 %call36), !dbg !244
+  %e41 = load i64, ptr %e, align 8, !dbg !244, !tbaa !9
+  %s.ptr42 = inttoptr i64 %e41 to ptr, !dbg !244
+  %field43 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr42, i32 0, i32 0, !dbg !244
+  %pos = load i64, ptr %field43, align 8, !dbg !244
+  %call44 = call i64 @MirBuilder.emit_assign(i64 %self37, i64 %call39, i64 %call40, i64 %pos), !dbg !244
+  br label %merge, !dbg !244
+
+else:                                             ; preds = %match.arm30
+  br label %merge, !dbg !244
+
+merge:                                            ; preds = %else, %then
+  %ifval = phi i64 [ %call44, %then ], [ 0, %else ], !dbg !244
+  store i64 %ifval, ptr %match.res27, align 8, !dbg !244
+  br label %match.end29, !dbg !244
+
+match.arm45:                                      ; preds = %match.next32
+  br label %match.end29, !dbg !244
+
+then52:                                           ; preds = %match.end29
+  %self55 = load i64, ptr %self, align 8, !dbg !244, !tbaa !9
+  %call56 = call i64 @MirBuilder.emit_goto(i64 %self55, i64 %call8), !dbg !244
+  br label %merge54, !dbg !244
+
+else53:                                           ; preds = %match.end29
+  br label %merge54, !dbg !244
+
+merge54:                                          ; preds = %else53, %then52
+  %ifval57 = phi i64 [ %call56, %then52 ], [ 0, %else53 ], !dbg !244
+  %self58 = load i64, ptr %self, align 8, !dbg !244, !tbaa !9
+  %call59 = call i64 @MirBuilder.switch_to_block(i64 %self58, i64 %call6), !dbg !244
+  %e60 = load i64, ptr %e, align 8, !dbg !244, !tbaa !9
+  %s.ptr61 = inttoptr i64 %e60 to ptr, !dbg !244
+  %field62 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr61, i32 0, i32 3, !dbg !244
+  %else_branch = load i64, ptr %field62, align 8, !dbg !244
+  %match.res63 = alloca i64, align 8, !dbg !244
+  store i64 0, ptr %match.res63, align 8, !dbg !244
+  %tag64 = and i64 %else_branch, 255, !dbg !244
+  %tag.val67 = call i64 @Option.Some(), !dbg !244
+  %match.cmp68 = icmp eq i64 %tag64, %tag.val67, !dbg !244
+  br i1 %match.cmp68, label %match.arm66, label %match.next69, !dbg !244
+
+match.end65:                                      ; preds = %match.arm152, %match.next69, %match.end73
+  %match.val155 = load i64, ptr %match.res63, align 8, !dbg !246
+  %self156 = load i64, ptr %self, align 8, !dbg !246, !tbaa !9
+  %call157 = call i64 @MirBuilder.current_block_terminated(i64 %self156), !dbg !246
+  %not.cmp158 = icmp eq i64 %call157, 0, !dbg !246
+  %not159 = zext i1 %not.cmp158 to i64, !dbg !246
+  %cond160 = trunc i64 %not159 to i1, !dbg !246
+  br i1 %cond160, label %then161, label %else162, !dbg !246
+
+match.arm66:                                      ; preds = %merge54
+  %payload70 = ashr i64 %else_branch, 8, !dbg !244
+  %match.res71 = alloca i64, align 8, !dbg !244
+  store i64 0, ptr %match.res71, align 8, !dbg !244
+  %tag72 = and i64 %payload70, 255, !dbg !244
+  %match.cmp75 = icmp eq i64 %tag72, 14, !dbg !244
+  br i1 %match.cmp75, label %match.arm74, label %match.next76, !dbg !244
+
+match.next69:                                     ; preds = %merge54
+  %tag.val153 = call i64 @Option.None(), !dbg !246
+  %match.cmp154 = icmp eq i64 %tag64, %tag.val153, !dbg !246
+  br i1 %match.cmp154, label %match.arm152, label %match.end65, !dbg !246
+
+match.end73:                                      ; preds = %merge140, %merge121, %match.end84
+  %match.val151 = load i64, ptr %match.res71, align 8, !dbg !246
+  store i64 %match.val151, ptr %match.res63, align 8, !dbg !246
+  br label %match.end65, !dbg !246
+
+match.arm74:                                      ; preds = %match.arm66
+  %payload77 = ashr i64 %payload70, 8, !dbg !244
+  %self78 = load i64, ptr %self, align 8, !dbg !244, !tbaa !9
+  %call79 = call i64 @MirBuilder.build_block_stmts(i64 %self78, i64 %payload77), !dbg !244
+  %s.ptr80 = inttoptr i64 %payload77 to ptr, !dbg !244
+  %field81 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr80, i32 0, i32 2, !dbg !244
+  %result = load i64, ptr %field81, align 8, !dbg !244
+  %match.res82 = alloca i64, align 8, !dbg !244
+  store i64 0, ptr %match.res82, align 8, !dbg !244
+  %tag83 = and i64 %result, 255, !dbg !244
+  %tag.val86 = call i64 @Option.Some(), !dbg !244
+  %match.cmp87 = icmp eq i64 %tag83, %tag.val86, !dbg !244
+  br i1 %match.cmp87, label %match.arm85, label %match.next88, !dbg !244
+
+match.next76:                                     ; preds = %match.arm66
+  %match.cmp112 = icmp eq i64 %tag72, 12, !dbg !247
+  br i1 %match.cmp112, label %match.arm111, label %match.next113, !dbg !247
+
+match.end84:                                      ; preds = %match.arm107, %match.next88, %merge94
+  %match.val110 = load i64, ptr %match.res82, align 8, !dbg !247
+  store i64 %match.val110, ptr %match.res71, align 8, !dbg !247
+  br label %match.end73, !dbg !247
+
+match.arm85:                                      ; preds = %match.arm74
+  %payload89 = ashr i64 %result, 8, !dbg !244
+  %has_result90 = load i64, ptr %has_result, align 8, !dbg !244, !tbaa !9
+  %cond91 = trunc i64 %has_result90 to i1, !dbg !244
+  br i1 %cond91, label %then92, label %else93, !dbg !244
+
+match.next88:                                     ; preds = %match.arm74
+  %tag.val108 = call i64 @Option.None(), !dbg !247
+  %match.cmp109 = icmp eq i64 %tag83, %tag.val108, !dbg !247
+  br i1 %match.cmp109, label %match.arm107, label %match.end84, !dbg !247
+
+then92:                                           ; preds = %match.arm85
+  %self95 = load i64, ptr %self, align 8, !dbg !247, !tbaa !9
+  %call96 = call i64 @MirBuilder.build_expr(i64 %self95, i64 %payload89), !dbg !247
+  %else_val = alloca i64, align 8, !dbg !247
+  store i64 %call96, ptr %else_val, align 8, !dbg !247
+    #dbg_declare(ptr %else_val, !223, !DIExpression(), !248)
+  %self97 = load i64, ptr %self, align 8, !dbg !247, !tbaa !9
+  %result_local98 = load i64, ptr %result_local, align 8, !dbg !247, !tbaa !9
+  %call99 = call i64 @local_place(i64 %result_local98), !dbg !247
+  %call100 = call i64 @use_operand(i64 %call96), !dbg !247
+  %e101 = load i64, ptr %e, align 8, !dbg !247, !tbaa !9
+  %s.ptr102 = inttoptr i64 %e101 to ptr, !dbg !247
+  %field103 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr102, i32 0, i32 0, !dbg !247
+  %pos104 = load i64, ptr %field103, align 8, !dbg !247
+  %call105 = call i64 @MirBuilder.emit_assign(i64 %self97, i64 %call99, i64 %call100, i64 %pos104), !dbg !247
+  br label %merge94, !dbg !247
+
+else93:                                           ; preds = %match.arm85
+  br label %merge94, !dbg !247
+
+merge94:                                          ; preds = %else93, %then92
+  %ifval106 = phi i64 [ %call105, %then92 ], [ 0, %else93 ], !dbg !247
+  store i64 %ifval106, ptr %match.res82, align 8, !dbg !247
+  br label %match.end84, !dbg !247
+
+match.arm107:                                     ; preds = %match.next88
+  br label %match.end84, !dbg !247
+
+match.arm111:                                     ; preds = %match.next76
+  %payload114 = ashr i64 %payload70, 8, !dbg !247
+  %self115 = load i64, ptr %self, align 8, !dbg !249, !tbaa !9
+  %call116 = call i64 @MirBuilder.build_if_expr(i64 %self115, i64 %payload114), !dbg !249
+  %nested_val = alloca i64, align 8, !dbg !249
+  store i64 %call116, ptr %nested_val, align 8, !dbg !249
+    #dbg_declare(ptr %nested_val, !224, !DIExpression(), !250)
+  %has_result117 = load i64, ptr %has_result, align 8, !dbg !249, !tbaa !9
+  %cond118 = trunc i64 %has_result117 to i1, !dbg !249
+  br i1 %cond118, label %then119, label %else120, !dbg !249
+
+match.next113:                                    ; preds = %match.next76
+  br label %match.arm132, !dbg !249
+
+then119:                                          ; preds = %match.arm111
+  %self122 = load i64, ptr %self, align 8, !dbg !249, !tbaa !9
+  %result_local123 = load i64, ptr %result_local, align 8, !dbg !249, !tbaa !9
+  %call124 = call i64 @local_place(i64 %result_local123), !dbg !249
+  %call125 = call i64 @use_operand(i64 %call116), !dbg !249
+  %e126 = load i64, ptr %e, align 8, !dbg !249, !tbaa !9
+  %s.ptr127 = inttoptr i64 %e126 to ptr, !dbg !249
+  %field128 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr127, i32 0, i32 0, !dbg !249
+  %pos129 = load i64, ptr %field128, align 8, !dbg !249
+  %call130 = call i64 @MirBuilder.emit_assign(i64 %self122, i64 %call124, i64 %call125, i64 %pos129), !dbg !249
+  br label %merge121, !dbg !249
+
+else120:                                          ; preds = %match.arm111
+  br label %merge121, !dbg !249
+
+merge121:                                         ; preds = %else120, %then119
+  %ifval131 = phi i64 [ %call130, %then119 ], [ 0, %else120 ], !dbg !249
+  store i64 %ifval131, ptr %match.res71, align 8, !dbg !249
+  br label %match.end73, !dbg !249
+
+match.arm132:                                     ; preds = %match.next113
+  %self133 = load i64, ptr %self, align 8, !dbg !246, !tbaa !9
+  %call134 = call i64 @MirBuilder.build_expr(i64 %self133, i64 %payload70), !dbg !246
+  %else_val135 = alloca i64, align 8, !dbg !246
+  store i64 %call134, ptr %else_val135, align 8, !dbg !246
+    #dbg_declare(ptr %else_val135, !225, !DIExpression(), !251)
+  %has_result136 = load i64, ptr %has_result, align 8, !dbg !246, !tbaa !9
+  %cond137 = trunc i64 %has_result136 to i1, !dbg !246
+  br i1 %cond137, label %then138, label %else139, !dbg !246
+
+then138:                                          ; preds = %match.arm132
+  %self141 = load i64, ptr %self, align 8, !dbg !246, !tbaa !9
+  %result_local142 = load i64, ptr %result_local, align 8, !dbg !246, !tbaa !9
+  %call143 = call i64 @local_place(i64 %result_local142), !dbg !246
+  %call144 = call i64 @use_operand(i64 %call134), !dbg !246
+  %e145 = load i64, ptr %e, align 8, !dbg !246, !tbaa !9
+  %s.ptr146 = inttoptr i64 %e145 to ptr, !dbg !246
+  %field147 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr146, i32 0, i32 0, !dbg !246
+  %pos148 = load i64, ptr %field147, align 8, !dbg !246
+  %call149 = call i64 @MirBuilder.emit_assign(i64 %self141, i64 %call143, i64 %call144, i64 %pos148), !dbg !246
+  br label %merge140, !dbg !246
+
+else139:                                          ; preds = %match.arm132
+  br label %merge140, !dbg !246
+
+merge140:                                         ; preds = %else139, %then138
+  %ifval150 = phi i64 [ %call149, %then138 ], [ 0, %else139 ], !dbg !246
+  store i64 %ifval150, ptr %match.res71, align 8, !dbg !246
+  br label %match.end73, !dbg !246
+
+match.arm152:                                     ; preds = %match.next69
+  br label %match.end65, !dbg !246
+
+then161:                                          ; preds = %match.end65
+  %self164 = load i64, ptr %self, align 8, !dbg !246, !tbaa !9
+  %call165 = call i64 @MirBuilder.emit_goto(i64 %self164, i64 %call8), !dbg !246
+  br label %merge163, !dbg !246
+
+else162:                                          ; preds = %match.end65
+  br label %merge163, !dbg !246
+
+merge163:                                         ; preds = %else162, %then161
+  %ifval166 = phi i64 [ %call165, %then161 ], [ 0, %else162 ], !dbg !246
+  %self167 = load i64, ptr %self, align 8, !dbg !246, !tbaa !9
+  %call168 = call i64 @MirBuilder.switch_to_block(i64 %self167, i64 %call8), !dbg !246
+  %has_result169 = load i64, ptr %has_result, align 8, !dbg !246, !tbaa !9
+  %cond170 = trunc i64 %has_result169 to i1, !dbg !246
+  br i1 %cond170, label %then171, label %else172, !dbg !246
+
+then171:                                          ; preds = %merge163
+  %result_local174 = load i64, ptr %result_local, align 8, !dbg !252, !tbaa !9
+  %call175 = call i64 @local_place(i64 %result_local174), !dbg !252
+  %call176 = call i64 @place_operand(i64 %call175), !dbg !252
+  ret i64 %call176, !dbg !252
+
+else172:                                          ; preds = %merge163
+  br label %merge173, !dbg !252
+
+merge173:                                         ; preds = %else172
+  %call177 = call i64 @safe_const_unit(), !dbg !253
+  ret i64 %call177, !dbg !253
+}
+
+define i64 @MirBuilder.build_match_expr(i64 %0, i64 %1) !dbg !254 {
+entry:
+  %self = alloca i64, align 8, !dbg !253
+  store i64 %0, ptr %self, align 8, !dbg !253
+  %e = alloca i64, align 8, !dbg !253
+  store i64 %1, ptr %e, align 8, !dbg !253
+  %self1 = load i64, ptr %self, align 8, !dbg !270, !tbaa !9
+  %e2 = load i64, ptr %e, align 8, !dbg !270, !tbaa !9
+  %s.ptr = inttoptr i64 %e2 to ptr, !dbg !270
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !270
+  %subject = load i64, ptr %field, align 8, !dbg !270
+  %call = call i64 @MirBuilder.build_expr(i64 %self1, i64 %subject), !dbg !270
+  %subject_op = alloca i64, align 8, !dbg !270
+  store i64 %call, ptr %subject_op, align 8, !dbg !270
+    #dbg_declare(ptr %subject_op, !256, !DIExpression(), !271)
+  %self3 = load i64, ptr %self, align 8, !dbg !272, !tbaa !9
+  %call4 = call i64 @MirBuilder.create_block(i64 %self3, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.9, i32 0, i32 1) to i64)), !dbg !272
+  %merge_bb = alloca i64, align 8, !dbg !272
+  store i64 %call4, ptr %merge_bb, align 8, !dbg !272
+    #dbg_declare(ptr %merge_bb, !257, !DIExpression(), !273)
+  %e5 = load i64, ptr %e, align 8, !dbg !274, !tbaa !9
+  %s.ptr6 = inttoptr i64 %e5 to ptr, !dbg !274
+  %field7 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr6, i32 0, i32 3, !dbg !274
+  %typ = load i64, ptr %field7, align 8, !dbg !274
+  %result_type = alloca i64, align 8, !dbg !274
+  store i64 %typ, ptr %result_type, align 8, !dbg !274
+    #dbg_declare(ptr %result_type, !258, !DIExpression(), !275)
+  %has_result = alloca i64, align 8, !dbg !276
+  store i64 0, ptr %has_result, align 8, !dbg !276, !tbaa !9
+    #dbg_declare(ptr %has_result, !259, !DIExpression(), !277)
+  %result_local = alloca i64, align 8, !dbg !278
+  store i64 0, ptr %result_local, align 8, !dbg !278, !tbaa !9
+    #dbg_declare(ptr %result_local, !260, !DIExpression(), !279)
+  %match.res = alloca i64, align 8, !dbg !278
+  store i64 0, ptr %match.res, align 8, !dbg !278
+  %tag = and i64 %typ, 255, !dbg !278
+  %match.cmp = icmp eq i64 %tag, 1, !dbg !278
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !278
+
+match.end:                                        ; preds = %match.arm8, %match.arm
+  %match.val = load i64, ptr %match.res, align 8, !dbg !280
+  %e11 = load i64, ptr %e, align 8, !dbg !281, !tbaa !9
+  %s.ptr12 = inttoptr i64 %e11 to ptr, !dbg !281
+  %field13 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr12, i32 0, i32 2, !dbg !281
+  %arms = load i64, ptr %field13, align 8, !dbg !281
+  %call14 = call i64 @List.len(i64 %arms), !dbg !281
+  %num_arms = alloca i64, align 8, !dbg !281
+  store i64 %call14, ptr %num_arms, align 8, !dbg !281
+    #dbg_declare(ptr %num_arms, !261, !DIExpression(), !282)
+  %i = alloca i64, align 8, !dbg !283
+  store i64 0, ptr %i, align 8, !dbg !283
+  br label %for.cond, !dbg !283
+
+match.arm:                                        ; preds = %entry
+  br label %match.end, !dbg !278
+
+match.next:                                       ; preds = %entry
+  br label %match.arm8, !dbg !278
+
+match.arm8:                                       ; preds = %match.next
+  store i64 1, ptr %has_result, align 8, !dbg !284, !tbaa !9
+  %self9 = load i64, ptr %self, align 8, !dbg !280, !tbaa !9
+  %call10 = call i64 @MirBuilder.new_temp(i64 %self9, i64 %typ), !dbg !280
+  store i64 %call10, ptr %result_local, align 8, !dbg !280, !tbaa !9
+  store i64 %call10, ptr %match.res, align 8, !dbg !280
+  br label %match.end, !dbg !280
+
+for.cond:                                         ; preds = %for.inc, %match.end
+  %i15 = load i64, ptr %i, align 8, !dbg !283
+  %cmp = icmp slt i64 %i15, %call14, !dbg !283
+  br i1 %cmp, label %for.body, label %for.end, !dbg !283
+
+for.body:                                         ; preds = %for.cond
+  %e16 = load i64, ptr %e, align 8, !dbg !285, !tbaa !9
+  %s.ptr17 = inttoptr i64 %e16 to ptr, !dbg !285
+  %field18 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr17, i32 0, i32 2, !dbg !285
+  %arms19 = load i64, ptr %field18, align 8, !dbg !285
+  %i20 = load i64, ptr %i, align 8, !dbg !285, !tbaa !9
+  %idx = call i64 @List.__index(i64 %arms19, i64 %i20), !dbg !285
+  %arm = alloca i64, align 8, !dbg !285
+  store i64 %idx, ptr %arm, align 8, !dbg !285
+    #dbg_declare(ptr %arm, !262, !DIExpression(), !286)
+  %call21 = call i64 @HirMatchArm.__field_get_pattern(i64 %idx), !dbg !287
+  %arm_pat = alloca i64, align 8, !dbg !287
+  store i64 %call21, ptr %arm_pat, align 8, !dbg !287
+    #dbg_declare(ptr %arm_pat, !263, !DIExpression(), !288)
+  %call22 = call i64 @HirMatchArm.__field_get_pos(i64 %idx), !dbg !289
+  %arm_pos = alloca i64, align 8, !dbg !289
+  store i64 %call22, ptr %arm_pos, align 8, !dbg !289
+    #dbg_declare(ptr %arm_pos, !264, !DIExpression(), !290)
+  %call23 = call i64 @HirMatchArm.__field_get_body(i64 %idx), !dbg !291
+  %arm_body = alloca i64, align 8, !dbg !291
+  store i64 %call23, ptr %arm_body, align 8, !dbg !291
+    #dbg_declare(ptr %arm_body, !265, !DIExpression(), !292)
+  %self24 = load i64, ptr %self, align 8, !dbg !293, !tbaa !9
+  %call25 = call i64 @MirBuilder.create_block(i64 %self24, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.10, i32 0, i32 1) to i64)), !dbg !293
+  %body_bb = alloca i64, align 8, !dbg !293
+  store i64 %call25, ptr %body_bb, align 8, !dbg !293
+    #dbg_declare(ptr %body_bb, !266, !DIExpression(), !294)
+  %next_bb = alloca i64, align 8, !dbg !295
+  store i64 %call4, ptr %next_bb, align 8, !dbg !295, !tbaa !9
+    #dbg_declare(ptr %next_bb, !267, !DIExpression(), !296)
+  %i26 = load i64, ptr %i, align 8, !dbg !295, !tbaa !9
+  %add = add i64 %i26, 1, !dbg !295
+  %lt = icmp slt i64 %add, %call14, !dbg !295
+  %lt.i64 = zext i1 %lt to i64, !dbg !295
+  %cond = trunc i64 %lt.i64 to i1, !dbg !295
+  br i1 %cond, label %then, label %else, !dbg !295
+
+for.inc:                                          ; preds = %merge72
+  %i.cur = load i64, ptr %i, align 8, !dbg !297
+  %i.next = add i64 %i.cur, 1, !dbg !297
+  store i64 %i.next, ptr %i, align 8, !dbg !297
+  br label %for.cond, !dbg !297
+
+for.end:                                          ; preds = %for.cond
+  %self77 = load i64, ptr %self, align 8, !dbg !297, !tbaa !9
+  %call78 = call i64 @MirBuilder.switch_to_block(i64 %self77, i64 %call4), !dbg !297
+  %has_result79 = load i64, ptr %has_result, align 8, !dbg !297, !tbaa !9
+  %cond80 = trunc i64 %has_result79 to i1, !dbg !297
+  br i1 %cond80, label %then81, label %else82, !dbg !297
+
+then:                                             ; preds = %for.body
+  %self27 = load i64, ptr %self, align 8, !dbg !298, !tbaa !9
+  %call28 = call i64 @MirBuilder.create_block(i64 %self27, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.11, i32 0, i32 1) to i64)), !dbg !298
+  store i64 %call28, ptr %next_bb, align 8, !dbg !298, !tbaa !9
+  br label %merge, !dbg !298
+
+else:                                             ; preds = %for.body
+  br label %merge, !dbg !298
+
+merge:                                            ; preds = %else, %then
+  %ifval = phi i64 [ %call28, %then ], [ 0, %else ], !dbg !298
+  %self29 = load i64, ptr %self, align 8, !dbg !299, !tbaa !9
+  %call30 = call i64 @MirBuilder.build_pattern_test(i64 %self29, i64 %call, i64 %call21, i64 %call22), !dbg !299
+  %matches = alloca i64, align 8, !dbg !299
+  store i64 %call30, ptr %matches, align 8, !dbg !299
+    #dbg_declare(ptr %matches, !268, !DIExpression(), !300)
+  %self31 = load i64, ptr %self, align 8, !dbg !299, !tbaa !9
+  %next_bb32 = load i64, ptr %next_bb, align 8, !dbg !299, !tbaa !9
+  %call33 = call i64 @MirBuilder.emit_branch(i64 %self31, i64 %call30, i64 %call25, i64 %next_bb32), !dbg !299
+  %self34 = load i64, ptr %self, align 8, !dbg !299, !tbaa !9
+  %call35 = call i64 @MirBuilder.switch_to_block(i64 %self34, i64 %call25), !dbg !299
+  %self36 = load i64, ptr %self, align 8, !dbg !299, !tbaa !9
+  %e37 = load i64, ptr %e, align 8, !dbg !299, !tbaa !9
+  %s.ptr38 = inttoptr i64 %e37 to ptr, !dbg !299
+  %field39 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr38, i32 0, i32 1, !dbg !299
+  %subject40 = load i64, ptr %field39, align 8, !dbg !299
+  %call41 = call i64 @hir_expr_type(i64 %subject40), !dbg !299
+  %call42 = call i64 @MirBuilder.bind_pattern(i64 %self36, i64 %call, i64 %call21, i64 %call41), !dbg !299
+  %self43 = load i64, ptr %self, align 8, !dbg !297, !tbaa !9
+  %call44 = call i64 @MirBuilder.build_expr(i64 %self43, i64 %call23), !dbg !297
+  %arm_val = alloca i64, align 8, !dbg !297
+  store i64 %call44, ptr %arm_val, align 8, !dbg !297
+    #dbg_declare(ptr %arm_val, !269, !DIExpression(), !301)
+  %has_result45 = load i64, ptr %has_result, align 8, !dbg !297, !tbaa !9
+  %cond46 = trunc i64 %has_result45 to i1, !dbg !297
+  br i1 %cond46, label %then47, label %else48, !dbg !297
+
+then47:                                           ; preds = %merge
+  %self50 = load i64, ptr %self, align 8, !dbg !297, !tbaa !9
+  %result_local51 = load i64, ptr %result_local, align 8, !dbg !297, !tbaa !9
+  %call52 = call i64 @local_place(i64 %result_local51), !dbg !297
+  %call53 = call i64 @use_operand(i64 %call44), !dbg !297
+  %call54 = call i64 @MirBuilder.emit_assign(i64 %self50, i64 %call52, i64 %call53, i64 %call22), !dbg !297
+  br label %merge49, !dbg !297
+
+else48:                                           ; preds = %merge
+  br label %merge49, !dbg !297
+
+merge49:                                          ; preds = %else48, %then47
+  %ifval55 = phi i64 [ %call54, %then47 ], [ 0, %else48 ], !dbg !297
+  %self56 = load i64, ptr %self, align 8, !dbg !297, !tbaa !9
+  %call57 = call i64 @MirBuilder.current_block_terminated(i64 %self56), !dbg !297
+  %not.cmp = icmp eq i64 %call57, 0, !dbg !297
+  %not = zext i1 %not.cmp to i64, !dbg !297
+  %cond58 = trunc i64 %not to i1, !dbg !297
+  br i1 %cond58, label %then59, label %else60, !dbg !297
+
+then59:                                           ; preds = %merge49
+  %self62 = load i64, ptr %self, align 8, !dbg !297, !tbaa !9
+  %call63 = call i64 @MirBuilder.emit_goto(i64 %self62, i64 %call4), !dbg !297
+  br label %merge61, !dbg !297
+
+else60:                                           ; preds = %merge49
+  br label %merge61, !dbg !297
+
+merge61:                                          ; preds = %else60, %then59
+  %ifval64 = phi i64 [ %call63, %then59 ], [ 0, %else60 ], !dbg !297
+  %i65 = load i64, ptr %i, align 8, !dbg !297, !tbaa !9
+  %add66 = add i64 %i65, 1, !dbg !297
+  %lt67 = icmp slt i64 %add66, %call14, !dbg !297
+  %lt.i6468 = zext i1 %lt67 to i64, !dbg !297
+  %cond69 = trunc i64 %lt.i6468 to i1, !dbg !297
+  br i1 %cond69, label %then70, label %else71, !dbg !297
+
+then70:                                           ; preds = %merge61
+  %self73 = load i64, ptr %self, align 8, !dbg !297, !tbaa !9
+  %next_bb74 = load i64, ptr %next_bb, align 8, !dbg !297, !tbaa !9
+  %call75 = call i64 @MirBuilder.switch_to_block(i64 %self73, i64 %next_bb74), !dbg !297
+  br label %merge72, !dbg !297
+
+else71:                                           ; preds = %merge61
+  br label %merge72, !dbg !297
+
+merge72:                                          ; preds = %else71, %then70
+  %ifval76 = phi i64 [ %call75, %then70 ], [ 0, %else71 ], !dbg !297
+  br label %for.inc, !dbg !297
+
+then81:                                           ; preds = %for.end
+  %result_local84 = load i64, ptr %result_local, align 8, !dbg !302, !tbaa !9
+  %call85 = call i64 @local_place(i64 %result_local84), !dbg !302
+  %call86 = call i64 @place_operand(i64 %call85), !dbg !302
+  ret i64 %call86, !dbg !302
+
+else82:                                           ; preds = %for.end
+  br label %merge83, !dbg !302
+
+merge83:                                          ; preds = %else82
+  %call87 = call i64 @safe_const_unit(), !dbg !303
+  ret i64 %call87, !dbg !303
+}
+
+define i64 @MirBuilder.build_block_expr(i64 %0, i64 %1) !dbg !304 {
+entry:
+  %self = alloca i64, align 8, !dbg !305
+  store i64 %0, ptr %self, align 8, !dbg !305
+  %b = alloca i64, align 8, !dbg !305
+  store i64 %1, ptr %b, align 8, !dbg !305
+  %self1 = load i64, ptr %self, align 8, !dbg !305, !tbaa !9
+  %b2 = load i64, ptr %b, align 8, !dbg !305, !tbaa !9
+  %call = call i64 @MirBuilder.build_block_stmts(i64 %self1, i64 %b2), !dbg !305
+  %b3 = load i64, ptr %b, align 8, !dbg !305, !tbaa !9
+  %s.ptr = inttoptr i64 %b3 to ptr, !dbg !305
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !305
+  %result = load i64, ptr %field, align 8, !dbg !305
+  %match.res = alloca i64, align 8, !dbg !305
+  store i64 0, ptr %match.res, align 8, !dbg !305
+  %tag = and i64 %result, 255, !dbg !305
+  %tag.val = call i64 @Option.Some(), !dbg !305
+  %match.cmp = icmp eq i64 %tag, %tag.val, !dbg !305
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !305
+
+match.end:                                        ; preds = %match.next
+  %match.val = load i64, ptr %match.res, align 8, !dbg !311
+  ret i64 %match.val, !dbg !311
+
+match.arm:                                        ; preds = %entry
+  %payload = ashr i64 %result, 8, !dbg !305
+  %self4 = load i64, ptr %self, align 8, !dbg !312, !tbaa !9
+  %call5 = call i64 @MirBuilder.build_expr(i64 %self4, i64 %payload), !dbg !312
+  ret i64 %call5, !dbg !312
+
+match.next:                                       ; preds = %entry
+  %tag.val7 = call i64 @Option.None(), !dbg !312
+  %match.cmp8 = icmp eq i64 %tag, %tag.val7, !dbg !312
+  br i1 %match.cmp8, label %match.arm6, label %match.end, !dbg !312
+
+match.arm6:                                       ; preds = %match.next
+  %call9 = call i64 @safe_const_unit(), !dbg !311
+  ret i64 %call9, !dbg !311
+}
 
 declare i64 @MirBuilder.resolve_binding(i64, i64)
-
-declare i64 @IdentHirExpr.__field_get_id(i64)
 
 declare i64 @place_operand(i64)
 
 declare i64 @local_place(i64)
 
-declare i64 @BinaryHirExpr.__field_get_op(i64)
-
-declare i64 @TokenKind.KwAnd()
-
-define i64 @MirBuilder.build_short_circuit_and(ptr %0, ptr %1) !dbg !309 {
+define i64 @MirBuilder.build_short_circuit_and(i64 %0, i64 %1) !dbg !313 {
 entry:
-  %self = alloca ptr, align 8, !dbg !86
-  store ptr %0, ptr %self, align 8, !dbg !86
-  %e = alloca ptr, align 8, !dbg !86
-  store ptr %1, ptr %e, align 8, !dbg !86
-  %self1 = load i64, ptr %self, align 8, !dbg !317
-  %TYPE_BOOL = load i64, ptr @TYPE_BOOL, align 8, !dbg !317
-  %call = call i64 @MirBuilder.new_temp(i64 %self1, i64 %TYPE_BOOL), !dbg !317
-  %result = alloca i64, align 8, !dbg !317
-  store i64 %call, ptr %result, align 8, !dbg !317
-    #dbg_declare(ptr %result, !311, !DIExpression(), !318)
-  %self2 = load i64, ptr %self, align 8, !dbg !319
-  %e3 = load i64, ptr %e, align 8, !dbg !319
-  %xm.ptr = inttoptr i64 %e3 to ptr, !dbg !319
-  %fget = call i64 @BinaryHirExpr.__field_get_left(ptr %xm.ptr), !dbg !319
-  %a.ptr = inttoptr i64 %self2 to ptr, !dbg !319
-  %a.ptr4 = inttoptr i64 %fget to ptr, !dbg !319
-  %call5 = call ptr @MirBuilder.build_expr(ptr %a.ptr, ptr %a.ptr4), !dbg !319
-  %r.nat = ptrtoint ptr %call5 to i64, !dbg !319
-  %left = alloca i64, align 8, !dbg !319
-  store i64 %r.nat, ptr %left, align 8, !dbg !319
-    #dbg_declare(ptr %left, !312, !DIExpression(), !320)
-  %self6 = load i64, ptr %self, align 8, !dbg !321
-  %call7 = call i64 @MirBuilder.create_block(i64 %self6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64)), !dbg !321
-  %rhs_bb = alloca i64, align 8, !dbg !321
-  store i64 %call7, ptr %rhs_bb, align 8, !dbg !321
-    #dbg_declare(ptr %rhs_bb, !313, !DIExpression(), !322)
-  %self8 = load i64, ptr %self, align 8, !dbg !323
-  %call9 = call i64 @MirBuilder.create_block(i64 %self8, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64)), !dbg !323
-  %merge_bb = alloca i64, align 8, !dbg !323
-  store i64 %call9, ptr %merge_bb, align 8, !dbg !323
-    #dbg_declare(ptr %merge_bb, !314, !DIExpression(), !324)
-  %self10 = load i64, ptr %self, align 8, !dbg !325
-  %call11 = call i64 @MirBuilder.create_block(i64 %self10, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.2, i32 0, i32 1) to i64)), !dbg !325
-  %false_bb = alloca i64, align 8, !dbg !325
-  store i64 %call11, ptr %false_bb, align 8, !dbg !325
-    #dbg_declare(ptr %false_bb, !315, !DIExpression(), !326)
-  %self12 = load i64, ptr %self, align 8, !dbg !325
-  %call13 = call i64 @MirBuilder.emit_branch(i64 %self12, i64 %r.nat, i64 %call7, i64 %call11), !dbg !325
-  %self14 = load i64, ptr %self, align 8, !dbg !325
-  %call15 = call i64 @MirBuilder.switch_to_block(i64 %self14, i64 %call11), !dbg !325
-  %self16 = load i64, ptr %self, align 8, !dbg !325
-  %call17 = call i64 @local_place(i64 %call), !dbg !325
-  %call18 = call ptr @safe_const_bool(i1 false), !dbg !325
-  %r.nat19 = ptrtoint ptr %call18 to i64, !dbg !325
-  %call20 = call i64 @use_operand(i64 %r.nat19), !dbg !325
-  %e21 = load i64, ptr %e, align 8, !dbg !325
-  %xm.ptr22 = inttoptr i64 %e21 to ptr, !dbg !325
-  %fget23 = call i64 @BinaryHirExpr.__field_get_pos(ptr %xm.ptr22), !dbg !325
-  %call24 = call i64 @MirBuilder.emit_assign(i64 %self16, i64 %call17, i64 %call20, i64 %fget23), !dbg !325
-  %self25 = load i64, ptr %self, align 8, !dbg !325
-  %call26 = call i64 @MirBuilder.emit_goto(i64 %self25, i64 %call9), !dbg !325
-  %self27 = load i64, ptr %self, align 8, !dbg !325
-  %call28 = call i64 @MirBuilder.switch_to_block(i64 %self27, i64 %call7), !dbg !325
-  %self29 = load i64, ptr %self, align 8, !dbg !327
-  %e30 = load i64, ptr %e, align 8, !dbg !327
-  %xm.ptr31 = inttoptr i64 %e30 to ptr, !dbg !327
-  %fget32 = call i64 @BinaryHirExpr.__field_get_right(ptr %xm.ptr31), !dbg !327
-  %a.ptr33 = inttoptr i64 %self29 to ptr, !dbg !327
-  %a.ptr34 = inttoptr i64 %fget32 to ptr, !dbg !327
-  %call35 = call ptr @MirBuilder.build_expr(ptr %a.ptr33, ptr %a.ptr34), !dbg !327
-  %r.nat36 = ptrtoint ptr %call35 to i64, !dbg !327
-  %right = alloca i64, align 8, !dbg !327
-  store i64 %r.nat36, ptr %right, align 8, !dbg !327
-    #dbg_declare(ptr %right, !316, !DIExpression(), !328)
-  %self37 = load i64, ptr %self, align 8, !dbg !327
-  %call38 = call i64 @local_place(i64 %call), !dbg !327
-  %call39 = call i64 @use_operand(i64 %r.nat36), !dbg !327
-  %e40 = load i64, ptr %e, align 8, !dbg !327
-  %xm.ptr41 = inttoptr i64 %e40 to ptr, !dbg !327
-  %fget42 = call i64 @BinaryHirExpr.__field_get_pos(ptr %xm.ptr41), !dbg !327
-  %call43 = call i64 @MirBuilder.emit_assign(i64 %self37, i64 %call38, i64 %call39, i64 %fget42), !dbg !327
-  %self44 = load i64, ptr %self, align 8, !dbg !327
-  %call45 = call i64 @MirBuilder.emit_goto(i64 %self44, i64 %call9), !dbg !327
-  %self46 = load i64, ptr %self, align 8, !dbg !327
-  %call47 = call i64 @MirBuilder.switch_to_block(i64 %self46, i64 %call9), !dbg !327
-  %call48 = call i64 @local_place(i64 %call), !dbg !329
-  %call49 = call i64 @place_operand(i64 %call48), !dbg !329
-  ret i64 %call49, !dbg !329
+  %self = alloca i64, align 8, !dbg !90
+  store i64 %0, ptr %self, align 8, !dbg !90
+  %e = alloca i64, align 8, !dbg !90
+  store i64 %1, ptr %e, align 8, !dbg !90
+  %self1 = load i64, ptr %self, align 8, !dbg !321, !tbaa !9
+  %TYPE_BOOL = load i64, ptr @TYPE_BOOL, align 8, !dbg !321, !tbaa !9
+  %call = call i64 @MirBuilder.new_temp(i64 %self1, i64 %TYPE_BOOL), !dbg !321
+  %result = alloca i64, align 8, !dbg !321
+  store i64 %call, ptr %result, align 8, !dbg !321
+    #dbg_declare(ptr %result, !315, !DIExpression(), !322)
+  %self2 = load i64, ptr %self, align 8, !dbg !323, !tbaa !9
+  %e3 = load i64, ptr %e, align 8, !dbg !323, !tbaa !9
+  %s.ptr = inttoptr i64 %e3 to ptr, !dbg !323
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !323
+  %left = load i64, ptr %field, align 8, !dbg !323
+  %call4 = call i64 @MirBuilder.build_expr(i64 %self2, i64 %left), !dbg !323
+  %left5 = alloca i64, align 8, !dbg !323
+  store i64 %call4, ptr %left5, align 8, !dbg !323
+    #dbg_declare(ptr %left5, !316, !DIExpression(), !324)
+  %self6 = load i64, ptr %self, align 8, !dbg !325, !tbaa !9
+  %call7 = call i64 @MirBuilder.create_block(i64 %self6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64)), !dbg !325
+  %rhs_bb = alloca i64, align 8, !dbg !325
+  store i64 %call7, ptr %rhs_bb, align 8, !dbg !325
+    #dbg_declare(ptr %rhs_bb, !317, !DIExpression(), !326)
+  %self8 = load i64, ptr %self, align 8, !dbg !327, !tbaa !9
+  %call9 = call i64 @MirBuilder.create_block(i64 %self8, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64)), !dbg !327
+  %merge_bb = alloca i64, align 8, !dbg !327
+  store i64 %call9, ptr %merge_bb, align 8, !dbg !327
+    #dbg_declare(ptr %merge_bb, !318, !DIExpression(), !328)
+  %self10 = load i64, ptr %self, align 8, !dbg !329, !tbaa !9
+  %call11 = call i64 @MirBuilder.create_block(i64 %self10, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.2, i32 0, i32 1) to i64)), !dbg !329
+  %false_bb = alloca i64, align 8, !dbg !329
+  store i64 %call11, ptr %false_bb, align 8, !dbg !329
+    #dbg_declare(ptr %false_bb, !319, !DIExpression(), !330)
+  %self12 = load i64, ptr %self, align 8, !dbg !329, !tbaa !9
+  %call13 = call i64 @MirBuilder.emit_branch(i64 %self12, i64 %call4, i64 %call7, i64 %call11), !dbg !329
+  %self14 = load i64, ptr %self, align 8, !dbg !329, !tbaa !9
+  %call15 = call i64 @MirBuilder.switch_to_block(i64 %self14, i64 %call11), !dbg !329
+  %self16 = load i64, ptr %self, align 8, !dbg !329, !tbaa !9
+  %call17 = call i64 @local_place(i64 %call), !dbg !329
+  %call18 = call i64 @safe_const_bool(i64 0), !dbg !329
+  %call19 = call i64 @use_operand(i64 %call18), !dbg !329
+  %e20 = load i64, ptr %e, align 8, !dbg !329, !tbaa !9
+  %s.ptr21 = inttoptr i64 %e20 to ptr, !dbg !329
+  %field22 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr21, i32 0, i32 2, !dbg !329
+  %pos = load i64, ptr %field22, align 8, !dbg !329
+  %call23 = call i64 @MirBuilder.emit_assign(i64 %self16, i64 %call17, i64 %call19, i64 %pos), !dbg !329
+  %self24 = load i64, ptr %self, align 8, !dbg !329, !tbaa !9
+  %call25 = call i64 @MirBuilder.emit_goto(i64 %self24, i64 %call9), !dbg !329
+  %self26 = load i64, ptr %self, align 8, !dbg !329, !tbaa !9
+  %call27 = call i64 @MirBuilder.switch_to_block(i64 %self26, i64 %call7), !dbg !329
+  %self28 = load i64, ptr %self, align 8, !dbg !331, !tbaa !9
+  %e29 = load i64, ptr %e, align 8, !dbg !331, !tbaa !9
+  %s.ptr30 = inttoptr i64 %e29 to ptr, !dbg !331
+  %field31 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr30, i32 0, i32 3, !dbg !331
+  %right = load i64, ptr %field31, align 8, !dbg !331
+  %call32 = call i64 @MirBuilder.build_expr(i64 %self28, i64 %right), !dbg !331
+  %right33 = alloca i64, align 8, !dbg !331
+  store i64 %call32, ptr %right33, align 8, !dbg !331
+    #dbg_declare(ptr %right33, !320, !DIExpression(), !332)
+  %self34 = load i64, ptr %self, align 8, !dbg !331, !tbaa !9
+  %call35 = call i64 @local_place(i64 %call), !dbg !331
+  %call36 = call i64 @use_operand(i64 %call32), !dbg !331
+  %e37 = load i64, ptr %e, align 8, !dbg !331, !tbaa !9
+  %s.ptr38 = inttoptr i64 %e37 to ptr, !dbg !331
+  %field39 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr38, i32 0, i32 2, !dbg !331
+  %pos40 = load i64, ptr %field39, align 8, !dbg !331
+  %call41 = call i64 @MirBuilder.emit_assign(i64 %self34, i64 %call35, i64 %call36, i64 %pos40), !dbg !331
+  %self42 = load i64, ptr %self, align 8, !dbg !331, !tbaa !9
+  %call43 = call i64 @MirBuilder.emit_goto(i64 %self42, i64 %call9), !dbg !331
+  %self44 = load i64, ptr %self, align 8, !dbg !331, !tbaa !9
+  %call45 = call i64 @MirBuilder.switch_to_block(i64 %self44, i64 %call9), !dbg !331
+  %call46 = call i64 @local_place(i64 %call), !dbg !333
+  %call47 = call i64 @place_operand(i64 %call46), !dbg !333
+  ret i64 %call47, !dbg !333
 }
 
-declare i64 @TokenKind.KwOr()
-
-define i64 @MirBuilder.build_short_circuit_or(ptr %0, ptr %1) !dbg !93 {
+define i64 @MirBuilder.build_short_circuit_or(i64 %0, i64 %1) !dbg !97 {
 entry:
-  %self = alloca ptr, align 8, !dbg !329
-  store ptr %0, ptr %self, align 8, !dbg !329
-  %e = alloca ptr, align 8, !dbg !329
-  store ptr %1, ptr %e, align 8, !dbg !329
-  %self1 = load i64, ptr %self, align 8, !dbg !330
-  %TYPE_BOOL = load i64, ptr @TYPE_BOOL, align 8, !dbg !330
-  %call = call i64 @MirBuilder.new_temp(i64 %self1, i64 %TYPE_BOOL), !dbg !330
-  %result = alloca i64, align 8, !dbg !330
-  store i64 %call, ptr %result, align 8, !dbg !330
-    #dbg_declare(ptr %result, !95, !DIExpression(), !331)
-  %self2 = load i64, ptr %self, align 8, !dbg !332
-  %e3 = load i64, ptr %e, align 8, !dbg !332
-  %xm.ptr = inttoptr i64 %e3 to ptr, !dbg !332
-  %fget = call i64 @BinaryHirExpr.__field_get_left(ptr %xm.ptr), !dbg !332
-  %a.ptr = inttoptr i64 %self2 to ptr, !dbg !332
-  %a.ptr4 = inttoptr i64 %fget to ptr, !dbg !332
-  %call5 = call ptr @MirBuilder.build_expr(ptr %a.ptr, ptr %a.ptr4), !dbg !332
-  %r.nat = ptrtoint ptr %call5 to i64, !dbg !332
-  %left = alloca i64, align 8, !dbg !332
-  store i64 %r.nat, ptr %left, align 8, !dbg !332
-    #dbg_declare(ptr %left, !96, !DIExpression(), !333)
-  %self6 = load i64, ptr %self, align 8, !dbg !334
-  %call7 = call i64 @MirBuilder.create_block(i64 %self6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.3, i32 0, i32 1) to i64)), !dbg !334
-  %rhs_bb = alloca i64, align 8, !dbg !334
-  store i64 %call7, ptr %rhs_bb, align 8, !dbg !334
-    #dbg_declare(ptr %rhs_bb, !97, !DIExpression(), !335)
-  %self8 = load i64, ptr %self, align 8, !dbg !336
-  %call9 = call i64 @MirBuilder.create_block(i64 %self8, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.4, i32 0, i32 1) to i64)), !dbg !336
-  %merge_bb = alloca i64, align 8, !dbg !336
-  store i64 %call9, ptr %merge_bb, align 8, !dbg !336
-    #dbg_declare(ptr %merge_bb, !98, !DIExpression(), !337)
-  %self10 = load i64, ptr %self, align 8, !dbg !338
-  %call11 = call i64 @MirBuilder.create_block(i64 %self10, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.5, i32 0, i32 1) to i64)), !dbg !338
-  %true_bb = alloca i64, align 8, !dbg !338
-  store i64 %call11, ptr %true_bb, align 8, !dbg !338
-    #dbg_declare(ptr %true_bb, !99, !DIExpression(), !339)
-  %self12 = load i64, ptr %self, align 8, !dbg !338
-  %call13 = call i64 @MirBuilder.emit_branch(i64 %self12, i64 %r.nat, i64 %call11, i64 %call7), !dbg !338
-  %self14 = load i64, ptr %self, align 8, !dbg !338
-  %call15 = call i64 @MirBuilder.switch_to_block(i64 %self14, i64 %call11), !dbg !338
-  %self16 = load i64, ptr %self, align 8, !dbg !338
-  %call17 = call i64 @local_place(i64 %call), !dbg !338
-  %call18 = call ptr @safe_const_bool(i1 true), !dbg !338
-  %r.nat19 = ptrtoint ptr %call18 to i64, !dbg !338
-  %call20 = call i64 @use_operand(i64 %r.nat19), !dbg !338
-  %e21 = load i64, ptr %e, align 8, !dbg !338
-  %xm.ptr22 = inttoptr i64 %e21 to ptr, !dbg !338
-  %fget23 = call i64 @BinaryHirExpr.__field_get_pos(ptr %xm.ptr22), !dbg !338
-  %call24 = call i64 @MirBuilder.emit_assign(i64 %self16, i64 %call17, i64 %call20, i64 %fget23), !dbg !338
-  %self25 = load i64, ptr %self, align 8, !dbg !338
-  %call26 = call i64 @MirBuilder.emit_goto(i64 %self25, i64 %call9), !dbg !338
-  %self27 = load i64, ptr %self, align 8, !dbg !338
-  %call28 = call i64 @MirBuilder.switch_to_block(i64 %self27, i64 %call7), !dbg !338
-  %self29 = load i64, ptr %self, align 8, !dbg !340
-  %e30 = load i64, ptr %e, align 8, !dbg !340
-  %xm.ptr31 = inttoptr i64 %e30 to ptr, !dbg !340
-  %fget32 = call i64 @BinaryHirExpr.__field_get_right(ptr %xm.ptr31), !dbg !340
-  %a.ptr33 = inttoptr i64 %self29 to ptr, !dbg !340
-  %a.ptr34 = inttoptr i64 %fget32 to ptr, !dbg !340
-  %call35 = call ptr @MirBuilder.build_expr(ptr %a.ptr33, ptr %a.ptr34), !dbg !340
-  %r.nat36 = ptrtoint ptr %call35 to i64, !dbg !340
-  %right = alloca i64, align 8, !dbg !340
-  store i64 %r.nat36, ptr %right, align 8, !dbg !340
-    #dbg_declare(ptr %right, !100, !DIExpression(), !341)
-  %self37 = load i64, ptr %self, align 8, !dbg !340
-  %call38 = call i64 @local_place(i64 %call), !dbg !340
-  %call39 = call i64 @use_operand(i64 %r.nat36), !dbg !340
-  %e40 = load i64, ptr %e, align 8, !dbg !340
-  %xm.ptr41 = inttoptr i64 %e40 to ptr, !dbg !340
-  %fget42 = call i64 @BinaryHirExpr.__field_get_pos(ptr %xm.ptr41), !dbg !340
-  %call43 = call i64 @MirBuilder.emit_assign(i64 %self37, i64 %call38, i64 %call39, i64 %fget42), !dbg !340
-  %self44 = load i64, ptr %self, align 8, !dbg !340
-  %call45 = call i64 @MirBuilder.emit_goto(i64 %self44, i64 %call9), !dbg !340
-  %self46 = load i64, ptr %self, align 8, !dbg !340
-  %call47 = call i64 @MirBuilder.switch_to_block(i64 %self46, i64 %call9), !dbg !340
-  %call48 = call i64 @local_place(i64 %call), !dbg !92
-  %call49 = call i64 @place_operand(i64 %call48), !dbg !92
-  ret i64 %call49, !dbg !92
+  %self = alloca i64, align 8, !dbg !333
+  store i64 %0, ptr %self, align 8, !dbg !333
+  %e = alloca i64, align 8, !dbg !333
+  store i64 %1, ptr %e, align 8, !dbg !333
+  %self1 = load i64, ptr %self, align 8, !dbg !334, !tbaa !9
+  %TYPE_BOOL = load i64, ptr @TYPE_BOOL, align 8, !dbg !334, !tbaa !9
+  %call = call i64 @MirBuilder.new_temp(i64 %self1, i64 %TYPE_BOOL), !dbg !334
+  %result = alloca i64, align 8, !dbg !334
+  store i64 %call, ptr %result, align 8, !dbg !334
+    #dbg_declare(ptr %result, !99, !DIExpression(), !335)
+  %self2 = load i64, ptr %self, align 8, !dbg !336, !tbaa !9
+  %e3 = load i64, ptr %e, align 8, !dbg !336, !tbaa !9
+  %s.ptr = inttoptr i64 %e3 to ptr, !dbg !336
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !336
+  %left = load i64, ptr %field, align 8, !dbg !336
+  %call4 = call i64 @MirBuilder.build_expr(i64 %self2, i64 %left), !dbg !336
+  %left5 = alloca i64, align 8, !dbg !336
+  store i64 %call4, ptr %left5, align 8, !dbg !336
+    #dbg_declare(ptr %left5, !100, !DIExpression(), !337)
+  %self6 = load i64, ptr %self, align 8, !dbg !338, !tbaa !9
+  %call7 = call i64 @MirBuilder.create_block(i64 %self6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.3, i32 0, i32 1) to i64)), !dbg !338
+  %rhs_bb = alloca i64, align 8, !dbg !338
+  store i64 %call7, ptr %rhs_bb, align 8, !dbg !338
+    #dbg_declare(ptr %rhs_bb, !101, !DIExpression(), !339)
+  %self8 = load i64, ptr %self, align 8, !dbg !340, !tbaa !9
+  %call9 = call i64 @MirBuilder.create_block(i64 %self8, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.4, i32 0, i32 1) to i64)), !dbg !340
+  %merge_bb = alloca i64, align 8, !dbg !340
+  store i64 %call9, ptr %merge_bb, align 8, !dbg !340
+    #dbg_declare(ptr %merge_bb, !102, !DIExpression(), !341)
+  %self10 = load i64, ptr %self, align 8, !dbg !342, !tbaa !9
+  %call11 = call i64 @MirBuilder.create_block(i64 %self10, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.5, i32 0, i32 1) to i64)), !dbg !342
+  %true_bb = alloca i64, align 8, !dbg !342
+  store i64 %call11, ptr %true_bb, align 8, !dbg !342
+    #dbg_declare(ptr %true_bb, !103, !DIExpression(), !343)
+  %self12 = load i64, ptr %self, align 8, !dbg !342, !tbaa !9
+  %call13 = call i64 @MirBuilder.emit_branch(i64 %self12, i64 %call4, i64 %call11, i64 %call7), !dbg !342
+  %self14 = load i64, ptr %self, align 8, !dbg !342, !tbaa !9
+  %call15 = call i64 @MirBuilder.switch_to_block(i64 %self14, i64 %call11), !dbg !342
+  %self16 = load i64, ptr %self, align 8, !dbg !342, !tbaa !9
+  %call17 = call i64 @local_place(i64 %call), !dbg !342
+  %call18 = call i64 @safe_const_bool(i64 1), !dbg !342
+  %call19 = call i64 @use_operand(i64 %call18), !dbg !342
+  %e20 = load i64, ptr %e, align 8, !dbg !342, !tbaa !9
+  %s.ptr21 = inttoptr i64 %e20 to ptr, !dbg !342
+  %field22 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr21, i32 0, i32 2, !dbg !342
+  %pos = load i64, ptr %field22, align 8, !dbg !342
+  %call23 = call i64 @MirBuilder.emit_assign(i64 %self16, i64 %call17, i64 %call19, i64 %pos), !dbg !342
+  %self24 = load i64, ptr %self, align 8, !dbg !342, !tbaa !9
+  %call25 = call i64 @MirBuilder.emit_goto(i64 %self24, i64 %call9), !dbg !342
+  %self26 = load i64, ptr %self, align 8, !dbg !342, !tbaa !9
+  %call27 = call i64 @MirBuilder.switch_to_block(i64 %self26, i64 %call7), !dbg !342
+  %self28 = load i64, ptr %self, align 8, !dbg !344, !tbaa !9
+  %e29 = load i64, ptr %e, align 8, !dbg !344, !tbaa !9
+  %s.ptr30 = inttoptr i64 %e29 to ptr, !dbg !344
+  %field31 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr30, i32 0, i32 3, !dbg !344
+  %right = load i64, ptr %field31, align 8, !dbg !344
+  %call32 = call i64 @MirBuilder.build_expr(i64 %self28, i64 %right), !dbg !344
+  %right33 = alloca i64, align 8, !dbg !344
+  store i64 %call32, ptr %right33, align 8, !dbg !344
+    #dbg_declare(ptr %right33, !104, !DIExpression(), !345)
+  %self34 = load i64, ptr %self, align 8, !dbg !344, !tbaa !9
+  %call35 = call i64 @local_place(i64 %call), !dbg !344
+  %call36 = call i64 @use_operand(i64 %call32), !dbg !344
+  %e37 = load i64, ptr %e, align 8, !dbg !344, !tbaa !9
+  %s.ptr38 = inttoptr i64 %e37 to ptr, !dbg !344
+  %field39 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr38, i32 0, i32 2, !dbg !344
+  %pos40 = load i64, ptr %field39, align 8, !dbg !344
+  %call41 = call i64 @MirBuilder.emit_assign(i64 %self34, i64 %call35, i64 %call36, i64 %pos40), !dbg !344
+  %self42 = load i64, ptr %self, align 8, !dbg !344, !tbaa !9
+  %call43 = call i64 @MirBuilder.emit_goto(i64 %self42, i64 %call9), !dbg !344
+  %self44 = load i64, ptr %self, align 8, !dbg !344, !tbaa !9
+  %call45 = call i64 @MirBuilder.switch_to_block(i64 %self44, i64 %call9), !dbg !344
+  %call46 = call i64 @local_place(i64 %call), !dbg !96
+  %call47 = call i64 @place_operand(i64 %call46), !dbg !96
+  ret i64 %call47, !dbg !96
 }
-
-declare i64 @BinaryHirExpr.__field_get_left(i64)
-
-declare i64 @BinaryHirExpr.__field_get_right(i64)
 
 declare i64 @MirBuilder.new_temp(i64, i64)
 
-declare i64 @BinaryHirExpr.__field_get_typ(i64)
-
-declare ptr @MirRVal.BinaryOp(i64)
-
 declare i64 @MirBuilder.emit_assign(i64, i64, i64, i64)
-
-declare i64 @BinaryHirExpr.__field_get_pos(i64)
 
 declare i64 @MirBuilder.create_block(i64, i64)
 
@@ -2124,171 +1774,76 @@ declare i64 @use_operand(i64)
 
 declare i64 @MirBuilder.emit_goto(i64, i64)
 
-declare i64 @UnaryHirExpr.__field_get_operand(i64)
-
-declare i64 @UnaryHirExpr.__field_get_typ(i64)
-
-declare ptr @MirRVal.UnaryOp(i64)
-
-declare i64 @UnaryHirExpr.__field_get_op(i64)
-
-declare i64 @UnaryHirExpr.__field_get_pos(i64)
-
-define internal ptr @extract_func_name(ptr %0) !dbg !342 {
+define internal i64 @extract_func_name(i64 %0) !dbg !346 {
 entry:
-  %e = alloca ptr, align 8, !dbg !307
-  store ptr %0, ptr %e, align 8, !dbg !307
-  %e1 = load ptr, ptr %e, align 8, !dbg !307
-  %v.i64 = ptrtoint ptr %e1 to i64, !dbg !307
-  %match.res = alloca i64, align 8, !dbg !307
-  store i64 0, ptr %match.res, align 8, !dbg !307
-  %is.null = icmp eq i64 %v.i64, 0, !dbg !307
-  br i1 %is.null, label %tag.null, label %tag.gep, !dbg !307
-
-tag.gep:                                          ; preds = %entry
-  %subj.ptr = inttoptr i64 %v.i64 to ptr, !dbg !307
-  %tag.ptr = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr, i32 0, i32 0, !dbg !307
-  %tag.i8 = load i8, ptr %tag.ptr, align 1, !dbg !307
-  %tag.ext = zext i8 %tag.i8 to i64, !dbg !307
-  br label %tag.done, !dbg !307
-
-tag.null:                                         ; preds = %entry
-  %tag.mask = and i64 %v.i64, 255, !dbg !307
-  br label %tag.done, !dbg !307
-
-tag.done:                                         ; preds = %tag.null, %tag.gep
-  %tag = phi i64 [ %tag.ext, %tag.gep ], [ %tag.mask, %tag.null ], !dbg !307
-  %ctor.ptr = call ptr @HirExpr.Ident(), !dbg !307
-  %ctag.ptr = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr, i32 0, i32 0, !dbg !307
-  %ctag.i8 = load i8, ptr %ctag.ptr, align 1, !dbg !307
-  %ctag = zext i8 %ctag.i8 to i64, !dbg !307
-  %match.cmp = icmp eq i64 %tag, %ctag, !dbg !307
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !307
+  %e = alloca i64, align 8, !dbg !311
+  store i64 %0, ptr %e, align 8, !dbg !311
+  %e1 = load i64, ptr %e, align 8, !dbg !311, !tbaa !9
+  %match.res = alloca i64, align 8, !dbg !311
+  store i64 0, ptr %match.res, align 8, !dbg !311
+  %tag = and i64 %e1, 255, !dbg !311
+  %match.cmp = icmp eq i64 %tag, 0, !dbg !311
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !311
 
 match.end:                                        ; No predecessors!
-  %match.val = load i64, ptr %match.res, align 8, !dbg !345
-  %ret.ptr18 = inttoptr i64 %match.val to ptr, !dbg !345
-  ret ptr %ret.ptr18, !dbg !345
+  %match.val = load i64, ptr %match.res, align 8, !dbg !349
+  ret i64 %match.val, !dbg !349
 
-match.arm:                                        ; preds = %tag.done
-  %subj.ptr2 = inttoptr i64 %v.i64 to ptr, !dbg !307
-  %pay.ptr = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr2, i32 0, i32 1, !dbg !307
-  %payload = load i64, ptr %pay.ptr, align 8, !dbg !307
-  %xm.ptr = inttoptr i64 %payload to ptr, !dbg !346
-  %fget = call i64 @IdentHirExpr.__field_get_name(ptr %xm.ptr), !dbg !346
-  %ret.ptr = inttoptr i64 %fget to ptr, !dbg !346
-  ret ptr %ret.ptr, !dbg !346
+match.arm:                                        ; preds = %entry
+  %payload = ashr i64 %e1, 8, !dbg !311
+  %s.ptr = inttoptr i64 %payload to ptr, !dbg !350
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !350
+  %name = load i64, ptr %field, align 8, !dbg !350
+  ret i64 %name, !dbg !350
 
-match.next:                                       ; preds = %tag.done
-  %ctor.ptr3 = call ptr @HirExpr.FieldAccess(), !dbg !346
-  %ctag.ptr4 = getelementptr inbounds nuw %HirExpr, ptr %ctor.ptr3, i32 0, i32 0, !dbg !346
-  %ctag.i85 = load i8, ptr %ctag.ptr4, align 1, !dbg !346
-  %ctag6 = zext i8 %ctag.i85 to i64, !dbg !346
-  %match.cmp7 = icmp eq i64 %tag, %ctag6, !dbg !346
-  br i1 %match.cmp7, label %match.arm2, label %match.next8, !dbg !346
+match.next:                                       ; preds = %entry
+  %match.cmp3 = icmp eq i64 %tag, 8, !dbg !350
+  br i1 %match.cmp3, label %match.arm2, label %match.next4, !dbg !350
 
 match.arm2:                                       ; preds = %match.next
-  %subj.ptr29 = inttoptr i64 %v.i64 to ptr, !dbg !346
-  %pay.ptr10 = getelementptr inbounds nuw %HirExpr, ptr %subj.ptr29, i32 0, i32 1, !dbg !346
-  %payload11 = load i64, ptr %pay.ptr10, align 8, !dbg !346
-  %xm.ptr12 = inttoptr i64 %payload11 to ptr, !dbg !347
-  %fget13 = call i64 @FieldAccessHirExpr.__field_get_object(ptr %xm.ptr12), !dbg !347
-  %a.ptr = inttoptr i64 %fget13 to ptr, !dbg !347
-  %call = call ptr @extract_func_name(ptr %a.ptr), !dbg !347
-  %r.nat = ptrtoint ptr %call to i64, !dbg !347
-  %base = alloca i64, align 8, !dbg !347
-  store i64 %r.nat, ptr %base, align 8, !dbg !347
-    #dbg_declare(ptr %base, !344, !DIExpression(), !348)
-  %concat = call ptr @__vela_string_concat(i64 %r.nat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.12, i32 0, i32 1) to i64)), !dbg !349
-  %concat.i64 = ptrtoint ptr %concat to i64, !dbg !349
-  %field = call i64 @FieldAccessHirExpr.__field_get_field_name(i64 %payload11), !dbg !349
-  %istr = call ptr @__vela_i64_to_string(i64 %field), !dbg !349
-  %istr.i64 = ptrtoint ptr %istr to i64, !dbg !349
-  %concat14 = call ptr @__vela_string_concat(i64 %concat.i64, i64 %istr.i64), !dbg !349
-  %concat.i6415 = ptrtoint ptr %concat14 to i64, !dbg !349
-  %ret.ptr16 = inttoptr i64 %concat.i6415 to ptr, !dbg !349
-  ret ptr %ret.ptr16, !dbg !349
+  %payload5 = ashr i64 %e1, 8, !dbg !350
+  %s.ptr6 = inttoptr i64 %payload5 to ptr, !dbg !351
+  %field7 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr6, i32 0, i32 0, !dbg !351
+  %object = load i64, ptr %field7, align 8, !dbg !351
+  %call = call i64 @extract_func_name(i64 %object), !dbg !351
+  %base = alloca i64, align 8, !dbg !351
+  store i64 %call, ptr %base, align 8, !dbg !351
+    #dbg_declare(ptr %base, !348, !DIExpression(), !352)
+  %concat = call i64 @__vela_string_concat(i64 %call, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.12, i32 0, i32 1) to i64)), !dbg !353
+  %s.ptr8 = inttoptr i64 %payload5 to ptr, !dbg !353
+  %field9 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr8, i32 0, i32 1, !dbg !353
+  %field_name = load i64, ptr %field9, align 8, !dbg !353
+  %concat10 = call i64 @__vela_string_concat(i64 %concat, i64 %field_name), !dbg !353
+  ret i64 %concat10, !dbg !353
 
-match.next8:                                      ; preds = %match.next
-  br label %match.arm17, !dbg !349
+match.next4:                                      ; preds = %match.next
+  br label %match.arm11, !dbg !353
 
-match.arm17:                                      ; preds = %match.next8
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.13, i32 0, i32 1) to i64) to ptr), !dbg !345
+match.arm11:                                      ; preds = %match.next4
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.13, i32 0, i32 1) to i64), !dbg !349
 }
-
-declare i64 @CallHirExpr.__field_get_func(i64)
 
 declare i64 @List.new()
 
 declare i64 @List.len(i64)
 
-declare i64 @CallHirExpr.__field_get_args(i64)
-
 declare i64 @List.__index(i64, i64)
 
 declare i64 @List.push(i64, i64)
 
-declare i64 @CallHirExpr.__field_get_typ(i64)
-
-declare i64 @Type.Void()
-
 declare i64 @MirBuilder.emit_void_call(i64, i64, i64, i64)
-
-declare i64 @CallHirExpr.__field_get_pos(i64)
 
 declare i64 @MirBuilder.emit_call(i64, i64, i64, i64, i64, i64)
 
 declare i64 @MirBuilder.build_place(i64, i64)
 
-declare i64 @FieldAccessHirExpr.__field_get_object(i64)
-
-declare ptr @MirProj.Field(i64)
-
-declare i64 @FieldAccessHirExpr.__field_get_field_index(i64)
-
-declare i64 @FieldAccessHirExpr.__field_get_field_name(i64)
-
-declare i64 @FieldAccessHirExpr.__field_get_typ(i64)
-
 declare i64 @PlaceMirOp.__field_get_local_id(i64)
-
-declare i64 @IndexHirExpr.__field_get_object(i64)
-
-declare i64 @IndexHirExpr.__field_get_index(i64)
 
 declare i64 @hir_expr_type(i64)
 
 declare i64 @hir_expr_pos(i64)
 
-declare ptr @MirProj.Index(i64)
-
-declare i64 @IndexHirExpr.__field_get_typ(i64)
-
-declare i64 @StructLitHirExpr.__field_get_fields(i64)
-
 declare i64 @HirFieldInit.__field_get_value(i64)
-
-declare i64 @StructLitHirExpr.__field_get_typ(i64)
-
-declare ptr @MirRVal.Aggregate(i64)
-
-declare i64 @MirAggKind.Struct(i64)
-
-declare i64 @StructLitHirExpr.__field_get_name(i64)
-
-declare i64 @StructLitHirExpr.__field_get_pos(i64)
-
-declare i64 @ArrayLitHirExpr.__field_get_elems(i64)
-
-declare i64 @ArrayLitHirExpr.__field_get_typ(i64)
-
-declare ptr @MirAggKind.Array()
-
-declare i64 @ArrayLitHirExpr.__field_get_pos(i64)
-
-declare i64 @IfHirExpr.__field_get_cond(i64)
-
-declare i64 @IfHirExpr.__field_get_typ(i64)
 
 declare i64 @MirBuilder.build_block_stmts(i64, i64)
 
@@ -2298,19 +1853,9 @@ declare i64 @BlockHirExpr.__field_get_result(i64)
 
 declare i64 @Option.Some()
 
-declare i64 @IfHirExpr.__field_get_pos(i64)
-
 declare i64 @Option.None()
 
 declare i64 @MirBuilder.current_block_terminated(i64)
-
-declare i64 @IfHirExpr.__field_get_else_branch(i64)
-
-declare i64 @MatchHirExpr.__field_get_subject(i64)
-
-declare i64 @MatchHirExpr.__field_get_typ(i64)
-
-declare i64 @MatchHirExpr.__field_get_arms(i64)
 
 declare i64 @HirMatchArm.__field_get_pattern(i64)
 
@@ -2318,327 +1863,212 @@ declare i64 @HirMatchArm.__field_get_pos(i64)
 
 declare i64 @HirMatchArm.__field_get_body(i64)
 
-define i64 @MirBuilder.build_pattern_test(ptr %0, i64 %1, ptr %2, i64 %3) !dbg !350 {
+define i64 @MirBuilder.build_pattern_test(i64 %0, i64 %1, i64 %2, i64 %3) !dbg !354 {
 entry:
-  %self = alloca ptr, align 8, !dbg !299
-  store ptr %0, ptr %self, align 8, !dbg !299
-  %subject = alloca ptr, align 8, !dbg !299
-  store i64 %1, ptr %subject, align 8, !dbg !299
-  %pat = alloca ptr, align 8, !dbg !299
-  store ptr %2, ptr %pat, align 8, !dbg !299
-  %pos = alloca i64, align 8, !dbg !299
-  store i64 %3, ptr %pos, align 8, !dbg !299
-  %pat1 = load ptr, ptr %pat, align 8, !dbg !299
-  %v.i64 = ptrtoint ptr %pat1 to i64, !dbg !299
-  %match.res = alloca i64, align 8, !dbg !299
-  store i64 0, ptr %match.res, align 8, !dbg !299
-  %is.null = icmp eq i64 %v.i64, 0, !dbg !299
-  br i1 %is.null, label %tag.null, label %tag.gep, !dbg !299
+  %self = alloca i64, align 8, !dbg !303
+  store i64 %0, ptr %self, align 8, !dbg !303
+  %subject = alloca i64, align 8, !dbg !303
+  store i64 %1, ptr %subject, align 8, !dbg !303
+  %pat = alloca i64, align 8, !dbg !303
+  store i64 %2, ptr %pat, align 8, !dbg !303
+  %pos = alloca i64, align 8, !dbg !303
+  store i64 %3, ptr %pos, align 8, !dbg !303
+  %pat1 = load i64, ptr %pat, align 8, !dbg !303, !tbaa !9
+  %match.res = alloca i64, align 8, !dbg !303
+  store i64 0, ptr %match.res, align 8, !dbg !303
+  %tag = and i64 %pat1, 255, !dbg !303
+  %match.cmp = icmp eq i64 %tag, 3, !dbg !303
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !303
 
-tag.gep:                                          ; preds = %entry
-  %subj.ptr = inttoptr i64 %v.i64 to ptr, !dbg !299
-  %tag.ptr = getelementptr inbounds nuw %HirPattern, ptr %subj.ptr, i32 0, i32 0, !dbg !299
-  %tag.i8 = load i8, ptr %tag.ptr, align 1, !dbg !299
-  %tag.ext = zext i8 %tag.i8 to i64, !dbg !299
-  br label %tag.done, !dbg !299
+match.end:                                        ; preds = %match.next9
+  %match.val = load i64, ptr %match.res, align 8, !dbg !359
+  ret i64 %match.val, !dbg !359
 
-tag.null:                                         ; preds = %entry
-  %tag.mask = and i64 %v.i64, 255, !dbg !299
-  br label %tag.done, !dbg !299
+match.arm:                                        ; preds = %entry
+  %payload = ashr i64 %pat1, 8, !dbg !303
+  %call = call i64 @safe_const_bool(i64 1), !dbg !360
+  ret i64 %call, !dbg !360
 
-tag.done:                                         ; preds = %tag.null, %tag.gep
-  %tag = phi i64 [ %tag.ext, %tag.gep ], [ %tag.mask, %tag.null ], !dbg !299
-  %ctor.ptr = call ptr @HirPattern.Wildcard(), !dbg !299
-  %ctag.ptr = getelementptr inbounds nuw %HirPattern, ptr %ctor.ptr, i32 0, i32 0, !dbg !299
-  %ctag.i8 = load i8, ptr %ctag.ptr, align 1, !dbg !299
-  %ctag = zext i8 %ctag.i8 to i64, !dbg !299
-  %match.cmp = icmp eq i64 %tag, %ctag, !dbg !299
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !299
-
-match.end:                                        ; preds = %match.next20
-  %match.val = load i64, ptr %match.res, align 8, !dbg !355
-  ret i64 %match.val, !dbg !355
-
-match.arm:                                        ; preds = %tag.done
-  %subj.ptr2 = inttoptr i64 %v.i64 to ptr, !dbg !299
-  %pay.ptr = getelementptr inbounds nuw %HirPattern, ptr %subj.ptr2, i32 0, i32 1, !dbg !299
-  %payload = load i64, ptr %pay.ptr, align 8, !dbg !299
-  %call = call ptr @safe_const_bool(i1 true), !dbg !356
-  %r.nat = ptrtoint ptr %call to i64, !dbg !356
-  ret i64 %r.nat, !dbg !356
-
-match.next:                                       ; preds = %tag.done
-  %ctor.ptr3 = call ptr @HirPattern.Ident(), !dbg !356
-  %ctag.ptr4 = getelementptr inbounds nuw %HirPattern, ptr %ctor.ptr3, i32 0, i32 0, !dbg !356
-  %ctag.i85 = load i8, ptr %ctag.ptr4, align 1, !dbg !356
-  %ctag6 = zext i8 %ctag.i85 to i64, !dbg !356
-  %match.cmp7 = icmp eq i64 %tag, %ctag6, !dbg !356
-  br i1 %match.cmp7, label %match.arm2, label %match.next8, !dbg !356
+match.next:                                       ; preds = %entry
+  %match.cmp3 = icmp eq i64 %tag, 0, !dbg !360
+  br i1 %match.cmp3, label %match.arm2, label %match.next4, !dbg !360
 
 match.arm2:                                       ; preds = %match.next
-  %subj.ptr29 = inttoptr i64 %v.i64 to ptr, !dbg !356
-  %pay.ptr10 = getelementptr inbounds nuw %HirPattern, ptr %subj.ptr29, i32 0, i32 1, !dbg !356
-  %payload11 = load i64, ptr %pay.ptr10, align 8, !dbg !356
-  %call12 = call ptr @safe_const_bool(i1 true), !dbg !357
-  %r.nat13 = ptrtoint ptr %call12 to i64, !dbg !357
-  ret i64 %r.nat13, !dbg !357
+  %payload5 = ashr i64 %pat1, 8, !dbg !360
+  %call6 = call i64 @safe_const_bool(i64 1), !dbg !361
+  ret i64 %call6, !dbg !361
 
-match.next8:                                      ; preds = %match.next
-  %ctor.ptr15 = call ptr @HirPattern.Literal(), !dbg !357
-  %ctag.ptr16 = getelementptr inbounds nuw %HirPattern, ptr %ctor.ptr15, i32 0, i32 0, !dbg !357
-  %ctag.i817 = load i8, ptr %ctag.ptr16, align 1, !dbg !357
-  %ctag18 = zext i8 %ctag.i817 to i64, !dbg !357
-  %match.cmp19 = icmp eq i64 %tag, %ctag18, !dbg !357
-  br i1 %match.cmp19, label %match.arm14, label %match.next20, !dbg !357
+match.next4:                                      ; preds = %match.next
+  %match.cmp8 = icmp eq i64 %tag, 2, !dbg !361
+  br i1 %match.cmp8, label %match.arm7, label %match.next9, !dbg !361
 
-match.arm14:                                      ; preds = %match.next8
-  %subj.ptr221 = inttoptr i64 %v.i64 to ptr, !dbg !357
-  %pay.ptr22 = getelementptr inbounds nuw %HirPattern, ptr %subj.ptr221, i32 0, i32 1, !dbg !357
-  %payload23 = load i64, ptr %pay.ptr22, align 8, !dbg !357
-  %self24 = load i64, ptr %self, align 8, !dbg !358
-  %xm.ptr = inttoptr i64 %payload23 to ptr, !dbg !358
-  %fget = call i64 @LiteralHirPattern.__field_get_expr(ptr %xm.ptr), !dbg !358
-  %a.ptr = inttoptr i64 %self24 to ptr, !dbg !358
-  %a.ptr25 = inttoptr i64 %fget to ptr, !dbg !358
-  %call26 = call ptr @MirBuilder.build_expr(ptr %a.ptr, ptr %a.ptr25), !dbg !358
-  %r.nat27 = ptrtoint ptr %call26 to i64, !dbg !358
-  %lit_op = alloca i64, align 8, !dbg !358
-  store i64 %r.nat27, ptr %lit_op, align 8, !dbg !358
-    #dbg_declare(ptr %lit_op, !352, !DIExpression(), !359)
-  %self28 = load i64, ptr %self, align 8, !dbg !360
-  %TYPE_BOOL = load i64, ptr @TYPE_BOOL, align 8, !dbg !360
-  %call29 = call i64 @MirBuilder.new_temp(i64 %self28, i64 %TYPE_BOOL), !dbg !360
-  %tmp = alloca i64, align 8, !dbg !360
-  store i64 %call29, ptr %tmp, align 8, !dbg !360
-    #dbg_declare(ptr %tmp, !353, !DIExpression(), !361)
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !362
-  %etag = call i64 @TokenKind.Eq(), !dbg !362
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !362
-  store i64 %etag, ptr %field, align 8, !dbg !362
-  %subject30 = load ptr, ptr %subject, align 8, !dbg !362
-  %v.i6431 = ptrtoint ptr %subject30 to i64, !dbg !362
-  %field32 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !362
-  store i64 %v.i6431, ptr %field32, align 8, !dbg !362
-  %field33 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !362
-  store i64 %r.nat27, ptr %field33, align 8, !dbg !362
-  %TYPE_BOOL34 = load i64, ptr @TYPE_BOOL, align 8, !dbg !362
-  %field35 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !362
-  store i64 %TYPE_BOOL34, ptr %field35, align 8, !dbg !362
-  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !362
-  %enum.ptr = call ptr @MirRVal.BinaryOp(i64 %struct.i64), !dbg !362
-  %enum.i64 = ptrtoint ptr %enum.ptr to i64, !dbg !362
-  %rval = alloca i64, align 8, !dbg !362
-  store i64 %enum.i64, ptr %rval, align 8, !dbg !362
-    #dbg_declare(ptr %rval, !354, !DIExpression(), !363)
-  %self36 = load i64, ptr %self, align 8, !dbg !362
-  %call37 = call i64 @local_place(i64 %call29), !dbg !362
-  %pos38 = load i64, ptr %pos, align 8, !dbg !362
-  %call39 = call i64 @MirBuilder.emit_assign(i64 %self36, i64 %call37, i64 %enum.i64, i64 %pos38), !dbg !362
-  %call40 = call i64 @local_place(i64 %call29), !dbg !364
-  %call41 = call i64 @place_operand(i64 %call40), !dbg !364
-  ret i64 %call41, !dbg !364
+match.arm7:                                       ; preds = %match.next4
+  %payload10 = ashr i64 %pat1, 8, !dbg !361
+  %self11 = load i64, ptr %self, align 8, !dbg !362, !tbaa !9
+  %s.ptr = inttoptr i64 %payload10 to ptr, !dbg !362
+  %field = getelementptr inbounds nuw { i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !362
+  %expr = load i64, ptr %field, align 8, !dbg !362
+  %call12 = call i64 @MirBuilder.build_expr(i64 %self11, i64 %expr), !dbg !362
+  %lit_op = alloca i64, align 8, !dbg !362
+  store i64 %call12, ptr %lit_op, align 8, !dbg !362
+    #dbg_declare(ptr %lit_op, !356, !DIExpression(), !363)
+  %self13 = load i64, ptr %self, align 8, !dbg !364, !tbaa !9
+  %TYPE_BOOL = load i64, ptr @TYPE_BOOL, align 8, !dbg !364, !tbaa !9
+  %call14 = call i64 @MirBuilder.new_temp(i64 %self13, i64 %TYPE_BOOL), !dbg !364
+  %tmp = alloca i64, align 8, !dbg !364
+  store i64 %call14, ptr %tmp, align 8, !dbg !364
+    #dbg_declare(ptr %tmp, !357, !DIExpression(), !365)
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !366
+  %field15 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !366
+  store i64 67, ptr %field15, align 8, !dbg !366
+  %subject16 = load i64, ptr %subject, align 8, !dbg !366, !tbaa !9
+  %field17 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !366
+  store i64 %subject16, ptr %field17, align 8, !dbg !366
+  %field18 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !366
+  store i64 %call12, ptr %field18, align 8, !dbg !366
+  %TYPE_BOOL19 = load i64, ptr @TYPE_BOOL, align 8, !dbg !366, !tbaa !9
+  %field20 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !366
+  store i64 %TYPE_BOOL19, ptr %field20, align 8, !dbg !366
+  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !366
+  %shl = shl i64 %struct.i64, 8, !dbg !366
+  %enum = or i64 %shl, 1, !dbg !366
+  %rval = alloca i64, align 8, !dbg !366
+  store i64 %enum, ptr %rval, align 8, !dbg !366
+    #dbg_declare(ptr %rval, !358, !DIExpression(), !367)
+  %self21 = load i64, ptr %self, align 8, !dbg !366, !tbaa !9
+  %call22 = call i64 @local_place(i64 %call14), !dbg !366
+  %pos23 = load i64, ptr %pos, align 8, !dbg !366, !tbaa !9
+  %call24 = call i64 @MirBuilder.emit_assign(i64 %self21, i64 %call22, i64 %enum, i64 %pos23), !dbg !366
+  %call25 = call i64 @local_place(i64 %call14), !dbg !368
+  %call26 = call i64 @place_operand(i64 %call25), !dbg !368
+  ret i64 %call26, !dbg !368
 
-match.next20:                                     ; preds = %match.next8
-  %ctor.ptr43 = call ptr @HirPattern.Variant(), !dbg !364
-  %ctag.ptr44 = getelementptr inbounds nuw %HirPattern, ptr %ctor.ptr43, i32 0, i32 0, !dbg !364
-  %ctag.i845 = load i8, ptr %ctag.ptr44, align 1, !dbg !364
-  %ctag46 = zext i8 %ctag.i845 to i64, !dbg !364
-  %match.cmp47 = icmp eq i64 %tag, %ctag46, !dbg !364
-  br i1 %match.cmp47, label %match.arm42, label %match.end, !dbg !364
+match.next9:                                      ; preds = %match.next4
+  %match.cmp28 = icmp eq i64 %tag, 1, !dbg !368
+  br i1 %match.cmp28, label %match.arm27, label %match.end, !dbg !368
 
-match.arm42:                                      ; preds = %match.next20
-  %subj.ptr248 = inttoptr i64 %v.i64 to ptr, !dbg !364
-  %pay.ptr49 = getelementptr inbounds nuw %HirPattern, ptr %subj.ptr248, i32 0, i32 1, !dbg !364
-  %payload50 = load i64, ptr %pay.ptr49, align 8, !dbg !364
-  %call51 = call ptr @safe_const_bool(i1 true), !dbg !355
-  %r.nat52 = ptrtoint ptr %call51 to i64, !dbg !355
-  ret i64 %r.nat52, !dbg !355
+match.arm27:                                      ; preds = %match.next9
+  %payload29 = ashr i64 %pat1, 8, !dbg !368
+  %call30 = call i64 @safe_const_bool(i64 1), !dbg !359
+  ret i64 %call30, !dbg !359
 }
 
-define void @MirBuilder.bind_pattern(ptr %0, i64 %1, ptr %2, i64 %3) !dbg !302 {
+define i64 @MirBuilder.bind_pattern(i64 %0, i64 %1, i64 %2, i64 %3) !dbg !306 {
 entry:
-  %self = alloca ptr, align 8, !dbg !355
-  store ptr %0, ptr %self, align 8, !dbg !355
-  %subject = alloca ptr, align 8, !dbg !355
-  store i64 %1, ptr %subject, align 8, !dbg !355
-  %pat = alloca ptr, align 8, !dbg !355
-  store ptr %2, ptr %pat, align 8, !dbg !355
-  %subject_type = alloca ptr, align 8, !dbg !355
-  store i64 %3, ptr %subject_type, align 8, !dbg !355
-  %pat1 = load ptr, ptr %pat, align 8, !dbg !355
-  %v.i64 = ptrtoint ptr %pat1 to i64, !dbg !355
-  %match.res = alloca i64, align 8, !dbg !355
-  store i64 0, ptr %match.res, align 8, !dbg !355
-  %is.null = icmp eq i64 %v.i64, 0, !dbg !355
-  br i1 %is.null, label %tag.null, label %tag.gep, !dbg !355
+  %self = alloca i64, align 8, !dbg !359
+  store i64 %0, ptr %self, align 8, !dbg !359
+  %subject = alloca i64, align 8, !dbg !359
+  store i64 %1, ptr %subject, align 8, !dbg !359
+  %pat = alloca i64, align 8, !dbg !359
+  store i64 %2, ptr %pat, align 8, !dbg !359
+  %subject_type = alloca i64, align 8, !dbg !359
+  store i64 %3, ptr %subject_type, align 8, !dbg !359
+  %pat1 = load i64, ptr %pat, align 8, !dbg !359, !tbaa !9
+  %match.res = alloca i64, align 8, !dbg !359
+  store i64 0, ptr %match.res, align 8, !dbg !359
+  %tag = and i64 %pat1, 255, !dbg !359
+  %match.cmp = icmp eq i64 %tag, 0, !dbg !359
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !359
 
-tag.gep:                                          ; preds = %entry
-  %subj.ptr = inttoptr i64 %v.i64 to ptr, !dbg !355
-  %tag.ptr = getelementptr inbounds nuw %HirPattern, ptr %subj.ptr, i32 0, i32 0, !dbg !355
-  %tag.i8 = load i8, ptr %tag.ptr, align 1, !dbg !355
-  %tag.ext = zext i8 %tag.i8 to i64, !dbg !355
-  br label %tag.done, !dbg !355
+match.end:                                        ; preds = %for.end, %match.next22, %match.arm20, %match.arm16, %match.arm
+  %match.val = load i64, ptr %match.res, align 8, !dbg !305
+  ret i64 %match.val, !dbg !305
 
-tag.null:                                         ; preds = %entry
-  %tag.mask = and i64 %v.i64, 255, !dbg !355
-  br label %tag.done, !dbg !355
+match.arm:                                        ; preds = %entry
+  %payload = ashr i64 %pat1, 8, !dbg !359
+  %self2 = load i64, ptr %self, align 8, !dbg !369, !tbaa !9
+  %s.ptr = inttoptr i64 %payload to ptr, !dbg !369
+  %field = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !369
+  %name = load i64, ptr %field, align 8, !dbg !369
+  %subject_type3 = load i64, ptr %subject_type, align 8, !dbg !369, !tbaa !9
+  %call = call i64 @MirBuilder.new_named_local(i64 %self2, i64 %name, i64 %subject_type3, i64 1), !dbg !369
+  %lid = alloca i64, align 8, !dbg !369
+  store i64 %call, ptr %lid, align 8, !dbg !369
+    #dbg_declare(ptr %lid, !308, !DIExpression(), !370)
+  %self4 = load i64, ptr %self, align 8, !dbg !369, !tbaa !9
+  %s.ptr5 = inttoptr i64 %payload to ptr, !dbg !369
+  %field6 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr5, i32 0, i32 1, !dbg !369
+  %id = load i64, ptr %field6, align 8, !dbg !369
+  %call7 = call i64 @MirBuilder.bind(i64 %self4, i64 %id, i64 %call), !dbg !369
+  %s.ptr8 = inttoptr i64 %payload to ptr, !dbg !371
+  %field9 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %s.ptr8, i32 0, i32 2, !dbg !371
+  %pos = load i64, ptr %field9, align 8, !dbg !371
+  %pos10 = alloca i64, align 8, !dbg !371
+  store i64 %pos, ptr %pos10, align 8, !dbg !371
+    #dbg_declare(ptr %pos10, !309, !DIExpression(), !372)
+  %self11 = load i64, ptr %self, align 8, !dbg !371, !tbaa !9
+  %call12 = call i64 @local_place(i64 %call), !dbg !371
+  %subject13 = load i64, ptr %subject, align 8, !dbg !371, !tbaa !9
+  %call14 = call i64 @use_operand(i64 %subject13), !dbg !371
+  %call15 = call i64 @MirBuilder.emit_assign(i64 %self11, i64 %call12, i64 %call14, i64 %pos), !dbg !371
+  store i64 %call15, ptr %match.res, align 8, !dbg !371
+  br label %match.end, !dbg !371
 
-tag.done:                                         ; preds = %tag.null, %tag.gep
-  %tag = phi i64 [ %tag.ext, %tag.gep ], [ %tag.mask, %tag.null ], !dbg !355
-  %ctor.ptr = call ptr @HirPattern.Ident(), !dbg !355
-  %ctag.ptr = getelementptr inbounds nuw %HirPattern, ptr %ctor.ptr, i32 0, i32 0, !dbg !355
-  %ctag.i8 = load i8, ptr %ctag.ptr, align 1, !dbg !355
-  %ctag = zext i8 %ctag.i8 to i64, !dbg !355
-  %match.cmp = icmp eq i64 %tag, %ctag, !dbg !355
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !355
+match.next:                                       ; preds = %entry
+  %match.cmp17 = icmp eq i64 %tag, 3, !dbg !371
+  br i1 %match.cmp17, label %match.arm16, label %match.next18, !dbg !371
 
-match.end:                                        ; preds = %for.end, %match.next33, %match.arm27, %match.arm17, %match.arm
-  %match.val = load i64, ptr %match.res, align 8, !dbg !301
-  ret void, !dbg !301
+match.arm16:                                      ; preds = %match.next
+  %payload19 = ashr i64 %pat1, 8, !dbg !371
+  br label %match.end, !dbg !371
 
-match.arm:                                        ; preds = %tag.done
-  %subj.ptr2 = inttoptr i64 %v.i64 to ptr, !dbg !355
-  %pay.ptr = getelementptr inbounds nuw %HirPattern, ptr %subj.ptr2, i32 0, i32 1, !dbg !355
-  %payload = load i64, ptr %pay.ptr, align 8, !dbg !355
-  %self2 = load i64, ptr %self, align 8, !dbg !365
-  %xm.ptr = inttoptr i64 %payload to ptr, !dbg !365
-  %fget = call i64 @IdentHirPattern.__field_get_name(ptr %xm.ptr), !dbg !365
-  %subject_type3 = load ptr, ptr %subject_type, align 8, !dbg !365
-  %v.i644 = ptrtoint ptr %subject_type3 to i64, !dbg !365
-  %etag = call i64 @MirLocalKind.Variable(), !dbg !365
-  %call = call i64 @MirBuilder.new_named_local(i64 %self2, i64 %fget, i64 %v.i644, i64 %etag), !dbg !365
-  %lid = alloca i64, align 8, !dbg !365
-  store i64 %call, ptr %lid, align 8, !dbg !365
-    #dbg_declare(ptr %lid, !304, !DIExpression(), !366)
-  %self5 = load i64, ptr %self, align 8, !dbg !365
-  %xm.ptr6 = inttoptr i64 %payload to ptr, !dbg !365
-  %fget7 = call i64 @IdentHirPattern.__field_get_id(ptr %xm.ptr6), !dbg !365
-  %call8 = call i64 @MirBuilder.bind(i64 %self5, i64 %fget7, i64 %call), !dbg !365
-  %xm.ptr9 = inttoptr i64 %payload to ptr, !dbg !367
-  %fget10 = call i64 @IdentHirPattern.__field_get_pos(ptr %xm.ptr9), !dbg !367
-  %pos = alloca i64, align 8, !dbg !367
-  store i64 %fget10, ptr %pos, align 8, !dbg !367
-    #dbg_declare(ptr %pos, !305, !DIExpression(), !368)
-  %self11 = load i64, ptr %self, align 8, !dbg !367
-  %call12 = call i64 @local_place(i64 %call), !dbg !367
-  %subject13 = load ptr, ptr %subject, align 8, !dbg !367
-  %v.i6414 = ptrtoint ptr %subject13 to i64, !dbg !367
-  %call15 = call i64 @use_operand(i64 %v.i6414), !dbg !367
-  %call16 = call i64 @MirBuilder.emit_assign(i64 %self11, i64 %call12, i64 %call15, i64 %fget10), !dbg !367
-  store i64 %call16, ptr %match.res, align 8, !dbg !367
-  br label %match.end, !dbg !367
+match.next18:                                     ; preds = %match.next
+  %match.cmp21 = icmp eq i64 %tag, 2, !dbg !371
+  br i1 %match.cmp21, label %match.arm20, label %match.next22, !dbg !371
 
-match.next:                                       ; preds = %tag.done
-  %ctor.ptr18 = call ptr @HirPattern.Wildcard(), !dbg !367
-  %ctag.ptr19 = getelementptr inbounds nuw %HirPattern, ptr %ctor.ptr18, i32 0, i32 0, !dbg !367
-  %ctag.i820 = load i8, ptr %ctag.ptr19, align 1, !dbg !367
-  %ctag21 = zext i8 %ctag.i820 to i64, !dbg !367
-  %match.cmp22 = icmp eq i64 %tag, %ctag21, !dbg !367
-  br i1 %match.cmp22, label %match.arm17, label %match.next23, !dbg !367
+match.arm20:                                      ; preds = %match.next18
+  %payload23 = ashr i64 %pat1, 8, !dbg !371
+  br label %match.end, !dbg !371
 
-match.arm17:                                      ; preds = %match.next
-  %subj.ptr224 = inttoptr i64 %v.i64 to ptr, !dbg !367
-  %pay.ptr25 = getelementptr inbounds nuw %HirPattern, ptr %subj.ptr224, i32 0, i32 1, !dbg !367
-  %payload26 = load i64, ptr %pay.ptr25, align 8, !dbg !367
-  br label %match.end, !dbg !367
+match.next22:                                     ; preds = %match.next18
+  %match.cmp25 = icmp eq i64 %tag, 1, !dbg !371
+  br i1 %match.cmp25, label %match.arm24, label %match.end, !dbg !371
 
-match.next23:                                     ; preds = %match.next
-  %ctor.ptr28 = call ptr @HirPattern.Literal(), !dbg !367
-  %ctag.ptr29 = getelementptr inbounds nuw %HirPattern, ptr %ctor.ptr28, i32 0, i32 0, !dbg !367
-  %ctag.i830 = load i8, ptr %ctag.ptr29, align 1, !dbg !367
-  %ctag31 = zext i8 %ctag.i830 to i64, !dbg !367
-  %match.cmp32 = icmp eq i64 %tag, %ctag31, !dbg !367
-  br i1 %match.cmp32, label %match.arm27, label %match.next33, !dbg !367
+match.arm24:                                      ; preds = %match.next22
+  %payload26 = ashr i64 %pat1, 8, !dbg !371
+  %s.ptr27 = inttoptr i64 %payload26 to ptr, !dbg !373
+  %field28 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr27, i32 0, i32 3, !dbg !373
+  %inner = load i64, ptr %field28, align 8, !dbg !373
+  %call29 = call i64 @List.len(i64 %inner), !dbg !373
+  %i = alloca i64, align 8, !dbg !373
+  store i64 0, ptr %i, align 8, !dbg !373
+  br label %for.cond, !dbg !373
 
-match.arm27:                                      ; preds = %match.next23
-  %subj.ptr234 = inttoptr i64 %v.i64 to ptr, !dbg !367
-  %pay.ptr35 = getelementptr inbounds nuw %HirPattern, ptr %subj.ptr234, i32 0, i32 1, !dbg !367
-  %payload36 = load i64, ptr %pay.ptr35, align 8, !dbg !367
-  br label %match.end, !dbg !367
-
-match.next33:                                     ; preds = %match.next23
-  %ctor.ptr38 = call ptr @HirPattern.Variant(), !dbg !367
-  %ctag.ptr39 = getelementptr inbounds nuw %HirPattern, ptr %ctor.ptr38, i32 0, i32 0, !dbg !367
-  %ctag.i840 = load i8, ptr %ctag.ptr39, align 1, !dbg !367
-  %ctag41 = zext i8 %ctag.i840 to i64, !dbg !367
-  %match.cmp42 = icmp eq i64 %tag, %ctag41, !dbg !367
-  br i1 %match.cmp42, label %match.arm37, label %match.end, !dbg !367
-
-match.arm37:                                      ; preds = %match.next33
-  %subj.ptr243 = inttoptr i64 %v.i64 to ptr, !dbg !367
-  %pay.ptr44 = getelementptr inbounds nuw %HirPattern, ptr %subj.ptr243, i32 0, i32 1, !dbg !367
-  %payload45 = load i64, ptr %pay.ptr44, align 8, !dbg !367
-  %xm.ptr46 = inttoptr i64 %payload45 to ptr, !dbg !369
-  %fget47 = call i64 @VariantHirPattern.__field_get_inner(ptr %xm.ptr46), !dbg !369
-  %call48 = call i64 @List.len(i64 %fget47), !dbg !369
-  %i = alloca i64, align 8, !dbg !369
-  store i64 0, ptr %i, align 8, !dbg !369
-  br label %for.cond, !dbg !369
-
-for.cond:                                         ; preds = %for.inc, %match.arm37
-  %i49 = load i64, ptr %i, align 8, !dbg !369
-  %cmp = icmp slt i64 %i49, %call48, !dbg !369
-  br i1 %cmp, label %for.body, label %for.end, !dbg !369
+for.cond:                                         ; preds = %for.inc, %match.arm24
+  %i30 = load i64, ptr %i, align 8, !dbg !373
+  %cmp = icmp slt i64 %i30, %call29, !dbg !373
+  br i1 %cmp, label %for.body, label %for.end, !dbg !373
 
 for.body:                                         ; preds = %for.cond
-  %xm.ptr50 = inttoptr i64 %payload45 to ptr, !dbg !301
-  %fget51 = call i64 @VariantHirPattern.__field_get_inner(ptr %xm.ptr50), !dbg !301
-  %i52 = load i64, ptr %i, align 8, !dbg !301
-  %idx = call i64 @List.__index(i64 %fget51, i64 %i52), !dbg !301
-  %inner = alloca i64, align 8, !dbg !301
-  store i64 %idx, ptr %inner, align 8, !dbg !301
-    #dbg_declare(ptr %inner, !306, !DIExpression(), !370)
-  %self53 = load i64, ptr %self, align 8, !dbg !301
-  %subject54 = load ptr, ptr %subject, align 8, !dbg !301
-  %v.i6455 = ptrtoint ptr %subject54 to i64, !dbg !301
-  %subject_type56 = load ptr, ptr %subject_type, align 8, !dbg !301
-  %v.i6457 = ptrtoint ptr %subject_type56 to i64, !dbg !301
-  %a.ptr = inttoptr i64 %self53 to ptr, !dbg !301
-  %a.ptr58 = inttoptr i64 %v.i6455 to ptr, !dbg !301
-  %a.ptr59 = inttoptr i64 %idx to ptr, !dbg !301
-  %a.ptr60 = inttoptr i64 %v.i6457 to ptr, !dbg !301
-  call void @MirBuilder.bind_pattern(ptr %a.ptr, ptr %a.ptr58, ptr %a.ptr59, ptr %a.ptr60), !dbg !301
-  br label %for.inc, !dbg !301
+  %s.ptr31 = inttoptr i64 %payload26 to ptr, !dbg !305
+  %field32 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr31, i32 0, i32 3, !dbg !305
+  %inner33 = load i64, ptr %field32, align 8, !dbg !305
+  %i34 = load i64, ptr %i, align 8, !dbg !305, !tbaa !9
+  %idx = call i64 @List.__index(i64 %inner33, i64 %i34), !dbg !305
+  %inner35 = alloca i64, align 8, !dbg !305
+  store i64 %idx, ptr %inner35, align 8, !dbg !305
+    #dbg_declare(ptr %inner35, !310, !DIExpression(), !374)
+  %self36 = load i64, ptr %self, align 8, !dbg !305, !tbaa !9
+  %subject37 = load i64, ptr %subject, align 8, !dbg !305, !tbaa !9
+  %subject_type38 = load i64, ptr %subject_type, align 8, !dbg !305, !tbaa !9
+  %call39 = call i64 @MirBuilder.bind_pattern(i64 %self36, i64 %subject37, i64 %idx, i64 %subject_type38), !dbg !305
+  br label %for.inc, !dbg !305
 
 for.inc:                                          ; preds = %for.body
-  %i.cur = load i64, ptr %i, align 8, !dbg !301
-  %i.next = add i64 %i.cur, 1, !dbg !301
-  store i64 %i.next, ptr %i, align 8, !dbg !301
-  br label %for.cond, !dbg !301
+  %i.cur = load i64, ptr %i, align 8, !dbg !305
+  %i.next = add i64 %i.cur, 1, !dbg !305
+  store i64 %i.next, ptr %i, align 8, !dbg !305
+  br label %for.cond, !dbg !305
 
 for.end:                                          ; preds = %for.cond
-  br label %match.end, !dbg !301
+  br label %match.end, !dbg !305
 }
-
-declare ptr @HirPattern.Wildcard(i64)
-
-declare ptr @HirPattern.Ident(i64)
-
-declare ptr @HirPattern.Literal(i64)
-
-declare i64 @LiteralHirPattern.__field_get_expr(i64)
-
-declare i64 @TokenKind.Eq()
-
-declare ptr @HirPattern.Variant(i64)
 
 declare i64 @MirBuilder.new_named_local(i64, i64, i64, i64)
 
-declare i64 @IdentHirPattern.__field_get_name(i64)
-
-declare i64 @MirLocalKind.Variable()
-
 declare i64 @MirBuilder.bind(i64, i64, i64)
 
-declare i64 @IdentHirPattern.__field_get_id(i64)
-
-declare i64 @IdentHirPattern.__field_get_pos(i64)
-
-declare i64 @VariantHirPattern.__field_get_inner(i64)
-
-declare i64 @IdentHirExpr.__field_get_name(i64)
-
-declare ptr @__vela_string_concat(ptr, ptr)
+declare i64 @__vela_string_concat(i64, i64)
 
 !llvm.dbg.cu = !{!0}
 
@@ -2651,365 +2081,369 @@ declare ptr @__vela_string_concat(ptr, ptr)
 !6 = !DILocalVariable(name: "c", scope: !2, file: !1, line: 42, type: !7)
 !7 = !DIBasicType(name: "i64", size: 64, encoding: DW_ATE_signed)
 !8 = !DILocation(line: 42, column: 5, scope: !2)
-!9 = !DILocation(line: 42, scope: !2)
-!10 = !DILocation(line: 43, column: 5, scope: !2)
-!11 = distinct !DISubprogram(name: "safe_const_bool", linkageName: "safe_const_bool", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !12)
-!12 = !{!13}
-!13 = !DILocalVariable(name: "c", scope: !11, file: !1, line: 46, type: !7)
-!14 = !DILocation(line: 46, column: 5, scope: !11)
-!15 = !DILocation(line: 46, scope: !11)
-!16 = !DILocation(line: 47, column: 5, scope: !11)
-!17 = distinct !DISubprogram(name: "safe_const_string", linkageName: "safe_const_string", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !18)
-!18 = !{!19}
-!19 = !DILocalVariable(name: "c", scope: !17, file: !1, line: 50, type: !7)
-!20 = !DILocation(line: 50, column: 5, scope: !17)
-!21 = !DILocation(line: 50, scope: !17)
-!22 = !DILocation(line: 51, column: 5, scope: !17)
-!23 = distinct !DISubprogram(name: "safe_const_float", linkageName: "safe_const_float", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !24)
-!24 = !{!25}
-!25 = !DILocalVariable(name: "c", scope: !23, file: !1, line: 54, type: !7)
-!26 = !DILocation(line: 54, column: 5, scope: !23)
-!27 = !DILocation(line: 54, scope: !23)
-!28 = !DILocation(line: 55, column: 5, scope: !23)
-!29 = distinct !DISubprogram(name: "safe_const_unit", linkageName: "safe_const_unit", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !30)
-!30 = !{!31}
-!31 = !DILocalVariable(name: "c", scope: !29, file: !1, line: 58, type: !7)
-!32 = !DILocation(line: 58, column: 5, scope: !29)
-!33 = !DILocation(line: 58, scope: !29)
-!34 = !DILocation(line: 59, column: 5, scope: !29)
-!35 = distinct !DISubprogram(name: "MirBuilder.build_expr", linkageName: "MirBuilder.build_expr", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!36 = !DILocation(line: 89, column: 17, scope: !35)
-!37 = !DILocation(line: 71, column: 17, scope: !35)
-!38 = !DILocation(line: 73, column: 38, scope: !35)
-!39 = !DILocation(line: 74, column: 39, scope: !35)
-!40 = !DILocation(line: 75, column: 37, scope: !35)
-!41 = !DILocation(line: 76, column: 35, scope: !35)
-!42 = !DILocation(line: 77, column: 36, scope: !35)
-!43 = !DILocation(line: 78, column: 35, scope: !35)
-!44 = !DILocation(line: 79, column: 34, scope: !35)
-!45 = !DILocation(line: 80, column: 41, scope: !35)
-!46 = !DILocation(line: 81, column: 35, scope: !35)
-!47 = !DILocation(line: 82, column: 39, scope: !35)
-!48 = !DILocation(line: 83, column: 38, scope: !35)
-!49 = !DILocation(line: 84, column: 32, scope: !35)
-!50 = !DILocation(line: 85, column: 35, scope: !35)
-!51 = !DILocation(line: 86, column: 35, scope: !35)
-!52 = distinct !DISubprogram(name: "MirBuilder.build_int_lit", linkageName: "MirBuilder.build_int_lit", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!53 = !DILocation(line: 99, column: 9, scope: !52)
-!54 = distinct !DISubprogram(name: "MirBuilder.build_float_lit", linkageName: "MirBuilder.build_float_lit", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !55)
-!55 = !{!56}
-!56 = !DILocalVariable(name: "s", scope: !54, file: !1, line: 104, type: !7)
-!57 = !DILocation(line: 104, column: 9, scope: !54)
-!58 = !DILocation(line: 104, scope: !54)
-!59 = !DILocation(line: 105, column: 9, scope: !54)
-!60 = distinct !DISubprogram(name: "MirBuilder.build_string_lit", linkageName: "MirBuilder.build_string_lit", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!61 = !DILocation(line: 109, column: 9, scope: !60)
-!62 = distinct !DISubprogram(name: "MirBuilder.build_bool_lit", linkageName: "MirBuilder.build_bool_lit", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!63 = !DILocation(line: 113, column: 9, scope: !62)
-!64 = distinct !DISubprogram(name: "MirBuilder.build_ident", linkageName: "MirBuilder.build_ident", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !65)
-!65 = !{!66}
-!66 = !DILocalVariable(name: "lid", scope: !64, file: !1, line: 121, type: !7)
-!67 = !DILocation(line: 121, column: 9, scope: !64)
-!68 = !DILocation(line: 121, scope: !64)
-!69 = !DILocation(line: 122, column: 9, scope: !64)
-!70 = distinct !DISubprogram(name: "MirBuilder.build_binary", linkageName: "MirBuilder.build_binary", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !71)
-!71 = !{!72, !73, !74, !75}
-!72 = !DILocalVariable(name: "left", scope: !70, file: !1, line: 137, type: !7)
-!73 = !DILocalVariable(name: "right", scope: !70, file: !1, line: 138, type: !7)
-!74 = !DILocalVariable(name: "tmp", scope: !70, file: !1, line: 139, type: !7)
-!75 = !DILocalVariable(name: "rval", scope: !70, file: !1, line: 140, type: !7)
-!76 = !DILocation(line: 132, column: 13, scope: !70)
-!77 = !DILocation(line: 135, column: 13, scope: !70)
-!78 = !DILocation(line: 137, column: 9, scope: !70)
-!79 = !DILocation(line: 137, scope: !70)
-!80 = !DILocation(line: 138, column: 9, scope: !70)
-!81 = !DILocation(line: 138, scope: !70)
-!82 = !DILocation(line: 139, column: 9, scope: !70)
-!83 = !DILocation(line: 139, scope: !70)
-!84 = !DILocation(line: 140, column: 9, scope: !70)
-!85 = !DILocation(line: 140, scope: !70)
-!86 = !DILocation(line: 147, column: 9, scope: !70)
-!87 = distinct !DISubprogram(name: "MirBuilder.build_unary", linkageName: "MirBuilder.build_unary", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !88)
-!88 = !{!89, !90, !91}
-!89 = !DILocalVariable(name: "operand", scope: !87, file: !1, line: 195, type: !7)
-!90 = !DILocalVariable(name: "tmp", scope: !87, file: !1, line: 196, type: !7)
-!91 = !DILocalVariable(name: "rval", scope: !87, file: !1, line: 197, type: !7)
-!92 = !DILocation(line: 191, column: 9, scope: !93)
-!93 = distinct !DISubprogram(name: "MirBuilder.build_short_circuit_or", linkageName: "MirBuilder.build_short_circuit_or", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !94)
-!94 = !{!95, !96, !97, !98, !99, !100}
-!95 = !DILocalVariable(name: "result", scope: !93, file: !1, line: 173, type: !7)
-!96 = !DILocalVariable(name: "left", scope: !93, file: !1, line: 174, type: !7)
-!97 = !DILocalVariable(name: "rhs_bb", scope: !93, file: !1, line: 175, type: !7)
-!98 = !DILocalVariable(name: "merge_bb", scope: !93, file: !1, line: 176, type: !7)
-!99 = !DILocalVariable(name: "true_bb", scope: !93, file: !1, line: 177, type: !7)
-!100 = !DILocalVariable(name: "right", scope: !93, file: !1, line: 186, type: !7)
-!101 = !DILocation(line: 195, column: 9, scope: !87)
-!102 = !DILocation(line: 195, scope: !87)
-!103 = !DILocation(line: 196, column: 9, scope: !87)
-!104 = !DILocation(line: 196, scope: !87)
-!105 = !DILocation(line: 197, column: 9, scope: !87)
-!106 = !DILocation(line: 197, scope: !87)
-!107 = !DILocation(line: 203, column: 9, scope: !87)
-!108 = distinct !DISubprogram(name: "MirBuilder.build_call_expr", linkageName: "MirBuilder.build_call_expr", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !109)
-!109 = !{!110, !111, !112, !113, !114, !115}
-!110 = !DILocalVariable(name: "func_name", scope: !108, file: !1, line: 211, type: !7)
-!111 = !DILocalVariable(name: "args", scope: !108, file: !1, line: 212, type: !7)
-!112 = !DILocalVariable(name: "arg", scope: !108, file: !1, line: 214, type: !7)
-!113 = !DILocalVariable(name: "arg_op", scope: !108, file: !1, line: 215, type: !7)
-!114 = !DILocalVariable(name: "ret_type", scope: !108, file: !1, line: 218, type: !7)
-!115 = !DILocalVariable(name: "tmp", scope: !108, file: !1, line: 226, type: !7)
-!116 = !DILocation(line: 211, column: 9, scope: !108)
-!117 = !DILocation(line: 211, scope: !108)
-!118 = !DILocation(line: 212, column: 9, scope: !108)
-!119 = !DILocation(line: 212, scope: !108)
-!120 = !DILocation(line: 213, column: 9, scope: !108)
-!121 = !DILocation(line: 214, column: 13, scope: !108)
-!122 = !DILocation(line: 214, scope: !108)
-!123 = !DILocation(line: 215, column: 13, scope: !108)
-!124 = !DILocation(line: 215, scope: !108)
-!125 = !DILocation(line: 218, column: 9, scope: !108)
-!126 = !DILocation(line: 218, scope: !108)
-!127 = !DILocation(line: 228, column: 17, scope: !108)
-!128 = !DILocation(line: 223, column: 17, scope: !108)
-!129 = !DILocation(line: 226, column: 17, scope: !108)
-!130 = !DILocation(line: 226, scope: !108)
-!131 = distinct !DISubprogram(name: "MirBuilder.build_field_access", linkageName: "MirBuilder.build_field_access", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !132)
-!132 = !{!133, !134, !135, !136}
-!133 = !DILocalVariable(name: "base", scope: !131, file: !1, line: 238, type: !7)
-!134 = !DILocalVariable(name: "projs", scope: !131, file: !1, line: 243, type: !7)
-!135 = !DILocalVariable(name: "fp", scope: !131, file: !1, line: 244, type: !7)
-!136 = !DILocalVariable(name: "place", scope: !131, file: !1, line: 250, type: !7)
-!137 = !DILocation(line: 238, column: 9, scope: !131)
-!138 = !DILocation(line: 238, scope: !131)
-!139 = !DILocation(line: 243, column: 9, scope: !131)
-!140 = !DILocation(line: 243, scope: !131)
-!141 = !DILocation(line: 244, column: 9, scope: !131)
-!142 = !DILocation(line: 244, scope: !131)
-!143 = !DILocation(line: 250, column: 9, scope: !131)
-!144 = !DILocation(line: 250, scope: !131)
-!145 = !DILocation(line: 251, column: 9, scope: !131)
-!146 = distinct !DISubprogram(name: "MirBuilder.build_index_expr", linkageName: "MirBuilder.build_index_expr", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !147)
-!147 = !{!148, !149, !150, !151, !152, !153, !154}
-!148 = !DILocalVariable(name: "base", scope: !146, file: !1, line: 255, type: !7)
-!149 = !DILocalVariable(name: "index_op", scope: !146, file: !1, line: 256, type: !7)
-!150 = !DILocalVariable(name: "index_local", scope: !146, file: !1, line: 257, type: !7)
-!151 = !DILocalVariable(name: "pos", scope: !146, file: !1, line: 258, type: !7)
-!152 = !DILocalVariable(name: "projs", scope: !146, file: !1, line: 262, type: !7)
-!153 = !DILocalVariable(name: "ip", scope: !146, file: !1, line: 263, type: !7)
-!154 = !DILocalVariable(name: "place", scope: !146, file: !1, line: 268, type: !7)
-!155 = !DILocation(line: 255, column: 9, scope: !146)
-!156 = !DILocation(line: 255, scope: !146)
-!157 = !DILocation(line: 256, column: 9, scope: !146)
-!158 = !DILocation(line: 256, scope: !146)
-!159 = !DILocation(line: 257, column: 9, scope: !146)
-!160 = !DILocation(line: 257, scope: !146)
-!161 = !DILocation(line: 258, column: 9, scope: !146)
-!162 = !DILocation(line: 258, scope: !146)
-!163 = !DILocation(line: 262, column: 9, scope: !146)
-!164 = !DILocation(line: 262, scope: !146)
-!165 = !DILocation(line: 263, column: 9, scope: !146)
-!166 = !DILocation(line: 263, scope: !146)
-!167 = !DILocation(line: 268, column: 9, scope: !146)
-!168 = !DILocation(line: 268, scope: !146)
-!169 = !DILocation(line: 269, column: 9, scope: !146)
-!170 = distinct !DISubprogram(name: "MirBuilder.build_struct_lit", linkageName: "MirBuilder.build_struct_lit", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !171)
-!171 = !{!172, !173, !174, !175, !176}
-!172 = !DILocalVariable(name: "fields", scope: !170, file: !1, line: 277, type: !7)
-!173 = !DILocalVariable(name: "field", scope: !170, file: !1, line: 280, type: !7)
-!174 = !DILocalVariable(name: "val", scope: !170, file: !1, line: 281, type: !7)
-!175 = !DILocalVariable(name: "tmp", scope: !170, file: !1, line: 284, type: !7)
-!176 = !DILocalVariable(name: "rval", scope: !170, file: !1, line: 285, type: !7)
-!177 = !DILocation(line: 277, column: 9, scope: !170)
-!178 = !DILocation(line: 277, scope: !170)
-!179 = !DILocation(line: 278, column: 9, scope: !170)
-!180 = !DILocation(line: 280, column: 13, scope: !170)
-!181 = !DILocation(line: 280, scope: !170)
-!182 = !DILocation(line: 281, column: 13, scope: !170)
-!183 = !DILocation(line: 281, scope: !170)
-!184 = !DILocation(line: 284, column: 9, scope: !170)
-!185 = !DILocation(line: 284, scope: !170)
-!186 = !DILocation(line: 285, column: 9, scope: !170)
-!187 = !DILocation(line: 285, scope: !170)
-!188 = !DILocation(line: 291, column: 9, scope: !170)
-!189 = distinct !DISubprogram(name: "MirBuilder.build_array_lit", linkageName: "MirBuilder.build_array_lit", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !190)
-!190 = !{!191, !192, !193, !194, !195}
-!191 = !DILocalVariable(name: "elems", scope: !189, file: !1, line: 295, type: !7)
-!192 = !DILocalVariable(name: "elem", scope: !189, file: !1, line: 297, type: !7)
-!193 = !DILocalVariable(name: "val", scope: !189, file: !1, line: 298, type: !7)
-!194 = !DILocalVariable(name: "tmp", scope: !189, file: !1, line: 301, type: !7)
-!195 = !DILocalVariable(name: "rval", scope: !189, file: !1, line: 302, type: !7)
-!196 = !DILocation(line: 295, column: 9, scope: !189)
-!197 = !DILocation(line: 295, scope: !189)
-!198 = !DILocation(line: 296, column: 9, scope: !189)
-!199 = !DILocation(line: 297, column: 13, scope: !189)
-!200 = !DILocation(line: 297, scope: !189)
-!201 = !DILocation(line: 298, column: 13, scope: !189)
-!202 = !DILocation(line: 298, scope: !189)
-!203 = !DILocation(line: 301, column: 9, scope: !189)
-!204 = !DILocation(line: 301, scope: !189)
-!205 = !DILocation(line: 302, column: 9, scope: !189)
-!206 = !DILocation(line: 302, scope: !189)
-!207 = !DILocation(line: 308, column: 9, scope: !189)
-!208 = distinct !DISubprogram(name: "MirBuilder.build_if_expr", linkageName: "MirBuilder.build_if_expr", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !209)
-!209 = !{!210, !211, !212, !213, !214, !215, !216, !217, !218, !219, !220, !221}
-!210 = !DILocalVariable(name: "cond_op", scope: !208, file: !1, line: 316, type: !7)
-!211 = !DILocalVariable(name: "then_bb", scope: !208, file: !1, line: 317, type: !7)
-!212 = !DILocalVariable(name: "else_bb", scope: !208, file: !1, line: 318, type: !7)
-!213 = !DILocalVariable(name: "merge_bb", scope: !208, file: !1, line: 319, type: !7)
-!214 = !DILocalVariable(name: "result_type", scope: !208, file: !1, line: 320, type: !7)
-!215 = !DILocalVariable(name: "has_result", scope: !208, file: !1, line: 322, type: !7)
-!216 = !DILocalVariable(name: "result_local", scope: !208, file: !1, line: 323, type: !7)
-!217 = !DILocalVariable(name: "then_blk", scope: !208, file: !1, line: 338, type: !7)
-!218 = !DILocalVariable(name: "then_val", scope: !208, file: !1, line: 342, type: !7)
-!219 = !DILocalVariable(name: "else_val", scope: !208, file: !1, line: 362, type: !7)
-!220 = !DILocalVariable(name: "nested_val", scope: !208, file: !1, line: 371, type: !7)
-!221 = !DILocalVariable(name: "else_val", scope: !208, file: !1, line: 377, type: !7)
-!222 = !DILocation(line: 316, column: 9, scope: !208)
-!223 = !DILocation(line: 316, scope: !208)
-!224 = !DILocation(line: 317, column: 9, scope: !208)
-!225 = !DILocation(line: 317, scope: !208)
-!226 = !DILocation(line: 318, column: 9, scope: !208)
-!227 = !DILocation(line: 318, scope: !208)
-!228 = !DILocation(line: 319, column: 9, scope: !208)
-!229 = !DILocation(line: 319, scope: !208)
-!230 = !DILocation(line: 320, column: 9, scope: !208)
-!231 = !DILocation(line: 320, scope: !208)
-!232 = !DILocation(line: 322, column: 9, scope: !208)
-!233 = !DILocation(line: 322, scope: !208)
-!234 = !DILocation(line: 323, column: 9, scope: !208)
-!235 = !DILocation(line: 323, scope: !208)
-!236 = !DILocation(line: 328, column: 30, scope: !208)
-!237 = !DILocation(line: 338, column: 9, scope: !208)
-!238 = !DILocation(line: 338, scope: !208)
-!239 = !DILocation(line: 327, column: 28, scope: !208)
-!240 = !DILocation(line: 342, column: 21, scope: !208)
-!241 = !DILocation(line: 342, scope: !208)
-!242 = !DILocation(line: 377, column: 25, scope: !208)
-!243 = !DILocation(line: 362, column: 37, scope: !208)
-!244 = !DILocation(line: 362, scope: !208)
-!245 = !DILocation(line: 371, column: 25, scope: !208)
-!246 = !DILocation(line: 371, scope: !208)
-!247 = !DILocation(line: 377, scope: !208)
-!248 = !DILocation(line: 392, column: 13, scope: !208)
-!249 = !DILocation(line: 394, column: 9, scope: !208)
-!250 = distinct !DISubprogram(name: "MirBuilder.build_match_expr", linkageName: "MirBuilder.build_match_expr", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !251)
-!251 = !{!252, !253, !254, !255, !256, !257, !258, !259, !260, !261, !262, !263, !264, !265}
-!252 = !DILocalVariable(name: "subject_op", scope: !250, file: !1, line: 402, type: !7)
-!253 = !DILocalVariable(name: "merge_bb", scope: !250, file: !1, line: 403, type: !7)
-!254 = !DILocalVariable(name: "result_type", scope: !250, file: !1, line: 404, type: !7)
-!255 = !DILocalVariable(name: "has_result", scope: !250, file: !1, line: 405, type: !7)
-!256 = !DILocalVariable(name: "result_local", scope: !250, file: !1, line: 406, type: !7)
-!257 = !DILocalVariable(name: "num_arms", scope: !250, file: !1, line: 415, type: !7)
-!258 = !DILocalVariable(name: "arm", scope: !250, file: !1, line: 418, type: !7)
-!259 = !DILocalVariable(name: "arm_pat", scope: !250, file: !1, line: 419, type: !7)
-!260 = !DILocalVariable(name: "arm_pos", scope: !250, file: !1, line: 420, type: !7)
-!261 = !DILocalVariable(name: "arm_body", scope: !250, file: !1, line: 421, type: !7)
-!262 = !DILocalVariable(name: "body_bb", scope: !250, file: !1, line: 422, type: !7)
-!263 = !DILocalVariable(name: "next_bb", scope: !250, file: !1, line: 423, type: !7)
-!264 = !DILocalVariable(name: "matches", scope: !250, file: !1, line: 428, type: !7)
-!265 = !DILocalVariable(name: "arm_val", scope: !250, file: !1, line: 434, type: !7)
-!266 = !DILocation(line: 402, column: 9, scope: !250)
-!267 = !DILocation(line: 402, scope: !250)
-!268 = !DILocation(line: 403, column: 9, scope: !250)
-!269 = !DILocation(line: 403, scope: !250)
-!270 = !DILocation(line: 404, column: 9, scope: !250)
-!271 = !DILocation(line: 404, scope: !250)
-!272 = !DILocation(line: 405, column: 9, scope: !250)
-!273 = !DILocation(line: 405, scope: !250)
-!274 = !DILocation(line: 406, column: 9, scope: !250)
-!275 = !DILocation(line: 406, scope: !250)
-!276 = !DILocation(line: 411, column: 30, scope: !250)
-!277 = !DILocation(line: 415, column: 9, scope: !250)
-!278 = !DILocation(line: 415, scope: !250)
-!279 = !DILocation(line: 416, column: 9, scope: !250)
-!280 = !DILocation(line: 410, column: 28, scope: !250)
-!281 = !DILocation(line: 418, column: 13, scope: !250)
-!282 = !DILocation(line: 418, scope: !250)
-!283 = !DILocation(line: 419, column: 13, scope: !250)
-!284 = !DILocation(line: 419, scope: !250)
-!285 = !DILocation(line: 420, column: 13, scope: !250)
-!286 = !DILocation(line: 420, scope: !250)
-!287 = !DILocation(line: 421, column: 13, scope: !250)
-!288 = !DILocation(line: 421, scope: !250)
-!289 = !DILocation(line: 422, column: 13, scope: !250)
-!290 = !DILocation(line: 422, scope: !250)
-!291 = !DILocation(line: 423, column: 13, scope: !250)
-!292 = !DILocation(line: 423, scope: !250)
-!293 = !DILocation(line: 434, column: 13, scope: !250)
-!294 = !DILocation(line: 425, column: 25, scope: !250)
-!295 = !DILocation(line: 428, column: 13, scope: !250)
-!296 = !DILocation(line: 428, scope: !250)
-!297 = !DILocation(line: 434, scope: !250)
-!298 = !DILocation(line: 449, column: 13, scope: !250)
-!299 = !DILocation(line: 451, column: 9, scope: !250)
-!300 = distinct !DISubprogram(name: "MirBuilder.build_block_expr", linkageName: "MirBuilder.build_block_expr", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!301 = !DILocation(line: 498, column: 21, scope: !302)
-!302 = distinct !DISubprogram(name: "MirBuilder.bind_pattern", linkageName: "MirBuilder.bind_pattern", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !303)
-!303 = !{!304, !305, !306}
-!304 = !DILocalVariable(name: "lid", scope: !302, file: !1, line: 488, type: !7)
-!305 = !DILocalVariable(name: "pos", scope: !302, file: !1, line: 490, type: !7)
-!306 = !DILocalVariable(name: "inner", scope: !302, file: !1, line: 498, type: !7)
-!307 = !DILocation(line: 516, column: 17, scope: !300)
-!308 = !DILocation(line: 513, column: 17, scope: !300)
-!309 = distinct !DISubprogram(name: "MirBuilder.build_short_circuit_and", linkageName: "MirBuilder.build_short_circuit_and", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !310)
-!310 = !{!311, !312, !313, !314, !315, !316}
-!311 = !DILocalVariable(name: "result", scope: !309, file: !1, line: 151, type: !7)
-!312 = !DILocalVariable(name: "left", scope: !309, file: !1, line: 152, type: !7)
-!313 = !DILocalVariable(name: "rhs_bb", scope: !309, file: !1, line: 153, type: !7)
-!314 = !DILocalVariable(name: "merge_bb", scope: !309, file: !1, line: 154, type: !7)
-!315 = !DILocalVariable(name: "false_bb", scope: !309, file: !1, line: 156, type: !7)
-!316 = !DILocalVariable(name: "right", scope: !309, file: !1, line: 164, type: !7)
-!317 = !DILocation(line: 151, column: 9, scope: !309)
-!318 = !DILocation(line: 151, scope: !309)
-!319 = !DILocation(line: 152, column: 9, scope: !309)
-!320 = !DILocation(line: 152, scope: !309)
-!321 = !DILocation(line: 153, column: 9, scope: !309)
-!322 = !DILocation(line: 153, scope: !309)
-!323 = !DILocation(line: 154, column: 9, scope: !309)
-!324 = !DILocation(line: 154, scope: !309)
-!325 = !DILocation(line: 156, column: 9, scope: !309)
-!326 = !DILocation(line: 156, scope: !309)
-!327 = !DILocation(line: 164, column: 9, scope: !309)
-!328 = !DILocation(line: 164, scope: !309)
-!329 = !DILocation(line: 169, column: 9, scope: !309)
-!330 = !DILocation(line: 173, column: 9, scope: !93)
-!331 = !DILocation(line: 173, scope: !93)
-!332 = !DILocation(line: 174, column: 9, scope: !93)
-!333 = !DILocation(line: 174, scope: !93)
-!334 = !DILocation(line: 175, column: 9, scope: !93)
-!335 = !DILocation(line: 175, scope: !93)
-!336 = !DILocation(line: 176, column: 9, scope: !93)
-!337 = !DILocation(line: 176, scope: !93)
-!338 = !DILocation(line: 177, column: 9, scope: !93)
-!339 = !DILocation(line: 177, scope: !93)
-!340 = !DILocation(line: 186, column: 9, scope: !93)
-!341 = !DILocation(line: 186, scope: !93)
-!342 = distinct !DISubprogram(name: "extract_func_name", linkageName: "extract_func_name", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !343)
-!343 = !{!344}
-!344 = !DILocalVariable(name: "base", scope: !342, file: !1, line: 532, type: !7)
-!345 = !DILocation(line: 536, column: 13, scope: !342)
-!346 = !DILocation(line: 529, column: 13, scope: !342)
-!347 = !DILocation(line: 532, column: 13, scope: !342)
-!348 = !DILocation(line: 532, scope: !342)
-!349 = !DILocation(line: 533, column: 13, scope: !342)
-!350 = distinct !DISubprogram(name: "MirBuilder.build_pattern_test", linkageName: "MirBuilder.build_pattern_test", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !351)
-!351 = !{!352, !353, !354}
-!352 = !DILocalVariable(name: "lit_op", scope: !350, file: !1, line: 465, type: !7)
-!353 = !DILocalVariable(name: "tmp", scope: !350, file: !1, line: 466, type: !7)
-!354 = !DILocalVariable(name: "rval", scope: !350, file: !1, line: 467, type: !7)
-!355 = !DILocation(line: 478, column: 17, scope: !350)
-!356 = !DILocation(line: 458, column: 17, scope: !350)
-!357 = !DILocation(line: 462, column: 17, scope: !350)
-!358 = !DILocation(line: 465, column: 17, scope: !350)
-!359 = !DILocation(line: 465, scope: !350)
-!360 = !DILocation(line: 466, column: 17, scope: !350)
-!361 = !DILocation(line: 466, scope: !350)
-!362 = !DILocation(line: 467, column: 17, scope: !350)
-!363 = !DILocation(line: 467, scope: !350)
-!364 = !DILocation(line: 474, column: 17, scope: !350)
-!365 = !DILocation(line: 488, column: 17, scope: !302)
-!366 = !DILocation(line: 488, scope: !302)
-!367 = !DILocation(line: 490, column: 17, scope: !302)
-!368 = !DILocation(line: 490, scope: !302)
-!369 = !DILocation(line: 497, column: 17, scope: !302)
-!370 = !DILocation(line: 498, scope: !302)
+!9 = !{!10, !10, i64 0}
+!10 = !{!"vela_i64", !11, i64 0}
+!11 = !{!"omnipotent_char", !12, i64 0}
+!12 = !{!"Vela TBAA"}
+!13 = !DILocation(line: 42, scope: !2)
+!14 = !DILocation(line: 43, column: 5, scope: !2)
+!15 = distinct !DISubprogram(name: "safe_const_bool", linkageName: "safe_const_bool", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !16)
+!16 = !{!17}
+!17 = !DILocalVariable(name: "c", scope: !15, file: !1, line: 46, type: !7)
+!18 = !DILocation(line: 46, column: 5, scope: !15)
+!19 = !DILocation(line: 46, scope: !15)
+!20 = !DILocation(line: 47, column: 5, scope: !15)
+!21 = distinct !DISubprogram(name: "safe_const_string", linkageName: "safe_const_string", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !22)
+!22 = !{!23}
+!23 = !DILocalVariable(name: "c", scope: !21, file: !1, line: 50, type: !7)
+!24 = !DILocation(line: 50, column: 5, scope: !21)
+!25 = !DILocation(line: 50, scope: !21)
+!26 = !DILocation(line: 51, column: 5, scope: !21)
+!27 = distinct !DISubprogram(name: "safe_const_float", linkageName: "safe_const_float", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !28)
+!28 = !{!29}
+!29 = !DILocalVariable(name: "c", scope: !27, file: !1, line: 54, type: !7)
+!30 = !DILocation(line: 54, column: 5, scope: !27)
+!31 = !DILocation(line: 54, scope: !27)
+!32 = !DILocation(line: 55, column: 5, scope: !27)
+!33 = distinct !DISubprogram(name: "safe_const_unit", linkageName: "safe_const_unit", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !34)
+!34 = !{!35}
+!35 = !DILocalVariable(name: "c", scope: !33, file: !1, line: 58, type: !7)
+!36 = !DILocation(line: 58, column: 5, scope: !33)
+!37 = !DILocation(line: 58, scope: !33)
+!38 = !DILocation(line: 59, column: 5, scope: !33)
+!39 = distinct !DISubprogram(name: "MirBuilder.build_expr", linkageName: "MirBuilder.build_expr", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!40 = !DILocation(line: 89, column: 17, scope: !39)
+!41 = !DILocation(line: 71, column: 17, scope: !39)
+!42 = !DILocation(line: 73, column: 38, scope: !39)
+!43 = !DILocation(line: 74, column: 39, scope: !39)
+!44 = !DILocation(line: 75, column: 37, scope: !39)
+!45 = !DILocation(line: 76, column: 35, scope: !39)
+!46 = !DILocation(line: 77, column: 36, scope: !39)
+!47 = !DILocation(line: 78, column: 35, scope: !39)
+!48 = !DILocation(line: 79, column: 34, scope: !39)
+!49 = !DILocation(line: 80, column: 41, scope: !39)
+!50 = !DILocation(line: 81, column: 35, scope: !39)
+!51 = !DILocation(line: 82, column: 39, scope: !39)
+!52 = !DILocation(line: 83, column: 38, scope: !39)
+!53 = !DILocation(line: 84, column: 32, scope: !39)
+!54 = !DILocation(line: 85, column: 35, scope: !39)
+!55 = !DILocation(line: 86, column: 35, scope: !39)
+!56 = distinct !DISubprogram(name: "MirBuilder.build_int_lit", linkageName: "MirBuilder.build_int_lit", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!57 = !DILocation(line: 99, column: 9, scope: !56)
+!58 = distinct !DISubprogram(name: "MirBuilder.build_float_lit", linkageName: "MirBuilder.build_float_lit", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !59)
+!59 = !{!60}
+!60 = !DILocalVariable(name: "s", scope: !58, file: !1, line: 104, type: !7)
+!61 = !DILocation(line: 104, column: 9, scope: !58)
+!62 = !DILocation(line: 104, scope: !58)
+!63 = !DILocation(line: 105, column: 9, scope: !58)
+!64 = distinct !DISubprogram(name: "MirBuilder.build_string_lit", linkageName: "MirBuilder.build_string_lit", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!65 = !DILocation(line: 109, column: 9, scope: !64)
+!66 = distinct !DISubprogram(name: "MirBuilder.build_bool_lit", linkageName: "MirBuilder.build_bool_lit", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!67 = !DILocation(line: 113, column: 9, scope: !66)
+!68 = distinct !DISubprogram(name: "MirBuilder.build_ident", linkageName: "MirBuilder.build_ident", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !69)
+!69 = !{!70}
+!70 = !DILocalVariable(name: "lid", scope: !68, file: !1, line: 121, type: !7)
+!71 = !DILocation(line: 121, column: 9, scope: !68)
+!72 = !DILocation(line: 121, scope: !68)
+!73 = !DILocation(line: 122, column: 9, scope: !68)
+!74 = distinct !DISubprogram(name: "MirBuilder.build_binary", linkageName: "MirBuilder.build_binary", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !75)
+!75 = !{!76, !77, !78, !79}
+!76 = !DILocalVariable(name: "left", scope: !74, file: !1, line: 137, type: !7)
+!77 = !DILocalVariable(name: "right", scope: !74, file: !1, line: 138, type: !7)
+!78 = !DILocalVariable(name: "tmp", scope: !74, file: !1, line: 139, type: !7)
+!79 = !DILocalVariable(name: "rval", scope: !74, file: !1, line: 140, type: !7)
+!80 = !DILocation(line: 132, column: 13, scope: !74)
+!81 = !DILocation(line: 135, column: 13, scope: !74)
+!82 = !DILocation(line: 137, column: 9, scope: !74)
+!83 = !DILocation(line: 137, scope: !74)
+!84 = !DILocation(line: 138, column: 9, scope: !74)
+!85 = !DILocation(line: 138, scope: !74)
+!86 = !DILocation(line: 139, column: 9, scope: !74)
+!87 = !DILocation(line: 139, scope: !74)
+!88 = !DILocation(line: 140, column: 9, scope: !74)
+!89 = !DILocation(line: 140, scope: !74)
+!90 = !DILocation(line: 147, column: 9, scope: !74)
+!91 = distinct !DISubprogram(name: "MirBuilder.build_unary", linkageName: "MirBuilder.build_unary", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !92)
+!92 = !{!93, !94, !95}
+!93 = !DILocalVariable(name: "operand", scope: !91, file: !1, line: 195, type: !7)
+!94 = !DILocalVariable(name: "tmp", scope: !91, file: !1, line: 196, type: !7)
+!95 = !DILocalVariable(name: "rval", scope: !91, file: !1, line: 197, type: !7)
+!96 = !DILocation(line: 191, column: 9, scope: !97)
+!97 = distinct !DISubprogram(name: "MirBuilder.build_short_circuit_or", linkageName: "MirBuilder.build_short_circuit_or", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !98)
+!98 = !{!99, !100, !101, !102, !103, !104}
+!99 = !DILocalVariable(name: "result", scope: !97, file: !1, line: 173, type: !7)
+!100 = !DILocalVariable(name: "left", scope: !97, file: !1, line: 174, type: !7)
+!101 = !DILocalVariable(name: "rhs_bb", scope: !97, file: !1, line: 175, type: !7)
+!102 = !DILocalVariable(name: "merge_bb", scope: !97, file: !1, line: 176, type: !7)
+!103 = !DILocalVariable(name: "true_bb", scope: !97, file: !1, line: 177, type: !7)
+!104 = !DILocalVariable(name: "right", scope: !97, file: !1, line: 186, type: !7)
+!105 = !DILocation(line: 195, column: 9, scope: !91)
+!106 = !DILocation(line: 195, scope: !91)
+!107 = !DILocation(line: 196, column: 9, scope: !91)
+!108 = !DILocation(line: 196, scope: !91)
+!109 = !DILocation(line: 197, column: 9, scope: !91)
+!110 = !DILocation(line: 197, scope: !91)
+!111 = !DILocation(line: 203, column: 9, scope: !91)
+!112 = distinct !DISubprogram(name: "MirBuilder.build_call_expr", linkageName: "MirBuilder.build_call_expr", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !113)
+!113 = !{!114, !115, !116, !117, !118, !119}
+!114 = !DILocalVariable(name: "func_name", scope: !112, file: !1, line: 211, type: !7)
+!115 = !DILocalVariable(name: "args", scope: !112, file: !1, line: 212, type: !7)
+!116 = !DILocalVariable(name: "arg", scope: !112, file: !1, line: 214, type: !7)
+!117 = !DILocalVariable(name: "arg_op", scope: !112, file: !1, line: 215, type: !7)
+!118 = !DILocalVariable(name: "ret_type", scope: !112, file: !1, line: 218, type: !7)
+!119 = !DILocalVariable(name: "tmp", scope: !112, file: !1, line: 226, type: !7)
+!120 = !DILocation(line: 211, column: 9, scope: !112)
+!121 = !DILocation(line: 211, scope: !112)
+!122 = !DILocation(line: 212, column: 9, scope: !112)
+!123 = !DILocation(line: 212, scope: !112)
+!124 = !DILocation(line: 213, column: 9, scope: !112)
+!125 = !DILocation(line: 214, column: 13, scope: !112)
+!126 = !DILocation(line: 214, scope: !112)
+!127 = !DILocation(line: 215, column: 13, scope: !112)
+!128 = !DILocation(line: 215, scope: !112)
+!129 = !DILocation(line: 218, column: 9, scope: !112)
+!130 = !DILocation(line: 218, scope: !112)
+!131 = !DILocation(line: 228, column: 17, scope: !112)
+!132 = !DILocation(line: 223, column: 17, scope: !112)
+!133 = !DILocation(line: 226, column: 17, scope: !112)
+!134 = !DILocation(line: 226, scope: !112)
+!135 = distinct !DISubprogram(name: "MirBuilder.build_field_access", linkageName: "MirBuilder.build_field_access", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !136)
+!136 = !{!137, !138, !139, !140}
+!137 = !DILocalVariable(name: "base", scope: !135, file: !1, line: 238, type: !7)
+!138 = !DILocalVariable(name: "projs", scope: !135, file: !1, line: 243, type: !7)
+!139 = !DILocalVariable(name: "fp", scope: !135, file: !1, line: 244, type: !7)
+!140 = !DILocalVariable(name: "place", scope: !135, file: !1, line: 250, type: !7)
+!141 = !DILocation(line: 238, column: 9, scope: !135)
+!142 = !DILocation(line: 238, scope: !135)
+!143 = !DILocation(line: 243, column: 9, scope: !135)
+!144 = !DILocation(line: 243, scope: !135)
+!145 = !DILocation(line: 244, column: 9, scope: !135)
+!146 = !DILocation(line: 244, scope: !135)
+!147 = !DILocation(line: 250, column: 9, scope: !135)
+!148 = !DILocation(line: 250, scope: !135)
+!149 = !DILocation(line: 251, column: 9, scope: !135)
+!150 = distinct !DISubprogram(name: "MirBuilder.build_index_expr", linkageName: "MirBuilder.build_index_expr", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !151)
+!151 = !{!152, !153, !154, !155, !156, !157, !158}
+!152 = !DILocalVariable(name: "base", scope: !150, file: !1, line: 255, type: !7)
+!153 = !DILocalVariable(name: "index_op", scope: !150, file: !1, line: 256, type: !7)
+!154 = !DILocalVariable(name: "index_local", scope: !150, file: !1, line: 257, type: !7)
+!155 = !DILocalVariable(name: "pos", scope: !150, file: !1, line: 258, type: !7)
+!156 = !DILocalVariable(name: "projs", scope: !150, file: !1, line: 262, type: !7)
+!157 = !DILocalVariable(name: "ip", scope: !150, file: !1, line: 263, type: !7)
+!158 = !DILocalVariable(name: "place", scope: !150, file: !1, line: 268, type: !7)
+!159 = !DILocation(line: 255, column: 9, scope: !150)
+!160 = !DILocation(line: 255, scope: !150)
+!161 = !DILocation(line: 256, column: 9, scope: !150)
+!162 = !DILocation(line: 256, scope: !150)
+!163 = !DILocation(line: 257, column: 9, scope: !150)
+!164 = !DILocation(line: 257, scope: !150)
+!165 = !DILocation(line: 258, column: 9, scope: !150)
+!166 = !DILocation(line: 258, scope: !150)
+!167 = !DILocation(line: 262, column: 9, scope: !150)
+!168 = !DILocation(line: 262, scope: !150)
+!169 = !DILocation(line: 263, column: 9, scope: !150)
+!170 = !DILocation(line: 263, scope: !150)
+!171 = !DILocation(line: 268, column: 9, scope: !150)
+!172 = !DILocation(line: 268, scope: !150)
+!173 = !DILocation(line: 269, column: 9, scope: !150)
+!174 = distinct !DISubprogram(name: "MirBuilder.build_struct_lit", linkageName: "MirBuilder.build_struct_lit", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !175)
+!175 = !{!176, !177, !178, !179, !180}
+!176 = !DILocalVariable(name: "fields", scope: !174, file: !1, line: 277, type: !7)
+!177 = !DILocalVariable(name: "field", scope: !174, file: !1, line: 280, type: !7)
+!178 = !DILocalVariable(name: "val", scope: !174, file: !1, line: 281, type: !7)
+!179 = !DILocalVariable(name: "tmp", scope: !174, file: !1, line: 284, type: !7)
+!180 = !DILocalVariable(name: "rval", scope: !174, file: !1, line: 285, type: !7)
+!181 = !DILocation(line: 277, column: 9, scope: !174)
+!182 = !DILocation(line: 277, scope: !174)
+!183 = !DILocation(line: 278, column: 9, scope: !174)
+!184 = !DILocation(line: 280, column: 13, scope: !174)
+!185 = !DILocation(line: 280, scope: !174)
+!186 = !DILocation(line: 281, column: 13, scope: !174)
+!187 = !DILocation(line: 281, scope: !174)
+!188 = !DILocation(line: 284, column: 9, scope: !174)
+!189 = !DILocation(line: 284, scope: !174)
+!190 = !DILocation(line: 285, column: 9, scope: !174)
+!191 = !DILocation(line: 285, scope: !174)
+!192 = !DILocation(line: 291, column: 9, scope: !174)
+!193 = distinct !DISubprogram(name: "MirBuilder.build_array_lit", linkageName: "MirBuilder.build_array_lit", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !194)
+!194 = !{!195, !196, !197, !198, !199}
+!195 = !DILocalVariable(name: "elems", scope: !193, file: !1, line: 295, type: !7)
+!196 = !DILocalVariable(name: "elem", scope: !193, file: !1, line: 297, type: !7)
+!197 = !DILocalVariable(name: "val", scope: !193, file: !1, line: 298, type: !7)
+!198 = !DILocalVariable(name: "tmp", scope: !193, file: !1, line: 301, type: !7)
+!199 = !DILocalVariable(name: "rval", scope: !193, file: !1, line: 302, type: !7)
+!200 = !DILocation(line: 295, column: 9, scope: !193)
+!201 = !DILocation(line: 295, scope: !193)
+!202 = !DILocation(line: 296, column: 9, scope: !193)
+!203 = !DILocation(line: 297, column: 13, scope: !193)
+!204 = !DILocation(line: 297, scope: !193)
+!205 = !DILocation(line: 298, column: 13, scope: !193)
+!206 = !DILocation(line: 298, scope: !193)
+!207 = !DILocation(line: 301, column: 9, scope: !193)
+!208 = !DILocation(line: 301, scope: !193)
+!209 = !DILocation(line: 302, column: 9, scope: !193)
+!210 = !DILocation(line: 302, scope: !193)
+!211 = !DILocation(line: 308, column: 9, scope: !193)
+!212 = distinct !DISubprogram(name: "MirBuilder.build_if_expr", linkageName: "MirBuilder.build_if_expr", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !213)
+!213 = !{!214, !215, !216, !217, !218, !219, !220, !221, !222, !223, !224, !225}
+!214 = !DILocalVariable(name: "cond_op", scope: !212, file: !1, line: 316, type: !7)
+!215 = !DILocalVariable(name: "then_bb", scope: !212, file: !1, line: 317, type: !7)
+!216 = !DILocalVariable(name: "else_bb", scope: !212, file: !1, line: 318, type: !7)
+!217 = !DILocalVariable(name: "merge_bb", scope: !212, file: !1, line: 319, type: !7)
+!218 = !DILocalVariable(name: "result_type", scope: !212, file: !1, line: 320, type: !7)
+!219 = !DILocalVariable(name: "has_result", scope: !212, file: !1, line: 322, type: !7)
+!220 = !DILocalVariable(name: "result_local", scope: !212, file: !1, line: 323, type: !7)
+!221 = !DILocalVariable(name: "then_blk", scope: !212, file: !1, line: 338, type: !7)
+!222 = !DILocalVariable(name: "then_val", scope: !212, file: !1, line: 342, type: !7)
+!223 = !DILocalVariable(name: "else_val", scope: !212, file: !1, line: 362, type: !7)
+!224 = !DILocalVariable(name: "nested_val", scope: !212, file: !1, line: 371, type: !7)
+!225 = !DILocalVariable(name: "else_val", scope: !212, file: !1, line: 377, type: !7)
+!226 = !DILocation(line: 316, column: 9, scope: !212)
+!227 = !DILocation(line: 316, scope: !212)
+!228 = !DILocation(line: 317, column: 9, scope: !212)
+!229 = !DILocation(line: 317, scope: !212)
+!230 = !DILocation(line: 318, column: 9, scope: !212)
+!231 = !DILocation(line: 318, scope: !212)
+!232 = !DILocation(line: 319, column: 9, scope: !212)
+!233 = !DILocation(line: 319, scope: !212)
+!234 = !DILocation(line: 320, column: 9, scope: !212)
+!235 = !DILocation(line: 320, scope: !212)
+!236 = !DILocation(line: 322, column: 9, scope: !212)
+!237 = !DILocation(line: 322, scope: !212)
+!238 = !DILocation(line: 323, column: 9, scope: !212)
+!239 = !DILocation(line: 323, scope: !212)
+!240 = !DILocation(line: 328, column: 30, scope: !212)
+!241 = !DILocation(line: 338, column: 9, scope: !212)
+!242 = !DILocation(line: 338, scope: !212)
+!243 = !DILocation(line: 327, column: 28, scope: !212)
+!244 = !DILocation(line: 342, column: 21, scope: !212)
+!245 = !DILocation(line: 342, scope: !212)
+!246 = !DILocation(line: 377, column: 25, scope: !212)
+!247 = !DILocation(line: 362, column: 37, scope: !212)
+!248 = !DILocation(line: 362, scope: !212)
+!249 = !DILocation(line: 371, column: 25, scope: !212)
+!250 = !DILocation(line: 371, scope: !212)
+!251 = !DILocation(line: 377, scope: !212)
+!252 = !DILocation(line: 392, column: 13, scope: !212)
+!253 = !DILocation(line: 394, column: 9, scope: !212)
+!254 = distinct !DISubprogram(name: "MirBuilder.build_match_expr", linkageName: "MirBuilder.build_match_expr", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !255)
+!255 = !{!256, !257, !258, !259, !260, !261, !262, !263, !264, !265, !266, !267, !268, !269}
+!256 = !DILocalVariable(name: "subject_op", scope: !254, file: !1, line: 402, type: !7)
+!257 = !DILocalVariable(name: "merge_bb", scope: !254, file: !1, line: 403, type: !7)
+!258 = !DILocalVariable(name: "result_type", scope: !254, file: !1, line: 404, type: !7)
+!259 = !DILocalVariable(name: "has_result", scope: !254, file: !1, line: 405, type: !7)
+!260 = !DILocalVariable(name: "result_local", scope: !254, file: !1, line: 406, type: !7)
+!261 = !DILocalVariable(name: "num_arms", scope: !254, file: !1, line: 415, type: !7)
+!262 = !DILocalVariable(name: "arm", scope: !254, file: !1, line: 418, type: !7)
+!263 = !DILocalVariable(name: "arm_pat", scope: !254, file: !1, line: 419, type: !7)
+!264 = !DILocalVariable(name: "arm_pos", scope: !254, file: !1, line: 420, type: !7)
+!265 = !DILocalVariable(name: "arm_body", scope: !254, file: !1, line: 421, type: !7)
+!266 = !DILocalVariable(name: "body_bb", scope: !254, file: !1, line: 422, type: !7)
+!267 = !DILocalVariable(name: "next_bb", scope: !254, file: !1, line: 423, type: !7)
+!268 = !DILocalVariable(name: "matches", scope: !254, file: !1, line: 428, type: !7)
+!269 = !DILocalVariable(name: "arm_val", scope: !254, file: !1, line: 434, type: !7)
+!270 = !DILocation(line: 402, column: 9, scope: !254)
+!271 = !DILocation(line: 402, scope: !254)
+!272 = !DILocation(line: 403, column: 9, scope: !254)
+!273 = !DILocation(line: 403, scope: !254)
+!274 = !DILocation(line: 404, column: 9, scope: !254)
+!275 = !DILocation(line: 404, scope: !254)
+!276 = !DILocation(line: 405, column: 9, scope: !254)
+!277 = !DILocation(line: 405, scope: !254)
+!278 = !DILocation(line: 406, column: 9, scope: !254)
+!279 = !DILocation(line: 406, scope: !254)
+!280 = !DILocation(line: 411, column: 30, scope: !254)
+!281 = !DILocation(line: 415, column: 9, scope: !254)
+!282 = !DILocation(line: 415, scope: !254)
+!283 = !DILocation(line: 416, column: 9, scope: !254)
+!284 = !DILocation(line: 410, column: 28, scope: !254)
+!285 = !DILocation(line: 418, column: 13, scope: !254)
+!286 = !DILocation(line: 418, scope: !254)
+!287 = !DILocation(line: 419, column: 13, scope: !254)
+!288 = !DILocation(line: 419, scope: !254)
+!289 = !DILocation(line: 420, column: 13, scope: !254)
+!290 = !DILocation(line: 420, scope: !254)
+!291 = !DILocation(line: 421, column: 13, scope: !254)
+!292 = !DILocation(line: 421, scope: !254)
+!293 = !DILocation(line: 422, column: 13, scope: !254)
+!294 = !DILocation(line: 422, scope: !254)
+!295 = !DILocation(line: 423, column: 13, scope: !254)
+!296 = !DILocation(line: 423, scope: !254)
+!297 = !DILocation(line: 434, column: 13, scope: !254)
+!298 = !DILocation(line: 425, column: 25, scope: !254)
+!299 = !DILocation(line: 428, column: 13, scope: !254)
+!300 = !DILocation(line: 428, scope: !254)
+!301 = !DILocation(line: 434, scope: !254)
+!302 = !DILocation(line: 449, column: 13, scope: !254)
+!303 = !DILocation(line: 451, column: 9, scope: !254)
+!304 = distinct !DISubprogram(name: "MirBuilder.build_block_expr", linkageName: "MirBuilder.build_block_expr", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!305 = !DILocation(line: 498, column: 21, scope: !306)
+!306 = distinct !DISubprogram(name: "MirBuilder.bind_pattern", linkageName: "MirBuilder.bind_pattern", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !307)
+!307 = !{!308, !309, !310}
+!308 = !DILocalVariable(name: "lid", scope: !306, file: !1, line: 488, type: !7)
+!309 = !DILocalVariable(name: "pos", scope: !306, file: !1, line: 490, type: !7)
+!310 = !DILocalVariable(name: "inner", scope: !306, file: !1, line: 498, type: !7)
+!311 = !DILocation(line: 516, column: 17, scope: !304)
+!312 = !DILocation(line: 513, column: 17, scope: !304)
+!313 = distinct !DISubprogram(name: "MirBuilder.build_short_circuit_and", linkageName: "MirBuilder.build_short_circuit_and", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !314)
+!314 = !{!315, !316, !317, !318, !319, !320}
+!315 = !DILocalVariable(name: "result", scope: !313, file: !1, line: 151, type: !7)
+!316 = !DILocalVariable(name: "left", scope: !313, file: !1, line: 152, type: !7)
+!317 = !DILocalVariable(name: "rhs_bb", scope: !313, file: !1, line: 153, type: !7)
+!318 = !DILocalVariable(name: "merge_bb", scope: !313, file: !1, line: 154, type: !7)
+!319 = !DILocalVariable(name: "false_bb", scope: !313, file: !1, line: 156, type: !7)
+!320 = !DILocalVariable(name: "right", scope: !313, file: !1, line: 164, type: !7)
+!321 = !DILocation(line: 151, column: 9, scope: !313)
+!322 = !DILocation(line: 151, scope: !313)
+!323 = !DILocation(line: 152, column: 9, scope: !313)
+!324 = !DILocation(line: 152, scope: !313)
+!325 = !DILocation(line: 153, column: 9, scope: !313)
+!326 = !DILocation(line: 153, scope: !313)
+!327 = !DILocation(line: 154, column: 9, scope: !313)
+!328 = !DILocation(line: 154, scope: !313)
+!329 = !DILocation(line: 156, column: 9, scope: !313)
+!330 = !DILocation(line: 156, scope: !313)
+!331 = !DILocation(line: 164, column: 9, scope: !313)
+!332 = !DILocation(line: 164, scope: !313)
+!333 = !DILocation(line: 169, column: 9, scope: !313)
+!334 = !DILocation(line: 173, column: 9, scope: !97)
+!335 = !DILocation(line: 173, scope: !97)
+!336 = !DILocation(line: 174, column: 9, scope: !97)
+!337 = !DILocation(line: 174, scope: !97)
+!338 = !DILocation(line: 175, column: 9, scope: !97)
+!339 = !DILocation(line: 175, scope: !97)
+!340 = !DILocation(line: 176, column: 9, scope: !97)
+!341 = !DILocation(line: 176, scope: !97)
+!342 = !DILocation(line: 177, column: 9, scope: !97)
+!343 = !DILocation(line: 177, scope: !97)
+!344 = !DILocation(line: 186, column: 9, scope: !97)
+!345 = !DILocation(line: 186, scope: !97)
+!346 = distinct !DISubprogram(name: "extract_func_name", linkageName: "extract_func_name", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !347)
+!347 = !{!348}
+!348 = !DILocalVariable(name: "base", scope: !346, file: !1, line: 532, type: !7)
+!349 = !DILocation(line: 536, column: 13, scope: !346)
+!350 = !DILocation(line: 529, column: 13, scope: !346)
+!351 = !DILocation(line: 532, column: 13, scope: !346)
+!352 = !DILocation(line: 532, scope: !346)
+!353 = !DILocation(line: 533, column: 13, scope: !346)
+!354 = distinct !DISubprogram(name: "MirBuilder.build_pattern_test", linkageName: "MirBuilder.build_pattern_test", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !355)
+!355 = !{!356, !357, !358}
+!356 = !DILocalVariable(name: "lit_op", scope: !354, file: !1, line: 465, type: !7)
+!357 = !DILocalVariable(name: "tmp", scope: !354, file: !1, line: 466, type: !7)
+!358 = !DILocalVariable(name: "rval", scope: !354, file: !1, line: 467, type: !7)
+!359 = !DILocation(line: 478, column: 17, scope: !354)
+!360 = !DILocation(line: 458, column: 17, scope: !354)
+!361 = !DILocation(line: 462, column: 17, scope: !354)
+!362 = !DILocation(line: 465, column: 17, scope: !354)
+!363 = !DILocation(line: 465, scope: !354)
+!364 = !DILocation(line: 466, column: 17, scope: !354)
+!365 = !DILocation(line: 466, scope: !354)
+!366 = !DILocation(line: 467, column: 17, scope: !354)
+!367 = !DILocation(line: 467, scope: !354)
+!368 = !DILocation(line: 474, column: 17, scope: !354)
+!369 = !DILocation(line: 488, column: 17, scope: !306)
+!370 = !DILocation(line: 488, scope: !306)
+!371 = !DILocation(line: 490, column: 17, scope: !306)
+!372 = !DILocation(line: 490, scope: !306)
+!373 = !DILocation(line: 497, column: 17, scope: !306)
+!374 = !DILocation(line: 498, scope: !306)

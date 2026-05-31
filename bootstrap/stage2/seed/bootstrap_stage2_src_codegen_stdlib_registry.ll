@@ -205,1079 +205,812 @@ target triple = "arm64-apple-darwin24.6.0"
 @.vstr.199 = internal constant <{ i64, [28 x i8] }> <{ i64 27, [28 x i8] c"json_array_get_container_id\00" }>
 @.vstr.200 = internal constant <{ i64, [11 x i8] }> <{ i64 10, [11 x i8] c"json_parse\00" }>
 
-declare i64 @str_eq(ptr, ptr)
+declare i64 @str_eq(i64, i64)
 
-define internal i1 @__stdlib_str_eq(ptr %0, ptr %1) !dbg !2 {
+define internal i64 @__stdlib_str_eq(i64 %0, i64 %1) !dbg !2 {
 entry:
-  %a = alloca ptr, align 8
-  store ptr %0, ptr %a, align 8
-  %b = alloca ptr, align 8
-  store ptr %1, ptr %b, align 8
-  %a1 = load ptr, ptr %a, align 8, !dbg !5
-  %v.i64 = ptrtoint ptr %a1 to i64, !dbg !5
-  %b2 = load ptr, ptr %b, align 8, !dbg !5
-  %v.i643 = ptrtoint ptr %b2 to i64, !dbg !5
-  %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !5
-  %a.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !5
-  %call = call i64 @str_eq(ptr %a.ptr, ptr %a.ptr4), !dbg !5
+  %a = alloca i64, align 8
+  store i64 %0, ptr %a, align 8
+  %b = alloca i64, align 8
+  store i64 %1, ptr %b, align 8
+  %a1 = load i64, ptr %a, align 8, !dbg !5, !tbaa !6
+  %b2 = load i64, ptr %b, align 8, !dbg !5, !tbaa !6
+  %call = call i64 @str_eq(i64 %a1, i64 %b2), !dbg !5
   %ne = icmp ne i64 %call, 0, !dbg !5
   %ne.i64 = zext i1 %ne to i64, !dbg !5
-  %r.i1 = trunc i64 %ne.i64 to i1, !dbg !5
-  ret i1 %r.i1, !dbg !5
+  ret i64 %ne.i64, !dbg !5
 }
 
-define internal void @stdlib_declare_fn(ptr %0, ptr %1, i64 %2) !dbg !6 {
+define internal i64 @stdlib_declare_fn(i64 %0, i64 %1, i64 %2) !dbg !10 {
 entry:
-  %ctx = alloca ptr, align 8, !dbg !5
-  store ptr %0, ptr %ctx, align 8, !dbg !5
-  %name = alloca ptr, align 8, !dbg !5
-  store ptr %1, ptr %name, align 8, !dbg !5
+  %ctx = alloca i64, align 8, !dbg !5
+  store i64 %0, ptr %ctx, align 8, !dbg !5
+  %name = alloca i64, align 8, !dbg !5
+  store i64 %1, ptr %name, align 8, !dbg !5
   %param_count = alloca i64, align 8, !dbg !5
   store i64 %2, ptr %param_count, align 8, !dbg !5
-  %ctx1 = load i64, ptr %ctx, align 8, !dbg !11
-  %xm.ptr = inttoptr i64 %ctx1 to ptr, !dbg !11
-  %fget = call i64 @CodegenCtx.__field_get_module(ptr %xm.ptr), !dbg !11
-  %name2 = load ptr, ptr %name, align 8, !dbg !11
-  %v.i64 = ptrtoint ptr %name2 to i64, !dbg !11
-  %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !11
-  %call = call i64 @LLVMGetNamedFunction(i64 %fget, ptr %a.ptr), !dbg !11
-  %existing = alloca i64, align 8, !dbg !11
-  store i64 %call, ptr %existing, align 8, !dbg !11
-    #dbg_declare(ptr %existing, !8, !DIExpression(), !12)
-  %ne = icmp ne i64 %call, 0, !dbg !11
-  %ne.i64 = zext i1 %ne to i64, !dbg !11
-  %cond = trunc i64 %ne.i64 to i1, !dbg !11
-  br i1 %cond, label %then, label %else, !dbg !11
+  %ctx1 = load i64, ptr %ctx, align 8, !dbg !15, !tbaa !6
+  %s.ptr = inttoptr i64 %ctx1 to ptr, !dbg !15
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !15
+  %module = load i64, ptr %field, align 8, !dbg !15
+  %name2 = load i64, ptr %name, align 8, !dbg !15, !tbaa !6
+  %call = call i64 @LLVMGetNamedFunction(i64 %module, i64 %name2), !dbg !15
+  %existing = alloca i64, align 8, !dbg !15
+  store i64 %call, ptr %existing, align 8, !dbg !15
+    #dbg_declare(ptr %existing, !12, !DIExpression(), !16)
+  %ne = icmp ne i64 %call, 0, !dbg !15
+  %ne.i64 = zext i1 %ne to i64, !dbg !15
+  %cond = trunc i64 %ne.i64 to i1, !dbg !15
+  br i1 %cond, label %then, label %else, !dbg !15
 
 then:                                             ; preds = %entry
-  ret void, !dbg !13
-
-else:                                             ; preds = %entry
-  br label %merge, !dbg !13
-
-merge:                                            ; preds = %else
-  %ctx3 = load i64, ptr %ctx, align 8, !dbg !14
-  %a.ptr4 = inttoptr i64 %ctx3 to ptr, !dbg !14
-  %call5 = call i64 @codegen_target_ty_size(ptr %a.ptr4), !dbg !14
-  %ctx6 = load i64, ptr %ctx, align 8, !dbg !14
-  %a.ptr7 = inttoptr i64 %ctx6 to ptr, !dbg !14
-  %call8 = call i64 @codegen_target_ty_size(ptr %a.ptr7), !dbg !14
-  %param_count9 = load i64, ptr %param_count, align 8, !dbg !14
-  %call10 = call i64 @vela_make_fn_type_i64(i64 %call5, i64 %call8, i64 %param_count9, i64 0), !dbg !14
-  %fn_ty = alloca i64, align 8, !dbg !14
-  store i64 %call10, ptr %fn_ty, align 8, !dbg !14
-    #dbg_declare(ptr %fn_ty, !10, !DIExpression(), !15)
-  %ctx11 = load i64, ptr %ctx, align 8, !dbg !14
-  %xm.ptr12 = inttoptr i64 %ctx11 to ptr, !dbg !14
-  %fget13 = call i64 @CodegenCtx.__field_get_module(ptr %xm.ptr12), !dbg !14
-  %name14 = load ptr, ptr %name, align 8, !dbg !14
-  %v.i6415 = ptrtoint ptr %name14 to i64, !dbg !14
-  %a.ptr16 = inttoptr i64 %v.i6415 to ptr, !dbg !14
-  %call17 = call i64 @LLVMAddFunction(i64 %fget13, ptr %a.ptr16, i64 %call10), !dbg !14
-  ret void, !dbg !14
-}
-
-declare i64 @LLVMGetNamedFunction(i64, ptr)
-
-declare i64 @CodegenCtx.__field_get_module(i64)
-
-declare i64 @vela_make_fn_type_i64(i64, i64, i64, i64)
-
-declare i64 @codegen_target_ty_size(ptr)
-
-declare i64 @LLVMAddFunction(i64, ptr, i64)
-
-define i1 @stdlib_declare_module(ptr %0, ptr %1) !dbg !16 {
-entry:
-  %ctx = alloca ptr, align 8, !dbg !14
-  store ptr %0, ptr %ctx, align 8, !dbg !14
-  %module_name = alloca ptr, align 8, !dbg !14
-  store ptr %1, ptr %module_name, align 8, !dbg !14
-  %module_name1 = load ptr, ptr %module_name, align 8, !dbg !14
-  %v.i64 = ptrtoint ptr %module_name1 to i64, !dbg !14
-  %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !14
-  %call = call i1 @__stdlib_str_eq(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64) to ptr)), !dbg !14
-  %p.nat = zext i1 %call to i64, !dbg !14
-  %cond = trunc i64 %p.nat to i1, !dbg !14
-  br i1 %cond, label %then, label %else, !dbg !14
-
-then:                                             ; preds = %entry
-  %ctx2 = load i64, ptr %ctx, align 8, !dbg !14
-  %a.ptr3 = inttoptr i64 %ctx2 to ptr, !dbg !14
-  call void @stdlib_declare_math(ptr %a.ptr3), !dbg !14
-  ret i1 true, !dbg !17
+  ret i64 0, !dbg !17
 
 else:                                             ; preds = %entry
   br label %merge, !dbg !17
 
 merge:                                            ; preds = %else
-  %module_name4 = load ptr, ptr %module_name, align 8, !dbg !17
-  %v.i645 = ptrtoint ptr %module_name4 to i64, !dbg !17
-  %a.ptr6 = inttoptr i64 %v.i645 to ptr, !dbg !17
-  %call7 = call i1 @__stdlib_str_eq(ptr %a.ptr6, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64) to ptr)), !dbg !17
-  %p.nat8 = zext i1 %call7 to i64, !dbg !17
-  %cond9 = trunc i64 %p.nat8 to i1, !dbg !17
-  br i1 %cond9, label %then10, label %else11, !dbg !17
-
-then10:                                           ; preds = %merge
-  %ctx13 = load i64, ptr %ctx, align 8, !dbg !17
-  %a.ptr14 = inttoptr i64 %ctx13 to ptr, !dbg !17
-  call void @stdlib_declare_collections(ptr %a.ptr14), !dbg !17
-  ret i1 true, !dbg !18
-
-else11:                                           ; preds = %merge
-  br label %merge12, !dbg !18
-
-merge12:                                          ; preds = %else11
-  %module_name15 = load ptr, ptr %module_name, align 8, !dbg !18
-  %v.i6416 = ptrtoint ptr %module_name15 to i64, !dbg !18
-  %a.ptr17 = inttoptr i64 %v.i6416 to ptr, !dbg !18
-  %call18 = call i1 @__stdlib_str_eq(ptr %a.ptr17, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.2, i32 0, i32 1) to i64) to ptr)), !dbg !18
-  %p.nat19 = zext i1 %call18 to i64, !dbg !18
-  %cond20 = trunc i64 %p.nat19 to i1, !dbg !18
-  br i1 %cond20, label %then21, label %else22, !dbg !18
-
-then21:                                           ; preds = %merge12
-  %ctx24 = load i64, ptr %ctx, align 8, !dbg !18
-  %a.ptr25 = inttoptr i64 %ctx24 to ptr, !dbg !18
-  call void @stdlib_declare_io(ptr %a.ptr25), !dbg !18
-  ret i1 true, !dbg !19
-
-else22:                                           ; preds = %merge12
-  br label %merge23, !dbg !19
-
-merge23:                                          ; preds = %else22
-  %module_name26 = load ptr, ptr %module_name, align 8, !dbg !19
-  %v.i6427 = ptrtoint ptr %module_name26 to i64, !dbg !19
-  %a.ptr28 = inttoptr i64 %v.i6427 to ptr, !dbg !19
-  %call29 = call i1 @__stdlib_str_eq(ptr %a.ptr28, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.3, i32 0, i32 1) to i64) to ptr)), !dbg !19
-  %p.nat30 = zext i1 %call29 to i64, !dbg !19
-  %cond31 = trunc i64 %p.nat30 to i1, !dbg !19
-  br i1 %cond31, label %then32, label %else33, !dbg !19
-
-then32:                                           ; preds = %merge23
-  %ctx35 = load i64, ptr %ctx, align 8, !dbg !19
-  %a.ptr36 = inttoptr i64 %ctx35 to ptr, !dbg !19
-  call void @stdlib_declare_fs(ptr %a.ptr36), !dbg !19
-  ret i1 true, !dbg !20
-
-else33:                                           ; preds = %merge23
-  br label %merge34, !dbg !20
-
-merge34:                                          ; preds = %else33
-  %module_name37 = load ptr, ptr %module_name, align 8, !dbg !20
-  %v.i6438 = ptrtoint ptr %module_name37 to i64, !dbg !20
-  %a.ptr39 = inttoptr i64 %v.i6438 to ptr, !dbg !20
-  %call40 = call i1 @__stdlib_str_eq(ptr %a.ptr39, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.4, i32 0, i32 1) to i64) to ptr)), !dbg !20
-  %p.nat41 = zext i1 %call40 to i64, !dbg !20
-  %cond42 = trunc i64 %p.nat41 to i1, !dbg !20
-  br i1 %cond42, label %then43, label %else44, !dbg !20
-
-then43:                                           ; preds = %merge34
-  %ctx46 = load i64, ptr %ctx, align 8, !dbg !20
-  %a.ptr47 = inttoptr i64 %ctx46 to ptr, !dbg !20
-  call void @stdlib_declare_hash(ptr %a.ptr47), !dbg !20
-  ret i1 true, !dbg !21
-
-else44:                                           ; preds = %merge34
-  br label %merge45, !dbg !21
-
-merge45:                                          ; preds = %else44
-  %module_name48 = load ptr, ptr %module_name, align 8, !dbg !21
-  %v.i6449 = ptrtoint ptr %module_name48 to i64, !dbg !21
-  %a.ptr50 = inttoptr i64 %v.i6449 to ptr, !dbg !21
-  %call51 = call i1 @__stdlib_str_eq(ptr %a.ptr50, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.5, i32 0, i32 1) to i64) to ptr)), !dbg !21
-  %p.nat52 = zext i1 %call51 to i64, !dbg !21
-  %cond53 = trunc i64 %p.nat52 to i1, !dbg !21
-  br i1 %cond53, label %then54, label %else55, !dbg !21
-
-then54:                                           ; preds = %merge45
-  %ctx57 = load i64, ptr %ctx, align 8, !dbg !21
-  %a.ptr58 = inttoptr i64 %ctx57 to ptr, !dbg !21
-  call void @stdlib_declare_unicode(ptr %a.ptr58), !dbg !21
-  ret i1 true, !dbg !22
-
-else55:                                           ; preds = %merge45
-  br label %merge56, !dbg !22
-
-merge56:                                          ; preds = %else55
-  %module_name59 = load ptr, ptr %module_name, align 8, !dbg !22
-  %v.i6460 = ptrtoint ptr %module_name59 to i64, !dbg !22
-  %a.ptr61 = inttoptr i64 %v.i6460 to ptr, !dbg !22
-  %call62 = call i1 @__stdlib_str_eq(ptr %a.ptr61, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.6, i32 0, i32 1) to i64) to ptr)), !dbg !22
-  %p.nat63 = zext i1 %call62 to i64, !dbg !22
-  %cond64 = trunc i64 %p.nat63 to i1, !dbg !22
-  br i1 %cond64, label %then65, label %else66, !dbg !22
-
-then65:                                           ; preds = %merge56
-  %ctx68 = load i64, ptr %ctx, align 8, !dbg !22
-  %a.ptr69 = inttoptr i64 %ctx68 to ptr, !dbg !22
-  call void @stdlib_declare_time(ptr %a.ptr69), !dbg !22
-  ret i1 true, !dbg !23
-
-else66:                                           ; preds = %merge56
-  br label %merge67, !dbg !23
-
-merge67:                                          ; preds = %else66
-  %module_name70 = load ptr, ptr %module_name, align 8, !dbg !23
-  %v.i6471 = ptrtoint ptr %module_name70 to i64, !dbg !23
-  %a.ptr72 = inttoptr i64 %v.i6471 to ptr, !dbg !23
-  %call73 = call i1 @__stdlib_str_eq(ptr %a.ptr72, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.7, i32 0, i32 1) to i64) to ptr)), !dbg !23
-  %p.nat74 = zext i1 %call73 to i64, !dbg !23
-  %cond75 = trunc i64 %p.nat74 to i1, !dbg !23
-  br i1 %cond75, label %then76, label %else77, !dbg !23
-
-then76:                                           ; preds = %merge67
-  %ctx79 = load i64, ptr %ctx, align 8, !dbg !23
-  %a.ptr80 = inttoptr i64 %ctx79 to ptr, !dbg !23
-  call void @stdlib_declare_json(ptr %a.ptr80), !dbg !23
-  ret i1 true, !dbg !24
-
-else77:                                           ; preds = %merge67
-  br label %merge78, !dbg !24
-
-merge78:                                          ; preds = %else77
-  %module_name81 = load ptr, ptr %module_name, align 8, !dbg !24
-  %v.i6482 = ptrtoint ptr %module_name81 to i64, !dbg !24
-  %a.ptr83 = inttoptr i64 %v.i6482 to ptr, !dbg !24
-  %call84 = call i1 @__stdlib_str_eq(ptr %a.ptr83, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.8, i32 0, i32 1) to i64) to ptr)), !dbg !24
-  %p.nat85 = zext i1 %call84 to i64, !dbg !24
-  %cond86 = trunc i64 %p.nat85 to i1, !dbg !24
-  br i1 %cond86, label %then87, label %else88, !dbg !24
-
-then87:                                           ; preds = %merge78
-  %ctx90 = load i64, ptr %ctx, align 8, !dbg !24
-  %a.ptr91 = inttoptr i64 %ctx90 to ptr, !dbg !24
-  call void @stdlib_declare_json_error(ptr %a.ptr91), !dbg !24
-  ret i1 true, !dbg !25
-
-else88:                                           ; preds = %merge78
-  br label %merge89, !dbg !25
-
-merge89:                                          ; preds = %else88
-  %module_name92 = load ptr, ptr %module_name, align 8, !dbg !25
-  %v.i6493 = ptrtoint ptr %module_name92 to i64, !dbg !25
-  %a.ptr94 = inttoptr i64 %v.i6493 to ptr, !dbg !25
-  %call95 = call i1 @__stdlib_str_eq(ptr %a.ptr94, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.9, i32 0, i32 1) to i64) to ptr)), !dbg !25
-  %p.nat96 = zext i1 %call95 to i64, !dbg !25
-  %cond97 = trunc i64 %p.nat96 to i1, !dbg !25
-  br i1 %cond97, label %then98, label %else99, !dbg !25
-
-then98:                                           ; preds = %merge89
-  %ctx101 = load i64, ptr %ctx, align 8, !dbg !25
-  %a.ptr102 = inttoptr i64 %ctx101 to ptr, !dbg !25
-  call void @stdlib_declare_json_object(ptr %a.ptr102), !dbg !25
-  ret i1 true, !dbg !26
-
-else99:                                           ; preds = %merge89
-  br label %merge100, !dbg !26
-
-merge100:                                         ; preds = %else99
-  %module_name103 = load ptr, ptr %module_name, align 8, !dbg !26
-  %v.i64104 = ptrtoint ptr %module_name103 to i64, !dbg !26
-  %a.ptr105 = inttoptr i64 %v.i64104 to ptr, !dbg !26
-  %call106 = call i1 @__stdlib_str_eq(ptr %a.ptr105, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.10, i32 0, i32 1) to i64) to ptr)), !dbg !26
-  %p.nat107 = zext i1 %call106 to i64, !dbg !26
-  %cond108 = trunc i64 %p.nat107 to i1, !dbg !26
-  br i1 %cond108, label %then109, label %else110, !dbg !26
-
-then109:                                          ; preds = %merge100
-  %ctx112 = load i64, ptr %ctx, align 8, !dbg !26
-  %a.ptr113 = inttoptr i64 %ctx112 to ptr, !dbg !26
-  call void @stdlib_declare_json_naive(ptr %a.ptr113), !dbg !26
-  ret i1 true, !dbg !27
-
-else110:                                          ; preds = %merge100
-  br label %merge111, !dbg !27
-
-merge111:                                         ; preds = %else110
-  ret i1 false, !dbg !28
+  %ctx3 = load i64, ptr %ctx, align 8, !dbg !18, !tbaa !6
+  %call4 = call i64 @codegen_target_ty_size(i64 %ctx3), !dbg !18
+  %ctx5 = load i64, ptr %ctx, align 8, !dbg !18, !tbaa !6
+  %call6 = call i64 @codegen_target_ty_size(i64 %ctx5), !dbg !18
+  %param_count7 = load i64, ptr %param_count, align 8, !dbg !18, !tbaa !6
+  %call8 = call i64 @vela_make_fn_type_i64(i64 %call4, i64 %call6, i64 %param_count7, i64 0), !dbg !18
+  %fn_ty = alloca i64, align 8, !dbg !18
+  store i64 %call8, ptr %fn_ty, align 8, !dbg !18
+    #dbg_declare(ptr %fn_ty, !14, !DIExpression(), !19)
+  %ctx9 = load i64, ptr %ctx, align 8, !dbg !18, !tbaa !6
+  %s.ptr10 = inttoptr i64 %ctx9 to ptr, !dbg !18
+  %field11 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr10, i32 0, i32 1, !dbg !18
+  %module12 = load i64, ptr %field11, align 8, !dbg !18
+  %name13 = load i64, ptr %name, align 8, !dbg !18, !tbaa !6
+  %call14 = call i64 @LLVMAddFunction(i64 %module12, i64 %name13, i64 %call8), !dbg !18
+  ret i64 %call14, !dbg !18
 }
 
-define internal void @stdlib_declare_math(ptr %0) !dbg !29 {
-entry:
-  %ctx = alloca ptr, align 8, !dbg !30
-  store ptr %0, ptr %ctx, align 8, !dbg !30
-  %ctx1 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr = inttoptr i64 %ctx1 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.22, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx2 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr3 = inttoptr i64 %ctx2 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr3, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.23, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx4 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr5 = inttoptr i64 %ctx4 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr5, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.24, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx6 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr7 = inttoptr i64 %ctx6 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr7, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.25, i32 0, i32 1) to i64) to ptr), i64 3), !dbg !30
-  %ctx8 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr9 = inttoptr i64 %ctx8 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr9, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.26, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx10 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr11 = inttoptr i64 %ctx10 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr11, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.27, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx12 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr13 = inttoptr i64 %ctx12 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr13, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.28, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx14 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr15 = inttoptr i64 %ctx14 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr15, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.29, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx16 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr17 = inttoptr i64 %ctx16 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr17, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.30, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx18 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr19 = inttoptr i64 %ctx18 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr19, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.31, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx20 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr21 = inttoptr i64 %ctx20 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr21, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.32, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx22 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr23 = inttoptr i64 %ctx22 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr23, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [23 x i8] }>, ptr @.vstr.33, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx24 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr25 = inttoptr i64 %ctx24 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr25, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.34, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx26 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr27 = inttoptr i64 %ctx26 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr27, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [19 x i8] }>, ptr @.vstr.35, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx28 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr29 = inttoptr i64 %ctx28 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr29, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.36, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx30 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr31 = inttoptr i64 %ctx30 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr31, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.37, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx32 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr33 = inttoptr i64 %ctx32 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr33, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.38, i32 0, i32 1) to i64) to ptr), i64 3), !dbg !30
-  %ctx34 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr35 = inttoptr i64 %ctx34 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr35, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.39, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx36 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr37 = inttoptr i64 %ctx36 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr37, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.40, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx38 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr39 = inttoptr i64 %ctx38 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr39, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.41, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx40 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr41 = inttoptr i64 %ctx40 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr41, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.42, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx42 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr43 = inttoptr i64 %ctx42 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr43, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.43, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  ret void, !dbg !30
-}
+declare i64 @LLVMGetNamedFunction(i64, i64)
 
-define internal void @stdlib_declare_collections(ptr %0) !dbg !32 {
-entry:
-  %ctx = alloca ptr, align 8, !dbg !30
-  store ptr %0, ptr %ctx, align 8, !dbg !30
-  %ctx1 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr = inttoptr i64 %ctx1 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.44, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx2 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr3 = inttoptr i64 %ctx2 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr3, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.45, i32 0, i32 1) to i64) to ptr), i64 0), !dbg !30
-  %ctx4 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr5 = inttoptr i64 %ctx4 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr5, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.46, i32 0, i32 1) to i64) to ptr), i64 0), !dbg !30
-  %ctx6 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr7 = inttoptr i64 %ctx6 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr7, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.47, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx8 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr9 = inttoptr i64 %ctx8 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr9, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.48, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx10 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr11 = inttoptr i64 %ctx10 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr11, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.49, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx12 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr13 = inttoptr i64 %ctx12 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr13, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.50, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx14 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr15 = inttoptr i64 %ctx14 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr15, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.51, i32 0, i32 1) to i64) to ptr), i64 0), !dbg !30
-  %ctx16 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr17 = inttoptr i64 %ctx16 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr17, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.52, i32 0, i32 1) to i64) to ptr), i64 3), !dbg !30
-  %ctx18 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr19 = inttoptr i64 %ctx18 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr19, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.53, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx20 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr21 = inttoptr i64 %ctx20 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr21, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.54, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx22 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr23 = inttoptr i64 %ctx22 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr23, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.55, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx24 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr25 = inttoptr i64 %ctx24 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr25, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.56, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx26 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr27 = inttoptr i64 %ctx26 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr27, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.57, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx28 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr29 = inttoptr i64 %ctx28 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr29, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.58, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx30 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr31 = inttoptr i64 %ctx30 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr31, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.59, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx32 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr33 = inttoptr i64 %ctx32 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr33, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.60, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx34 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr35 = inttoptr i64 %ctx34 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr35, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.61, i32 0, i32 1) to i64) to ptr), i64 0), !dbg !30
-  %ctx36 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr37 = inttoptr i64 %ctx36 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr37, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [23 x i8] }>, ptr @.vstr.62, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  ret void, !dbg !30
-}
+declare i64 @vela_make_fn_type_i64(i64, i64, i64, i64)
 
-define internal void @stdlib_declare_io(ptr %0) !dbg !33 {
-entry:
-  %ctx = alloca ptr, align 8, !dbg !30
-  store ptr %0, ptr %ctx, align 8, !dbg !30
-  %ctx1 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr = inttoptr i64 %ctx1 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.63, i32 0, i32 1) to i64) to ptr), i64 0), !dbg !30
-  %ctx2 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr3 = inttoptr i64 %ctx2 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr3, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.64, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx4 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr5 = inttoptr i64 %ctx4 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr5, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [19 x i8] }>, ptr @.vstr.65, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx6 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr7 = inttoptr i64 %ctx6 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr7, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [19 x i8] }>, ptr @.vstr.66, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx8 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr9 = inttoptr i64 %ctx8 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr9, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.67, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx10 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr11 = inttoptr i64 %ctx10 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr11, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.68, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx12 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr13 = inttoptr i64 %ctx12 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr13, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.69, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx14 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr15 = inttoptr i64 %ctx14 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr15, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.70, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx16 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr17 = inttoptr i64 %ctx16 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr17, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.71, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx18 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr19 = inttoptr i64 %ctx18 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr19, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [19 x i8] }>, ptr @.vstr.72, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx20 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr21 = inttoptr i64 %ctx20 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr21, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.73, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx22 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr23 = inttoptr i64 %ctx22 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr23, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.74, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx24 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr25 = inttoptr i64 %ctx24 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr25, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [22 x i8] }>, ptr @.vstr.75, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx26 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr27 = inttoptr i64 %ctx26 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr27, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.76, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx28 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr29 = inttoptr i64 %ctx28 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr29, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.77, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx30 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr31 = inttoptr i64 %ctx30 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr31, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [23 x i8] }>, ptr @.vstr.78, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx32 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr33 = inttoptr i64 %ctx32 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr33, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [22 x i8] }>, ptr @.vstr.79, i32 0, i32 1) to i64) to ptr), i64 0), !dbg !30
-  %ctx34 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr35 = inttoptr i64 %ctx34 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr35, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.80, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx36 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr37 = inttoptr i64 %ctx36 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr37, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.81, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx38 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr39 = inttoptr i64 %ctx38 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr39, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.82, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx40 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr41 = inttoptr i64 %ctx40 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr41, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.83, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx42 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr43 = inttoptr i64 %ctx42 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr43, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.84, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx44 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr45 = inttoptr i64 %ctx44 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr45, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.85, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx46 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr47 = inttoptr i64 %ctx46 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr47, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.86, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx48 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr49 = inttoptr i64 %ctx48 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr49, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.87, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  ret void, !dbg !30
-}
+declare i64 @codegen_target_ty_size(i64)
 
-define internal void @stdlib_declare_fs(ptr %0) !dbg !34 {
-entry:
-  %ctx = alloca ptr, align 8, !dbg !30
-  store ptr %0, ptr %ctx, align 8, !dbg !30
-  %ctx1 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr = inttoptr i64 %ctx1 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.88, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx2 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr3 = inttoptr i64 %ctx2 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr3, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.89, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx4 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr5 = inttoptr i64 %ctx4 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr5, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.90, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx6 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr7 = inttoptr i64 %ctx6 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr7, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.91, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx8 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr9 = inttoptr i64 %ctx8 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr9, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.92, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx10 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr11 = inttoptr i64 %ctx10 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr11, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.93, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx12 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr13 = inttoptr i64 %ctx12 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr13, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.94, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx14 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr15 = inttoptr i64 %ctx14 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr15, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.95, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx16 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr17 = inttoptr i64 %ctx16 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr17, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [22 x i8] }>, ptr @.vstr.96, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx18 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr19 = inttoptr i64 %ctx18 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr19, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.97, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx20 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr21 = inttoptr i64 %ctx20 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr21, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.98, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx22 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr23 = inttoptr i64 %ctx22 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr23, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.99, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx24 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr25 = inttoptr i64 %ctx24 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr25, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.100, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx26 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr27 = inttoptr i64 %ctx26 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr27, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.101, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx28 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr29 = inttoptr i64 %ctx28 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr29, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.102, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx30 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr31 = inttoptr i64 %ctx30 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr31, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [22 x i8] }>, ptr @.vstr.103, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx32 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr33 = inttoptr i64 %ctx32 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr33, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.104, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  ret void, !dbg !30
-}
+declare i64 @LLVMAddFunction(i64, i64, i64)
 
-define internal void @stdlib_declare_hash(ptr %0) !dbg !35 {
+define i64 @stdlib_declare_module(i64 %0, i64 %1) !dbg !20 {
 entry:
-  %ctx = alloca ptr, align 8, !dbg !30
-  store ptr %0, ptr %ctx, align 8, !dbg !30
-  %ctx1 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr = inttoptr i64 %ctx1 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.105, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx2 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr3 = inttoptr i64 %ctx2 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr3, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.106, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx4 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr5 = inttoptr i64 %ctx4 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr5, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.107, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx6 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr7 = inttoptr i64 %ctx6 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr7, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.108, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx8 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr9 = inttoptr i64 %ctx8 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr9, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.109, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx10 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr11 = inttoptr i64 %ctx10 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr11, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.110, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx12 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr13 = inttoptr i64 %ctx12 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr13, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.111, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx14 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr15 = inttoptr i64 %ctx14 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr15, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.112, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx16 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr17 = inttoptr i64 %ctx16 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr17, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.113, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx18 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr19 = inttoptr i64 %ctx18 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr19, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [19 x i8] }>, ptr @.vstr.114, i32 0, i32 1) to i64) to ptr), i64 0), !dbg !30
-  %ctx20 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr21 = inttoptr i64 %ctx20 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr21, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.115, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx22 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr23 = inttoptr i64 %ctx22 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr23, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.116, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx24 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr25 = inttoptr i64 %ctx24 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr25, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.117, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx26 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr27 = inttoptr i64 %ctx26 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr27, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.118, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx28 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr29 = inttoptr i64 %ctx28 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr29, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.119, i32 0, i32 1) to i64) to ptr), i64 0), !dbg !30
-  %ctx30 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr31 = inttoptr i64 %ctx30 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr31, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [23 x i8] }>, ptr @.vstr.120, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  ret void, !dbg !30
-}
-
-define internal void @stdlib_declare_unicode(ptr %0) !dbg !36 {
-entry:
-  %ctx = alloca ptr, align 8, !dbg !30
-  store ptr %0, ptr %ctx, align 8, !dbg !30
-  %ctx1 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr = inttoptr i64 %ctx1 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.121, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx2 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr3 = inttoptr i64 %ctx2 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr3, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.122, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx4 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr5 = inttoptr i64 %ctx4 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr5, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.123, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx6 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr7 = inttoptr i64 %ctx6 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr7, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.124, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx8 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr9 = inttoptr i64 %ctx8 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr9, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.125, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx10 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr11 = inttoptr i64 %ctx10 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr11, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.126, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx12 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr13 = inttoptr i64 %ctx12 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr13, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.127, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx14 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr15 = inttoptr i64 %ctx14 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr15, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.128, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx16 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr17 = inttoptr i64 %ctx16 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr17, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.129, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx18 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr19 = inttoptr i64 %ctx18 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr19, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.130, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx20 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr21 = inttoptr i64 %ctx20 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr21, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.131, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx22 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr23 = inttoptr i64 %ctx22 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr23, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.132, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx24 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr25 = inttoptr i64 %ctx24 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr25, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.133, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx26 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr27 = inttoptr i64 %ctx26 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr27, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.134, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx28 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr29 = inttoptr i64 %ctx28 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr29, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.135, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx30 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr31 = inttoptr i64 %ctx30 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr31, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.136, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx32 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr33 = inttoptr i64 %ctx32 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr33, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.137, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx34 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr35 = inttoptr i64 %ctx34 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr35, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.138, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx36 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr37 = inttoptr i64 %ctx36 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr37, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.139, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx38 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr39 = inttoptr i64 %ctx38 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr39, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.140, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx40 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr41 = inttoptr i64 %ctx40 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr41, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.141, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx42 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr43 = inttoptr i64 %ctx42 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr43, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [25 x i8] }>, ptr @.vstr.142, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  ret void, !dbg !30
-}
-
-define internal void @stdlib_declare_time(ptr %0) !dbg !37 {
-entry:
-  %ctx = alloca ptr, align 8, !dbg !30
-  store ptr %0, ptr %ctx, align 8, !dbg !30
-  %ctx1 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr = inttoptr i64 %ctx1 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [22 x i8] }>, ptr @.vstr.143, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx2 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr3 = inttoptr i64 %ctx2 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr3, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [22 x i8] }>, ptr @.vstr.144, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx4 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr5 = inttoptr i64 %ctx4 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr5, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [22 x i8] }>, ptr @.vstr.145, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx6 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr7 = inttoptr i64 %ctx6 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr7, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [24 x i8] }>, ptr @.vstr.146, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx8 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr9 = inttoptr i64 %ctx8 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr9, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.147, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx10 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr11 = inttoptr i64 %ctx10 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr11, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.148, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx12 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr13 = inttoptr i64 %ctx12 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr13, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [22 x i8] }>, ptr @.vstr.149, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx14 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr15 = inttoptr i64 %ctx14 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr15, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.150, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx16 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr17 = inttoptr i64 %ctx16 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr17, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [22 x i8] }>, ptr @.vstr.151, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx18 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr19 = inttoptr i64 %ctx18 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr19, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.152, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx20 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr21 = inttoptr i64 %ctx20 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr21, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.153, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx22 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr23 = inttoptr i64 %ctx22 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr23, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [19 x i8] }>, ptr @.vstr.154, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx24 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr25 = inttoptr i64 %ctx24 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr25, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [22 x i8] }>, ptr @.vstr.155, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  ret void, !dbg !30
-}
-
-define internal void @stdlib_declare_json(ptr %0) !dbg !38 {
-entry:
-  %ctx = alloca ptr, align 8, !dbg !30
-  store ptr %0, ptr %ctx, align 8, !dbg !30
-  %ctx1 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr = inttoptr i64 %ctx1 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.156, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx2 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr3 = inttoptr i64 %ctx2 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr3, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.157, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx4 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr5 = inttoptr i64 %ctx4 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr5, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.158, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx6 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr7 = inttoptr i64 %ctx6 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr7, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.159, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx8 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr9 = inttoptr i64 %ctx8 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr9, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.160, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx10 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr11 = inttoptr i64 %ctx10 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr11, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.161, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx12 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr13 = inttoptr i64 %ctx12 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr13, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.162, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx14 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr15 = inttoptr i64 %ctx14 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr15, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.163, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx16 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr17 = inttoptr i64 %ctx16 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr17, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.164, i32 0, i32 1) to i64) to ptr), i64 0), !dbg !30
-  %ctx18 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr19 = inttoptr i64 %ctx18 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr19, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.165, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx20 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr21 = inttoptr i64 %ctx20 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr21, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.166, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx22 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr23 = inttoptr i64 %ctx22 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr23, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.167, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx24 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr25 = inttoptr i64 %ctx24 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr25, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.168, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx26 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr27 = inttoptr i64 %ctx26 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr27, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.169, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx28 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr29 = inttoptr i64 %ctx28 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr29, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.170, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx30 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr31 = inttoptr i64 %ctx30 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr31, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.171, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx32 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr33 = inttoptr i64 %ctx32 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr33, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.172, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx34 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr35 = inttoptr i64 %ctx34 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr35, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.173, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx36 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr37 = inttoptr i64 %ctx36 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr37, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.174, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx38 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr39 = inttoptr i64 %ctx38 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr39, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.175, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx40 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr41 = inttoptr i64 %ctx40 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr41, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.176, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  ret void, !dbg !30
-}
-
-define internal void @stdlib_declare_json_error(ptr %0) !dbg !39 {
-entry:
-  %ctx = alloca ptr, align 8, !dbg !30
-  store ptr %0, ptr %ctx, align 8, !dbg !30
-  %ctx1 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr = inttoptr i64 %ctx1 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.177, i32 0, i32 1) to i64) to ptr), i64 4), !dbg !30
-  %ctx2 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr3 = inttoptr i64 %ctx2 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr3, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.178, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx4 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr5 = inttoptr i64 %ctx4 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr5, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.179, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  ret void, !dbg !30
-}
-
-define internal void @stdlib_declare_json_object(ptr %0) !dbg !40 {
-entry:
-  %ctx = alloca ptr, align 8, !dbg !30
-  store ptr %0, ptr %ctx, align 8, !dbg !30
-  %ctx1 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr = inttoptr i64 %ctx1 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.180, i32 0, i32 1) to i64) to ptr), i64 0), !dbg !30
-  %ctx2 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr3 = inttoptr i64 %ctx2 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr3, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.181, i32 0, i32 1) to i64) to ptr), i64 3), !dbg !30
-  %ctx4 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr5 = inttoptr i64 %ctx4 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr5, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.182, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx6 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr7 = inttoptr i64 %ctx6 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr7, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [23 x i8] }>, ptr @.vstr.183, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx8 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr9 = inttoptr i64 %ctx8 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr9, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.184, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx10 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr11 = inttoptr i64 %ctx10 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr11, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.185, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx12 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr13 = inttoptr i64 %ctx12 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr13, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.186, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx14 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr15 = inttoptr i64 %ctx14 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr15, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.187, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx16 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr17 = inttoptr i64 %ctx16 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr17, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [19 x i8] }>, ptr @.vstr.188, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx18 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr19 = inttoptr i64 %ctx18 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr19, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.189, i32 0, i32 1) to i64) to ptr), i64 0), !dbg !30
-  %ctx20 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr21 = inttoptr i64 %ctx20 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr21, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.190, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx22 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr23 = inttoptr i64 %ctx22 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr23, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.191, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  %ctx24 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr25 = inttoptr i64 %ctx24 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr25, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.192, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx26 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr27 = inttoptr i64 %ctx26 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr27, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [22 x i8] }>, ptr @.vstr.193, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx28 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr29 = inttoptr i64 %ctx28 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr29, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [19 x i8] }>, ptr @.vstr.194, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx30 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr31 = inttoptr i64 %ctx30 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr31, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [22 x i8] }>, ptr @.vstr.195, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx32 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr33 = inttoptr i64 %ctx32 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr33, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.196, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx34 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr35 = inttoptr i64 %ctx34 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr35, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.197, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx36 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr37 = inttoptr i64 %ctx36 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr37, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [29 x i8] }>, ptr @.vstr.198, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  %ctx38 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr39 = inttoptr i64 %ctx38 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr39, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [28 x i8] }>, ptr @.vstr.199, i32 0, i32 1) to i64) to ptr), i64 2), !dbg !30
-  ret void, !dbg !30
-}
-
-define internal void @stdlib_declare_json_naive(ptr %0) !dbg !41 {
-entry:
-  %ctx = alloca ptr, align 8, !dbg !30
-  store ptr %0, ptr %ctx, align 8, !dbg !30
-  %ctx1 = load i64, ptr %ctx, align 8, !dbg !30
-  %a.ptr = inttoptr i64 %ctx1 to ptr, !dbg !30
-  call void @stdlib_declare_fn(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.200, i32 0, i32 1) to i64) to ptr), i64 1), !dbg !30
-  ret void, !dbg !30
-}
-
-define i1 @stdlib_is_known_module(ptr %0) !dbg !31 {
-entry:
-  %name = alloca ptr, align 8, !dbg !28
-  store ptr %0, ptr %name, align 8, !dbg !28
-  %name1 = load ptr, ptr %name, align 8, !dbg !28
-  %v.i64 = ptrtoint ptr %name1 to i64, !dbg !28
-  %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !28
-  %call = call i1 @__stdlib_str_eq(ptr %a.ptr, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.11, i32 0, i32 1) to i64) to ptr)), !dbg !28
-  %p.nat = zext i1 %call to i64, !dbg !28
-  %cond = trunc i64 %p.nat to i1, !dbg !28
-  br i1 %cond, label %then, label %else, !dbg !28
+  %ctx = alloca i64, align 8, !dbg !18
+  store i64 %0, ptr %ctx, align 8, !dbg !18
+  %module_name = alloca i64, align 8, !dbg !18
+  store i64 %1, ptr %module_name, align 8, !dbg !18
+  %module_name1 = load i64, ptr %module_name, align 8, !dbg !18, !tbaa !6
+  %call = call i64 @__stdlib_str_eq(i64 %module_name1, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64)), !dbg !18
+  %cond = trunc i64 %call to i1, !dbg !18
+  br i1 %cond, label %then, label %else, !dbg !18
 
 then:                                             ; preds = %entry
-  ret i1 true, !dbg !42
+  %ctx2 = load i64, ptr %ctx, align 8, !dbg !18, !tbaa !6
+  %call3 = call i64 @stdlib_declare_math(i64 %ctx2), !dbg !18
+  ret i64 1, !dbg !21
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !42
+  br label %merge, !dbg !21
 
 merge:                                            ; preds = %else
-  %name2 = load ptr, ptr %name, align 8, !dbg !42
-  %v.i643 = ptrtoint ptr %name2 to i64, !dbg !42
-  %a.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !42
-  %call5 = call i1 @__stdlib_str_eq(ptr %a.ptr4, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.12, i32 0, i32 1) to i64) to ptr)), !dbg !42
-  %p.nat6 = zext i1 %call5 to i64, !dbg !42
-  %cond7 = trunc i64 %p.nat6 to i1, !dbg !42
-  br i1 %cond7, label %then8, label %else9, !dbg !42
+  %module_name4 = load i64, ptr %module_name, align 8, !dbg !21, !tbaa !6
+  %call5 = call i64 @__stdlib_str_eq(i64 %module_name4, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64)), !dbg !21
+  %cond6 = trunc i64 %call5 to i1, !dbg !21
+  br i1 %cond6, label %then7, label %else8, !dbg !21
 
-then8:                                            ; preds = %merge
-  ret i1 true, !dbg !43
+then7:                                            ; preds = %merge
+  %ctx10 = load i64, ptr %ctx, align 8, !dbg !21, !tbaa !6
+  %call11 = call i64 @stdlib_declare_collections(i64 %ctx10), !dbg !21
+  ret i64 1, !dbg !22
 
-else9:                                            ; preds = %merge
-  br label %merge10, !dbg !43
+else8:                                            ; preds = %merge
+  br label %merge9, !dbg !22
 
-merge10:                                          ; preds = %else9
-  %name11 = load ptr, ptr %name, align 8, !dbg !43
-  %v.i6412 = ptrtoint ptr %name11 to i64, !dbg !43
-  %a.ptr13 = inttoptr i64 %v.i6412 to ptr, !dbg !43
-  %call14 = call i1 @__stdlib_str_eq(ptr %a.ptr13, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.13, i32 0, i32 1) to i64) to ptr)), !dbg !43
-  %p.nat15 = zext i1 %call14 to i64, !dbg !43
-  %cond16 = trunc i64 %p.nat15 to i1, !dbg !43
-  br i1 %cond16, label %then17, label %else18, !dbg !43
+merge9:                                           ; preds = %else8
+  %module_name12 = load i64, ptr %module_name, align 8, !dbg !22, !tbaa !6
+  %call13 = call i64 @__stdlib_str_eq(i64 %module_name12, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.2, i32 0, i32 1) to i64)), !dbg !22
+  %cond14 = trunc i64 %call13 to i1, !dbg !22
+  br i1 %cond14, label %then15, label %else16, !dbg !22
 
-then17:                                           ; preds = %merge10
-  ret i1 true, !dbg !44
+then15:                                           ; preds = %merge9
+  %ctx18 = load i64, ptr %ctx, align 8, !dbg !22, !tbaa !6
+  %call19 = call i64 @stdlib_declare_io(i64 %ctx18), !dbg !22
+  ret i64 1, !dbg !23
 
-else18:                                           ; preds = %merge10
-  br label %merge19, !dbg !44
+else16:                                           ; preds = %merge9
+  br label %merge17, !dbg !23
 
-merge19:                                          ; preds = %else18
-  %name20 = load ptr, ptr %name, align 8, !dbg !44
-  %v.i6421 = ptrtoint ptr %name20 to i64, !dbg !44
-  %a.ptr22 = inttoptr i64 %v.i6421 to ptr, !dbg !44
-  %call23 = call i1 @__stdlib_str_eq(ptr %a.ptr22, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.14, i32 0, i32 1) to i64) to ptr)), !dbg !44
-  %p.nat24 = zext i1 %call23 to i64, !dbg !44
-  %cond25 = trunc i64 %p.nat24 to i1, !dbg !44
-  br i1 %cond25, label %then26, label %else27, !dbg !44
+merge17:                                          ; preds = %else16
+  %module_name20 = load i64, ptr %module_name, align 8, !dbg !23, !tbaa !6
+  %call21 = call i64 @__stdlib_str_eq(i64 %module_name20, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.3, i32 0, i32 1) to i64)), !dbg !23
+  %cond22 = trunc i64 %call21 to i1, !dbg !23
+  br i1 %cond22, label %then23, label %else24, !dbg !23
 
-then26:                                           ; preds = %merge19
-  ret i1 true, !dbg !45
+then23:                                           ; preds = %merge17
+  %ctx26 = load i64, ptr %ctx, align 8, !dbg !23, !tbaa !6
+  %call27 = call i64 @stdlib_declare_fs(i64 %ctx26), !dbg !23
+  ret i64 1, !dbg !24
 
-else27:                                           ; preds = %merge19
-  br label %merge28, !dbg !45
+else24:                                           ; preds = %merge17
+  br label %merge25, !dbg !24
 
-merge28:                                          ; preds = %else27
-  %name29 = load ptr, ptr %name, align 8, !dbg !45
-  %v.i6430 = ptrtoint ptr %name29 to i64, !dbg !45
-  %a.ptr31 = inttoptr i64 %v.i6430 to ptr, !dbg !45
-  %call32 = call i1 @__stdlib_str_eq(ptr %a.ptr31, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.15, i32 0, i32 1) to i64) to ptr)), !dbg !45
-  %p.nat33 = zext i1 %call32 to i64, !dbg !45
-  %cond34 = trunc i64 %p.nat33 to i1, !dbg !45
-  br i1 %cond34, label %then35, label %else36, !dbg !45
+merge25:                                          ; preds = %else24
+  %module_name28 = load i64, ptr %module_name, align 8, !dbg !24, !tbaa !6
+  %call29 = call i64 @__stdlib_str_eq(i64 %module_name28, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.4, i32 0, i32 1) to i64)), !dbg !24
+  %cond30 = trunc i64 %call29 to i1, !dbg !24
+  br i1 %cond30, label %then31, label %else32, !dbg !24
 
-then35:                                           ; preds = %merge28
-  ret i1 true, !dbg !46
+then31:                                           ; preds = %merge25
+  %ctx34 = load i64, ptr %ctx, align 8, !dbg !24, !tbaa !6
+  %call35 = call i64 @stdlib_declare_hash(i64 %ctx34), !dbg !24
+  ret i64 1, !dbg !25
 
-else36:                                           ; preds = %merge28
-  br label %merge37, !dbg !46
+else32:                                           ; preds = %merge25
+  br label %merge33, !dbg !25
 
-merge37:                                          ; preds = %else36
-  %name38 = load ptr, ptr %name, align 8, !dbg !46
-  %v.i6439 = ptrtoint ptr %name38 to i64, !dbg !46
-  %a.ptr40 = inttoptr i64 %v.i6439 to ptr, !dbg !46
-  %call41 = call i1 @__stdlib_str_eq(ptr %a.ptr40, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.16, i32 0, i32 1) to i64) to ptr)), !dbg !46
-  %p.nat42 = zext i1 %call41 to i64, !dbg !46
-  %cond43 = trunc i64 %p.nat42 to i1, !dbg !46
-  br i1 %cond43, label %then44, label %else45, !dbg !46
+merge33:                                          ; preds = %else32
+  %module_name36 = load i64, ptr %module_name, align 8, !dbg !25, !tbaa !6
+  %call37 = call i64 @__stdlib_str_eq(i64 %module_name36, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.5, i32 0, i32 1) to i64)), !dbg !25
+  %cond38 = trunc i64 %call37 to i1, !dbg !25
+  br i1 %cond38, label %then39, label %else40, !dbg !25
 
-then44:                                           ; preds = %merge37
-  ret i1 true, !dbg !47
+then39:                                           ; preds = %merge33
+  %ctx42 = load i64, ptr %ctx, align 8, !dbg !25, !tbaa !6
+  %call43 = call i64 @stdlib_declare_unicode(i64 %ctx42), !dbg !25
+  ret i64 1, !dbg !26
 
-else45:                                           ; preds = %merge37
-  br label %merge46, !dbg !47
+else40:                                           ; preds = %merge33
+  br label %merge41, !dbg !26
 
-merge46:                                          ; preds = %else45
-  %name47 = load ptr, ptr %name, align 8, !dbg !47
-  %v.i6448 = ptrtoint ptr %name47 to i64, !dbg !47
-  %a.ptr49 = inttoptr i64 %v.i6448 to ptr, !dbg !47
-  %call50 = call i1 @__stdlib_str_eq(ptr %a.ptr49, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.17, i32 0, i32 1) to i64) to ptr)), !dbg !47
-  %p.nat51 = zext i1 %call50 to i64, !dbg !47
-  %cond52 = trunc i64 %p.nat51 to i1, !dbg !47
-  br i1 %cond52, label %then53, label %else54, !dbg !47
+merge41:                                          ; preds = %else40
+  %module_name44 = load i64, ptr %module_name, align 8, !dbg !26, !tbaa !6
+  %call45 = call i64 @__stdlib_str_eq(i64 %module_name44, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.6, i32 0, i32 1) to i64)), !dbg !26
+  %cond46 = trunc i64 %call45 to i1, !dbg !26
+  br i1 %cond46, label %then47, label %else48, !dbg !26
 
-then53:                                           ; preds = %merge46
-  ret i1 true, !dbg !48
+then47:                                           ; preds = %merge41
+  %ctx50 = load i64, ptr %ctx, align 8, !dbg !26, !tbaa !6
+  %call51 = call i64 @stdlib_declare_time(i64 %ctx50), !dbg !26
+  ret i64 1, !dbg !27
 
-else54:                                           ; preds = %merge46
-  br label %merge55, !dbg !48
+else48:                                           ; preds = %merge41
+  br label %merge49, !dbg !27
 
-merge55:                                          ; preds = %else54
-  %name56 = load ptr, ptr %name, align 8, !dbg !48
-  %v.i6457 = ptrtoint ptr %name56 to i64, !dbg !48
-  %a.ptr58 = inttoptr i64 %v.i6457 to ptr, !dbg !48
-  %call59 = call i1 @__stdlib_str_eq(ptr %a.ptr58, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.18, i32 0, i32 1) to i64) to ptr)), !dbg !48
-  %p.nat60 = zext i1 %call59 to i64, !dbg !48
-  %cond61 = trunc i64 %p.nat60 to i1, !dbg !48
-  br i1 %cond61, label %then62, label %else63, !dbg !48
+merge49:                                          ; preds = %else48
+  %module_name52 = load i64, ptr %module_name, align 8, !dbg !27, !tbaa !6
+  %call53 = call i64 @__stdlib_str_eq(i64 %module_name52, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.7, i32 0, i32 1) to i64)), !dbg !27
+  %cond54 = trunc i64 %call53 to i1, !dbg !27
+  br i1 %cond54, label %then55, label %else56, !dbg !27
 
-then62:                                           ; preds = %merge55
-  ret i1 true, !dbg !49
+then55:                                           ; preds = %merge49
+  %ctx58 = load i64, ptr %ctx, align 8, !dbg !27, !tbaa !6
+  %call59 = call i64 @stdlib_declare_json(i64 %ctx58), !dbg !27
+  ret i64 1, !dbg !28
 
-else63:                                           ; preds = %merge55
-  br label %merge64, !dbg !49
+else56:                                           ; preds = %merge49
+  br label %merge57, !dbg !28
 
-merge64:                                          ; preds = %else63
-  %name65 = load ptr, ptr %name, align 8, !dbg !49
-  %v.i6466 = ptrtoint ptr %name65 to i64, !dbg !49
-  %a.ptr67 = inttoptr i64 %v.i6466 to ptr, !dbg !49
-  %call68 = call i1 @__stdlib_str_eq(ptr %a.ptr67, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.19, i32 0, i32 1) to i64) to ptr)), !dbg !49
-  %p.nat69 = zext i1 %call68 to i64, !dbg !49
-  %cond70 = trunc i64 %p.nat69 to i1, !dbg !49
-  br i1 %cond70, label %then71, label %else72, !dbg !49
+merge57:                                          ; preds = %else56
+  %module_name60 = load i64, ptr %module_name, align 8, !dbg !28, !tbaa !6
+  %call61 = call i64 @__stdlib_str_eq(i64 %module_name60, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.8, i32 0, i32 1) to i64)), !dbg !28
+  %cond62 = trunc i64 %call61 to i1, !dbg !28
+  br i1 %cond62, label %then63, label %else64, !dbg !28
 
-then71:                                           ; preds = %merge64
-  ret i1 true, !dbg !50
+then63:                                           ; preds = %merge57
+  %ctx66 = load i64, ptr %ctx, align 8, !dbg !28, !tbaa !6
+  %call67 = call i64 @stdlib_declare_json_error(i64 %ctx66), !dbg !28
+  ret i64 1, !dbg !29
 
-else72:                                           ; preds = %merge64
-  br label %merge73, !dbg !50
+else64:                                           ; preds = %merge57
+  br label %merge65, !dbg !29
+
+merge65:                                          ; preds = %else64
+  %module_name68 = load i64, ptr %module_name, align 8, !dbg !29, !tbaa !6
+  %call69 = call i64 @__stdlib_str_eq(i64 %module_name68, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.9, i32 0, i32 1) to i64)), !dbg !29
+  %cond70 = trunc i64 %call69 to i1, !dbg !29
+  br i1 %cond70, label %then71, label %else72, !dbg !29
+
+then71:                                           ; preds = %merge65
+  %ctx74 = load i64, ptr %ctx, align 8, !dbg !29, !tbaa !6
+  %call75 = call i64 @stdlib_declare_json_object(i64 %ctx74), !dbg !29
+  ret i64 1, !dbg !30
+
+else72:                                           ; preds = %merge65
+  br label %merge73, !dbg !30
 
 merge73:                                          ; preds = %else72
-  %name74 = load ptr, ptr %name, align 8, !dbg !50
-  %v.i6475 = ptrtoint ptr %name74 to i64, !dbg !50
-  %a.ptr76 = inttoptr i64 %v.i6475 to ptr, !dbg !50
-  %call77 = call i1 @__stdlib_str_eq(ptr %a.ptr76, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.20, i32 0, i32 1) to i64) to ptr)), !dbg !50
-  %p.nat78 = zext i1 %call77 to i64, !dbg !50
-  %cond79 = trunc i64 %p.nat78 to i1, !dbg !50
-  br i1 %cond79, label %then80, label %else81, !dbg !50
+  %module_name76 = load i64, ptr %module_name, align 8, !dbg !30, !tbaa !6
+  %call77 = call i64 @__stdlib_str_eq(i64 %module_name76, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.10, i32 0, i32 1) to i64)), !dbg !30
+  %cond78 = trunc i64 %call77 to i1, !dbg !30
+  br i1 %cond78, label %then79, label %else80, !dbg !30
 
-then80:                                           ; preds = %merge73
-  ret i1 true, !dbg !51
+then79:                                           ; preds = %merge73
+  %ctx82 = load i64, ptr %ctx, align 8, !dbg !30, !tbaa !6
+  %call83 = call i64 @stdlib_declare_json_naive(i64 %ctx82), !dbg !30
+  ret i64 1, !dbg !31
 
-else81:                                           ; preds = %merge73
-  br label %merge82, !dbg !51
+else80:                                           ; preds = %merge73
+  br label %merge81, !dbg !31
 
-merge82:                                          ; preds = %else81
-  %name83 = load ptr, ptr %name, align 8, !dbg !51
-  %v.i6484 = ptrtoint ptr %name83 to i64, !dbg !51
-  %a.ptr85 = inttoptr i64 %v.i6484 to ptr, !dbg !51
-  %call86 = call i1 @__stdlib_str_eq(ptr %a.ptr85, ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.21, i32 0, i32 1) to i64) to ptr)), !dbg !51
-  %p.nat87 = zext i1 %call86 to i64, !dbg !51
-  %cond88 = trunc i64 %p.nat87 to i1, !dbg !51
-  br i1 %cond88, label %then89, label %else90, !dbg !51
+merge81:                                          ; preds = %else80
+  ret i64 0, !dbg !32
+}
 
-then89:                                           ; preds = %merge82
-  ret i1 true, !dbg !52
+define internal i64 @stdlib_declare_math(i64 %0) !dbg !33 {
+entry:
+  %ctx = alloca i64, align 8, !dbg !34
+  store i64 %0, ptr %ctx, align 8, !dbg !34
+  %ctx1 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call = call i64 @stdlib_declare_fn(i64 %ctx1, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.22, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx2 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call3 = call i64 @stdlib_declare_fn(i64 %ctx2, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.23, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx4 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call5 = call i64 @stdlib_declare_fn(i64 %ctx4, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.24, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx6 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call7 = call i64 @stdlib_declare_fn(i64 %ctx6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.25, i32 0, i32 1) to i64), i64 3), !dbg !34
+  %ctx8 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call9 = call i64 @stdlib_declare_fn(i64 %ctx8, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.26, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx10 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call11 = call i64 @stdlib_declare_fn(i64 %ctx10, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.27, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx12 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call13 = call i64 @stdlib_declare_fn(i64 %ctx12, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.28, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx14 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call15 = call i64 @stdlib_declare_fn(i64 %ctx14, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.29, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx16 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call17 = call i64 @stdlib_declare_fn(i64 %ctx16, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.30, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx18 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call19 = call i64 @stdlib_declare_fn(i64 %ctx18, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.31, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx20 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call21 = call i64 @stdlib_declare_fn(i64 %ctx20, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.32, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx22 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call23 = call i64 @stdlib_declare_fn(i64 %ctx22, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [23 x i8] }>, ptr @.vstr.33, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx24 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call25 = call i64 @stdlib_declare_fn(i64 %ctx24, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.34, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx26 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call27 = call i64 @stdlib_declare_fn(i64 %ctx26, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [19 x i8] }>, ptr @.vstr.35, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx28 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call29 = call i64 @stdlib_declare_fn(i64 %ctx28, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.36, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx30 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call31 = call i64 @stdlib_declare_fn(i64 %ctx30, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.37, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx32 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call33 = call i64 @stdlib_declare_fn(i64 %ctx32, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.38, i32 0, i32 1) to i64), i64 3), !dbg !34
+  %ctx34 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call35 = call i64 @stdlib_declare_fn(i64 %ctx34, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.39, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx36 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call37 = call i64 @stdlib_declare_fn(i64 %ctx36, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.40, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx38 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call39 = call i64 @stdlib_declare_fn(i64 %ctx38, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.41, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx40 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call41 = call i64 @stdlib_declare_fn(i64 %ctx40, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.42, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx42 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call43 = call i64 @stdlib_declare_fn(i64 %ctx42, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.43, i32 0, i32 1) to i64), i64 2), !dbg !34
+  ret i64 %call43, !dbg !34
+}
 
-else90:                                           ; preds = %merge82
-  br label %merge91, !dbg !52
+define internal i64 @stdlib_declare_collections(i64 %0) !dbg !36 {
+entry:
+  %ctx = alloca i64, align 8, !dbg !34
+  store i64 %0, ptr %ctx, align 8, !dbg !34
+  %ctx1 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call = call i64 @stdlib_declare_fn(i64 %ctx1, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.44, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx2 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call3 = call i64 @stdlib_declare_fn(i64 %ctx2, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.45, i32 0, i32 1) to i64), i64 0), !dbg !34
+  %ctx4 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call5 = call i64 @stdlib_declare_fn(i64 %ctx4, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.46, i32 0, i32 1) to i64), i64 0), !dbg !34
+  %ctx6 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call7 = call i64 @stdlib_declare_fn(i64 %ctx6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.47, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx8 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call9 = call i64 @stdlib_declare_fn(i64 %ctx8, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.48, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx10 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call11 = call i64 @stdlib_declare_fn(i64 %ctx10, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.49, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx12 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call13 = call i64 @stdlib_declare_fn(i64 %ctx12, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.50, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx14 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call15 = call i64 @stdlib_declare_fn(i64 %ctx14, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.51, i32 0, i32 1) to i64), i64 0), !dbg !34
+  %ctx16 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call17 = call i64 @stdlib_declare_fn(i64 %ctx16, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.52, i32 0, i32 1) to i64), i64 3), !dbg !34
+  %ctx18 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call19 = call i64 @stdlib_declare_fn(i64 %ctx18, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.53, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx20 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call21 = call i64 @stdlib_declare_fn(i64 %ctx20, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.54, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx22 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call23 = call i64 @stdlib_declare_fn(i64 %ctx22, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.55, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx24 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call25 = call i64 @stdlib_declare_fn(i64 %ctx24, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.56, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx26 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call27 = call i64 @stdlib_declare_fn(i64 %ctx26, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.57, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx28 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call29 = call i64 @stdlib_declare_fn(i64 %ctx28, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.58, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx30 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call31 = call i64 @stdlib_declare_fn(i64 %ctx30, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.59, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx32 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call33 = call i64 @stdlib_declare_fn(i64 %ctx32, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.60, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx34 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call35 = call i64 @stdlib_declare_fn(i64 %ctx34, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.61, i32 0, i32 1) to i64), i64 0), !dbg !34
+  %ctx36 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call37 = call i64 @stdlib_declare_fn(i64 %ctx36, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [23 x i8] }>, ptr @.vstr.62, i32 0, i32 1) to i64), i64 1), !dbg !34
+  ret i64 %call37, !dbg !34
+}
 
-merge91:                                          ; preds = %else90
-  ret i1 false, !dbg !30
+define internal i64 @stdlib_declare_io(i64 %0) !dbg !37 {
+entry:
+  %ctx = alloca i64, align 8, !dbg !34
+  store i64 %0, ptr %ctx, align 8, !dbg !34
+  %ctx1 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call = call i64 @stdlib_declare_fn(i64 %ctx1, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.63, i32 0, i32 1) to i64), i64 0), !dbg !34
+  %ctx2 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call3 = call i64 @stdlib_declare_fn(i64 %ctx2, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.64, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx4 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call5 = call i64 @stdlib_declare_fn(i64 %ctx4, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [19 x i8] }>, ptr @.vstr.65, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx6 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call7 = call i64 @stdlib_declare_fn(i64 %ctx6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [19 x i8] }>, ptr @.vstr.66, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx8 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call9 = call i64 @stdlib_declare_fn(i64 %ctx8, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.67, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx10 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call11 = call i64 @stdlib_declare_fn(i64 %ctx10, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.68, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx12 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call13 = call i64 @stdlib_declare_fn(i64 %ctx12, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.69, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx14 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call15 = call i64 @stdlib_declare_fn(i64 %ctx14, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.70, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx16 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call17 = call i64 @stdlib_declare_fn(i64 %ctx16, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.71, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx18 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call19 = call i64 @stdlib_declare_fn(i64 %ctx18, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [19 x i8] }>, ptr @.vstr.72, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx20 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call21 = call i64 @stdlib_declare_fn(i64 %ctx20, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.73, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx22 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call23 = call i64 @stdlib_declare_fn(i64 %ctx22, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.74, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx24 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call25 = call i64 @stdlib_declare_fn(i64 %ctx24, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [22 x i8] }>, ptr @.vstr.75, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx26 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call27 = call i64 @stdlib_declare_fn(i64 %ctx26, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.76, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx28 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call29 = call i64 @stdlib_declare_fn(i64 %ctx28, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.77, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx30 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call31 = call i64 @stdlib_declare_fn(i64 %ctx30, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [23 x i8] }>, ptr @.vstr.78, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx32 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call33 = call i64 @stdlib_declare_fn(i64 %ctx32, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [22 x i8] }>, ptr @.vstr.79, i32 0, i32 1) to i64), i64 0), !dbg !34
+  %ctx34 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call35 = call i64 @stdlib_declare_fn(i64 %ctx34, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.80, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx36 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call37 = call i64 @stdlib_declare_fn(i64 %ctx36, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.81, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx38 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call39 = call i64 @stdlib_declare_fn(i64 %ctx38, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.82, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx40 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call41 = call i64 @stdlib_declare_fn(i64 %ctx40, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.83, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx42 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call43 = call i64 @stdlib_declare_fn(i64 %ctx42, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.84, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx44 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call45 = call i64 @stdlib_declare_fn(i64 %ctx44, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.85, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx46 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call47 = call i64 @stdlib_declare_fn(i64 %ctx46, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.86, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx48 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call49 = call i64 @stdlib_declare_fn(i64 %ctx48, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.87, i32 0, i32 1) to i64), i64 1), !dbg !34
+  ret i64 %call49, !dbg !34
+}
+
+define internal i64 @stdlib_declare_fs(i64 %0) !dbg !38 {
+entry:
+  %ctx = alloca i64, align 8, !dbg !34
+  store i64 %0, ptr %ctx, align 8, !dbg !34
+  %ctx1 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call = call i64 @stdlib_declare_fn(i64 %ctx1, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.88, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx2 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call3 = call i64 @stdlib_declare_fn(i64 %ctx2, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.89, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx4 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call5 = call i64 @stdlib_declare_fn(i64 %ctx4, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.90, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx6 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call7 = call i64 @stdlib_declare_fn(i64 %ctx6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.91, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx8 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call9 = call i64 @stdlib_declare_fn(i64 %ctx8, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.92, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx10 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call11 = call i64 @stdlib_declare_fn(i64 %ctx10, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.93, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx12 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call13 = call i64 @stdlib_declare_fn(i64 %ctx12, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.94, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx14 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call15 = call i64 @stdlib_declare_fn(i64 %ctx14, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.95, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx16 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call17 = call i64 @stdlib_declare_fn(i64 %ctx16, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [22 x i8] }>, ptr @.vstr.96, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx18 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call19 = call i64 @stdlib_declare_fn(i64 %ctx18, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.97, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx20 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call21 = call i64 @stdlib_declare_fn(i64 %ctx20, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.98, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx22 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call23 = call i64 @stdlib_declare_fn(i64 %ctx22, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.99, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx24 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call25 = call i64 @stdlib_declare_fn(i64 %ctx24, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.100, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx26 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call27 = call i64 @stdlib_declare_fn(i64 %ctx26, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.101, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx28 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call29 = call i64 @stdlib_declare_fn(i64 %ctx28, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.102, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx30 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call31 = call i64 @stdlib_declare_fn(i64 %ctx30, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [22 x i8] }>, ptr @.vstr.103, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx32 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call33 = call i64 @stdlib_declare_fn(i64 %ctx32, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.104, i32 0, i32 1) to i64), i64 1), !dbg !34
+  ret i64 %call33, !dbg !34
+}
+
+define internal i64 @stdlib_declare_hash(i64 %0) !dbg !39 {
+entry:
+  %ctx = alloca i64, align 8, !dbg !34
+  store i64 %0, ptr %ctx, align 8, !dbg !34
+  %ctx1 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call = call i64 @stdlib_declare_fn(i64 %ctx1, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.105, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx2 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call3 = call i64 @stdlib_declare_fn(i64 %ctx2, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.106, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx4 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call5 = call i64 @stdlib_declare_fn(i64 %ctx4, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.107, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx6 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call7 = call i64 @stdlib_declare_fn(i64 %ctx6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.108, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx8 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call9 = call i64 @stdlib_declare_fn(i64 %ctx8, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.109, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx10 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call11 = call i64 @stdlib_declare_fn(i64 %ctx10, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.110, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx12 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call13 = call i64 @stdlib_declare_fn(i64 %ctx12, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.111, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx14 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call15 = call i64 @stdlib_declare_fn(i64 %ctx14, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.112, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx16 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call17 = call i64 @stdlib_declare_fn(i64 %ctx16, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.113, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx18 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call19 = call i64 @stdlib_declare_fn(i64 %ctx18, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [19 x i8] }>, ptr @.vstr.114, i32 0, i32 1) to i64), i64 0), !dbg !34
+  %ctx20 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call21 = call i64 @stdlib_declare_fn(i64 %ctx20, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.115, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx22 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call23 = call i64 @stdlib_declare_fn(i64 %ctx22, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.116, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx24 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call25 = call i64 @stdlib_declare_fn(i64 %ctx24, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.117, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx26 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call27 = call i64 @stdlib_declare_fn(i64 %ctx26, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.118, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx28 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call29 = call i64 @stdlib_declare_fn(i64 %ctx28, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.119, i32 0, i32 1) to i64), i64 0), !dbg !34
+  %ctx30 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call31 = call i64 @stdlib_declare_fn(i64 %ctx30, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [23 x i8] }>, ptr @.vstr.120, i32 0, i32 1) to i64), i64 1), !dbg !34
+  ret i64 %call31, !dbg !34
+}
+
+define internal i64 @stdlib_declare_unicode(i64 %0) !dbg !40 {
+entry:
+  %ctx = alloca i64, align 8, !dbg !34
+  store i64 %0, ptr %ctx, align 8, !dbg !34
+  %ctx1 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call = call i64 @stdlib_declare_fn(i64 %ctx1, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.121, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx2 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call3 = call i64 @stdlib_declare_fn(i64 %ctx2, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.122, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx4 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call5 = call i64 @stdlib_declare_fn(i64 %ctx4, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.123, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx6 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call7 = call i64 @stdlib_declare_fn(i64 %ctx6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.124, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx8 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call9 = call i64 @stdlib_declare_fn(i64 %ctx8, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.125, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx10 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call11 = call i64 @stdlib_declare_fn(i64 %ctx10, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.126, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx12 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call13 = call i64 @stdlib_declare_fn(i64 %ctx12, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.127, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx14 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call15 = call i64 @stdlib_declare_fn(i64 %ctx14, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.128, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx16 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call17 = call i64 @stdlib_declare_fn(i64 %ctx16, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.129, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx18 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call19 = call i64 @stdlib_declare_fn(i64 %ctx18, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.130, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx20 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call21 = call i64 @stdlib_declare_fn(i64 %ctx20, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.131, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx22 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call23 = call i64 @stdlib_declare_fn(i64 %ctx22, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.132, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx24 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call25 = call i64 @stdlib_declare_fn(i64 %ctx24, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.133, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx26 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call27 = call i64 @stdlib_declare_fn(i64 %ctx26, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.134, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx28 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call29 = call i64 @stdlib_declare_fn(i64 %ctx28, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.135, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx30 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call31 = call i64 @stdlib_declare_fn(i64 %ctx30, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.136, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx32 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call33 = call i64 @stdlib_declare_fn(i64 %ctx32, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.137, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx34 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call35 = call i64 @stdlib_declare_fn(i64 %ctx34, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr.138, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx36 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call37 = call i64 @stdlib_declare_fn(i64 %ctx36, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.139, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx38 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call39 = call i64 @stdlib_declare_fn(i64 %ctx38, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.140, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx40 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call41 = call i64 @stdlib_declare_fn(i64 %ctx40, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.141, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx42 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call43 = call i64 @stdlib_declare_fn(i64 %ctx42, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [25 x i8] }>, ptr @.vstr.142, i32 0, i32 1) to i64), i64 2), !dbg !34
+  ret i64 %call43, !dbg !34
+}
+
+define internal i64 @stdlib_declare_time(i64 %0) !dbg !41 {
+entry:
+  %ctx = alloca i64, align 8, !dbg !34
+  store i64 %0, ptr %ctx, align 8, !dbg !34
+  %ctx1 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call = call i64 @stdlib_declare_fn(i64 %ctx1, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [22 x i8] }>, ptr @.vstr.143, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx2 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call3 = call i64 @stdlib_declare_fn(i64 %ctx2, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [22 x i8] }>, ptr @.vstr.144, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx4 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call5 = call i64 @stdlib_declare_fn(i64 %ctx4, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [22 x i8] }>, ptr @.vstr.145, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx6 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call7 = call i64 @stdlib_declare_fn(i64 %ctx6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [24 x i8] }>, ptr @.vstr.146, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx8 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call9 = call i64 @stdlib_declare_fn(i64 %ctx8, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.147, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx10 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call11 = call i64 @stdlib_declare_fn(i64 %ctx10, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.148, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx12 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call13 = call i64 @stdlib_declare_fn(i64 %ctx12, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [22 x i8] }>, ptr @.vstr.149, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx14 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call15 = call i64 @stdlib_declare_fn(i64 %ctx14, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.150, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx16 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call17 = call i64 @stdlib_declare_fn(i64 %ctx16, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [22 x i8] }>, ptr @.vstr.151, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx18 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call19 = call i64 @stdlib_declare_fn(i64 %ctx18, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.152, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx20 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call21 = call i64 @stdlib_declare_fn(i64 %ctx20, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.153, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx22 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call23 = call i64 @stdlib_declare_fn(i64 %ctx22, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [19 x i8] }>, ptr @.vstr.154, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx24 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call25 = call i64 @stdlib_declare_fn(i64 %ctx24, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [22 x i8] }>, ptr @.vstr.155, i32 0, i32 1) to i64), i64 1), !dbg !34
+  ret i64 %call25, !dbg !34
+}
+
+define internal i64 @stdlib_declare_json(i64 %0) !dbg !42 {
+entry:
+  %ctx = alloca i64, align 8, !dbg !34
+  store i64 %0, ptr %ctx, align 8, !dbg !34
+  %ctx1 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call = call i64 @stdlib_declare_fn(i64 %ctx1, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.156, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx2 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call3 = call i64 @stdlib_declare_fn(i64 %ctx2, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.157, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx4 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call5 = call i64 @stdlib_declare_fn(i64 %ctx4, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.158, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx6 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call7 = call i64 @stdlib_declare_fn(i64 %ctx6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.159, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx8 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call9 = call i64 @stdlib_declare_fn(i64 %ctx8, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.160, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx10 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call11 = call i64 @stdlib_declare_fn(i64 %ctx10, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.161, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx12 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call13 = call i64 @stdlib_declare_fn(i64 %ctx12, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.162, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx14 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call15 = call i64 @stdlib_declare_fn(i64 %ctx14, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.163, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx16 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call17 = call i64 @stdlib_declare_fn(i64 %ctx16, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.164, i32 0, i32 1) to i64), i64 0), !dbg !34
+  %ctx18 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call19 = call i64 @stdlib_declare_fn(i64 %ctx18, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.165, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx20 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call21 = call i64 @stdlib_declare_fn(i64 %ctx20, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.166, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx22 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call23 = call i64 @stdlib_declare_fn(i64 %ctx22, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.167, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx24 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call25 = call i64 @stdlib_declare_fn(i64 %ctx24, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.168, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx26 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call27 = call i64 @stdlib_declare_fn(i64 %ctx26, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.169, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx28 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call29 = call i64 @stdlib_declare_fn(i64 %ctx28, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.170, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx30 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call31 = call i64 @stdlib_declare_fn(i64 %ctx30, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.171, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx32 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call33 = call i64 @stdlib_declare_fn(i64 %ctx32, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.172, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx34 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call35 = call i64 @stdlib_declare_fn(i64 %ctx34, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.173, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx36 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call37 = call i64 @stdlib_declare_fn(i64 %ctx36, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.174, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx38 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call39 = call i64 @stdlib_declare_fn(i64 %ctx38, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.175, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx40 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call41 = call i64 @stdlib_declare_fn(i64 %ctx40, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.176, i32 0, i32 1) to i64), i64 1), !dbg !34
+  ret i64 %call41, !dbg !34
+}
+
+define internal i64 @stdlib_declare_json_error(i64 %0) !dbg !43 {
+entry:
+  %ctx = alloca i64, align 8, !dbg !34
+  store i64 %0, ptr %ctx, align 8, !dbg !34
+  %ctx1 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call = call i64 @stdlib_declare_fn(i64 %ctx1, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.177, i32 0, i32 1) to i64), i64 4), !dbg !34
+  %ctx2 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call3 = call i64 @stdlib_declare_fn(i64 %ctx2, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.178, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx4 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call5 = call i64 @stdlib_declare_fn(i64 %ctx4, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [18 x i8] }>, ptr @.vstr.179, i32 0, i32 1) to i64), i64 1), !dbg !34
+  ret i64 %call5, !dbg !34
+}
+
+define internal i64 @stdlib_declare_json_object(i64 %0) !dbg !44 {
+entry:
+  %ctx = alloca i64, align 8, !dbg !34
+  store i64 %0, ptr %ctx, align 8, !dbg !34
+  %ctx1 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call = call i64 @stdlib_declare_fn(i64 %ctx1, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.180, i32 0, i32 1) to i64), i64 0), !dbg !34
+  %ctx2 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call3 = call i64 @stdlib_declare_fn(i64 %ctx2, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.181, i32 0, i32 1) to i64), i64 3), !dbg !34
+  %ctx4 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call5 = call i64 @stdlib_declare_fn(i64 %ctx4, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.182, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx6 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call7 = call i64 @stdlib_declare_fn(i64 %ctx6, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [23 x i8] }>, ptr @.vstr.183, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx8 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call9 = call i64 @stdlib_declare_fn(i64 %ctx8, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.184, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx10 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call11 = call i64 @stdlib_declare_fn(i64 %ctx10, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.185, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx12 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call13 = call i64 @stdlib_declare_fn(i64 %ctx12, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.186, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx14 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call15 = call i64 @stdlib_declare_fn(i64 %ctx14, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.187, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx16 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call17 = call i64 @stdlib_declare_fn(i64 %ctx16, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [19 x i8] }>, ptr @.vstr.188, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx18 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call19 = call i64 @stdlib_declare_fn(i64 %ctx18, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.189, i32 0, i32 1) to i64), i64 0), !dbg !34
+  %ctx20 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call21 = call i64 @stdlib_declare_fn(i64 %ctx20, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.190, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx22 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call23 = call i64 @stdlib_declare_fn(i64 %ctx22, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [15 x i8] }>, ptr @.vstr.191, i32 0, i32 1) to i64), i64 1), !dbg !34
+  %ctx24 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call25 = call i64 @stdlib_declare_fn(i64 %ctx24, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.192, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx26 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call27 = call i64 @stdlib_declare_fn(i64 %ctx26, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [22 x i8] }>, ptr @.vstr.193, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx28 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call29 = call i64 @stdlib_declare_fn(i64 %ctx28, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [19 x i8] }>, ptr @.vstr.194, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx30 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call31 = call i64 @stdlib_declare_fn(i64 %ctx30, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [22 x i8] }>, ptr @.vstr.195, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx32 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call33 = call i64 @stdlib_declare_fn(i64 %ctx32, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.196, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx34 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call35 = call i64 @stdlib_declare_fn(i64 %ctx34, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [21 x i8] }>, ptr @.vstr.197, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx36 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call37 = call i64 @stdlib_declare_fn(i64 %ctx36, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [29 x i8] }>, ptr @.vstr.198, i32 0, i32 1) to i64), i64 2), !dbg !34
+  %ctx38 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call39 = call i64 @stdlib_declare_fn(i64 %ctx38, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [28 x i8] }>, ptr @.vstr.199, i32 0, i32 1) to i64), i64 2), !dbg !34
+  ret i64 %call39, !dbg !34
+}
+
+define internal i64 @stdlib_declare_json_naive(i64 %0) !dbg !45 {
+entry:
+  %ctx = alloca i64, align 8, !dbg !34
+  store i64 %0, ptr %ctx, align 8, !dbg !34
+  %ctx1 = load i64, ptr %ctx, align 8, !dbg !34, !tbaa !6
+  %call = call i64 @stdlib_declare_fn(i64 %ctx1, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.200, i32 0, i32 1) to i64), i64 1), !dbg !34
+  ret i64 %call, !dbg !34
+}
+
+define i64 @stdlib_is_known_module(i64 %0) !dbg !35 {
+entry:
+  %name = alloca i64, align 8, !dbg !32
+  store i64 %0, ptr %name, align 8, !dbg !32
+  %name1 = load i64, ptr %name, align 8, !dbg !32, !tbaa !6
+  %call = call i64 @__stdlib_str_eq(i64 %name1, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.11, i32 0, i32 1) to i64)), !dbg !32
+  %cond = trunc i64 %call to i1, !dbg !32
+  br i1 %cond, label %then, label %else, !dbg !32
+
+then:                                             ; preds = %entry
+  ret i64 1, !dbg !46
+
+else:                                             ; preds = %entry
+  br label %merge, !dbg !46
+
+merge:                                            ; preds = %else
+  %name2 = load i64, ptr %name, align 8, !dbg !46, !tbaa !6
+  %call3 = call i64 @__stdlib_str_eq(i64 %name2, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.12, i32 0, i32 1) to i64)), !dbg !46
+  %cond4 = trunc i64 %call3 to i1, !dbg !46
+  br i1 %cond4, label %then5, label %else6, !dbg !46
+
+then5:                                            ; preds = %merge
+  ret i64 1, !dbg !47
+
+else6:                                            ; preds = %merge
+  br label %merge7, !dbg !47
+
+merge7:                                           ; preds = %else6
+  %name8 = load i64, ptr %name, align 8, !dbg !47, !tbaa !6
+  %call9 = call i64 @__stdlib_str_eq(i64 %name8, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.13, i32 0, i32 1) to i64)), !dbg !47
+  %cond10 = trunc i64 %call9 to i1, !dbg !47
+  br i1 %cond10, label %then11, label %else12, !dbg !47
+
+then11:                                           ; preds = %merge7
+  ret i64 1, !dbg !48
+
+else12:                                           ; preds = %merge7
+  br label %merge13, !dbg !48
+
+merge13:                                          ; preds = %else12
+  %name14 = load i64, ptr %name, align 8, !dbg !48, !tbaa !6
+  %call15 = call i64 @__stdlib_str_eq(i64 %name14, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.14, i32 0, i32 1) to i64)), !dbg !48
+  %cond16 = trunc i64 %call15 to i1, !dbg !48
+  br i1 %cond16, label %then17, label %else18, !dbg !48
+
+then17:                                           ; preds = %merge13
+  ret i64 1, !dbg !49
+
+else18:                                           ; preds = %merge13
+  br label %merge19, !dbg !49
+
+merge19:                                          ; preds = %else18
+  %name20 = load i64, ptr %name, align 8, !dbg !49, !tbaa !6
+  %call21 = call i64 @__stdlib_str_eq(i64 %name20, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.15, i32 0, i32 1) to i64)), !dbg !49
+  %cond22 = trunc i64 %call21 to i1, !dbg !49
+  br i1 %cond22, label %then23, label %else24, !dbg !49
+
+then23:                                           ; preds = %merge19
+  ret i64 1, !dbg !50
+
+else24:                                           ; preds = %merge19
+  br label %merge25, !dbg !50
+
+merge25:                                          ; preds = %else24
+  %name26 = load i64, ptr %name, align 8, !dbg !50, !tbaa !6
+  %call27 = call i64 @__stdlib_str_eq(i64 %name26, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.16, i32 0, i32 1) to i64)), !dbg !50
+  %cond28 = trunc i64 %call27 to i1, !dbg !50
+  br i1 %cond28, label %then29, label %else30, !dbg !50
+
+then29:                                           ; preds = %merge25
+  ret i64 1, !dbg !51
+
+else30:                                           ; preds = %merge25
+  br label %merge31, !dbg !51
+
+merge31:                                          ; preds = %else30
+  %name32 = load i64, ptr %name, align 8, !dbg !51, !tbaa !6
+  %call33 = call i64 @__stdlib_str_eq(i64 %name32, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.17, i32 0, i32 1) to i64)), !dbg !51
+  %cond34 = trunc i64 %call33 to i1, !dbg !51
+  br i1 %cond34, label %then35, label %else36, !dbg !51
+
+then35:                                           ; preds = %merge31
+  ret i64 1, !dbg !52
+
+else36:                                           ; preds = %merge31
+  br label %merge37, !dbg !52
+
+merge37:                                          ; preds = %else36
+  %name38 = load i64, ptr %name, align 8, !dbg !52, !tbaa !6
+  %call39 = call i64 @__stdlib_str_eq(i64 %name38, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [5 x i8] }>, ptr @.vstr.18, i32 0, i32 1) to i64)), !dbg !52
+  %cond40 = trunc i64 %call39 to i1, !dbg !52
+  br i1 %cond40, label %then41, label %else42, !dbg !52
+
+then41:                                           ; preds = %merge37
+  ret i64 1, !dbg !53
+
+else42:                                           ; preds = %merge37
+  br label %merge43, !dbg !53
+
+merge43:                                          ; preds = %else42
+  %name44 = load i64, ptr %name, align 8, !dbg !53, !tbaa !6
+  %call45 = call i64 @__stdlib_str_eq(i64 %name44, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.19, i32 0, i32 1) to i64)), !dbg !53
+  %cond46 = trunc i64 %call45 to i1, !dbg !53
+  br i1 %cond46, label %then47, label %else48, !dbg !53
+
+then47:                                           ; preds = %merge43
+  ret i64 1, !dbg !54
+
+else48:                                           ; preds = %merge43
+  br label %merge49, !dbg !54
+
+merge49:                                          ; preds = %else48
+  %name50 = load i64, ptr %name, align 8, !dbg !54, !tbaa !6
+  %call51 = call i64 @__stdlib_str_eq(i64 %name50, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.20, i32 0, i32 1) to i64)), !dbg !54
+  %cond52 = trunc i64 %call51 to i1, !dbg !54
+  br i1 %cond52, label %then53, label %else54, !dbg !54
+
+then53:                                           ; preds = %merge49
+  ret i64 1, !dbg !55
+
+else54:                                           ; preds = %merge49
+  br label %merge55, !dbg !55
+
+merge55:                                          ; preds = %else54
+  %name56 = load i64, ptr %name, align 8, !dbg !55, !tbaa !6
+  %call57 = call i64 @__stdlib_str_eq(i64 %name56, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [11 x i8] }>, ptr @.vstr.21, i32 0, i32 1) to i64)), !dbg !55
+  %cond58 = trunc i64 %call57 to i1, !dbg !55
+  br i1 %cond58, label %then59, label %else60, !dbg !55
+
+then59:                                           ; preds = %merge55
+  ret i64 1, !dbg !56
+
+else60:                                           ; preds = %merge55
+  br label %merge61, !dbg !56
+
+merge61:                                          ; preds = %else60
+  ret i64 0, !dbg !34
 }
 
 !llvm.dbg.cu = !{!0}
@@ -1288,50 +1021,54 @@ merge91:                                          ; preds = %else90
 !3 = !DISubroutineType(types: !4)
 !4 = !{}
 !5 = !DILocation(line: 12, column: 5, scope: !2)
-!6 = distinct !DISubprogram(name: "stdlib_declare_fn", linkageName: "stdlib_declare_fn", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !7)
-!7 = !{!8, !10}
-!8 = !DILocalVariable(name: "existing", scope: !6, file: !1, line: 17, type: !9)
-!9 = !DIBasicType(name: "i64", size: 64, encoding: DW_ATE_signed)
-!10 = !DILocalVariable(name: "fn_ty", scope: !6, file: !1, line: 19, type: !9)
-!11 = !DILocation(line: 17, column: 5, scope: !6)
-!12 = !DILocation(line: 17, scope: !6)
-!13 = !DILocation(line: 18, column: 24, scope: !6)
-!14 = !DILocation(line: 19, column: 5, scope: !6)
-!15 = !DILocation(line: 19, scope: !6)
-!16 = distinct !DISubprogram(name: "stdlib_declare_module", linkageName: "stdlib_declare_module", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!17 = !DILocation(line: 31, column: 9, scope: !16)
-!18 = !DILocation(line: 35, column: 9, scope: !16)
-!19 = !DILocation(line: 39, column: 9, scope: !16)
-!20 = !DILocation(line: 43, column: 9, scope: !16)
-!21 = !DILocation(line: 47, column: 9, scope: !16)
-!22 = !DILocation(line: 51, column: 9, scope: !16)
-!23 = !DILocation(line: 55, column: 9, scope: !16)
-!24 = !DILocation(line: 59, column: 9, scope: !16)
-!25 = !DILocation(line: 63, column: 9, scope: !16)
-!26 = !DILocation(line: 67, column: 9, scope: !16)
-!27 = !DILocation(line: 71, column: 9, scope: !16)
-!28 = !DILocation(line: 73, column: 5, scope: !16)
-!29 = distinct !DISubprogram(name: "stdlib_declare_math", linkageName: "stdlib_declare_math", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!30 = !DILocation(line: 89, column: 5, scope: !31)
-!31 = distinct !DISubprogram(name: "stdlib_is_known_module", linkageName: "stdlib_is_known_module", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!32 = distinct !DISubprogram(name: "stdlib_declare_collections", linkageName: "stdlib_declare_collections", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!33 = distinct !DISubprogram(name: "stdlib_declare_io", linkageName: "stdlib_declare_io", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!34 = distinct !DISubprogram(name: "stdlib_declare_fs", linkageName: "stdlib_declare_fs", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!35 = distinct !DISubprogram(name: "stdlib_declare_hash", linkageName: "stdlib_declare_hash", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!36 = distinct !DISubprogram(name: "stdlib_declare_unicode", linkageName: "stdlib_declare_unicode", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!37 = distinct !DISubprogram(name: "stdlib_declare_time", linkageName: "stdlib_declare_time", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!38 = distinct !DISubprogram(name: "stdlib_declare_json", linkageName: "stdlib_declare_json", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!39 = distinct !DISubprogram(name: "stdlib_declare_json_error", linkageName: "stdlib_declare_json_error", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!40 = distinct !DISubprogram(name: "stdlib_declare_json_object", linkageName: "stdlib_declare_json_object", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!41 = distinct !DISubprogram(name: "stdlib_declare_json_naive", linkageName: "stdlib_declare_json_naive", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!42 = !DILocation(line: 78, column: 40, scope: !31)
-!43 = !DILocation(line: 79, column: 47, scope: !31)
-!44 = !DILocation(line: 80, column: 38, scope: !31)
-!45 = !DILocation(line: 81, column: 38, scope: !31)
-!46 = !DILocation(line: 82, column: 40, scope: !31)
-!47 = !DILocation(line: 83, column: 43, scope: !31)
-!48 = !DILocation(line: 84, column: 40, scope: !31)
-!49 = !DILocation(line: 85, column: 40, scope: !31)
-!50 = !DILocation(line: 86, column: 46, scope: !31)
-!51 = !DILocation(line: 87, column: 47, scope: !31)
-!52 = !DILocation(line: 88, column: 46, scope: !31)
+!6 = !{!7, !7, i64 0}
+!7 = !{!"vela_i64", !8, i64 0}
+!8 = !{!"omnipotent_char", !9, i64 0}
+!9 = !{!"Vela TBAA"}
+!10 = distinct !DISubprogram(name: "stdlib_declare_fn", linkageName: "stdlib_declare_fn", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !11)
+!11 = !{!12, !14}
+!12 = !DILocalVariable(name: "existing", scope: !10, file: !1, line: 17, type: !13)
+!13 = !DIBasicType(name: "i64", size: 64, encoding: DW_ATE_signed)
+!14 = !DILocalVariable(name: "fn_ty", scope: !10, file: !1, line: 19, type: !13)
+!15 = !DILocation(line: 17, column: 5, scope: !10)
+!16 = !DILocation(line: 17, scope: !10)
+!17 = !DILocation(line: 18, column: 24, scope: !10)
+!18 = !DILocation(line: 19, column: 5, scope: !10)
+!19 = !DILocation(line: 19, scope: !10)
+!20 = distinct !DISubprogram(name: "stdlib_declare_module", linkageName: "stdlib_declare_module", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!21 = !DILocation(line: 31, column: 9, scope: !20)
+!22 = !DILocation(line: 35, column: 9, scope: !20)
+!23 = !DILocation(line: 39, column: 9, scope: !20)
+!24 = !DILocation(line: 43, column: 9, scope: !20)
+!25 = !DILocation(line: 47, column: 9, scope: !20)
+!26 = !DILocation(line: 51, column: 9, scope: !20)
+!27 = !DILocation(line: 55, column: 9, scope: !20)
+!28 = !DILocation(line: 59, column: 9, scope: !20)
+!29 = !DILocation(line: 63, column: 9, scope: !20)
+!30 = !DILocation(line: 67, column: 9, scope: !20)
+!31 = !DILocation(line: 71, column: 9, scope: !20)
+!32 = !DILocation(line: 73, column: 5, scope: !20)
+!33 = distinct !DISubprogram(name: "stdlib_declare_math", linkageName: "stdlib_declare_math", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!34 = !DILocation(line: 89, column: 5, scope: !35)
+!35 = distinct !DISubprogram(name: "stdlib_is_known_module", linkageName: "stdlib_is_known_module", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!36 = distinct !DISubprogram(name: "stdlib_declare_collections", linkageName: "stdlib_declare_collections", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!37 = distinct !DISubprogram(name: "stdlib_declare_io", linkageName: "stdlib_declare_io", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!38 = distinct !DISubprogram(name: "stdlib_declare_fs", linkageName: "stdlib_declare_fs", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!39 = distinct !DISubprogram(name: "stdlib_declare_hash", linkageName: "stdlib_declare_hash", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!40 = distinct !DISubprogram(name: "stdlib_declare_unicode", linkageName: "stdlib_declare_unicode", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!41 = distinct !DISubprogram(name: "stdlib_declare_time", linkageName: "stdlib_declare_time", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!42 = distinct !DISubprogram(name: "stdlib_declare_json", linkageName: "stdlib_declare_json", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!43 = distinct !DISubprogram(name: "stdlib_declare_json_error", linkageName: "stdlib_declare_json_error", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!44 = distinct !DISubprogram(name: "stdlib_declare_json_object", linkageName: "stdlib_declare_json_object", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!45 = distinct !DISubprogram(name: "stdlib_declare_json_naive", linkageName: "stdlib_declare_json_naive", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!46 = !DILocation(line: 78, column: 40, scope: !35)
+!47 = !DILocation(line: 79, column: 47, scope: !35)
+!48 = !DILocation(line: 80, column: 38, scope: !35)
+!49 = !DILocation(line: 81, column: 38, scope: !35)
+!50 = !DILocation(line: 82, column: 40, scope: !35)
+!51 = !DILocation(line: 83, column: 43, scope: !35)
+!52 = !DILocation(line: 84, column: 40, scope: !35)
+!53 = !DILocation(line: 85, column: 40, scope: !35)
+!54 = !DILocation(line: 86, column: 46, scope: !35)
+!55 = !DILocation(line: 87, column: 47, scope: !35)
+!56 = !DILocation(line: 88, column: 46, scope: !35)

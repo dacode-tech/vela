@@ -35,74 +35,74 @@ target triple = "arm64-apple-darwin24.6.0"
 @.vstr.15 = internal constant <{ i64, [16 x i8] }> <{ i64 15, [16 x i8] c"isolated_module\00" }>
 @.vstr.16 = internal constant <{ i64, [9 x i8] }> <{ i64 8, [9 x i8] c"__SELF__\00" }>
 
-define internal void @__pfm_ensure_init() !dbg !2 {
+define internal i64 @__pfm_ensure_init() !dbg !2 {
 entry:
-  %__PFM_INITIALIZED = load i64, ptr @__PFM_INITIALIZED, align 8
+  %__PFM_INITIALIZED = load i64, ptr @__PFM_INITIALIZED, align 8, !tbaa !8
   %ne = icmp ne i64 %__PFM_INITIALIZED, 0
   %ne.i64 = zext i1 %ne to i64
   %cond = trunc i64 %ne.i64 to i1
   br i1 %cond, label %then, label %else
 
 then:                                             ; preds = %entry
-  ret void, !dbg !8
+  ret i64 0, !dbg !12
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !8
+  br label %merge, !dbg !12
 
 merge:                                            ; preds = %else
-  %call = call i64 @worker_config_default(), !dbg !9
-  %call1 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64), i64 %call), !dbg !9
-  store i64 %call1, ptr @__PFM_SLOT_0, align 8, !dbg !9
-  %call2 = call i64 @worker_config_default(), !dbg !10
-  %call3 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64), i64 %call2), !dbg !10
-  store i64 %call3, ptr @__PFM_SLOT_1, align 8, !dbg !10
-  %call4 = call i64 @worker_config_default(), !dbg !11
-  %call5 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.2, i32 0, i32 1) to i64), i64 %call4), !dbg !11
-  store i64 %call5, ptr @__PFM_SLOT_2, align 8, !dbg !11
-  %call6 = call i64 @worker_config_default(), !dbg !12
-  %call7 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.3, i32 0, i32 1) to i64), i64 %call6), !dbg !12
-  store i64 %call7, ptr @__PFM_SLOT_3, align 8, !dbg !12
-  %call8 = call i64 @worker_config_default(), !dbg !13
-  %call9 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.4, i32 0, i32 1) to i64), i64 %call8), !dbg !13
-  store i64 %call9, ptr @__PFM_SLOT_4, align 8, !dbg !13
-  %call10 = call i64 @worker_config_default(), !dbg !14
-  %call11 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.5, i32 0, i32 1) to i64), i64 %call10), !dbg !14
-  store i64 %call11, ptr @__PFM_SLOT_5, align 8, !dbg !14
-  %call12 = call i64 @worker_config_default(), !dbg !15
-  %call13 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.6, i32 0, i32 1) to i64), i64 %call12), !dbg !15
-  store i64 %call13, ptr @__PFM_SLOT_6, align 8, !dbg !15
-  %call14 = call i64 @worker_config_default(), !dbg !16
-  %call15 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.7, i32 0, i32 1) to i64), i64 %call14), !dbg !16
-  store i64 %call15, ptr @__PFM_SLOT_7, align 8, !dbg !16
-  %call16 = call i64 @List.new(), !dbg !17
-  store i64 %call16, ptr @__PFM_SLOT_USED, align 8, !dbg !17
-  %call17 = call i64 @List.new(), !dbg !18
-  store i64 %call17, ptr @__PFM_MIDS, align 8, !dbg !18
-  %i = alloca i64, align 8, !dbg !19
-  store i64 0, ptr %i, align 8, !dbg !19
-    #dbg_declare(ptr %i, !6, !DIExpression(), !20)
-  br label %while.cond, !dbg !21
+  %call = call i64 @worker_config_default(), !dbg !13
+  %call1 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64), i64 %call), !dbg !13
+  store i64 %call1, ptr @__PFM_SLOT_0, align 8, !dbg !13, !tbaa !8
+  %call2 = call i64 @worker_config_default(), !dbg !14
+  %call3 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64), i64 %call2), !dbg !14
+  store i64 %call3, ptr @__PFM_SLOT_1, align 8, !dbg !14, !tbaa !8
+  %call4 = call i64 @worker_config_default(), !dbg !15
+  %call5 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.2, i32 0, i32 1) to i64), i64 %call4), !dbg !15
+  store i64 %call5, ptr @__PFM_SLOT_2, align 8, !dbg !15, !tbaa !8
+  %call6 = call i64 @worker_config_default(), !dbg !16
+  %call7 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.3, i32 0, i32 1) to i64), i64 %call6), !dbg !16
+  store i64 %call7, ptr @__PFM_SLOT_3, align 8, !dbg !16, !tbaa !8
+  %call8 = call i64 @worker_config_default(), !dbg !17
+  %call9 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.4, i32 0, i32 1) to i64), i64 %call8), !dbg !17
+  store i64 %call9, ptr @__PFM_SLOT_4, align 8, !dbg !17, !tbaa !8
+  %call10 = call i64 @worker_config_default(), !dbg !18
+  %call11 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.5, i32 0, i32 1) to i64), i64 %call10), !dbg !18
+  store i64 %call11, ptr @__PFM_SLOT_5, align 8, !dbg !18, !tbaa !8
+  %call12 = call i64 @worker_config_default(), !dbg !19
+  %call13 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.6, i32 0, i32 1) to i64), i64 %call12), !dbg !19
+  store i64 %call13, ptr @__PFM_SLOT_6, align 8, !dbg !19, !tbaa !8
+  %call14 = call i64 @worker_config_default(), !dbg !20
+  %call15 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [1 x i8] }>, ptr @.vstr.7, i32 0, i32 1) to i64), i64 %call14), !dbg !20
+  store i64 %call15, ptr @__PFM_SLOT_7, align 8, !dbg !20, !tbaa !8
+  %call16 = call i64 @List.new(), !dbg !21
+  store i64 %call16, ptr @__PFM_SLOT_USED, align 8, !dbg !21, !tbaa !8
+  %call17 = call i64 @List.new(), !dbg !22
+  store i64 %call17, ptr @__PFM_MIDS, align 8, !dbg !22, !tbaa !8
+  %i = alloca i64, align 8, !dbg !23
+  store i64 0, ptr %i, align 8, !dbg !23, !tbaa !8
+    #dbg_declare(ptr %i, !6, !DIExpression(), !24)
+  br label %while.cond, !dbg !25
 
 while.cond:                                       ; preds = %while.body, %merge
-  %i18 = load i64, ptr %i, align 8, !dbg !21
-  %lt = icmp slt i64 %i18, 8, !dbg !21
-  %lt.i64 = zext i1 %lt to i64, !dbg !21
-  %cond19 = trunc i64 %lt.i64 to i1, !dbg !21
-  br i1 %cond19, label %while.body, label %while.end, !dbg !21
+  %i18 = load i64, ptr %i, align 8, !dbg !25, !tbaa !8
+  %lt = icmp slt i64 %i18, 8, !dbg !25
+  %lt.i64 = zext i1 %lt to i64, !dbg !25
+  %cond19 = trunc i64 %lt.i64 to i1, !dbg !25
+  br i1 %cond19, label %while.body, label %while.end, !dbg !25
 
 while.body:                                       ; preds = %while.cond
-  %__PFM_SLOT_USED = load i64, ptr @__PFM_SLOT_USED, align 8, !dbg !21
-  %call20 = call i64 @List.push(i64 %__PFM_SLOT_USED, i64 0), !dbg !21
-  %__PFM_MIDS = load i64, ptr @__PFM_MIDS, align 8, !dbg !21
-  %call21 = call i64 @List.push(i64 %__PFM_MIDS, i64 0), !dbg !21
-  %i22 = load i64, ptr %i, align 8, !dbg !22
-  %add = add i64 %i22, 1, !dbg !22
-  store i64 %add, ptr %i, align 8, !dbg !22
-  br label %while.cond, !dbg !22
+  %__PFM_SLOT_USED = load i64, ptr @__PFM_SLOT_USED, align 8, !dbg !25, !tbaa !8
+  %call20 = call i64 @List.push(i64 %__PFM_SLOT_USED, i64 0), !dbg !25
+  %__PFM_MIDS = load i64, ptr @__PFM_MIDS, align 8, !dbg !25, !tbaa !8
+  %call21 = call i64 @List.push(i64 %__PFM_MIDS, i64 0), !dbg !25
+  %i22 = load i64, ptr %i, align 8, !dbg !26, !tbaa !8
+  %add = add i64 %i22, 1, !dbg !26
+  store i64 %add, ptr %i, align 8, !dbg !26, !tbaa !8
+  br label %while.cond, !dbg !26
 
 while.end:                                        ; preds = %while.cond
-  store i64 1, ptr @__PFM_INITIALIZED, align 8, !dbg !23
-  ret void, !dbg !23
+  store i64 1, ptr @__PFM_INITIALIZED, align 8, !dbg !27, !tbaa !8
+  ret i64 1, !dbg !27
 }
 
 declare i64 @process_ffi_manager_new(i64, i64)
@@ -113,1483 +113,1507 @@ declare i64 @List.new()
 
 declare i64 @List.push(i64, i64)
 
-define internal ptr @__pfm_list_set_u64(ptr %0, i64 %1, i64 %2) !dbg !24 {
+define internal i64 @__pfm_list_set_u64(i64 %0, i64 %1, i64 %2) !dbg !28 {
 entry:
-  %lst = alloca i64, align 8, !dbg !23
-  store ptr %0, ptr %lst, align 8, !dbg !23
-  %idx = alloca i64, align 8, !dbg !23
-  store i64 %1, ptr %idx, align 8, !dbg !23
-  %val = alloca i64, align 8, !dbg !23
-  store i64 %2, ptr %val, align 8, !dbg !23
-  %out = alloca i64, align 8, !dbg !29
-  %call = call i64 @List.new(), !dbg !29
-  store i64 %call, ptr %out, align 8, !dbg !29
-    #dbg_declare(ptr %out, !26, !DIExpression(), !30)
-  %i = alloca i64, align 8, !dbg !31
-  store i64 0, ptr %i, align 8, !dbg !31
-    #dbg_declare(ptr %i, !27, !DIExpression(), !32)
-  %lst1 = load i64, ptr %lst, align 8, !dbg !33
-  %call2 = call i64 @List.len(i64 %lst1), !dbg !33
-  %n = alloca i64, align 8, !dbg !33
-  store i64 %call2, ptr %n, align 8, !dbg !33
-    #dbg_declare(ptr %n, !28, !DIExpression(), !34)
-  br label %while.cond, !dbg !35
+  %lst = alloca i64, align 8, !dbg !27
+  store i64 %0, ptr %lst, align 8, !dbg !27
+  %idx = alloca i64, align 8, !dbg !27
+  store i64 %1, ptr %idx, align 8, !dbg !27
+  %val = alloca i64, align 8, !dbg !27
+  store i64 %2, ptr %val, align 8, !dbg !27
+  %out = alloca i64, align 8, !dbg !33
+  %call = call i64 @List.new(), !dbg !33
+  store i64 %call, ptr %out, align 8, !dbg !33, !tbaa !8
+    #dbg_declare(ptr %out, !30, !DIExpression(), !34)
+  %i = alloca i64, align 8, !dbg !35
+  store i64 0, ptr %i, align 8, !dbg !35, !tbaa !8
+    #dbg_declare(ptr %i, !31, !DIExpression(), !36)
+  %lst1 = load i64, ptr %lst, align 8, !dbg !37, !tbaa !8
+  %tlen = call i64 @__typed_list_len(i64 %lst1), !dbg !37
+  %n = alloca i64, align 8, !dbg !37
+  store i64 %tlen, ptr %n, align 8, !dbg !37
+    #dbg_declare(ptr %n, !32, !DIExpression(), !38)
+  br label %while.cond, !dbg !39
 
 while.cond:                                       ; preds = %merge, %entry
-  %i3 = load i64, ptr %i, align 8, !dbg !35
-  %lt = icmp slt i64 %i3, %call2, !dbg !35
-  %lt.i64 = zext i1 %lt to i64, !dbg !35
-  %cond = trunc i64 %lt.i64 to i1, !dbg !35
-  br i1 %cond, label %while.body, label %while.end, !dbg !35
+  %i2 = load i64, ptr %i, align 8, !dbg !39, !tbaa !8
+  %lt = icmp slt i64 %i2, %tlen, !dbg !39
+  %lt.i64 = zext i1 %lt to i64, !dbg !39
+  %cond = trunc i64 %lt.i64 to i1, !dbg !39
+  br i1 %cond, label %while.body, label %while.end, !dbg !39
 
 while.body:                                       ; preds = %while.cond
-  %i4 = load i64, ptr %i, align 8, !dbg !35
-  %idx5 = load i64, ptr %idx, align 8, !dbg !35
-  %eq = icmp eq i64 %i4, %idx5, !dbg !35
-  %eq.i64 = zext i1 %eq to i64, !dbg !35
-  %cond6 = trunc i64 %eq.i64 to i1, !dbg !35
-  br i1 %cond6, label %then, label %else, !dbg !35
+  %i3 = load i64, ptr %i, align 8, !dbg !39, !tbaa !8
+  %idx4 = load i64, ptr %idx, align 8, !dbg !39, !tbaa !8
+  %eq = icmp eq i64 %i3, %idx4, !dbg !39
+  %eq.i64 = zext i1 %eq to i64, !dbg !39
+  %cond5 = trunc i64 %eq.i64 to i1, !dbg !39
+  br i1 %cond5, label %then, label %else, !dbg !39
 
 while.end:                                        ; preds = %while.cond
-  %out16 = load i64, ptr %out, align 8, !dbg !36
-  %ret.ptr = inttoptr i64 %out16 to ptr, !dbg !36
-  ret ptr %ret.ptr, !dbg !36
+  %out14 = load i64, ptr %out, align 8, !dbg !40, !tbaa !8
+  ret i64 %out14, !dbg !40
 
 then:                                             ; preds = %while.body
-  %out7 = load i64, ptr %out, align 8, !dbg !35
-  %val8 = load i64, ptr %val, align 8, !dbg !35
-  %call9 = call i64 @List.push(i64 %out7, i64 %val8), !dbg !35
-  br label %merge, !dbg !35
+  %out6 = load i64, ptr %out, align 8, !dbg !39, !tbaa !8
+  %val7 = load i64, ptr %val, align 8, !dbg !39, !tbaa !8
+  %call8 = call i64 @List.push(i64 %out6, i64 %val7), !dbg !39
+  br label %merge, !dbg !39
 
 else:                                             ; preds = %while.body
-  %out10 = load i64, ptr %out, align 8, !dbg !35
-  %lst11 = load i64, ptr %lst, align 8, !dbg !35
-  %i12 = load i64, ptr %i, align 8, !dbg !35
-  %idx13 = call i64 @List.__index(i64 %lst11, i64 %i12), !dbg !35
-  %call14 = call i64 @List.push(i64 %out10, i64 %idx13), !dbg !35
-  br label %merge, !dbg !35
+  %out9 = load i64, ptr %out, align 8, !dbg !39, !tbaa !8
+  %lst10 = load i64, ptr %lst, align 8, !dbg !39, !tbaa !8
+  %i11 = load i64, ptr %i, align 8, !dbg !39, !tbaa !8
+  %tget = call i64 @__typed_list_get_8(i64 %lst10, i64 %i11), !dbg !39
+  %call12 = call i64 @List.push(i64 %out9, i64 %tget), !dbg !39
+  br label %merge, !dbg !39
 
 merge:                                            ; preds = %else, %then
-  %ifval = phi i64 [ %call9, %then ], [ %call14, %else ], !dbg !35
-  %i15 = load i64, ptr %i, align 8, !dbg !37
-  %add = add i64 %i15, 1, !dbg !37
-  store i64 %add, ptr %i, align 8, !dbg !37
-  br label %while.cond, !dbg !37
+  %ifval = phi i64 [ %call8, %then ], [ %call12, %else ], !dbg !39
+  %i13 = load i64, ptr %i, align 8, !dbg !41, !tbaa !8
+  %add = add i64 %i13, 1, !dbg !41
+  store i64 %add, ptr %i, align 8, !dbg !41, !tbaa !8
+  br label %while.cond, !dbg !41
 }
 
-declare i64 @List.len(i64)
+declare i64 @__typed_list_len(i64)
+
+declare i64 @__typed_list_get_8(i64, i64)
+
+define internal i64 @__pfm_find_slot(i64 %0) !dbg !42 {
+entry:
+  %mid = alloca i64, align 8, !dbg !40
+  store i64 %0, ptr %mid, align 8, !dbg !40
+  %call = call i64 @__pfm_ensure_init(), !dbg !40
+  %i = alloca i64, align 8, !dbg !45
+  store i64 0, ptr %i, align 8, !dbg !45, !tbaa !8
+    #dbg_declare(ptr %i, !44, !DIExpression(), !46)
+  br label %while.cond, !dbg !47
+
+while.cond:                                       ; preds = %merge, %entry
+  %i1 = load i64, ptr %i, align 8, !dbg !47, !tbaa !8
+  %lt = icmp slt i64 %i1, 8, !dbg !47
+  %lt.i64 = zext i1 %lt to i64, !dbg !47
+  %cond = trunc i64 %lt.i64 to i1, !dbg !47
+  br i1 %cond, label %while.body, label %while.end, !dbg !47
+
+while.body:                                       ; preds = %while.cond
+  %__PFM_SLOT_USED = load i64, ptr @__PFM_SLOT_USED, align 8, !dbg !47, !tbaa !8
+  %i2 = load i64, ptr %i, align 8, !dbg !47, !tbaa !8
+  %idx = call i64 @List.__index(i64 %__PFM_SLOT_USED, i64 %i2), !dbg !47
+  %ne = icmp ne i64 %idx, 0, !dbg !47
+  %ne.i64 = zext i1 %ne to i64, !dbg !47
+  %cond3 = trunc i64 %ne.i64 to i1, !dbg !47
+  br i1 %cond3, label %then, label %else, !dbg !47
+
+while.end:                                        ; preds = %while.cond
+  ret i64 8, !dbg !48
+
+then:                                             ; preds = %while.body
+  %__PFM_MIDS = load i64, ptr @__PFM_MIDS, align 8, !dbg !47, !tbaa !8
+  %i4 = load i64, ptr %i, align 8, !dbg !47, !tbaa !8
+  %idx5 = call i64 @List.__index(i64 %__PFM_MIDS, i64 %i4), !dbg !47
+  %mid6 = load i64, ptr %mid, align 8, !dbg !47, !tbaa !8
+  %eq = icmp eq i64 %idx5, %mid6, !dbg !47
+  %eq.i64 = zext i1 %eq to i64, !dbg !47
+  %cond7 = trunc i64 %eq.i64 to i1, !dbg !47
+  br i1 %cond7, label %then8, label %else9, !dbg !47
+
+else:                                             ; preds = %while.body
+  br label %merge, !dbg !49
+
+merge:                                            ; preds = %else, %merge10
+  %ifval = phi i64 [ 0, %merge10 ], [ 0, %else ], !dbg !49
+  %i12 = load i64, ptr %i, align 8, !dbg !50, !tbaa !8
+  %add = add i64 %i12, 1, !dbg !50
+  store i64 %add, ptr %i, align 8, !dbg !50, !tbaa !8
+  br label %while.cond, !dbg !50
+
+then8:                                            ; preds = %then
+  %i11 = load i64, ptr %i, align 8, !dbg !49, !tbaa !8
+  ret i64 %i11, !dbg !49
+
+else9:                                            ; preds = %then
+  br label %merge10, !dbg !49
+
+merge10:                                          ; preds = %else9
+  br label %merge, !dbg !49
+}
 
 declare i64 @List.__index(i64, i64)
 
-define internal i64 @__pfm_find_slot(i64 %0) !dbg !38 {
+define internal i64 @__pfm_init_slot(i64 %0, i64 %1) !dbg !51 {
 entry:
-  %mid = alloca i64, align 8, !dbg !36
-  store i64 %0, ptr %mid, align 8, !dbg !36
-  call void @__pfm_ensure_init(), !dbg !36
-  %i = alloca i64, align 8, !dbg !41
-  store i64 0, ptr %i, align 8, !dbg !41
-    #dbg_declare(ptr %i, !40, !DIExpression(), !42)
-  br label %while.cond, !dbg !43
-
-while.cond:                                       ; preds = %merge, %entry
-  %i1 = load i64, ptr %i, align 8, !dbg !43
-  %lt = icmp slt i64 %i1, 8, !dbg !43
-  %lt.i64 = zext i1 %lt to i64, !dbg !43
-  %cond = trunc i64 %lt.i64 to i1, !dbg !43
-  br i1 %cond, label %while.body, label %while.end, !dbg !43
-
-while.body:                                       ; preds = %while.cond
-  %__PFM_SLOT_USED = load i64, ptr @__PFM_SLOT_USED, align 8, !dbg !43
-  %i2 = load i64, ptr %i, align 8, !dbg !43
-  %idx = call i64 @List.__index(i64 %__PFM_SLOT_USED, i64 %i2), !dbg !43
-  %ne = icmp ne i64 %idx, 0, !dbg !43
-  %ne.i64 = zext i1 %ne to i64, !dbg !43
-  %cond3 = trunc i64 %ne.i64 to i1, !dbg !43
-  br i1 %cond3, label %then, label %else, !dbg !43
-
-while.end:                                        ; preds = %while.cond
-  ret i64 8, !dbg !44
-
-then:                                             ; preds = %while.body
-  %__PFM_MIDS = load i64, ptr @__PFM_MIDS, align 8, !dbg !43
-  %i4 = load i64, ptr %i, align 8, !dbg !43
-  %idx5 = call i64 @List.__index(i64 %__PFM_MIDS, i64 %i4), !dbg !43
-  %mid6 = load i64, ptr %mid, align 8, !dbg !43
-  %eq = icmp eq i64 %idx5, %mid6, !dbg !43
-  %eq.i64 = zext i1 %eq to i64, !dbg !43
-  %cond7 = trunc i64 %eq.i64 to i1, !dbg !43
-  br i1 %cond7, label %then8, label %else9, !dbg !43
-
-else:                                             ; preds = %while.body
-  br label %merge, !dbg !45
-
-merge:                                            ; preds = %else, %merge10
-  %ifval = phi i64 [ 0, %merge10 ], [ 0, %else ], !dbg !45
-  %i12 = load i64, ptr %i, align 8, !dbg !46
-  %add = add i64 %i12, 1, !dbg !46
-  store i64 %add, ptr %i, align 8, !dbg !46
-  br label %while.cond, !dbg !46
-
-then8:                                            ; preds = %then
-  %i11 = load i64, ptr %i, align 8, !dbg !45
-  ret i64 %i11, !dbg !45
-
-else9:                                            ; preds = %then
-  br label %merge10, !dbg !45
-
-merge10:                                          ; preds = %else9
-  br label %merge, !dbg !45
-}
-
-define internal i1 @__pfm_init_slot(i64 %0, i64 %1) !dbg !47 {
-entry:
-  %idx = alloca i64, align 8, !dbg !44
-  store i64 %0, ptr %idx, align 8, !dbg !44
-  %cfg = alloca i64, align 8, !dbg !44
-  store i64 %1, ptr %cfg, align 8, !dbg !44
-  %idx1 = load i64, ptr %idx, align 8, !dbg !44
-  %eq = icmp eq i64 %idx1, 0, !dbg !44
-  %eq.i64 = zext i1 %eq to i64, !dbg !44
-  %cond = trunc i64 %eq.i64 to i1, !dbg !44
-  br i1 %cond, label %then, label %else, !dbg !44
+  %idx = alloca i64, align 8, !dbg !48
+  store i64 %0, ptr %idx, align 8, !dbg !48
+  %cfg = alloca i64, align 8, !dbg !48
+  store i64 %1, ptr %cfg, align 8, !dbg !48
+  %idx1 = load i64, ptr %idx, align 8, !dbg !48, !tbaa !8
+  %eq = icmp eq i64 %idx1, 0, !dbg !48
+  %eq.i64 = zext i1 %eq to i64, !dbg !48
+  %cond = trunc i64 %eq.i64 to i1, !dbg !48
+  br i1 %cond, label %then, label %else, !dbg !48
 
 then:                                             ; preds = %entry
-  %cfg2 = load i64, ptr %cfg, align 8, !dbg !48
-  %call = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.8, i32 0, i32 1) to i64), i64 %cfg2), !dbg !48
-  store i64 %call, ptr @__PFM_SLOT_0, align 8, !dbg !48
-  %cfg3 = load i64, ptr %cfg, align 8, !dbg !49
-  %xm.ptr = inttoptr i64 %cfg3 to ptr, !dbg !49
-  %fget = call i64 @WorkerConfig.__field_get_module_id(ptr %xm.ptr), !dbg !49
-  %__PFM_SLOT_0 = load i64, ptr @__PFM_SLOT_0, align 8, !dbg !49
-  %xm.ptr4 = inttoptr i64 %__PFM_SLOT_0 to ptr, !dbg !49
-  %fset = call i64 @ProcessFfiManager.__field_set_module_id(ptr %xm.ptr4, i64 %fget), !dbg !49
-  %__PFM_SLOT_05 = load i64, ptr @__PFM_SLOT_0, align 8, !dbg !50
-  %call6 = call i64 @process_ffi_init_pool(i64 %__PFM_SLOT_05), !dbg !50
-  %r.i1 = trunc i64 %call6 to i1, !dbg !50
-  ret i1 %r.i1, !dbg !50
+  %cfg2 = load i64, ptr %cfg, align 8, !dbg !52, !tbaa !8
+  %call = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.8, i32 0, i32 1) to i64), i64 %cfg2), !dbg !52
+  store i64 %call, ptr @__PFM_SLOT_0, align 8, !dbg !52, !tbaa !8
+  %cfg3 = load i64, ptr %cfg, align 8, !dbg !53, !tbaa !8
+  %s.ptr = inttoptr i64 %cfg3 to ptr, !dbg !53
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 12, !dbg !53
+  %module_id = load i64, ptr %field, align 8, !dbg !53
+  %__PFM_SLOT_0 = load i64, ptr @__PFM_SLOT_0, align 8, !dbg !53, !tbaa !8
+  %s.ptr4 = inttoptr i64 %__PFM_SLOT_0 to ptr, !dbg !53
+  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 16, !dbg !53
+  store i64 %module_id, ptr %field5, align 8, !dbg !53
+  %__PFM_SLOT_06 = load i64, ptr @__PFM_SLOT_0, align 8, !dbg !54, !tbaa !8
+  %ref = load ptr, ptr @__PFM_SLOT_0, align 8, !dbg !54, !tbaa !55
+  %call7 = call i64 @process_ffi_init_pool(ptr %ref), !dbg !54
+  ret i64 %call7, !dbg !54
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !50
+  br label %merge, !dbg !54
 
 merge:                                            ; preds = %else
-  %idx7 = load i64, ptr %idx, align 8, !dbg !50
-  %eq8 = icmp eq i64 %idx7, 1, !dbg !50
-  %eq.i649 = zext i1 %eq8 to i64, !dbg !50
-  %cond10 = trunc i64 %eq.i649 to i1, !dbg !50
-  br i1 %cond10, label %then11, label %else12, !dbg !50
+  %idx8 = load i64, ptr %idx, align 8, !dbg !54, !tbaa !8
+  %eq9 = icmp eq i64 %idx8, 1, !dbg !54
+  %eq.i6410 = zext i1 %eq9 to i64, !dbg !54
+  %cond11 = trunc i64 %eq.i6410 to i1, !dbg !54
+  br i1 %cond11, label %then12, label %else13, !dbg !54
 
-then11:                                           ; preds = %merge
-  %cfg14 = load i64, ptr %cfg, align 8, !dbg !51
-  %call15 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.9, i32 0, i32 1) to i64), i64 %cfg14), !dbg !51
-  store i64 %call15, ptr @__PFM_SLOT_1, align 8, !dbg !51
-  %cfg16 = load i64, ptr %cfg, align 8, !dbg !52
-  %xm.ptr17 = inttoptr i64 %cfg16 to ptr, !dbg !52
-  %fget18 = call i64 @WorkerConfig.__field_get_module_id(ptr %xm.ptr17), !dbg !52
-  %__PFM_SLOT_1 = load i64, ptr @__PFM_SLOT_1, align 8, !dbg !52
-  %xm.ptr19 = inttoptr i64 %__PFM_SLOT_1 to ptr, !dbg !52
-  %fset20 = call i64 @ProcessFfiManager.__field_set_module_id(ptr %xm.ptr19, i64 %fget18), !dbg !52
-  %__PFM_SLOT_121 = load i64, ptr @__PFM_SLOT_1, align 8, !dbg !53
-  %call22 = call i64 @process_ffi_init_pool(i64 %__PFM_SLOT_121), !dbg !53
-  %r.i123 = trunc i64 %call22 to i1, !dbg !53
-  ret i1 %r.i123, !dbg !53
+then12:                                           ; preds = %merge
+  %cfg15 = load i64, ptr %cfg, align 8, !dbg !57, !tbaa !8
+  %call16 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.9, i32 0, i32 1) to i64), i64 %cfg15), !dbg !57
+  store i64 %call16, ptr @__PFM_SLOT_1, align 8, !dbg !57, !tbaa !8
+  %cfg17 = load i64, ptr %cfg, align 8, !dbg !58, !tbaa !8
+  %s.ptr18 = inttoptr i64 %cfg17 to ptr, !dbg !58
+  %field19 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr18, i32 0, i32 12, !dbg !58
+  %module_id20 = load i64, ptr %field19, align 8, !dbg !58
+  %__PFM_SLOT_1 = load i64, ptr @__PFM_SLOT_1, align 8, !dbg !58, !tbaa !8
+  %s.ptr21 = inttoptr i64 %__PFM_SLOT_1 to ptr, !dbg !58
+  %field22 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr21, i32 0, i32 16, !dbg !58
+  store i64 %module_id20, ptr %field22, align 8, !dbg !58
+  %__PFM_SLOT_123 = load i64, ptr @__PFM_SLOT_1, align 8, !dbg !59, !tbaa !8
+  %ref24 = load ptr, ptr @__PFM_SLOT_1, align 8, !dbg !59, !tbaa !55
+  %call25 = call i64 @process_ffi_init_pool(ptr %ref24), !dbg !59
+  ret i64 %call25, !dbg !59
 
-else12:                                           ; preds = %merge
-  br label %merge13, !dbg !53
+else13:                                           ; preds = %merge
+  br label %merge14, !dbg !59
 
-merge13:                                          ; preds = %else12
-  %idx24 = load i64, ptr %idx, align 8, !dbg !53
-  %eq25 = icmp eq i64 %idx24, 2, !dbg !53
-  %eq.i6426 = zext i1 %eq25 to i64, !dbg !53
-  %cond27 = trunc i64 %eq.i6426 to i1, !dbg !53
-  br i1 %cond27, label %then28, label %else29, !dbg !53
+merge14:                                          ; preds = %else13
+  %idx26 = load i64, ptr %idx, align 8, !dbg !59, !tbaa !8
+  %eq27 = icmp eq i64 %idx26, 2, !dbg !59
+  %eq.i6428 = zext i1 %eq27 to i64, !dbg !59
+  %cond29 = trunc i64 %eq.i6428 to i1, !dbg !59
+  br i1 %cond29, label %then30, label %else31, !dbg !59
 
-then28:                                           ; preds = %merge13
-  %cfg31 = load i64, ptr %cfg, align 8, !dbg !54
-  %call32 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.10, i32 0, i32 1) to i64), i64 %cfg31), !dbg !54
-  store i64 %call32, ptr @__PFM_SLOT_2, align 8, !dbg !54
-  %cfg33 = load i64, ptr %cfg, align 8, !dbg !55
-  %xm.ptr34 = inttoptr i64 %cfg33 to ptr, !dbg !55
-  %fget35 = call i64 @WorkerConfig.__field_get_module_id(ptr %xm.ptr34), !dbg !55
-  %__PFM_SLOT_2 = load i64, ptr @__PFM_SLOT_2, align 8, !dbg !55
-  %xm.ptr36 = inttoptr i64 %__PFM_SLOT_2 to ptr, !dbg !55
-  %fset37 = call i64 @ProcessFfiManager.__field_set_module_id(ptr %xm.ptr36, i64 %fget35), !dbg !55
-  %__PFM_SLOT_238 = load i64, ptr @__PFM_SLOT_2, align 8, !dbg !56
-  %call39 = call i64 @process_ffi_init_pool(i64 %__PFM_SLOT_238), !dbg !56
-  %r.i140 = trunc i64 %call39 to i1, !dbg !56
-  ret i1 %r.i140, !dbg !56
+then30:                                           ; preds = %merge14
+  %cfg33 = load i64, ptr %cfg, align 8, !dbg !60, !tbaa !8
+  %call34 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.10, i32 0, i32 1) to i64), i64 %cfg33), !dbg !60
+  store i64 %call34, ptr @__PFM_SLOT_2, align 8, !dbg !60, !tbaa !8
+  %cfg35 = load i64, ptr %cfg, align 8, !dbg !61, !tbaa !8
+  %s.ptr36 = inttoptr i64 %cfg35 to ptr, !dbg !61
+  %field37 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr36, i32 0, i32 12, !dbg !61
+  %module_id38 = load i64, ptr %field37, align 8, !dbg !61
+  %__PFM_SLOT_2 = load i64, ptr @__PFM_SLOT_2, align 8, !dbg !61, !tbaa !8
+  %s.ptr39 = inttoptr i64 %__PFM_SLOT_2 to ptr, !dbg !61
+  %field40 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr39, i32 0, i32 16, !dbg !61
+  store i64 %module_id38, ptr %field40, align 8, !dbg !61
+  %__PFM_SLOT_241 = load i64, ptr @__PFM_SLOT_2, align 8, !dbg !62, !tbaa !8
+  %ref42 = load ptr, ptr @__PFM_SLOT_2, align 8, !dbg !62, !tbaa !55
+  %call43 = call i64 @process_ffi_init_pool(ptr %ref42), !dbg !62
+  ret i64 %call43, !dbg !62
 
-else29:                                           ; preds = %merge13
-  br label %merge30, !dbg !56
+else31:                                           ; preds = %merge14
+  br label %merge32, !dbg !62
 
-merge30:                                          ; preds = %else29
-  %idx41 = load i64, ptr %idx, align 8, !dbg !56
-  %eq42 = icmp eq i64 %idx41, 3, !dbg !56
-  %eq.i6443 = zext i1 %eq42 to i64, !dbg !56
-  %cond44 = trunc i64 %eq.i6443 to i1, !dbg !56
-  br i1 %cond44, label %then45, label %else46, !dbg !56
+merge32:                                          ; preds = %else31
+  %idx44 = load i64, ptr %idx, align 8, !dbg !62, !tbaa !8
+  %eq45 = icmp eq i64 %idx44, 3, !dbg !62
+  %eq.i6446 = zext i1 %eq45 to i64, !dbg !62
+  %cond47 = trunc i64 %eq.i6446 to i1, !dbg !62
+  br i1 %cond47, label %then48, label %else49, !dbg !62
 
-then45:                                           ; preds = %merge30
-  %cfg48 = load i64, ptr %cfg, align 8, !dbg !57
-  %call49 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.11, i32 0, i32 1) to i64), i64 %cfg48), !dbg !57
-  store i64 %call49, ptr @__PFM_SLOT_3, align 8, !dbg !57
-  %cfg50 = load i64, ptr %cfg, align 8, !dbg !58
-  %xm.ptr51 = inttoptr i64 %cfg50 to ptr, !dbg !58
-  %fget52 = call i64 @WorkerConfig.__field_get_module_id(ptr %xm.ptr51), !dbg !58
-  %__PFM_SLOT_3 = load i64, ptr @__PFM_SLOT_3, align 8, !dbg !58
-  %xm.ptr53 = inttoptr i64 %__PFM_SLOT_3 to ptr, !dbg !58
-  %fset54 = call i64 @ProcessFfiManager.__field_set_module_id(ptr %xm.ptr53, i64 %fget52), !dbg !58
-  %__PFM_SLOT_355 = load i64, ptr @__PFM_SLOT_3, align 8, !dbg !59
-  %call56 = call i64 @process_ffi_init_pool(i64 %__PFM_SLOT_355), !dbg !59
-  %r.i157 = trunc i64 %call56 to i1, !dbg !59
-  ret i1 %r.i157, !dbg !59
+then48:                                           ; preds = %merge32
+  %cfg51 = load i64, ptr %cfg, align 8, !dbg !63, !tbaa !8
+  %call52 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.11, i32 0, i32 1) to i64), i64 %cfg51), !dbg !63
+  store i64 %call52, ptr @__PFM_SLOT_3, align 8, !dbg !63, !tbaa !8
+  %cfg53 = load i64, ptr %cfg, align 8, !dbg !64, !tbaa !8
+  %s.ptr54 = inttoptr i64 %cfg53 to ptr, !dbg !64
+  %field55 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr54, i32 0, i32 12, !dbg !64
+  %module_id56 = load i64, ptr %field55, align 8, !dbg !64
+  %__PFM_SLOT_3 = load i64, ptr @__PFM_SLOT_3, align 8, !dbg !64, !tbaa !8
+  %s.ptr57 = inttoptr i64 %__PFM_SLOT_3 to ptr, !dbg !64
+  %field58 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr57, i32 0, i32 16, !dbg !64
+  store i64 %module_id56, ptr %field58, align 8, !dbg !64
+  %__PFM_SLOT_359 = load i64, ptr @__PFM_SLOT_3, align 8, !dbg !65, !tbaa !8
+  %ref60 = load ptr, ptr @__PFM_SLOT_3, align 8, !dbg !65, !tbaa !55
+  %call61 = call i64 @process_ffi_init_pool(ptr %ref60), !dbg !65
+  ret i64 %call61, !dbg !65
 
-else46:                                           ; preds = %merge30
-  br label %merge47, !dbg !59
+else49:                                           ; preds = %merge32
+  br label %merge50, !dbg !65
 
-merge47:                                          ; preds = %else46
-  %idx58 = load i64, ptr %idx, align 8, !dbg !59
-  %eq59 = icmp eq i64 %idx58, 4, !dbg !59
-  %eq.i6460 = zext i1 %eq59 to i64, !dbg !59
-  %cond61 = trunc i64 %eq.i6460 to i1, !dbg !59
-  br i1 %cond61, label %then62, label %else63, !dbg !59
+merge50:                                          ; preds = %else49
+  %idx62 = load i64, ptr %idx, align 8, !dbg !65, !tbaa !8
+  %eq63 = icmp eq i64 %idx62, 4, !dbg !65
+  %eq.i6464 = zext i1 %eq63 to i64, !dbg !65
+  %cond65 = trunc i64 %eq.i6464 to i1, !dbg !65
+  br i1 %cond65, label %then66, label %else67, !dbg !65
 
-then62:                                           ; preds = %merge47
-  %cfg65 = load i64, ptr %cfg, align 8, !dbg !60
-  %call66 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.12, i32 0, i32 1) to i64), i64 %cfg65), !dbg !60
-  store i64 %call66, ptr @__PFM_SLOT_4, align 8, !dbg !60
-  %cfg67 = load i64, ptr %cfg, align 8, !dbg !61
-  %xm.ptr68 = inttoptr i64 %cfg67 to ptr, !dbg !61
-  %fget69 = call i64 @WorkerConfig.__field_get_module_id(ptr %xm.ptr68), !dbg !61
-  %__PFM_SLOT_4 = load i64, ptr @__PFM_SLOT_4, align 8, !dbg !61
-  %xm.ptr70 = inttoptr i64 %__PFM_SLOT_4 to ptr, !dbg !61
-  %fset71 = call i64 @ProcessFfiManager.__field_set_module_id(ptr %xm.ptr70, i64 %fget69), !dbg !61
-  %__PFM_SLOT_472 = load i64, ptr @__PFM_SLOT_4, align 8, !dbg !62
-  %call73 = call i64 @process_ffi_init_pool(i64 %__PFM_SLOT_472), !dbg !62
-  %r.i174 = trunc i64 %call73 to i1, !dbg !62
-  ret i1 %r.i174, !dbg !62
+then66:                                           ; preds = %merge50
+  %cfg69 = load i64, ptr %cfg, align 8, !dbg !66, !tbaa !8
+  %call70 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.12, i32 0, i32 1) to i64), i64 %cfg69), !dbg !66
+  store i64 %call70, ptr @__PFM_SLOT_4, align 8, !dbg !66, !tbaa !8
+  %cfg71 = load i64, ptr %cfg, align 8, !dbg !67, !tbaa !8
+  %s.ptr72 = inttoptr i64 %cfg71 to ptr, !dbg !67
+  %field73 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr72, i32 0, i32 12, !dbg !67
+  %module_id74 = load i64, ptr %field73, align 8, !dbg !67
+  %__PFM_SLOT_4 = load i64, ptr @__PFM_SLOT_4, align 8, !dbg !67, !tbaa !8
+  %s.ptr75 = inttoptr i64 %__PFM_SLOT_4 to ptr, !dbg !67
+  %field76 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr75, i32 0, i32 16, !dbg !67
+  store i64 %module_id74, ptr %field76, align 8, !dbg !67
+  %__PFM_SLOT_477 = load i64, ptr @__PFM_SLOT_4, align 8, !dbg !68, !tbaa !8
+  %ref78 = load ptr, ptr @__PFM_SLOT_4, align 8, !dbg !68, !tbaa !55
+  %call79 = call i64 @process_ffi_init_pool(ptr %ref78), !dbg !68
+  ret i64 %call79, !dbg !68
 
-else63:                                           ; preds = %merge47
-  br label %merge64, !dbg !62
+else67:                                           ; preds = %merge50
+  br label %merge68, !dbg !68
 
-merge64:                                          ; preds = %else63
-  %idx75 = load i64, ptr %idx, align 8, !dbg !62
-  %eq76 = icmp eq i64 %idx75, 5, !dbg !62
-  %eq.i6477 = zext i1 %eq76 to i64, !dbg !62
-  %cond78 = trunc i64 %eq.i6477 to i1, !dbg !62
-  br i1 %cond78, label %then79, label %else80, !dbg !62
+merge68:                                          ; preds = %else67
+  %idx80 = load i64, ptr %idx, align 8, !dbg !68, !tbaa !8
+  %eq81 = icmp eq i64 %idx80, 5, !dbg !68
+  %eq.i6482 = zext i1 %eq81 to i64, !dbg !68
+  %cond83 = trunc i64 %eq.i6482 to i1, !dbg !68
+  br i1 %cond83, label %then84, label %else85, !dbg !68
 
-then79:                                           ; preds = %merge64
-  %cfg82 = load i64, ptr %cfg, align 8, !dbg !63
-  %call83 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.13, i32 0, i32 1) to i64), i64 %cfg82), !dbg !63
-  store i64 %call83, ptr @__PFM_SLOT_5, align 8, !dbg !63
-  %cfg84 = load i64, ptr %cfg, align 8, !dbg !64
-  %xm.ptr85 = inttoptr i64 %cfg84 to ptr, !dbg !64
-  %fget86 = call i64 @WorkerConfig.__field_get_module_id(ptr %xm.ptr85), !dbg !64
-  %__PFM_SLOT_5 = load i64, ptr @__PFM_SLOT_5, align 8, !dbg !64
-  %xm.ptr87 = inttoptr i64 %__PFM_SLOT_5 to ptr, !dbg !64
-  %fset88 = call i64 @ProcessFfiManager.__field_set_module_id(ptr %xm.ptr87, i64 %fget86), !dbg !64
-  %__PFM_SLOT_589 = load i64, ptr @__PFM_SLOT_5, align 8, !dbg !65
-  %call90 = call i64 @process_ffi_init_pool(i64 %__PFM_SLOT_589), !dbg !65
-  %r.i191 = trunc i64 %call90 to i1, !dbg !65
-  ret i1 %r.i191, !dbg !65
+then84:                                           ; preds = %merge68
+  %cfg87 = load i64, ptr %cfg, align 8, !dbg !69, !tbaa !8
+  %call88 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.13, i32 0, i32 1) to i64), i64 %cfg87), !dbg !69
+  store i64 %call88, ptr @__PFM_SLOT_5, align 8, !dbg !69, !tbaa !8
+  %cfg89 = load i64, ptr %cfg, align 8, !dbg !70, !tbaa !8
+  %s.ptr90 = inttoptr i64 %cfg89 to ptr, !dbg !70
+  %field91 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr90, i32 0, i32 12, !dbg !70
+  %module_id92 = load i64, ptr %field91, align 8, !dbg !70
+  %__PFM_SLOT_5 = load i64, ptr @__PFM_SLOT_5, align 8, !dbg !70, !tbaa !8
+  %s.ptr93 = inttoptr i64 %__PFM_SLOT_5 to ptr, !dbg !70
+  %field94 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr93, i32 0, i32 16, !dbg !70
+  store i64 %module_id92, ptr %field94, align 8, !dbg !70
+  %__PFM_SLOT_595 = load i64, ptr @__PFM_SLOT_5, align 8, !dbg !71, !tbaa !8
+  %ref96 = load ptr, ptr @__PFM_SLOT_5, align 8, !dbg !71, !tbaa !55
+  %call97 = call i64 @process_ffi_init_pool(ptr %ref96), !dbg !71
+  ret i64 %call97, !dbg !71
 
-else80:                                           ; preds = %merge64
-  br label %merge81, !dbg !65
+else85:                                           ; preds = %merge68
+  br label %merge86, !dbg !71
 
-merge81:                                          ; preds = %else80
-  %idx92 = load i64, ptr %idx, align 8, !dbg !65
-  %eq93 = icmp eq i64 %idx92, 6, !dbg !65
-  %eq.i6494 = zext i1 %eq93 to i64, !dbg !65
-  %cond95 = trunc i64 %eq.i6494 to i1, !dbg !65
-  br i1 %cond95, label %then96, label %else97, !dbg !65
+merge86:                                          ; preds = %else85
+  %idx98 = load i64, ptr %idx, align 8, !dbg !71, !tbaa !8
+  %eq99 = icmp eq i64 %idx98, 6, !dbg !71
+  %eq.i64100 = zext i1 %eq99 to i64, !dbg !71
+  %cond101 = trunc i64 %eq.i64100 to i1, !dbg !71
+  br i1 %cond101, label %then102, label %else103, !dbg !71
 
-then96:                                           ; preds = %merge81
-  %cfg99 = load i64, ptr %cfg, align 8, !dbg !66
-  %call100 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.14, i32 0, i32 1) to i64), i64 %cfg99), !dbg !66
-  store i64 %call100, ptr @__PFM_SLOT_6, align 8, !dbg !66
-  %cfg101 = load i64, ptr %cfg, align 8, !dbg !67
-  %xm.ptr102 = inttoptr i64 %cfg101 to ptr, !dbg !67
-  %fget103 = call i64 @WorkerConfig.__field_get_module_id(ptr %xm.ptr102), !dbg !67
-  %__PFM_SLOT_6 = load i64, ptr @__PFM_SLOT_6, align 8, !dbg !67
-  %xm.ptr104 = inttoptr i64 %__PFM_SLOT_6 to ptr, !dbg !67
-  %fset105 = call i64 @ProcessFfiManager.__field_set_module_id(ptr %xm.ptr104, i64 %fget103), !dbg !67
-  %__PFM_SLOT_6106 = load i64, ptr @__PFM_SLOT_6, align 8, !dbg !68
-  %call107 = call i64 @process_ffi_init_pool(i64 %__PFM_SLOT_6106), !dbg !68
-  %r.i1108 = trunc i64 %call107 to i1, !dbg !68
-  ret i1 %r.i1108, !dbg !68
+then102:                                          ; preds = %merge86
+  %cfg105 = load i64, ptr %cfg, align 8, !dbg !72, !tbaa !8
+  %call106 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.14, i32 0, i32 1) to i64), i64 %cfg105), !dbg !72
+  store i64 %call106, ptr @__PFM_SLOT_6, align 8, !dbg !72, !tbaa !8
+  %cfg107 = load i64, ptr %cfg, align 8, !dbg !73, !tbaa !8
+  %s.ptr108 = inttoptr i64 %cfg107 to ptr, !dbg !73
+  %field109 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr108, i32 0, i32 12, !dbg !73
+  %module_id110 = load i64, ptr %field109, align 8, !dbg !73
+  %__PFM_SLOT_6 = load i64, ptr @__PFM_SLOT_6, align 8, !dbg !73, !tbaa !8
+  %s.ptr111 = inttoptr i64 %__PFM_SLOT_6 to ptr, !dbg !73
+  %field112 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr111, i32 0, i32 16, !dbg !73
+  store i64 %module_id110, ptr %field112, align 8, !dbg !73
+  %__PFM_SLOT_6113 = load i64, ptr @__PFM_SLOT_6, align 8, !dbg !74, !tbaa !8
+  %ref114 = load ptr, ptr @__PFM_SLOT_6, align 8, !dbg !74, !tbaa !55
+  %call115 = call i64 @process_ffi_init_pool(ptr %ref114), !dbg !74
+  ret i64 %call115, !dbg !74
 
-else97:                                           ; preds = %merge81
-  br label %merge98, !dbg !68
+else103:                                          ; preds = %merge86
+  br label %merge104, !dbg !74
 
-merge98:                                          ; preds = %else97
-  %idx109 = load i64, ptr %idx, align 8, !dbg !68
-  %eq110 = icmp eq i64 %idx109, 7, !dbg !68
-  %eq.i64111 = zext i1 %eq110 to i64, !dbg !68
-  %cond112 = trunc i64 %eq.i64111 to i1, !dbg !68
-  br i1 %cond112, label %then113, label %else114, !dbg !68
+merge104:                                         ; preds = %else103
+  %idx116 = load i64, ptr %idx, align 8, !dbg !74, !tbaa !8
+  %eq117 = icmp eq i64 %idx116, 7, !dbg !74
+  %eq.i64118 = zext i1 %eq117 to i64, !dbg !74
+  %cond119 = trunc i64 %eq.i64118 to i1, !dbg !74
+  br i1 %cond119, label %then120, label %else121, !dbg !74
 
-then113:                                          ; preds = %merge98
-  %cfg116 = load i64, ptr %cfg, align 8, !dbg !69
-  %call117 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.15, i32 0, i32 1) to i64), i64 %cfg116), !dbg !69
-  store i64 %call117, ptr @__PFM_SLOT_7, align 8, !dbg !69
-  %cfg118 = load i64, ptr %cfg, align 8, !dbg !70
-  %xm.ptr119 = inttoptr i64 %cfg118 to ptr, !dbg !70
-  %fget120 = call i64 @WorkerConfig.__field_get_module_id(ptr %xm.ptr119), !dbg !70
-  %__PFM_SLOT_7 = load i64, ptr @__PFM_SLOT_7, align 8, !dbg !70
-  %xm.ptr121 = inttoptr i64 %__PFM_SLOT_7 to ptr, !dbg !70
-  %fset122 = call i64 @ProcessFfiManager.__field_set_module_id(ptr %xm.ptr121, i64 %fget120), !dbg !70
-  %__PFM_SLOT_7123 = load i64, ptr @__PFM_SLOT_7, align 8, !dbg !71
-  %call124 = call i64 @process_ffi_init_pool(i64 %__PFM_SLOT_7123), !dbg !71
-  %r.i1125 = trunc i64 %call124 to i1, !dbg !71
-  ret i1 %r.i1125, !dbg !71
+then120:                                          ; preds = %merge104
+  %cfg123 = load i64, ptr %cfg, align 8, !dbg !75, !tbaa !8
+  %call124 = call i64 @process_ffi_manager_new(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [16 x i8] }>, ptr @.vstr.15, i32 0, i32 1) to i64), i64 %cfg123), !dbg !75
+  store i64 %call124, ptr @__PFM_SLOT_7, align 8, !dbg !75, !tbaa !8
+  %cfg125 = load i64, ptr %cfg, align 8, !dbg !76, !tbaa !8
+  %s.ptr126 = inttoptr i64 %cfg125 to ptr, !dbg !76
+  %field127 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr126, i32 0, i32 12, !dbg !76
+  %module_id128 = load i64, ptr %field127, align 8, !dbg !76
+  %__PFM_SLOT_7 = load i64, ptr @__PFM_SLOT_7, align 8, !dbg !76, !tbaa !8
+  %s.ptr129 = inttoptr i64 %__PFM_SLOT_7 to ptr, !dbg !76
+  %field130 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr129, i32 0, i32 16, !dbg !76
+  store i64 %module_id128, ptr %field130, align 8, !dbg !76
+  %__PFM_SLOT_7131 = load i64, ptr @__PFM_SLOT_7, align 8, !dbg !77, !tbaa !8
+  %ref132 = load ptr, ptr @__PFM_SLOT_7, align 8, !dbg !77, !tbaa !55
+  %call133 = call i64 @process_ffi_init_pool(ptr %ref132), !dbg !77
+  ret i64 %call133, !dbg !77
 
-else114:                                          ; preds = %merge98
-  br label %merge115, !dbg !71
+else121:                                          ; preds = %merge104
+  br label %merge122, !dbg !77
 
-merge115:                                         ; preds = %else114
-  ret i1 false, !dbg !72
+merge122:                                         ; preds = %else121
+  ret i64 0, !dbg !78
 }
-
-declare i64 @WorkerConfig.__field_get_module_id(i64)
-
-declare i64 @ProcessFfiManager.__field_set_module_id(i64, i64)
 
 declare i64 @process_ffi_init_pool(i64)
 
-define internal i1 @__pfm_is_initialized_in_slot(i64 %0) !dbg !73 {
+define internal i64 @__pfm_is_initialized_in_slot(i64 %0) !dbg !79 {
 entry:
-  %idx = alloca i64, align 8, !dbg !72
-  store i64 %0, ptr %idx, align 8, !dbg !72
-  %idx1 = load i64, ptr %idx, align 8, !dbg !72
-  %eq = icmp eq i64 %idx1, 0, !dbg !72
-  %eq.i64 = zext i1 %eq to i64, !dbg !72
-  %cond = trunc i64 %eq.i64 to i1, !dbg !72
-  br i1 %cond, label %then, label %else, !dbg !72
+  %idx = alloca i64, align 8, !dbg !78
+  store i64 %0, ptr %idx, align 8, !dbg !78
+  %idx1 = load i64, ptr %idx, align 8, !dbg !78, !tbaa !8
+  %eq = icmp eq i64 %idx1, 0, !dbg !78
+  %eq.i64 = zext i1 %eq to i64, !dbg !78
+  %cond = trunc i64 %eq.i64 to i1, !dbg !78
+  br i1 %cond, label %then, label %else, !dbg !78
 
 then:                                             ; preds = %entry
-  %__PFM_SLOT_0 = load i64, ptr @__PFM_SLOT_0, align 8, !dbg !74
-  %call = call i64 @ProcessFfiManager.__field_get_is_initialized(i64 %__PFM_SLOT_0), !dbg !74
-  %r.i1 = trunc i64 %call to i1, !dbg !74
-  ret i1 %r.i1, !dbg !74
+  %__PFM_SLOT_0 = load i64, ptr @__PFM_SLOT_0, align 8, !dbg !80, !tbaa !8
+  %ref = load ptr, ptr @__PFM_SLOT_0, align 8, !dbg !80, !tbaa !55
+  %call = call i64 @ProcessFfiManager.__field_get_is_initialized(ptr %ref), !dbg !80
+  ret i64 %call, !dbg !80
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !74
+  br label %merge, !dbg !80
 
 merge:                                            ; preds = %else
-  %idx2 = load i64, ptr %idx, align 8, !dbg !74
-  %eq3 = icmp eq i64 %idx2, 1, !dbg !74
-  %eq.i644 = zext i1 %eq3 to i64, !dbg !74
-  %cond5 = trunc i64 %eq.i644 to i1, !dbg !74
-  br i1 %cond5, label %then6, label %else7, !dbg !74
+  %idx2 = load i64, ptr %idx, align 8, !dbg !80, !tbaa !8
+  %eq3 = icmp eq i64 %idx2, 1, !dbg !80
+  %eq.i644 = zext i1 %eq3 to i64, !dbg !80
+  %cond5 = trunc i64 %eq.i644 to i1, !dbg !80
+  br i1 %cond5, label %then6, label %else7, !dbg !80
 
 then6:                                            ; preds = %merge
-  %__PFM_SLOT_1 = load i64, ptr @__PFM_SLOT_1, align 8, !dbg !75
-  %call9 = call i64 @ProcessFfiManager.__field_get_is_initialized(i64 %__PFM_SLOT_1), !dbg !75
-  %r.i110 = trunc i64 %call9 to i1, !dbg !75
-  ret i1 %r.i110, !dbg !75
+  %__PFM_SLOT_1 = load i64, ptr @__PFM_SLOT_1, align 8, !dbg !81, !tbaa !8
+  %ref9 = load ptr, ptr @__PFM_SLOT_1, align 8, !dbg !81, !tbaa !55
+  %call10 = call i64 @ProcessFfiManager.__field_get_is_initialized(ptr %ref9), !dbg !81
+  ret i64 %call10, !dbg !81
 
 else7:                                            ; preds = %merge
-  br label %merge8, !dbg !75
+  br label %merge8, !dbg !81
 
 merge8:                                           ; preds = %else7
-  %idx11 = load i64, ptr %idx, align 8, !dbg !75
-  %eq12 = icmp eq i64 %idx11, 2, !dbg !75
-  %eq.i6413 = zext i1 %eq12 to i64, !dbg !75
-  %cond14 = trunc i64 %eq.i6413 to i1, !dbg !75
-  br i1 %cond14, label %then15, label %else16, !dbg !75
+  %idx11 = load i64, ptr %idx, align 8, !dbg !81, !tbaa !8
+  %eq12 = icmp eq i64 %idx11, 2, !dbg !81
+  %eq.i6413 = zext i1 %eq12 to i64, !dbg !81
+  %cond14 = trunc i64 %eq.i6413 to i1, !dbg !81
+  br i1 %cond14, label %then15, label %else16, !dbg !81
 
 then15:                                           ; preds = %merge8
-  %__PFM_SLOT_2 = load i64, ptr @__PFM_SLOT_2, align 8, !dbg !76
-  %call18 = call i64 @ProcessFfiManager.__field_get_is_initialized(i64 %__PFM_SLOT_2), !dbg !76
-  %r.i119 = trunc i64 %call18 to i1, !dbg !76
-  ret i1 %r.i119, !dbg !76
+  %__PFM_SLOT_2 = load i64, ptr @__PFM_SLOT_2, align 8, !dbg !82, !tbaa !8
+  %ref18 = load ptr, ptr @__PFM_SLOT_2, align 8, !dbg !82, !tbaa !55
+  %call19 = call i64 @ProcessFfiManager.__field_get_is_initialized(ptr %ref18), !dbg !82
+  ret i64 %call19, !dbg !82
 
 else16:                                           ; preds = %merge8
-  br label %merge17, !dbg !76
+  br label %merge17, !dbg !82
 
 merge17:                                          ; preds = %else16
-  %idx20 = load i64, ptr %idx, align 8, !dbg !76
-  %eq21 = icmp eq i64 %idx20, 3, !dbg !76
-  %eq.i6422 = zext i1 %eq21 to i64, !dbg !76
-  %cond23 = trunc i64 %eq.i6422 to i1, !dbg !76
-  br i1 %cond23, label %then24, label %else25, !dbg !76
+  %idx20 = load i64, ptr %idx, align 8, !dbg !82, !tbaa !8
+  %eq21 = icmp eq i64 %idx20, 3, !dbg !82
+  %eq.i6422 = zext i1 %eq21 to i64, !dbg !82
+  %cond23 = trunc i64 %eq.i6422 to i1, !dbg !82
+  br i1 %cond23, label %then24, label %else25, !dbg !82
 
 then24:                                           ; preds = %merge17
-  %__PFM_SLOT_3 = load i64, ptr @__PFM_SLOT_3, align 8, !dbg !77
-  %call27 = call i64 @ProcessFfiManager.__field_get_is_initialized(i64 %__PFM_SLOT_3), !dbg !77
-  %r.i128 = trunc i64 %call27 to i1, !dbg !77
-  ret i1 %r.i128, !dbg !77
+  %__PFM_SLOT_3 = load i64, ptr @__PFM_SLOT_3, align 8, !dbg !83, !tbaa !8
+  %ref27 = load ptr, ptr @__PFM_SLOT_3, align 8, !dbg !83, !tbaa !55
+  %call28 = call i64 @ProcessFfiManager.__field_get_is_initialized(ptr %ref27), !dbg !83
+  ret i64 %call28, !dbg !83
 
 else25:                                           ; preds = %merge17
-  br label %merge26, !dbg !77
+  br label %merge26, !dbg !83
 
 merge26:                                          ; preds = %else25
-  %idx29 = load i64, ptr %idx, align 8, !dbg !77
-  %eq30 = icmp eq i64 %idx29, 4, !dbg !77
-  %eq.i6431 = zext i1 %eq30 to i64, !dbg !77
-  %cond32 = trunc i64 %eq.i6431 to i1, !dbg !77
-  br i1 %cond32, label %then33, label %else34, !dbg !77
+  %idx29 = load i64, ptr %idx, align 8, !dbg !83, !tbaa !8
+  %eq30 = icmp eq i64 %idx29, 4, !dbg !83
+  %eq.i6431 = zext i1 %eq30 to i64, !dbg !83
+  %cond32 = trunc i64 %eq.i6431 to i1, !dbg !83
+  br i1 %cond32, label %then33, label %else34, !dbg !83
 
 then33:                                           ; preds = %merge26
-  %__PFM_SLOT_4 = load i64, ptr @__PFM_SLOT_4, align 8, !dbg !78
-  %call36 = call i64 @ProcessFfiManager.__field_get_is_initialized(i64 %__PFM_SLOT_4), !dbg !78
-  %r.i137 = trunc i64 %call36 to i1, !dbg !78
-  ret i1 %r.i137, !dbg !78
+  %__PFM_SLOT_4 = load i64, ptr @__PFM_SLOT_4, align 8, !dbg !84, !tbaa !8
+  %ref36 = load ptr, ptr @__PFM_SLOT_4, align 8, !dbg !84, !tbaa !55
+  %call37 = call i64 @ProcessFfiManager.__field_get_is_initialized(ptr %ref36), !dbg !84
+  ret i64 %call37, !dbg !84
 
 else34:                                           ; preds = %merge26
-  br label %merge35, !dbg !78
+  br label %merge35, !dbg !84
 
 merge35:                                          ; preds = %else34
-  %idx38 = load i64, ptr %idx, align 8, !dbg !78
-  %eq39 = icmp eq i64 %idx38, 5, !dbg !78
-  %eq.i6440 = zext i1 %eq39 to i64, !dbg !78
-  %cond41 = trunc i64 %eq.i6440 to i1, !dbg !78
-  br i1 %cond41, label %then42, label %else43, !dbg !78
+  %idx38 = load i64, ptr %idx, align 8, !dbg !84, !tbaa !8
+  %eq39 = icmp eq i64 %idx38, 5, !dbg !84
+  %eq.i6440 = zext i1 %eq39 to i64, !dbg !84
+  %cond41 = trunc i64 %eq.i6440 to i1, !dbg !84
+  br i1 %cond41, label %then42, label %else43, !dbg !84
 
 then42:                                           ; preds = %merge35
-  %__PFM_SLOT_5 = load i64, ptr @__PFM_SLOT_5, align 8, !dbg !79
-  %call45 = call i64 @ProcessFfiManager.__field_get_is_initialized(i64 %__PFM_SLOT_5), !dbg !79
-  %r.i146 = trunc i64 %call45 to i1, !dbg !79
-  ret i1 %r.i146, !dbg !79
+  %__PFM_SLOT_5 = load i64, ptr @__PFM_SLOT_5, align 8, !dbg !85, !tbaa !8
+  %ref45 = load ptr, ptr @__PFM_SLOT_5, align 8, !dbg !85, !tbaa !55
+  %call46 = call i64 @ProcessFfiManager.__field_get_is_initialized(ptr %ref45), !dbg !85
+  ret i64 %call46, !dbg !85
 
 else43:                                           ; preds = %merge35
-  br label %merge44, !dbg !79
+  br label %merge44, !dbg !85
 
 merge44:                                          ; preds = %else43
-  %idx47 = load i64, ptr %idx, align 8, !dbg !79
-  %eq48 = icmp eq i64 %idx47, 6, !dbg !79
-  %eq.i6449 = zext i1 %eq48 to i64, !dbg !79
-  %cond50 = trunc i64 %eq.i6449 to i1, !dbg !79
-  br i1 %cond50, label %then51, label %else52, !dbg !79
+  %idx47 = load i64, ptr %idx, align 8, !dbg !85, !tbaa !8
+  %eq48 = icmp eq i64 %idx47, 6, !dbg !85
+  %eq.i6449 = zext i1 %eq48 to i64, !dbg !85
+  %cond50 = trunc i64 %eq.i6449 to i1, !dbg !85
+  br i1 %cond50, label %then51, label %else52, !dbg !85
 
 then51:                                           ; preds = %merge44
-  %__PFM_SLOT_6 = load i64, ptr @__PFM_SLOT_6, align 8, !dbg !80
-  %call54 = call i64 @ProcessFfiManager.__field_get_is_initialized(i64 %__PFM_SLOT_6), !dbg !80
-  %r.i155 = trunc i64 %call54 to i1, !dbg !80
-  ret i1 %r.i155, !dbg !80
+  %__PFM_SLOT_6 = load i64, ptr @__PFM_SLOT_6, align 8, !dbg !86, !tbaa !8
+  %ref54 = load ptr, ptr @__PFM_SLOT_6, align 8, !dbg !86, !tbaa !55
+  %call55 = call i64 @ProcessFfiManager.__field_get_is_initialized(ptr %ref54), !dbg !86
+  ret i64 %call55, !dbg !86
 
 else52:                                           ; preds = %merge44
-  br label %merge53, !dbg !80
+  br label %merge53, !dbg !86
 
 merge53:                                          ; preds = %else52
-  %idx56 = load i64, ptr %idx, align 8, !dbg !80
-  %eq57 = icmp eq i64 %idx56, 7, !dbg !80
-  %eq.i6458 = zext i1 %eq57 to i64, !dbg !80
-  %cond59 = trunc i64 %eq.i6458 to i1, !dbg !80
-  br i1 %cond59, label %then60, label %else61, !dbg !80
+  %idx56 = load i64, ptr %idx, align 8, !dbg !86, !tbaa !8
+  %eq57 = icmp eq i64 %idx56, 7, !dbg !86
+  %eq.i6458 = zext i1 %eq57 to i64, !dbg !86
+  %cond59 = trunc i64 %eq.i6458 to i1, !dbg !86
+  br i1 %cond59, label %then60, label %else61, !dbg !86
 
 then60:                                           ; preds = %merge53
-  %__PFM_SLOT_7 = load i64, ptr @__PFM_SLOT_7, align 8, !dbg !81
-  %call63 = call i64 @ProcessFfiManager.__field_get_is_initialized(i64 %__PFM_SLOT_7), !dbg !81
-  %r.i164 = trunc i64 %call63 to i1, !dbg !81
-  ret i1 %r.i164, !dbg !81
+  %__PFM_SLOT_7 = load i64, ptr @__PFM_SLOT_7, align 8, !dbg !87, !tbaa !8
+  %ref63 = load ptr, ptr @__PFM_SLOT_7, align 8, !dbg !87, !tbaa !55
+  %call64 = call i64 @ProcessFfiManager.__field_get_is_initialized(ptr %ref63), !dbg !87
+  ret i64 %call64, !dbg !87
 
 else61:                                           ; preds = %merge53
-  br label %merge62, !dbg !81
+  br label %merge62, !dbg !87
 
 merge62:                                          ; preds = %else61
-  ret i1 false, !dbg !82
+  ret i64 0, !dbg !88
 }
 
 declare i64 @ProcessFfiManager.__field_get_is_initialized(i64)
 
-define internal i64 @__pfm_pool_size_in_slot(i64 %0) !dbg !83 {
+define internal i64 @__pfm_pool_size_in_slot(i64 %0) !dbg !89 {
 entry:
-  %idx = alloca i64, align 8, !dbg !82
-  store i64 %0, ptr %idx, align 8, !dbg !82
-  %idx1 = load i64, ptr %idx, align 8, !dbg !82
-  %eq = icmp eq i64 %idx1, 0, !dbg !82
-  %eq.i64 = zext i1 %eq to i64, !dbg !82
-  %cond = trunc i64 %eq.i64 to i1, !dbg !82
-  br i1 %cond, label %then, label %else, !dbg !82
+  %idx = alloca i64, align 8, !dbg !88
+  store i64 %0, ptr %idx, align 8, !dbg !88
+  %idx1 = load i64, ptr %idx, align 8, !dbg !88, !tbaa !8
+  %eq = icmp eq i64 %idx1, 0, !dbg !88
+  %eq.i64 = zext i1 %eq to i64, !dbg !88
+  %cond = trunc i64 %eq.i64 to i1, !dbg !88
+  br i1 %cond, label %then, label %else, !dbg !88
 
 then:                                             ; preds = %entry
-  %__PFM_SLOT_0 = load i64, ptr @__PFM_SLOT_0, align 8, !dbg !84
-  %call = call i64 @ProcessFfiManager.__field_get_config(i64 %__PFM_SLOT_0), !dbg !84
-  %call2 = call i64 @WorkerConfig.__field_get_pool_size(i64 %call), !dbg !84
-  ret i64 %call2, !dbg !84
+  %__PFM_SLOT_0 = load i64, ptr @__PFM_SLOT_0, align 8, !dbg !90, !tbaa !8
+  %ref = load ptr, ptr @__PFM_SLOT_0, align 8, !dbg !90, !tbaa !55
+  %call = call i64 @ProcessFfiManager.__field_get_config(ptr %ref), !dbg !90
+  %call2 = call i64 @WorkerConfig.__field_get_pool_size(i64 %call), !dbg !90
+  ret i64 %call2, !dbg !90
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !84
+  br label %merge, !dbg !90
 
 merge:                                            ; preds = %else
-  %idx3 = load i64, ptr %idx, align 8, !dbg !84
-  %eq4 = icmp eq i64 %idx3, 1, !dbg !84
-  %eq.i645 = zext i1 %eq4 to i64, !dbg !84
-  %cond6 = trunc i64 %eq.i645 to i1, !dbg !84
-  br i1 %cond6, label %then7, label %else8, !dbg !84
+  %idx3 = load i64, ptr %idx, align 8, !dbg !90, !tbaa !8
+  %eq4 = icmp eq i64 %idx3, 1, !dbg !90
+  %eq.i645 = zext i1 %eq4 to i64, !dbg !90
+  %cond6 = trunc i64 %eq.i645 to i1, !dbg !90
+  br i1 %cond6, label %then7, label %else8, !dbg !90
 
 then7:                                            ; preds = %merge
-  %__PFM_SLOT_1 = load i64, ptr @__PFM_SLOT_1, align 8, !dbg !85
-  %call10 = call i64 @ProcessFfiManager.__field_get_config(i64 %__PFM_SLOT_1), !dbg !85
-  %call11 = call i64 @WorkerConfig.__field_get_pool_size(i64 %call10), !dbg !85
-  ret i64 %call11, !dbg !85
+  %__PFM_SLOT_1 = load i64, ptr @__PFM_SLOT_1, align 8, !dbg !91, !tbaa !8
+  %ref10 = load ptr, ptr @__PFM_SLOT_1, align 8, !dbg !91, !tbaa !55
+  %call11 = call i64 @ProcessFfiManager.__field_get_config(ptr %ref10), !dbg !91
+  %call12 = call i64 @WorkerConfig.__field_get_pool_size(i64 %call11), !dbg !91
+  ret i64 %call12, !dbg !91
 
 else8:                                            ; preds = %merge
-  br label %merge9, !dbg !85
+  br label %merge9, !dbg !91
 
 merge9:                                           ; preds = %else8
-  %idx12 = load i64, ptr %idx, align 8, !dbg !85
-  %eq13 = icmp eq i64 %idx12, 2, !dbg !85
-  %eq.i6414 = zext i1 %eq13 to i64, !dbg !85
-  %cond15 = trunc i64 %eq.i6414 to i1, !dbg !85
-  br i1 %cond15, label %then16, label %else17, !dbg !85
+  %idx13 = load i64, ptr %idx, align 8, !dbg !91, !tbaa !8
+  %eq14 = icmp eq i64 %idx13, 2, !dbg !91
+  %eq.i6415 = zext i1 %eq14 to i64, !dbg !91
+  %cond16 = trunc i64 %eq.i6415 to i1, !dbg !91
+  br i1 %cond16, label %then17, label %else18, !dbg !91
 
-then16:                                           ; preds = %merge9
-  %__PFM_SLOT_2 = load i64, ptr @__PFM_SLOT_2, align 8, !dbg !86
-  %call19 = call i64 @ProcessFfiManager.__field_get_config(i64 %__PFM_SLOT_2), !dbg !86
-  %call20 = call i64 @WorkerConfig.__field_get_pool_size(i64 %call19), !dbg !86
-  ret i64 %call20, !dbg !86
+then17:                                           ; preds = %merge9
+  %__PFM_SLOT_2 = load i64, ptr @__PFM_SLOT_2, align 8, !dbg !92, !tbaa !8
+  %ref20 = load ptr, ptr @__PFM_SLOT_2, align 8, !dbg !92, !tbaa !55
+  %call21 = call i64 @ProcessFfiManager.__field_get_config(ptr %ref20), !dbg !92
+  %call22 = call i64 @WorkerConfig.__field_get_pool_size(i64 %call21), !dbg !92
+  ret i64 %call22, !dbg !92
 
-else17:                                           ; preds = %merge9
-  br label %merge18, !dbg !86
+else18:                                           ; preds = %merge9
+  br label %merge19, !dbg !92
 
-merge18:                                          ; preds = %else17
-  %idx21 = load i64, ptr %idx, align 8, !dbg !86
-  %eq22 = icmp eq i64 %idx21, 3, !dbg !86
-  %eq.i6423 = zext i1 %eq22 to i64, !dbg !86
-  %cond24 = trunc i64 %eq.i6423 to i1, !dbg !86
-  br i1 %cond24, label %then25, label %else26, !dbg !86
+merge19:                                          ; preds = %else18
+  %idx23 = load i64, ptr %idx, align 8, !dbg !92, !tbaa !8
+  %eq24 = icmp eq i64 %idx23, 3, !dbg !92
+  %eq.i6425 = zext i1 %eq24 to i64, !dbg !92
+  %cond26 = trunc i64 %eq.i6425 to i1, !dbg !92
+  br i1 %cond26, label %then27, label %else28, !dbg !92
 
-then25:                                           ; preds = %merge18
-  %__PFM_SLOT_3 = load i64, ptr @__PFM_SLOT_3, align 8, !dbg !87
-  %call28 = call i64 @ProcessFfiManager.__field_get_config(i64 %__PFM_SLOT_3), !dbg !87
-  %call29 = call i64 @WorkerConfig.__field_get_pool_size(i64 %call28), !dbg !87
-  ret i64 %call29, !dbg !87
+then27:                                           ; preds = %merge19
+  %__PFM_SLOT_3 = load i64, ptr @__PFM_SLOT_3, align 8, !dbg !93, !tbaa !8
+  %ref30 = load ptr, ptr @__PFM_SLOT_3, align 8, !dbg !93, !tbaa !55
+  %call31 = call i64 @ProcessFfiManager.__field_get_config(ptr %ref30), !dbg !93
+  %call32 = call i64 @WorkerConfig.__field_get_pool_size(i64 %call31), !dbg !93
+  ret i64 %call32, !dbg !93
 
-else26:                                           ; preds = %merge18
-  br label %merge27, !dbg !87
+else28:                                           ; preds = %merge19
+  br label %merge29, !dbg !93
 
-merge27:                                          ; preds = %else26
-  %idx30 = load i64, ptr %idx, align 8, !dbg !87
-  %eq31 = icmp eq i64 %idx30, 4, !dbg !87
-  %eq.i6432 = zext i1 %eq31 to i64, !dbg !87
-  %cond33 = trunc i64 %eq.i6432 to i1, !dbg !87
-  br i1 %cond33, label %then34, label %else35, !dbg !87
+merge29:                                          ; preds = %else28
+  %idx33 = load i64, ptr %idx, align 8, !dbg !93, !tbaa !8
+  %eq34 = icmp eq i64 %idx33, 4, !dbg !93
+  %eq.i6435 = zext i1 %eq34 to i64, !dbg !93
+  %cond36 = trunc i64 %eq.i6435 to i1, !dbg !93
+  br i1 %cond36, label %then37, label %else38, !dbg !93
 
-then34:                                           ; preds = %merge27
-  %__PFM_SLOT_4 = load i64, ptr @__PFM_SLOT_4, align 8, !dbg !88
-  %call37 = call i64 @ProcessFfiManager.__field_get_config(i64 %__PFM_SLOT_4), !dbg !88
-  %call38 = call i64 @WorkerConfig.__field_get_pool_size(i64 %call37), !dbg !88
-  ret i64 %call38, !dbg !88
+then37:                                           ; preds = %merge29
+  %__PFM_SLOT_4 = load i64, ptr @__PFM_SLOT_4, align 8, !dbg !94, !tbaa !8
+  %ref40 = load ptr, ptr @__PFM_SLOT_4, align 8, !dbg !94, !tbaa !55
+  %call41 = call i64 @ProcessFfiManager.__field_get_config(ptr %ref40), !dbg !94
+  %call42 = call i64 @WorkerConfig.__field_get_pool_size(i64 %call41), !dbg !94
+  ret i64 %call42, !dbg !94
 
-else35:                                           ; preds = %merge27
-  br label %merge36, !dbg !88
+else38:                                           ; preds = %merge29
+  br label %merge39, !dbg !94
 
-merge36:                                          ; preds = %else35
-  %idx39 = load i64, ptr %idx, align 8, !dbg !88
-  %eq40 = icmp eq i64 %idx39, 5, !dbg !88
-  %eq.i6441 = zext i1 %eq40 to i64, !dbg !88
-  %cond42 = trunc i64 %eq.i6441 to i1, !dbg !88
-  br i1 %cond42, label %then43, label %else44, !dbg !88
+merge39:                                          ; preds = %else38
+  %idx43 = load i64, ptr %idx, align 8, !dbg !94, !tbaa !8
+  %eq44 = icmp eq i64 %idx43, 5, !dbg !94
+  %eq.i6445 = zext i1 %eq44 to i64, !dbg !94
+  %cond46 = trunc i64 %eq.i6445 to i1, !dbg !94
+  br i1 %cond46, label %then47, label %else48, !dbg !94
 
-then43:                                           ; preds = %merge36
-  %__PFM_SLOT_5 = load i64, ptr @__PFM_SLOT_5, align 8, !dbg !89
-  %call46 = call i64 @ProcessFfiManager.__field_get_config(i64 %__PFM_SLOT_5), !dbg !89
-  %call47 = call i64 @WorkerConfig.__field_get_pool_size(i64 %call46), !dbg !89
-  ret i64 %call47, !dbg !89
+then47:                                           ; preds = %merge39
+  %__PFM_SLOT_5 = load i64, ptr @__PFM_SLOT_5, align 8, !dbg !95, !tbaa !8
+  %ref50 = load ptr, ptr @__PFM_SLOT_5, align 8, !dbg !95, !tbaa !55
+  %call51 = call i64 @ProcessFfiManager.__field_get_config(ptr %ref50), !dbg !95
+  %call52 = call i64 @WorkerConfig.__field_get_pool_size(i64 %call51), !dbg !95
+  ret i64 %call52, !dbg !95
 
-else44:                                           ; preds = %merge36
-  br label %merge45, !dbg !89
+else48:                                           ; preds = %merge39
+  br label %merge49, !dbg !95
 
-merge45:                                          ; preds = %else44
-  %idx48 = load i64, ptr %idx, align 8, !dbg !89
-  %eq49 = icmp eq i64 %idx48, 6, !dbg !89
-  %eq.i6450 = zext i1 %eq49 to i64, !dbg !89
-  %cond51 = trunc i64 %eq.i6450 to i1, !dbg !89
-  br i1 %cond51, label %then52, label %else53, !dbg !89
+merge49:                                          ; preds = %else48
+  %idx53 = load i64, ptr %idx, align 8, !dbg !95, !tbaa !8
+  %eq54 = icmp eq i64 %idx53, 6, !dbg !95
+  %eq.i6455 = zext i1 %eq54 to i64, !dbg !95
+  %cond56 = trunc i64 %eq.i6455 to i1, !dbg !95
+  br i1 %cond56, label %then57, label %else58, !dbg !95
 
-then52:                                           ; preds = %merge45
-  %__PFM_SLOT_6 = load i64, ptr @__PFM_SLOT_6, align 8, !dbg !90
-  %call55 = call i64 @ProcessFfiManager.__field_get_config(i64 %__PFM_SLOT_6), !dbg !90
-  %call56 = call i64 @WorkerConfig.__field_get_pool_size(i64 %call55), !dbg !90
-  ret i64 %call56, !dbg !90
+then57:                                           ; preds = %merge49
+  %__PFM_SLOT_6 = load i64, ptr @__PFM_SLOT_6, align 8, !dbg !96, !tbaa !8
+  %ref60 = load ptr, ptr @__PFM_SLOT_6, align 8, !dbg !96, !tbaa !55
+  %call61 = call i64 @ProcessFfiManager.__field_get_config(ptr %ref60), !dbg !96
+  %call62 = call i64 @WorkerConfig.__field_get_pool_size(i64 %call61), !dbg !96
+  ret i64 %call62, !dbg !96
 
-else53:                                           ; preds = %merge45
-  br label %merge54, !dbg !90
+else58:                                           ; preds = %merge49
+  br label %merge59, !dbg !96
 
-merge54:                                          ; preds = %else53
-  %idx57 = load i64, ptr %idx, align 8, !dbg !90
-  %eq58 = icmp eq i64 %idx57, 7, !dbg !90
-  %eq.i6459 = zext i1 %eq58 to i64, !dbg !90
-  %cond60 = trunc i64 %eq.i6459 to i1, !dbg !90
-  br i1 %cond60, label %then61, label %else62, !dbg !90
+merge59:                                          ; preds = %else58
+  %idx63 = load i64, ptr %idx, align 8, !dbg !96, !tbaa !8
+  %eq64 = icmp eq i64 %idx63, 7, !dbg !96
+  %eq.i6465 = zext i1 %eq64 to i64, !dbg !96
+  %cond66 = trunc i64 %eq.i6465 to i1, !dbg !96
+  br i1 %cond66, label %then67, label %else68, !dbg !96
 
-then61:                                           ; preds = %merge54
-  %__PFM_SLOT_7 = load i64, ptr @__PFM_SLOT_7, align 8, !dbg !91
-  %call64 = call i64 @ProcessFfiManager.__field_get_config(i64 %__PFM_SLOT_7), !dbg !91
-  %call65 = call i64 @WorkerConfig.__field_get_pool_size(i64 %call64), !dbg !91
-  ret i64 %call65, !dbg !91
+then67:                                           ; preds = %merge59
+  %__PFM_SLOT_7 = load i64, ptr @__PFM_SLOT_7, align 8, !dbg !97, !tbaa !8
+  %ref70 = load ptr, ptr @__PFM_SLOT_7, align 8, !dbg !97, !tbaa !55
+  %call71 = call i64 @ProcessFfiManager.__field_get_config(ptr %ref70), !dbg !97
+  %call72 = call i64 @WorkerConfig.__field_get_pool_size(i64 %call71), !dbg !97
+  ret i64 %call72, !dbg !97
 
-else62:                                           ; preds = %merge54
-  br label %merge63, !dbg !91
+else68:                                           ; preds = %merge59
+  br label %merge69, !dbg !97
 
-merge63:                                          ; preds = %else62
-  ret i64 0, !dbg !92
+merge69:                                          ; preds = %else68
+  ret i64 0, !dbg !98
 }
 
 declare i64 @WorkerConfig.__field_get_pool_size(i64)
 
 declare i64 @ProcessFfiManager.__field_get_config(i64)
 
-define internal i64 @__pfm_find_idle_worker_in_slot(i64 %0) !dbg !93 {
+define internal i64 @__pfm_find_idle_worker_in_slot(i64 %0) !dbg !99 {
 entry:
-  %idx = alloca i64, align 8, !dbg !92
-  store i64 %0, ptr %idx, align 8, !dbg !92
-  %idx1 = load i64, ptr %idx, align 8, !dbg !92
-  %eq = icmp eq i64 %idx1, 0, !dbg !92
-  %eq.i64 = zext i1 %eq to i64, !dbg !92
-  %cond = trunc i64 %eq.i64 to i1, !dbg !92
-  br i1 %cond, label %then, label %else, !dbg !92
+  %idx = alloca i64, align 8, !dbg !98
+  store i64 %0, ptr %idx, align 8, !dbg !98
+  %idx1 = load i64, ptr %idx, align 8, !dbg !98, !tbaa !8
+  %eq = icmp eq i64 %idx1, 0, !dbg !98
+  %eq.i64 = zext i1 %eq to i64, !dbg !98
+  %cond = trunc i64 %eq.i64 to i1, !dbg !98
+  br i1 %cond, label %then, label %else, !dbg !98
 
 then:                                             ; preds = %entry
-  %__PFM_SLOT_0 = load i64, ptr @__PFM_SLOT_0, align 8, !dbg !94
-  %call = call i64 @process_ffi_find_idle_worker(i64 %__PFM_SLOT_0), !dbg !94
-  ret i64 %call, !dbg !94
+  %__PFM_SLOT_0 = load i64, ptr @__PFM_SLOT_0, align 8, !dbg !100, !tbaa !8
+  %ref = load ptr, ptr @__PFM_SLOT_0, align 8, !dbg !100, !tbaa !55
+  %call = call i64 @process_ffi_find_idle_worker(ptr %ref), !dbg !100
+  ret i64 %call, !dbg !100
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !94
+  br label %merge, !dbg !100
 
 merge:                                            ; preds = %else
-  %idx2 = load i64, ptr %idx, align 8, !dbg !94
-  %eq3 = icmp eq i64 %idx2, 1, !dbg !94
-  %eq.i644 = zext i1 %eq3 to i64, !dbg !94
-  %cond5 = trunc i64 %eq.i644 to i1, !dbg !94
-  br i1 %cond5, label %then6, label %else7, !dbg !94
+  %idx2 = load i64, ptr %idx, align 8, !dbg !100, !tbaa !8
+  %eq3 = icmp eq i64 %idx2, 1, !dbg !100
+  %eq.i644 = zext i1 %eq3 to i64, !dbg !100
+  %cond5 = trunc i64 %eq.i644 to i1, !dbg !100
+  br i1 %cond5, label %then6, label %else7, !dbg !100
 
 then6:                                            ; preds = %merge
-  %__PFM_SLOT_1 = load i64, ptr @__PFM_SLOT_1, align 8, !dbg !95
-  %call9 = call i64 @process_ffi_find_idle_worker(i64 %__PFM_SLOT_1), !dbg !95
-  ret i64 %call9, !dbg !95
+  %__PFM_SLOT_1 = load i64, ptr @__PFM_SLOT_1, align 8, !dbg !101, !tbaa !8
+  %ref9 = load ptr, ptr @__PFM_SLOT_1, align 8, !dbg !101, !tbaa !55
+  %call10 = call i64 @process_ffi_find_idle_worker(ptr %ref9), !dbg !101
+  ret i64 %call10, !dbg !101
 
 else7:                                            ; preds = %merge
-  br label %merge8, !dbg !95
+  br label %merge8, !dbg !101
 
 merge8:                                           ; preds = %else7
-  %idx10 = load i64, ptr %idx, align 8, !dbg !95
-  %eq11 = icmp eq i64 %idx10, 2, !dbg !95
-  %eq.i6412 = zext i1 %eq11 to i64, !dbg !95
-  %cond13 = trunc i64 %eq.i6412 to i1, !dbg !95
-  br i1 %cond13, label %then14, label %else15, !dbg !95
+  %idx11 = load i64, ptr %idx, align 8, !dbg !101, !tbaa !8
+  %eq12 = icmp eq i64 %idx11, 2, !dbg !101
+  %eq.i6413 = zext i1 %eq12 to i64, !dbg !101
+  %cond14 = trunc i64 %eq.i6413 to i1, !dbg !101
+  br i1 %cond14, label %then15, label %else16, !dbg !101
 
-then14:                                           ; preds = %merge8
-  %__PFM_SLOT_2 = load i64, ptr @__PFM_SLOT_2, align 8, !dbg !96
-  %call17 = call i64 @process_ffi_find_idle_worker(i64 %__PFM_SLOT_2), !dbg !96
-  ret i64 %call17, !dbg !96
+then15:                                           ; preds = %merge8
+  %__PFM_SLOT_2 = load i64, ptr @__PFM_SLOT_2, align 8, !dbg !102, !tbaa !8
+  %ref18 = load ptr, ptr @__PFM_SLOT_2, align 8, !dbg !102, !tbaa !55
+  %call19 = call i64 @process_ffi_find_idle_worker(ptr %ref18), !dbg !102
+  ret i64 %call19, !dbg !102
 
-else15:                                           ; preds = %merge8
-  br label %merge16, !dbg !96
+else16:                                           ; preds = %merge8
+  br label %merge17, !dbg !102
 
-merge16:                                          ; preds = %else15
-  %idx18 = load i64, ptr %idx, align 8, !dbg !96
-  %eq19 = icmp eq i64 %idx18, 3, !dbg !96
-  %eq.i6420 = zext i1 %eq19 to i64, !dbg !96
-  %cond21 = trunc i64 %eq.i6420 to i1, !dbg !96
-  br i1 %cond21, label %then22, label %else23, !dbg !96
+merge17:                                          ; preds = %else16
+  %idx20 = load i64, ptr %idx, align 8, !dbg !102, !tbaa !8
+  %eq21 = icmp eq i64 %idx20, 3, !dbg !102
+  %eq.i6422 = zext i1 %eq21 to i64, !dbg !102
+  %cond23 = trunc i64 %eq.i6422 to i1, !dbg !102
+  br i1 %cond23, label %then24, label %else25, !dbg !102
 
-then22:                                           ; preds = %merge16
-  %__PFM_SLOT_3 = load i64, ptr @__PFM_SLOT_3, align 8, !dbg !97
-  %call25 = call i64 @process_ffi_find_idle_worker(i64 %__PFM_SLOT_3), !dbg !97
-  ret i64 %call25, !dbg !97
+then24:                                           ; preds = %merge17
+  %__PFM_SLOT_3 = load i64, ptr @__PFM_SLOT_3, align 8, !dbg !103, !tbaa !8
+  %ref27 = load ptr, ptr @__PFM_SLOT_3, align 8, !dbg !103, !tbaa !55
+  %call28 = call i64 @process_ffi_find_idle_worker(ptr %ref27), !dbg !103
+  ret i64 %call28, !dbg !103
 
-else23:                                           ; preds = %merge16
-  br label %merge24, !dbg !97
+else25:                                           ; preds = %merge17
+  br label %merge26, !dbg !103
 
-merge24:                                          ; preds = %else23
-  %idx26 = load i64, ptr %idx, align 8, !dbg !97
-  %eq27 = icmp eq i64 %idx26, 4, !dbg !97
-  %eq.i6428 = zext i1 %eq27 to i64, !dbg !97
-  %cond29 = trunc i64 %eq.i6428 to i1, !dbg !97
-  br i1 %cond29, label %then30, label %else31, !dbg !97
+merge26:                                          ; preds = %else25
+  %idx29 = load i64, ptr %idx, align 8, !dbg !103, !tbaa !8
+  %eq30 = icmp eq i64 %idx29, 4, !dbg !103
+  %eq.i6431 = zext i1 %eq30 to i64, !dbg !103
+  %cond32 = trunc i64 %eq.i6431 to i1, !dbg !103
+  br i1 %cond32, label %then33, label %else34, !dbg !103
 
-then30:                                           ; preds = %merge24
-  %__PFM_SLOT_4 = load i64, ptr @__PFM_SLOT_4, align 8, !dbg !98
-  %call33 = call i64 @process_ffi_find_idle_worker(i64 %__PFM_SLOT_4), !dbg !98
-  ret i64 %call33, !dbg !98
+then33:                                           ; preds = %merge26
+  %__PFM_SLOT_4 = load i64, ptr @__PFM_SLOT_4, align 8, !dbg !104, !tbaa !8
+  %ref36 = load ptr, ptr @__PFM_SLOT_4, align 8, !dbg !104, !tbaa !55
+  %call37 = call i64 @process_ffi_find_idle_worker(ptr %ref36), !dbg !104
+  ret i64 %call37, !dbg !104
 
-else31:                                           ; preds = %merge24
-  br label %merge32, !dbg !98
+else34:                                           ; preds = %merge26
+  br label %merge35, !dbg !104
 
-merge32:                                          ; preds = %else31
-  %idx34 = load i64, ptr %idx, align 8, !dbg !98
-  %eq35 = icmp eq i64 %idx34, 5, !dbg !98
-  %eq.i6436 = zext i1 %eq35 to i64, !dbg !98
-  %cond37 = trunc i64 %eq.i6436 to i1, !dbg !98
-  br i1 %cond37, label %then38, label %else39, !dbg !98
+merge35:                                          ; preds = %else34
+  %idx38 = load i64, ptr %idx, align 8, !dbg !104, !tbaa !8
+  %eq39 = icmp eq i64 %idx38, 5, !dbg !104
+  %eq.i6440 = zext i1 %eq39 to i64, !dbg !104
+  %cond41 = trunc i64 %eq.i6440 to i1, !dbg !104
+  br i1 %cond41, label %then42, label %else43, !dbg !104
 
-then38:                                           ; preds = %merge32
-  %__PFM_SLOT_5 = load i64, ptr @__PFM_SLOT_5, align 8, !dbg !99
-  %call41 = call i64 @process_ffi_find_idle_worker(i64 %__PFM_SLOT_5), !dbg !99
-  ret i64 %call41, !dbg !99
+then42:                                           ; preds = %merge35
+  %__PFM_SLOT_5 = load i64, ptr @__PFM_SLOT_5, align 8, !dbg !105, !tbaa !8
+  %ref45 = load ptr, ptr @__PFM_SLOT_5, align 8, !dbg !105, !tbaa !55
+  %call46 = call i64 @process_ffi_find_idle_worker(ptr %ref45), !dbg !105
+  ret i64 %call46, !dbg !105
 
-else39:                                           ; preds = %merge32
-  br label %merge40, !dbg !99
+else43:                                           ; preds = %merge35
+  br label %merge44, !dbg !105
 
-merge40:                                          ; preds = %else39
-  %idx42 = load i64, ptr %idx, align 8, !dbg !99
-  %eq43 = icmp eq i64 %idx42, 6, !dbg !99
-  %eq.i6444 = zext i1 %eq43 to i64, !dbg !99
-  %cond45 = trunc i64 %eq.i6444 to i1, !dbg !99
-  br i1 %cond45, label %then46, label %else47, !dbg !99
+merge44:                                          ; preds = %else43
+  %idx47 = load i64, ptr %idx, align 8, !dbg !105, !tbaa !8
+  %eq48 = icmp eq i64 %idx47, 6, !dbg !105
+  %eq.i6449 = zext i1 %eq48 to i64, !dbg !105
+  %cond50 = trunc i64 %eq.i6449 to i1, !dbg !105
+  br i1 %cond50, label %then51, label %else52, !dbg !105
 
-then46:                                           ; preds = %merge40
-  %__PFM_SLOT_6 = load i64, ptr @__PFM_SLOT_6, align 8, !dbg !100
-  %call49 = call i64 @process_ffi_find_idle_worker(i64 %__PFM_SLOT_6), !dbg !100
-  ret i64 %call49, !dbg !100
+then51:                                           ; preds = %merge44
+  %__PFM_SLOT_6 = load i64, ptr @__PFM_SLOT_6, align 8, !dbg !106, !tbaa !8
+  %ref54 = load ptr, ptr @__PFM_SLOT_6, align 8, !dbg !106, !tbaa !55
+  %call55 = call i64 @process_ffi_find_idle_worker(ptr %ref54), !dbg !106
+  ret i64 %call55, !dbg !106
 
-else47:                                           ; preds = %merge40
-  br label %merge48, !dbg !100
+else52:                                           ; preds = %merge44
+  br label %merge53, !dbg !106
 
-merge48:                                          ; preds = %else47
-  %idx50 = load i64, ptr %idx, align 8, !dbg !100
-  %eq51 = icmp eq i64 %idx50, 7, !dbg !100
-  %eq.i6452 = zext i1 %eq51 to i64, !dbg !100
-  %cond53 = trunc i64 %eq.i6452 to i1, !dbg !100
-  br i1 %cond53, label %then54, label %else55, !dbg !100
+merge53:                                          ; preds = %else52
+  %idx56 = load i64, ptr %idx, align 8, !dbg !106, !tbaa !8
+  %eq57 = icmp eq i64 %idx56, 7, !dbg !106
+  %eq.i6458 = zext i1 %eq57 to i64, !dbg !106
+  %cond59 = trunc i64 %eq.i6458 to i1, !dbg !106
+  br i1 %cond59, label %then60, label %else61, !dbg !106
 
-then54:                                           ; preds = %merge48
-  %__PFM_SLOT_7 = load i64, ptr @__PFM_SLOT_7, align 8, !dbg !101
-  %call57 = call i64 @process_ffi_find_idle_worker(i64 %__PFM_SLOT_7), !dbg !101
-  ret i64 %call57, !dbg !101
+then60:                                           ; preds = %merge53
+  %__PFM_SLOT_7 = load i64, ptr @__PFM_SLOT_7, align 8, !dbg !107, !tbaa !8
+  %ref63 = load ptr, ptr @__PFM_SLOT_7, align 8, !dbg !107, !tbaa !55
+  %call64 = call i64 @process_ffi_find_idle_worker(ptr %ref63), !dbg !107
+  ret i64 %call64, !dbg !107
 
-else55:                                           ; preds = %merge48
-  br label %merge56, !dbg !101
+else61:                                           ; preds = %merge53
+  br label %merge62, !dbg !107
 
-merge56:                                          ; preds = %else55
-  ret i64 0, !dbg !102
+merge62:                                          ; preds = %else61
+  ret i64 0, !dbg !108
 }
 
 declare i64 @process_ffi_find_idle_worker(i64)
 
-define internal i1 @__pfm_mark_busy_in_slot(i64 %0, i64 %1) !dbg !103 {
+define internal i64 @__pfm_mark_busy_in_slot(i64 %0, i64 %1) !dbg !109 {
 entry:
-  %idx = alloca i64, align 8, !dbg !102
-  store i64 %0, ptr %idx, align 8, !dbg !102
-  %wid = alloca i64, align 8, !dbg !102
-  store i64 %1, ptr %wid, align 8, !dbg !102
-  %idx1 = load i64, ptr %idx, align 8, !dbg !102
-  %eq = icmp eq i64 %idx1, 0, !dbg !102
-  %eq.i64 = zext i1 %eq to i64, !dbg !102
-  %cond = trunc i64 %eq.i64 to i1, !dbg !102
-  br i1 %cond, label %then, label %else, !dbg !102
+  %idx = alloca i64, align 8, !dbg !108
+  store i64 %0, ptr %idx, align 8, !dbg !108
+  %wid = alloca i64, align 8, !dbg !108
+  store i64 %1, ptr %wid, align 8, !dbg !108
+  %idx1 = load i64, ptr %idx, align 8, !dbg !108, !tbaa !8
+  %eq = icmp eq i64 %idx1, 0, !dbg !108
+  %eq.i64 = zext i1 %eq to i64, !dbg !108
+  %cond = trunc i64 %eq.i64 to i1, !dbg !108
+  br i1 %cond, label %then, label %else, !dbg !108
 
 then:                                             ; preds = %entry
-  %__PFM_SLOT_0 = load i64, ptr @__PFM_SLOT_0, align 8, !dbg !104
-  %wid2 = load i64, ptr %wid, align 8, !dbg !104
-  %call = call i64 @process_ffi_mark_busy(i64 %__PFM_SLOT_0, i64 %wid2), !dbg !104
-  %r.i1 = trunc i64 %call to i1, !dbg !104
-  ret i1 %r.i1, !dbg !104
+  %__PFM_SLOT_0 = load i64, ptr @__PFM_SLOT_0, align 8, !dbg !110, !tbaa !8
+  %ref = load ptr, ptr @__PFM_SLOT_0, align 8, !dbg !110, !tbaa !55
+  %wid2 = load i64, ptr %wid, align 8, !dbg !110, !tbaa !8
+  %call = call i64 @process_ffi_mark_busy(ptr %ref, i64 %wid2), !dbg !110
+  ret i64 %call, !dbg !110
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !104
+  br label %merge, !dbg !110
 
 merge:                                            ; preds = %else
-  %idx3 = load i64, ptr %idx, align 8, !dbg !104
-  %eq4 = icmp eq i64 %idx3, 1, !dbg !104
-  %eq.i645 = zext i1 %eq4 to i64, !dbg !104
-  %cond6 = trunc i64 %eq.i645 to i1, !dbg !104
-  br i1 %cond6, label %then7, label %else8, !dbg !104
+  %idx3 = load i64, ptr %idx, align 8, !dbg !110, !tbaa !8
+  %eq4 = icmp eq i64 %idx3, 1, !dbg !110
+  %eq.i645 = zext i1 %eq4 to i64, !dbg !110
+  %cond6 = trunc i64 %eq.i645 to i1, !dbg !110
+  br i1 %cond6, label %then7, label %else8, !dbg !110
 
 then7:                                            ; preds = %merge
-  %__PFM_SLOT_1 = load i64, ptr @__PFM_SLOT_1, align 8, !dbg !105
-  %wid10 = load i64, ptr %wid, align 8, !dbg !105
-  %call11 = call i64 @process_ffi_mark_busy(i64 %__PFM_SLOT_1, i64 %wid10), !dbg !105
-  %r.i112 = trunc i64 %call11 to i1, !dbg !105
-  ret i1 %r.i112, !dbg !105
+  %__PFM_SLOT_1 = load i64, ptr @__PFM_SLOT_1, align 8, !dbg !111, !tbaa !8
+  %ref10 = load ptr, ptr @__PFM_SLOT_1, align 8, !dbg !111, !tbaa !55
+  %wid11 = load i64, ptr %wid, align 8, !dbg !111, !tbaa !8
+  %call12 = call i64 @process_ffi_mark_busy(ptr %ref10, i64 %wid11), !dbg !111
+  ret i64 %call12, !dbg !111
 
 else8:                                            ; preds = %merge
-  br label %merge9, !dbg !105
+  br label %merge9, !dbg !111
 
 merge9:                                           ; preds = %else8
-  %idx13 = load i64, ptr %idx, align 8, !dbg !105
-  %eq14 = icmp eq i64 %idx13, 2, !dbg !105
-  %eq.i6415 = zext i1 %eq14 to i64, !dbg !105
-  %cond16 = trunc i64 %eq.i6415 to i1, !dbg !105
-  br i1 %cond16, label %then17, label %else18, !dbg !105
+  %idx13 = load i64, ptr %idx, align 8, !dbg !111, !tbaa !8
+  %eq14 = icmp eq i64 %idx13, 2, !dbg !111
+  %eq.i6415 = zext i1 %eq14 to i64, !dbg !111
+  %cond16 = trunc i64 %eq.i6415 to i1, !dbg !111
+  br i1 %cond16, label %then17, label %else18, !dbg !111
 
 then17:                                           ; preds = %merge9
-  %__PFM_SLOT_2 = load i64, ptr @__PFM_SLOT_2, align 8, !dbg !106
-  %wid20 = load i64, ptr %wid, align 8, !dbg !106
-  %call21 = call i64 @process_ffi_mark_busy(i64 %__PFM_SLOT_2, i64 %wid20), !dbg !106
-  %r.i122 = trunc i64 %call21 to i1, !dbg !106
-  ret i1 %r.i122, !dbg !106
+  %__PFM_SLOT_2 = load i64, ptr @__PFM_SLOT_2, align 8, !dbg !112, !tbaa !8
+  %ref20 = load ptr, ptr @__PFM_SLOT_2, align 8, !dbg !112, !tbaa !55
+  %wid21 = load i64, ptr %wid, align 8, !dbg !112, !tbaa !8
+  %call22 = call i64 @process_ffi_mark_busy(ptr %ref20, i64 %wid21), !dbg !112
+  ret i64 %call22, !dbg !112
 
 else18:                                           ; preds = %merge9
-  br label %merge19, !dbg !106
+  br label %merge19, !dbg !112
 
 merge19:                                          ; preds = %else18
-  %idx23 = load i64, ptr %idx, align 8, !dbg !106
-  %eq24 = icmp eq i64 %idx23, 3, !dbg !106
-  %eq.i6425 = zext i1 %eq24 to i64, !dbg !106
-  %cond26 = trunc i64 %eq.i6425 to i1, !dbg !106
-  br i1 %cond26, label %then27, label %else28, !dbg !106
+  %idx23 = load i64, ptr %idx, align 8, !dbg !112, !tbaa !8
+  %eq24 = icmp eq i64 %idx23, 3, !dbg !112
+  %eq.i6425 = zext i1 %eq24 to i64, !dbg !112
+  %cond26 = trunc i64 %eq.i6425 to i1, !dbg !112
+  br i1 %cond26, label %then27, label %else28, !dbg !112
 
 then27:                                           ; preds = %merge19
-  %__PFM_SLOT_3 = load i64, ptr @__PFM_SLOT_3, align 8, !dbg !107
-  %wid30 = load i64, ptr %wid, align 8, !dbg !107
-  %call31 = call i64 @process_ffi_mark_busy(i64 %__PFM_SLOT_3, i64 %wid30), !dbg !107
-  %r.i132 = trunc i64 %call31 to i1, !dbg !107
-  ret i1 %r.i132, !dbg !107
+  %__PFM_SLOT_3 = load i64, ptr @__PFM_SLOT_3, align 8, !dbg !113, !tbaa !8
+  %ref30 = load ptr, ptr @__PFM_SLOT_3, align 8, !dbg !113, !tbaa !55
+  %wid31 = load i64, ptr %wid, align 8, !dbg !113, !tbaa !8
+  %call32 = call i64 @process_ffi_mark_busy(ptr %ref30, i64 %wid31), !dbg !113
+  ret i64 %call32, !dbg !113
 
 else28:                                           ; preds = %merge19
-  br label %merge29, !dbg !107
+  br label %merge29, !dbg !113
 
 merge29:                                          ; preds = %else28
-  %idx33 = load i64, ptr %idx, align 8, !dbg !107
-  %eq34 = icmp eq i64 %idx33, 4, !dbg !107
-  %eq.i6435 = zext i1 %eq34 to i64, !dbg !107
-  %cond36 = trunc i64 %eq.i6435 to i1, !dbg !107
-  br i1 %cond36, label %then37, label %else38, !dbg !107
+  %idx33 = load i64, ptr %idx, align 8, !dbg !113, !tbaa !8
+  %eq34 = icmp eq i64 %idx33, 4, !dbg !113
+  %eq.i6435 = zext i1 %eq34 to i64, !dbg !113
+  %cond36 = trunc i64 %eq.i6435 to i1, !dbg !113
+  br i1 %cond36, label %then37, label %else38, !dbg !113
 
 then37:                                           ; preds = %merge29
-  %__PFM_SLOT_4 = load i64, ptr @__PFM_SLOT_4, align 8, !dbg !108
-  %wid40 = load i64, ptr %wid, align 8, !dbg !108
-  %call41 = call i64 @process_ffi_mark_busy(i64 %__PFM_SLOT_4, i64 %wid40), !dbg !108
-  %r.i142 = trunc i64 %call41 to i1, !dbg !108
-  ret i1 %r.i142, !dbg !108
+  %__PFM_SLOT_4 = load i64, ptr @__PFM_SLOT_4, align 8, !dbg !114, !tbaa !8
+  %ref40 = load ptr, ptr @__PFM_SLOT_4, align 8, !dbg !114, !tbaa !55
+  %wid41 = load i64, ptr %wid, align 8, !dbg !114, !tbaa !8
+  %call42 = call i64 @process_ffi_mark_busy(ptr %ref40, i64 %wid41), !dbg !114
+  ret i64 %call42, !dbg !114
 
 else38:                                           ; preds = %merge29
-  br label %merge39, !dbg !108
+  br label %merge39, !dbg !114
 
 merge39:                                          ; preds = %else38
-  %idx43 = load i64, ptr %idx, align 8, !dbg !108
-  %eq44 = icmp eq i64 %idx43, 5, !dbg !108
-  %eq.i6445 = zext i1 %eq44 to i64, !dbg !108
-  %cond46 = trunc i64 %eq.i6445 to i1, !dbg !108
-  br i1 %cond46, label %then47, label %else48, !dbg !108
+  %idx43 = load i64, ptr %idx, align 8, !dbg !114, !tbaa !8
+  %eq44 = icmp eq i64 %idx43, 5, !dbg !114
+  %eq.i6445 = zext i1 %eq44 to i64, !dbg !114
+  %cond46 = trunc i64 %eq.i6445 to i1, !dbg !114
+  br i1 %cond46, label %then47, label %else48, !dbg !114
 
 then47:                                           ; preds = %merge39
-  %__PFM_SLOT_5 = load i64, ptr @__PFM_SLOT_5, align 8, !dbg !109
-  %wid50 = load i64, ptr %wid, align 8, !dbg !109
-  %call51 = call i64 @process_ffi_mark_busy(i64 %__PFM_SLOT_5, i64 %wid50), !dbg !109
-  %r.i152 = trunc i64 %call51 to i1, !dbg !109
-  ret i1 %r.i152, !dbg !109
+  %__PFM_SLOT_5 = load i64, ptr @__PFM_SLOT_5, align 8, !dbg !115, !tbaa !8
+  %ref50 = load ptr, ptr @__PFM_SLOT_5, align 8, !dbg !115, !tbaa !55
+  %wid51 = load i64, ptr %wid, align 8, !dbg !115, !tbaa !8
+  %call52 = call i64 @process_ffi_mark_busy(ptr %ref50, i64 %wid51), !dbg !115
+  ret i64 %call52, !dbg !115
 
 else48:                                           ; preds = %merge39
-  br label %merge49, !dbg !109
+  br label %merge49, !dbg !115
 
 merge49:                                          ; preds = %else48
-  %idx53 = load i64, ptr %idx, align 8, !dbg !109
-  %eq54 = icmp eq i64 %idx53, 6, !dbg !109
-  %eq.i6455 = zext i1 %eq54 to i64, !dbg !109
-  %cond56 = trunc i64 %eq.i6455 to i1, !dbg !109
-  br i1 %cond56, label %then57, label %else58, !dbg !109
+  %idx53 = load i64, ptr %idx, align 8, !dbg !115, !tbaa !8
+  %eq54 = icmp eq i64 %idx53, 6, !dbg !115
+  %eq.i6455 = zext i1 %eq54 to i64, !dbg !115
+  %cond56 = trunc i64 %eq.i6455 to i1, !dbg !115
+  br i1 %cond56, label %then57, label %else58, !dbg !115
 
 then57:                                           ; preds = %merge49
-  %__PFM_SLOT_6 = load i64, ptr @__PFM_SLOT_6, align 8, !dbg !110
-  %wid60 = load i64, ptr %wid, align 8, !dbg !110
-  %call61 = call i64 @process_ffi_mark_busy(i64 %__PFM_SLOT_6, i64 %wid60), !dbg !110
-  %r.i162 = trunc i64 %call61 to i1, !dbg !110
-  ret i1 %r.i162, !dbg !110
+  %__PFM_SLOT_6 = load i64, ptr @__PFM_SLOT_6, align 8, !dbg !116, !tbaa !8
+  %ref60 = load ptr, ptr @__PFM_SLOT_6, align 8, !dbg !116, !tbaa !55
+  %wid61 = load i64, ptr %wid, align 8, !dbg !116, !tbaa !8
+  %call62 = call i64 @process_ffi_mark_busy(ptr %ref60, i64 %wid61), !dbg !116
+  ret i64 %call62, !dbg !116
 
 else58:                                           ; preds = %merge49
-  br label %merge59, !dbg !110
+  br label %merge59, !dbg !116
 
 merge59:                                          ; preds = %else58
-  %idx63 = load i64, ptr %idx, align 8, !dbg !110
-  %eq64 = icmp eq i64 %idx63, 7, !dbg !110
-  %eq.i6465 = zext i1 %eq64 to i64, !dbg !110
-  %cond66 = trunc i64 %eq.i6465 to i1, !dbg !110
-  br i1 %cond66, label %then67, label %else68, !dbg !110
+  %idx63 = load i64, ptr %idx, align 8, !dbg !116, !tbaa !8
+  %eq64 = icmp eq i64 %idx63, 7, !dbg !116
+  %eq.i6465 = zext i1 %eq64 to i64, !dbg !116
+  %cond66 = trunc i64 %eq.i6465 to i1, !dbg !116
+  br i1 %cond66, label %then67, label %else68, !dbg !116
 
 then67:                                           ; preds = %merge59
-  %__PFM_SLOT_7 = load i64, ptr @__PFM_SLOT_7, align 8, !dbg !111
-  %wid70 = load i64, ptr %wid, align 8, !dbg !111
-  %call71 = call i64 @process_ffi_mark_busy(i64 %__PFM_SLOT_7, i64 %wid70), !dbg !111
-  %r.i172 = trunc i64 %call71 to i1, !dbg !111
-  ret i1 %r.i172, !dbg !111
+  %__PFM_SLOT_7 = load i64, ptr @__PFM_SLOT_7, align 8, !dbg !117, !tbaa !8
+  %ref70 = load ptr, ptr @__PFM_SLOT_7, align 8, !dbg !117, !tbaa !55
+  %wid71 = load i64, ptr %wid, align 8, !dbg !117, !tbaa !8
+  %call72 = call i64 @process_ffi_mark_busy(ptr %ref70, i64 %wid71), !dbg !117
+  ret i64 %call72, !dbg !117
 
 else68:                                           ; preds = %merge59
-  br label %merge69, !dbg !111
+  br label %merge69, !dbg !117
 
 merge69:                                          ; preds = %else68
-  ret i1 false, !dbg !112
+  ret i64 0, !dbg !118
 }
 
 declare i64 @process_ffi_mark_busy(i64, i64)
 
-define internal i1 @__pfm_mark_idle_in_slot(i64 %0, i64 %1) !dbg !113 {
+define internal i64 @__pfm_mark_idle_in_slot(i64 %0, i64 %1) !dbg !119 {
 entry:
-  %idx = alloca i64, align 8, !dbg !112
-  store i64 %0, ptr %idx, align 8, !dbg !112
-  %wid = alloca i64, align 8, !dbg !112
-  store i64 %1, ptr %wid, align 8, !dbg !112
-  %idx1 = load i64, ptr %idx, align 8, !dbg !112
-  %eq = icmp eq i64 %idx1, 0, !dbg !112
-  %eq.i64 = zext i1 %eq to i64, !dbg !112
-  %cond = trunc i64 %eq.i64 to i1, !dbg !112
-  br i1 %cond, label %then, label %else, !dbg !112
+  %idx = alloca i64, align 8, !dbg !118
+  store i64 %0, ptr %idx, align 8, !dbg !118
+  %wid = alloca i64, align 8, !dbg !118
+  store i64 %1, ptr %wid, align 8, !dbg !118
+  %idx1 = load i64, ptr %idx, align 8, !dbg !118, !tbaa !8
+  %eq = icmp eq i64 %idx1, 0, !dbg !118
+  %eq.i64 = zext i1 %eq to i64, !dbg !118
+  %cond = trunc i64 %eq.i64 to i1, !dbg !118
+  br i1 %cond, label %then, label %else, !dbg !118
 
 then:                                             ; preds = %entry
-  %__PFM_SLOT_0 = load i64, ptr @__PFM_SLOT_0, align 8, !dbg !114
-  %wid2 = load i64, ptr %wid, align 8, !dbg !114
-  %call = call i64 @process_ffi_mark_idle(i64 %__PFM_SLOT_0, i64 %wid2), !dbg !114
-  %r.i1 = trunc i64 %call to i1, !dbg !114
-  ret i1 %r.i1, !dbg !114
+  %__PFM_SLOT_0 = load i64, ptr @__PFM_SLOT_0, align 8, !dbg !120, !tbaa !8
+  %ref = load ptr, ptr @__PFM_SLOT_0, align 8, !dbg !120, !tbaa !55
+  %wid2 = load i64, ptr %wid, align 8, !dbg !120, !tbaa !8
+  %call = call i64 @process_ffi_mark_idle(ptr %ref, i64 %wid2), !dbg !120
+  ret i64 %call, !dbg !120
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !114
+  br label %merge, !dbg !120
 
 merge:                                            ; preds = %else
-  %idx3 = load i64, ptr %idx, align 8, !dbg !114
-  %eq4 = icmp eq i64 %idx3, 1, !dbg !114
-  %eq.i645 = zext i1 %eq4 to i64, !dbg !114
-  %cond6 = trunc i64 %eq.i645 to i1, !dbg !114
-  br i1 %cond6, label %then7, label %else8, !dbg !114
+  %idx3 = load i64, ptr %idx, align 8, !dbg !120, !tbaa !8
+  %eq4 = icmp eq i64 %idx3, 1, !dbg !120
+  %eq.i645 = zext i1 %eq4 to i64, !dbg !120
+  %cond6 = trunc i64 %eq.i645 to i1, !dbg !120
+  br i1 %cond6, label %then7, label %else8, !dbg !120
 
 then7:                                            ; preds = %merge
-  %__PFM_SLOT_1 = load i64, ptr @__PFM_SLOT_1, align 8, !dbg !115
-  %wid10 = load i64, ptr %wid, align 8, !dbg !115
-  %call11 = call i64 @process_ffi_mark_idle(i64 %__PFM_SLOT_1, i64 %wid10), !dbg !115
-  %r.i112 = trunc i64 %call11 to i1, !dbg !115
-  ret i1 %r.i112, !dbg !115
+  %__PFM_SLOT_1 = load i64, ptr @__PFM_SLOT_1, align 8, !dbg !121, !tbaa !8
+  %ref10 = load ptr, ptr @__PFM_SLOT_1, align 8, !dbg !121, !tbaa !55
+  %wid11 = load i64, ptr %wid, align 8, !dbg !121, !tbaa !8
+  %call12 = call i64 @process_ffi_mark_idle(ptr %ref10, i64 %wid11), !dbg !121
+  ret i64 %call12, !dbg !121
 
 else8:                                            ; preds = %merge
-  br label %merge9, !dbg !115
+  br label %merge9, !dbg !121
 
 merge9:                                           ; preds = %else8
-  %idx13 = load i64, ptr %idx, align 8, !dbg !115
-  %eq14 = icmp eq i64 %idx13, 2, !dbg !115
-  %eq.i6415 = zext i1 %eq14 to i64, !dbg !115
-  %cond16 = trunc i64 %eq.i6415 to i1, !dbg !115
-  br i1 %cond16, label %then17, label %else18, !dbg !115
+  %idx13 = load i64, ptr %idx, align 8, !dbg !121, !tbaa !8
+  %eq14 = icmp eq i64 %idx13, 2, !dbg !121
+  %eq.i6415 = zext i1 %eq14 to i64, !dbg !121
+  %cond16 = trunc i64 %eq.i6415 to i1, !dbg !121
+  br i1 %cond16, label %then17, label %else18, !dbg !121
 
 then17:                                           ; preds = %merge9
-  %__PFM_SLOT_2 = load i64, ptr @__PFM_SLOT_2, align 8, !dbg !116
-  %wid20 = load i64, ptr %wid, align 8, !dbg !116
-  %call21 = call i64 @process_ffi_mark_idle(i64 %__PFM_SLOT_2, i64 %wid20), !dbg !116
-  %r.i122 = trunc i64 %call21 to i1, !dbg !116
-  ret i1 %r.i122, !dbg !116
+  %__PFM_SLOT_2 = load i64, ptr @__PFM_SLOT_2, align 8, !dbg !122, !tbaa !8
+  %ref20 = load ptr, ptr @__PFM_SLOT_2, align 8, !dbg !122, !tbaa !55
+  %wid21 = load i64, ptr %wid, align 8, !dbg !122, !tbaa !8
+  %call22 = call i64 @process_ffi_mark_idle(ptr %ref20, i64 %wid21), !dbg !122
+  ret i64 %call22, !dbg !122
 
 else18:                                           ; preds = %merge9
-  br label %merge19, !dbg !116
+  br label %merge19, !dbg !122
 
 merge19:                                          ; preds = %else18
-  %idx23 = load i64, ptr %idx, align 8, !dbg !116
-  %eq24 = icmp eq i64 %idx23, 3, !dbg !116
-  %eq.i6425 = zext i1 %eq24 to i64, !dbg !116
-  %cond26 = trunc i64 %eq.i6425 to i1, !dbg !116
-  br i1 %cond26, label %then27, label %else28, !dbg !116
+  %idx23 = load i64, ptr %idx, align 8, !dbg !122, !tbaa !8
+  %eq24 = icmp eq i64 %idx23, 3, !dbg !122
+  %eq.i6425 = zext i1 %eq24 to i64, !dbg !122
+  %cond26 = trunc i64 %eq.i6425 to i1, !dbg !122
+  br i1 %cond26, label %then27, label %else28, !dbg !122
 
 then27:                                           ; preds = %merge19
-  %__PFM_SLOT_3 = load i64, ptr @__PFM_SLOT_3, align 8, !dbg !117
-  %wid30 = load i64, ptr %wid, align 8, !dbg !117
-  %call31 = call i64 @process_ffi_mark_idle(i64 %__PFM_SLOT_3, i64 %wid30), !dbg !117
-  %r.i132 = trunc i64 %call31 to i1, !dbg !117
-  ret i1 %r.i132, !dbg !117
+  %__PFM_SLOT_3 = load i64, ptr @__PFM_SLOT_3, align 8, !dbg !123, !tbaa !8
+  %ref30 = load ptr, ptr @__PFM_SLOT_3, align 8, !dbg !123, !tbaa !55
+  %wid31 = load i64, ptr %wid, align 8, !dbg !123, !tbaa !8
+  %call32 = call i64 @process_ffi_mark_idle(ptr %ref30, i64 %wid31), !dbg !123
+  ret i64 %call32, !dbg !123
 
 else28:                                           ; preds = %merge19
-  br label %merge29, !dbg !117
+  br label %merge29, !dbg !123
 
 merge29:                                          ; preds = %else28
-  %idx33 = load i64, ptr %idx, align 8, !dbg !117
-  %eq34 = icmp eq i64 %idx33, 4, !dbg !117
-  %eq.i6435 = zext i1 %eq34 to i64, !dbg !117
-  %cond36 = trunc i64 %eq.i6435 to i1, !dbg !117
-  br i1 %cond36, label %then37, label %else38, !dbg !117
+  %idx33 = load i64, ptr %idx, align 8, !dbg !123, !tbaa !8
+  %eq34 = icmp eq i64 %idx33, 4, !dbg !123
+  %eq.i6435 = zext i1 %eq34 to i64, !dbg !123
+  %cond36 = trunc i64 %eq.i6435 to i1, !dbg !123
+  br i1 %cond36, label %then37, label %else38, !dbg !123
 
 then37:                                           ; preds = %merge29
-  %__PFM_SLOT_4 = load i64, ptr @__PFM_SLOT_4, align 8, !dbg !118
-  %wid40 = load i64, ptr %wid, align 8, !dbg !118
-  %call41 = call i64 @process_ffi_mark_idle(i64 %__PFM_SLOT_4, i64 %wid40), !dbg !118
-  %r.i142 = trunc i64 %call41 to i1, !dbg !118
-  ret i1 %r.i142, !dbg !118
+  %__PFM_SLOT_4 = load i64, ptr @__PFM_SLOT_4, align 8, !dbg !124, !tbaa !8
+  %ref40 = load ptr, ptr @__PFM_SLOT_4, align 8, !dbg !124, !tbaa !55
+  %wid41 = load i64, ptr %wid, align 8, !dbg !124, !tbaa !8
+  %call42 = call i64 @process_ffi_mark_idle(ptr %ref40, i64 %wid41), !dbg !124
+  ret i64 %call42, !dbg !124
 
 else38:                                           ; preds = %merge29
-  br label %merge39, !dbg !118
+  br label %merge39, !dbg !124
 
 merge39:                                          ; preds = %else38
-  %idx43 = load i64, ptr %idx, align 8, !dbg !118
-  %eq44 = icmp eq i64 %idx43, 5, !dbg !118
-  %eq.i6445 = zext i1 %eq44 to i64, !dbg !118
-  %cond46 = trunc i64 %eq.i6445 to i1, !dbg !118
-  br i1 %cond46, label %then47, label %else48, !dbg !118
+  %idx43 = load i64, ptr %idx, align 8, !dbg !124, !tbaa !8
+  %eq44 = icmp eq i64 %idx43, 5, !dbg !124
+  %eq.i6445 = zext i1 %eq44 to i64, !dbg !124
+  %cond46 = trunc i64 %eq.i6445 to i1, !dbg !124
+  br i1 %cond46, label %then47, label %else48, !dbg !124
 
 then47:                                           ; preds = %merge39
-  %__PFM_SLOT_5 = load i64, ptr @__PFM_SLOT_5, align 8, !dbg !119
-  %wid50 = load i64, ptr %wid, align 8, !dbg !119
-  %call51 = call i64 @process_ffi_mark_idle(i64 %__PFM_SLOT_5, i64 %wid50), !dbg !119
-  %r.i152 = trunc i64 %call51 to i1, !dbg !119
-  ret i1 %r.i152, !dbg !119
+  %__PFM_SLOT_5 = load i64, ptr @__PFM_SLOT_5, align 8, !dbg !125, !tbaa !8
+  %ref50 = load ptr, ptr @__PFM_SLOT_5, align 8, !dbg !125, !tbaa !55
+  %wid51 = load i64, ptr %wid, align 8, !dbg !125, !tbaa !8
+  %call52 = call i64 @process_ffi_mark_idle(ptr %ref50, i64 %wid51), !dbg !125
+  ret i64 %call52, !dbg !125
 
 else48:                                           ; preds = %merge39
-  br label %merge49, !dbg !119
+  br label %merge49, !dbg !125
 
 merge49:                                          ; preds = %else48
-  %idx53 = load i64, ptr %idx, align 8, !dbg !119
-  %eq54 = icmp eq i64 %idx53, 6, !dbg !119
-  %eq.i6455 = zext i1 %eq54 to i64, !dbg !119
-  %cond56 = trunc i64 %eq.i6455 to i1, !dbg !119
-  br i1 %cond56, label %then57, label %else58, !dbg !119
+  %idx53 = load i64, ptr %idx, align 8, !dbg !125, !tbaa !8
+  %eq54 = icmp eq i64 %idx53, 6, !dbg !125
+  %eq.i6455 = zext i1 %eq54 to i64, !dbg !125
+  %cond56 = trunc i64 %eq.i6455 to i1, !dbg !125
+  br i1 %cond56, label %then57, label %else58, !dbg !125
 
 then57:                                           ; preds = %merge49
-  %__PFM_SLOT_6 = load i64, ptr @__PFM_SLOT_6, align 8, !dbg !120
-  %wid60 = load i64, ptr %wid, align 8, !dbg !120
-  %call61 = call i64 @process_ffi_mark_idle(i64 %__PFM_SLOT_6, i64 %wid60), !dbg !120
-  %r.i162 = trunc i64 %call61 to i1, !dbg !120
-  ret i1 %r.i162, !dbg !120
+  %__PFM_SLOT_6 = load i64, ptr @__PFM_SLOT_6, align 8, !dbg !126, !tbaa !8
+  %ref60 = load ptr, ptr @__PFM_SLOT_6, align 8, !dbg !126, !tbaa !55
+  %wid61 = load i64, ptr %wid, align 8, !dbg !126, !tbaa !8
+  %call62 = call i64 @process_ffi_mark_idle(ptr %ref60, i64 %wid61), !dbg !126
+  ret i64 %call62, !dbg !126
 
 else58:                                           ; preds = %merge49
-  br label %merge59, !dbg !120
+  br label %merge59, !dbg !126
 
 merge59:                                          ; preds = %else58
-  %idx63 = load i64, ptr %idx, align 8, !dbg !120
-  %eq64 = icmp eq i64 %idx63, 7, !dbg !120
-  %eq.i6465 = zext i1 %eq64 to i64, !dbg !120
-  %cond66 = trunc i64 %eq.i6465 to i1, !dbg !120
-  br i1 %cond66, label %then67, label %else68, !dbg !120
+  %idx63 = load i64, ptr %idx, align 8, !dbg !126, !tbaa !8
+  %eq64 = icmp eq i64 %idx63, 7, !dbg !126
+  %eq.i6465 = zext i1 %eq64 to i64, !dbg !126
+  %cond66 = trunc i64 %eq.i6465 to i1, !dbg !126
+  br i1 %cond66, label %then67, label %else68, !dbg !126
 
 then67:                                           ; preds = %merge59
-  %__PFM_SLOT_7 = load i64, ptr @__PFM_SLOT_7, align 8, !dbg !121
-  %wid70 = load i64, ptr %wid, align 8, !dbg !121
-  %call71 = call i64 @process_ffi_mark_idle(i64 %__PFM_SLOT_7, i64 %wid70), !dbg !121
-  %r.i172 = trunc i64 %call71 to i1, !dbg !121
-  ret i1 %r.i172, !dbg !121
+  %__PFM_SLOT_7 = load i64, ptr @__PFM_SLOT_7, align 8, !dbg !127, !tbaa !8
+  %ref70 = load ptr, ptr @__PFM_SLOT_7, align 8, !dbg !127, !tbaa !55
+  %wid71 = load i64, ptr %wid, align 8, !dbg !127, !tbaa !8
+  %call72 = call i64 @process_ffi_mark_idle(ptr %ref70, i64 %wid71), !dbg !127
+  ret i64 %call72, !dbg !127
 
 else68:                                           ; preds = %merge59
-  br label %merge69, !dbg !121
+  br label %merge69, !dbg !127
 
 merge69:                                          ; preds = %else68
-  ret i1 false, !dbg !122
+  ret i64 0, !dbg !128
 }
 
 declare i64 @process_ffi_mark_idle(i64, i64)
 
-define internal i64 @__pfm_marshal_call_in_slot(i64 %0, i64 %1, i64 %2, ptr %3) !dbg !123 {
+define internal i64 @__pfm_marshal_call_in_slot(i64 %0, i64 %1, i64 %2, i64 %3) !dbg !129 {
 entry:
-  %idx = alloca i64, align 8, !dbg !122
-  store i64 %0, ptr %idx, align 8, !dbg !122
-  %wid = alloca i64, align 8, !dbg !122
-  store i64 %1, ptr %wid, align 8, !dbg !122
-  %fn_id = alloca i64, align 8, !dbg !122
-  store i64 %2, ptr %fn_id, align 8, !dbg !122
-  %args = alloca ptr, align 8, !dbg !122
-  store ptr %3, ptr %args, align 8, !dbg !122
-  %idx1 = load i64, ptr %idx, align 8, !dbg !122
-  %eq = icmp eq i64 %idx1, 0, !dbg !122
-  %eq.i64 = zext i1 %eq to i64, !dbg !122
-  %cond = trunc i64 %eq.i64 to i1, !dbg !122
-  br i1 %cond, label %then, label %else, !dbg !122
+  %idx = alloca i64, align 8, !dbg !128
+  store i64 %0, ptr %idx, align 8, !dbg !128
+  %wid = alloca i64, align 8, !dbg !128
+  store i64 %1, ptr %wid, align 8, !dbg !128
+  %fn_id = alloca i64, align 8, !dbg !128
+  store i64 %2, ptr %fn_id, align 8, !dbg !128
+  %args = alloca i64, align 8, !dbg !128
+  store i64 %3, ptr %args, align 8, !dbg !128
+  %idx1 = load i64, ptr %idx, align 8, !dbg !128, !tbaa !8
+  %eq = icmp eq i64 %idx1, 0, !dbg !128
+  %eq.i64 = zext i1 %eq to i64, !dbg !128
+  %cond = trunc i64 %eq.i64 to i1, !dbg !128
+  br i1 %cond, label %then, label %else, !dbg !128
 
 then:                                             ; preds = %entry
-  %__PFM_SLOT_0 = load i64, ptr @__PFM_SLOT_0, align 8, !dbg !124
-  %wid2 = load i64, ptr %wid, align 8, !dbg !124
-  %fn_id3 = load i64, ptr %fn_id, align 8, !dbg !124
-  %args4 = load i64, ptr %args, align 8, !dbg !124
-  %a.ptr = inttoptr i64 %__PFM_SLOT_0 to ptr, !dbg !124
-  %a.ptr5 = inttoptr i64 %args4 to ptr, !dbg !124
-  %call = call i64 @__pfm_marshal_call_inline(ptr %a.ptr, i64 %wid2, i64 %fn_id3, ptr %a.ptr5), !dbg !124
-  ret i64 %call, !dbg !124
+  %__PFM_SLOT_0 = load i64, ptr @__PFM_SLOT_0, align 8, !dbg !130, !tbaa !8
+  %ref = load ptr, ptr @__PFM_SLOT_0, align 8, !dbg !130, !tbaa !55
+  %wid2 = load i64, ptr %wid, align 8, !dbg !130, !tbaa !8
+  %fn_id3 = load i64, ptr %fn_id, align 8, !dbg !130, !tbaa !8
+  %args4 = load i64, ptr %args, align 8, !dbg !130, !tbaa !8
+  %call = call i64 @__pfm_marshal_call_inline(ptr %ref, i64 %wid2, i64 %fn_id3, i64 %args4), !dbg !130
+  ret i64 %call, !dbg !130
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !124
+  br label %merge, !dbg !130
 
 merge:                                            ; preds = %else
-  %idx6 = load i64, ptr %idx, align 8, !dbg !124
-  %eq7 = icmp eq i64 %idx6, 1, !dbg !124
-  %eq.i648 = zext i1 %eq7 to i64, !dbg !124
-  %cond9 = trunc i64 %eq.i648 to i1, !dbg !124
-  br i1 %cond9, label %then10, label %else11, !dbg !124
+  %idx5 = load i64, ptr %idx, align 8, !dbg !130, !tbaa !8
+  %eq6 = icmp eq i64 %idx5, 1, !dbg !130
+  %eq.i647 = zext i1 %eq6 to i64, !dbg !130
+  %cond8 = trunc i64 %eq.i647 to i1, !dbg !130
+  br i1 %cond8, label %then9, label %else10, !dbg !130
 
-then10:                                           ; preds = %merge
-  %__PFM_SLOT_1 = load i64, ptr @__PFM_SLOT_1, align 8, !dbg !125
-  %wid13 = load i64, ptr %wid, align 8, !dbg !125
-  %fn_id14 = load i64, ptr %fn_id, align 8, !dbg !125
-  %args15 = load i64, ptr %args, align 8, !dbg !125
-  %a.ptr16 = inttoptr i64 %__PFM_SLOT_1 to ptr, !dbg !125
-  %a.ptr17 = inttoptr i64 %args15 to ptr, !dbg !125
-  %call18 = call i64 @__pfm_marshal_call_inline(ptr %a.ptr16, i64 %wid13, i64 %fn_id14, ptr %a.ptr17), !dbg !125
-  ret i64 %call18, !dbg !125
+then9:                                            ; preds = %merge
+  %__PFM_SLOT_1 = load i64, ptr @__PFM_SLOT_1, align 8, !dbg !131, !tbaa !8
+  %ref12 = load ptr, ptr @__PFM_SLOT_1, align 8, !dbg !131, !tbaa !55
+  %wid13 = load i64, ptr %wid, align 8, !dbg !131, !tbaa !8
+  %fn_id14 = load i64, ptr %fn_id, align 8, !dbg !131, !tbaa !8
+  %args15 = load i64, ptr %args, align 8, !dbg !131, !tbaa !8
+  %call16 = call i64 @__pfm_marshal_call_inline(ptr %ref12, i64 %wid13, i64 %fn_id14, i64 %args15), !dbg !131
+  ret i64 %call16, !dbg !131
 
-else11:                                           ; preds = %merge
-  br label %merge12, !dbg !125
+else10:                                           ; preds = %merge
+  br label %merge11, !dbg !131
 
-merge12:                                          ; preds = %else11
-  %idx19 = load i64, ptr %idx, align 8, !dbg !125
-  %eq20 = icmp eq i64 %idx19, 2, !dbg !125
-  %eq.i6421 = zext i1 %eq20 to i64, !dbg !125
-  %cond22 = trunc i64 %eq.i6421 to i1, !dbg !125
-  br i1 %cond22, label %then23, label %else24, !dbg !125
+merge11:                                          ; preds = %else10
+  %idx17 = load i64, ptr %idx, align 8, !dbg !131, !tbaa !8
+  %eq18 = icmp eq i64 %idx17, 2, !dbg !131
+  %eq.i6419 = zext i1 %eq18 to i64, !dbg !131
+  %cond20 = trunc i64 %eq.i6419 to i1, !dbg !131
+  br i1 %cond20, label %then21, label %else22, !dbg !131
 
-then23:                                           ; preds = %merge12
-  %__PFM_SLOT_2 = load i64, ptr @__PFM_SLOT_2, align 8, !dbg !126
-  %wid26 = load i64, ptr %wid, align 8, !dbg !126
-  %fn_id27 = load i64, ptr %fn_id, align 8, !dbg !126
-  %args28 = load i64, ptr %args, align 8, !dbg !126
-  %a.ptr29 = inttoptr i64 %__PFM_SLOT_2 to ptr, !dbg !126
-  %a.ptr30 = inttoptr i64 %args28 to ptr, !dbg !126
-  %call31 = call i64 @__pfm_marshal_call_inline(ptr %a.ptr29, i64 %wid26, i64 %fn_id27, ptr %a.ptr30), !dbg !126
-  ret i64 %call31, !dbg !126
+then21:                                           ; preds = %merge11
+  %__PFM_SLOT_2 = load i64, ptr @__PFM_SLOT_2, align 8, !dbg !132, !tbaa !8
+  %ref24 = load ptr, ptr @__PFM_SLOT_2, align 8, !dbg !132, !tbaa !55
+  %wid25 = load i64, ptr %wid, align 8, !dbg !132, !tbaa !8
+  %fn_id26 = load i64, ptr %fn_id, align 8, !dbg !132, !tbaa !8
+  %args27 = load i64, ptr %args, align 8, !dbg !132, !tbaa !8
+  %call28 = call i64 @__pfm_marshal_call_inline(ptr %ref24, i64 %wid25, i64 %fn_id26, i64 %args27), !dbg !132
+  ret i64 %call28, !dbg !132
 
-else24:                                           ; preds = %merge12
-  br label %merge25, !dbg !126
+else22:                                           ; preds = %merge11
+  br label %merge23, !dbg !132
 
-merge25:                                          ; preds = %else24
-  %idx32 = load i64, ptr %idx, align 8, !dbg !126
-  %eq33 = icmp eq i64 %idx32, 3, !dbg !126
-  %eq.i6434 = zext i1 %eq33 to i64, !dbg !126
-  %cond35 = trunc i64 %eq.i6434 to i1, !dbg !126
-  br i1 %cond35, label %then36, label %else37, !dbg !126
+merge23:                                          ; preds = %else22
+  %idx29 = load i64, ptr %idx, align 8, !dbg !132, !tbaa !8
+  %eq30 = icmp eq i64 %idx29, 3, !dbg !132
+  %eq.i6431 = zext i1 %eq30 to i64, !dbg !132
+  %cond32 = trunc i64 %eq.i6431 to i1, !dbg !132
+  br i1 %cond32, label %then33, label %else34, !dbg !132
 
-then36:                                           ; preds = %merge25
-  %__PFM_SLOT_3 = load i64, ptr @__PFM_SLOT_3, align 8, !dbg !127
-  %wid39 = load i64, ptr %wid, align 8, !dbg !127
-  %fn_id40 = load i64, ptr %fn_id, align 8, !dbg !127
-  %args41 = load i64, ptr %args, align 8, !dbg !127
-  %a.ptr42 = inttoptr i64 %__PFM_SLOT_3 to ptr, !dbg !127
-  %a.ptr43 = inttoptr i64 %args41 to ptr, !dbg !127
-  %call44 = call i64 @__pfm_marshal_call_inline(ptr %a.ptr42, i64 %wid39, i64 %fn_id40, ptr %a.ptr43), !dbg !127
-  ret i64 %call44, !dbg !127
+then33:                                           ; preds = %merge23
+  %__PFM_SLOT_3 = load i64, ptr @__PFM_SLOT_3, align 8, !dbg !133, !tbaa !8
+  %ref36 = load ptr, ptr @__PFM_SLOT_3, align 8, !dbg !133, !tbaa !55
+  %wid37 = load i64, ptr %wid, align 8, !dbg !133, !tbaa !8
+  %fn_id38 = load i64, ptr %fn_id, align 8, !dbg !133, !tbaa !8
+  %args39 = load i64, ptr %args, align 8, !dbg !133, !tbaa !8
+  %call40 = call i64 @__pfm_marshal_call_inline(ptr %ref36, i64 %wid37, i64 %fn_id38, i64 %args39), !dbg !133
+  ret i64 %call40, !dbg !133
 
-else37:                                           ; preds = %merge25
-  br label %merge38, !dbg !127
+else34:                                           ; preds = %merge23
+  br label %merge35, !dbg !133
 
-merge38:                                          ; preds = %else37
-  %idx45 = load i64, ptr %idx, align 8, !dbg !127
-  %eq46 = icmp eq i64 %idx45, 4, !dbg !127
-  %eq.i6447 = zext i1 %eq46 to i64, !dbg !127
-  %cond48 = trunc i64 %eq.i6447 to i1, !dbg !127
-  br i1 %cond48, label %then49, label %else50, !dbg !127
+merge35:                                          ; preds = %else34
+  %idx41 = load i64, ptr %idx, align 8, !dbg !133, !tbaa !8
+  %eq42 = icmp eq i64 %idx41, 4, !dbg !133
+  %eq.i6443 = zext i1 %eq42 to i64, !dbg !133
+  %cond44 = trunc i64 %eq.i6443 to i1, !dbg !133
+  br i1 %cond44, label %then45, label %else46, !dbg !133
 
-then49:                                           ; preds = %merge38
-  %__PFM_SLOT_4 = load i64, ptr @__PFM_SLOT_4, align 8, !dbg !128
-  %wid52 = load i64, ptr %wid, align 8, !dbg !128
-  %fn_id53 = load i64, ptr %fn_id, align 8, !dbg !128
-  %args54 = load i64, ptr %args, align 8, !dbg !128
-  %a.ptr55 = inttoptr i64 %__PFM_SLOT_4 to ptr, !dbg !128
-  %a.ptr56 = inttoptr i64 %args54 to ptr, !dbg !128
-  %call57 = call i64 @__pfm_marshal_call_inline(ptr %a.ptr55, i64 %wid52, i64 %fn_id53, ptr %a.ptr56), !dbg !128
-  ret i64 %call57, !dbg !128
+then45:                                           ; preds = %merge35
+  %__PFM_SLOT_4 = load i64, ptr @__PFM_SLOT_4, align 8, !dbg !134, !tbaa !8
+  %ref48 = load ptr, ptr @__PFM_SLOT_4, align 8, !dbg !134, !tbaa !55
+  %wid49 = load i64, ptr %wid, align 8, !dbg !134, !tbaa !8
+  %fn_id50 = load i64, ptr %fn_id, align 8, !dbg !134, !tbaa !8
+  %args51 = load i64, ptr %args, align 8, !dbg !134, !tbaa !8
+  %call52 = call i64 @__pfm_marshal_call_inline(ptr %ref48, i64 %wid49, i64 %fn_id50, i64 %args51), !dbg !134
+  ret i64 %call52, !dbg !134
 
-else50:                                           ; preds = %merge38
-  br label %merge51, !dbg !128
+else46:                                           ; preds = %merge35
+  br label %merge47, !dbg !134
 
-merge51:                                          ; preds = %else50
-  %idx58 = load i64, ptr %idx, align 8, !dbg !128
-  %eq59 = icmp eq i64 %idx58, 5, !dbg !128
-  %eq.i6460 = zext i1 %eq59 to i64, !dbg !128
-  %cond61 = trunc i64 %eq.i6460 to i1, !dbg !128
-  br i1 %cond61, label %then62, label %else63, !dbg !128
+merge47:                                          ; preds = %else46
+  %idx53 = load i64, ptr %idx, align 8, !dbg !134, !tbaa !8
+  %eq54 = icmp eq i64 %idx53, 5, !dbg !134
+  %eq.i6455 = zext i1 %eq54 to i64, !dbg !134
+  %cond56 = trunc i64 %eq.i6455 to i1, !dbg !134
+  br i1 %cond56, label %then57, label %else58, !dbg !134
 
-then62:                                           ; preds = %merge51
-  %__PFM_SLOT_5 = load i64, ptr @__PFM_SLOT_5, align 8, !dbg !129
-  %wid65 = load i64, ptr %wid, align 8, !dbg !129
-  %fn_id66 = load i64, ptr %fn_id, align 8, !dbg !129
-  %args67 = load i64, ptr %args, align 8, !dbg !129
-  %a.ptr68 = inttoptr i64 %__PFM_SLOT_5 to ptr, !dbg !129
-  %a.ptr69 = inttoptr i64 %args67 to ptr, !dbg !129
-  %call70 = call i64 @__pfm_marshal_call_inline(ptr %a.ptr68, i64 %wid65, i64 %fn_id66, ptr %a.ptr69), !dbg !129
-  ret i64 %call70, !dbg !129
+then57:                                           ; preds = %merge47
+  %__PFM_SLOT_5 = load i64, ptr @__PFM_SLOT_5, align 8, !dbg !135, !tbaa !8
+  %ref60 = load ptr, ptr @__PFM_SLOT_5, align 8, !dbg !135, !tbaa !55
+  %wid61 = load i64, ptr %wid, align 8, !dbg !135, !tbaa !8
+  %fn_id62 = load i64, ptr %fn_id, align 8, !dbg !135, !tbaa !8
+  %args63 = load i64, ptr %args, align 8, !dbg !135, !tbaa !8
+  %call64 = call i64 @__pfm_marshal_call_inline(ptr %ref60, i64 %wid61, i64 %fn_id62, i64 %args63), !dbg !135
+  ret i64 %call64, !dbg !135
 
-else63:                                           ; preds = %merge51
-  br label %merge64, !dbg !129
+else58:                                           ; preds = %merge47
+  br label %merge59, !dbg !135
 
-merge64:                                          ; preds = %else63
-  %idx71 = load i64, ptr %idx, align 8, !dbg !129
-  %eq72 = icmp eq i64 %idx71, 6, !dbg !129
-  %eq.i6473 = zext i1 %eq72 to i64, !dbg !129
-  %cond74 = trunc i64 %eq.i6473 to i1, !dbg !129
-  br i1 %cond74, label %then75, label %else76, !dbg !129
+merge59:                                          ; preds = %else58
+  %idx65 = load i64, ptr %idx, align 8, !dbg !135, !tbaa !8
+  %eq66 = icmp eq i64 %idx65, 6, !dbg !135
+  %eq.i6467 = zext i1 %eq66 to i64, !dbg !135
+  %cond68 = trunc i64 %eq.i6467 to i1, !dbg !135
+  br i1 %cond68, label %then69, label %else70, !dbg !135
 
-then75:                                           ; preds = %merge64
-  %__PFM_SLOT_6 = load i64, ptr @__PFM_SLOT_6, align 8, !dbg !130
-  %wid78 = load i64, ptr %wid, align 8, !dbg !130
-  %fn_id79 = load i64, ptr %fn_id, align 8, !dbg !130
-  %args80 = load i64, ptr %args, align 8, !dbg !130
-  %a.ptr81 = inttoptr i64 %__PFM_SLOT_6 to ptr, !dbg !130
-  %a.ptr82 = inttoptr i64 %args80 to ptr, !dbg !130
-  %call83 = call i64 @__pfm_marshal_call_inline(ptr %a.ptr81, i64 %wid78, i64 %fn_id79, ptr %a.ptr82), !dbg !130
-  ret i64 %call83, !dbg !130
+then69:                                           ; preds = %merge59
+  %__PFM_SLOT_6 = load i64, ptr @__PFM_SLOT_6, align 8, !dbg !136, !tbaa !8
+  %ref72 = load ptr, ptr @__PFM_SLOT_6, align 8, !dbg !136, !tbaa !55
+  %wid73 = load i64, ptr %wid, align 8, !dbg !136, !tbaa !8
+  %fn_id74 = load i64, ptr %fn_id, align 8, !dbg !136, !tbaa !8
+  %args75 = load i64, ptr %args, align 8, !dbg !136, !tbaa !8
+  %call76 = call i64 @__pfm_marshal_call_inline(ptr %ref72, i64 %wid73, i64 %fn_id74, i64 %args75), !dbg !136
+  ret i64 %call76, !dbg !136
 
-else76:                                           ; preds = %merge64
-  br label %merge77, !dbg !130
+else70:                                           ; preds = %merge59
+  br label %merge71, !dbg !136
 
-merge77:                                          ; preds = %else76
-  %idx84 = load i64, ptr %idx, align 8, !dbg !130
-  %eq85 = icmp eq i64 %idx84, 7, !dbg !130
-  %eq.i6486 = zext i1 %eq85 to i64, !dbg !130
-  %cond87 = trunc i64 %eq.i6486 to i1, !dbg !130
-  br i1 %cond87, label %then88, label %else89, !dbg !130
+merge71:                                          ; preds = %else70
+  %idx77 = load i64, ptr %idx, align 8, !dbg !136, !tbaa !8
+  %eq78 = icmp eq i64 %idx77, 7, !dbg !136
+  %eq.i6479 = zext i1 %eq78 to i64, !dbg !136
+  %cond80 = trunc i64 %eq.i6479 to i1, !dbg !136
+  br i1 %cond80, label %then81, label %else82, !dbg !136
 
-then88:                                           ; preds = %merge77
-  %__PFM_SLOT_7 = load i64, ptr @__PFM_SLOT_7, align 8, !dbg !131
-  %wid91 = load i64, ptr %wid, align 8, !dbg !131
-  %fn_id92 = load i64, ptr %fn_id, align 8, !dbg !131
-  %args93 = load i64, ptr %args, align 8, !dbg !131
-  %a.ptr94 = inttoptr i64 %__PFM_SLOT_7 to ptr, !dbg !131
-  %a.ptr95 = inttoptr i64 %args93 to ptr, !dbg !131
-  %call96 = call i64 @__pfm_marshal_call_inline(ptr %a.ptr94, i64 %wid91, i64 %fn_id92, ptr %a.ptr95), !dbg !131
-  ret i64 %call96, !dbg !131
+then81:                                           ; preds = %merge71
+  %__PFM_SLOT_7 = load i64, ptr @__PFM_SLOT_7, align 8, !dbg !137, !tbaa !8
+  %ref84 = load ptr, ptr @__PFM_SLOT_7, align 8, !dbg !137, !tbaa !55
+  %wid85 = load i64, ptr %wid, align 8, !dbg !137, !tbaa !8
+  %fn_id86 = load i64, ptr %fn_id, align 8, !dbg !137, !tbaa !8
+  %args87 = load i64, ptr %args, align 8, !dbg !137, !tbaa !8
+  %call88 = call i64 @__pfm_marshal_call_inline(ptr %ref84, i64 %wid85, i64 %fn_id86, i64 %args87), !dbg !137
+  ret i64 %call88, !dbg !137
 
-else89:                                           ; preds = %merge77
-  br label %merge90, !dbg !131
+else82:                                           ; preds = %merge71
+  br label %merge83, !dbg !137
 
-merge90:                                          ; preds = %else89
-  %call97 = call i64 @__pfm_marshal_err(i64 -7), !dbg !132
-  ret i64 %call97, !dbg !132
+merge83:                                          ; preds = %else82
+  %call89 = call i64 @__pfm_marshal_err(i64 -7), !dbg !138
+  ret i64 %call89, !dbg !138
 }
 
-define i64 @__pfm_marshal_call_inline(ptr %0, i64 %1, i64 %2, ptr %3) !dbg !133 {
+define i64 @__pfm_marshal_call_inline(i64 %0, i64 %1, i64 %2, i64 %3) !dbg !139 {
 entry:
-  %mgr = alloca ptr, align 8, !dbg !146
-  store ptr %0, ptr %mgr, align 8, !dbg !146
-  %worker_id = alloca i64, align 8, !dbg !146
-  store i64 %1, ptr %worker_id, align 8, !dbg !146
-  %fn_id = alloca i64, align 8, !dbg !146
-  store i64 %2, ptr %fn_id, align 8, !dbg !146
-  %args = alloca ptr, align 8, !dbg !146
-  store ptr %3, ptr %args, align 8, !dbg !146
-  %mgr1 = load i64, ptr %mgr, align 8, !dbg !151
-  %worker_id2 = load i64, ptr %worker_id, align 8, !dbg !151
-  %a.ptr = inttoptr i64 %mgr1 to ptr, !dbg !151
-  %call = call i64 @__pfm_handle_index(ptr %a.ptr, i64 %worker_id2), !dbg !151
-  %idx = alloca i64, align 8, !dbg !151
-  store i64 %call, ptr %idx, align 8, !dbg !151
-    #dbg_declare(ptr %idx, !135, !DIExpression(), !152)
-  %mgr3 = load i64, ptr %mgr, align 8, !dbg !151
-  %xm.ptr = inttoptr i64 %mgr3 to ptr, !dbg !151
-  %fget = call i64 @ProcessFfiManager.__field_get_worker_ids(ptr %xm.ptr), !dbg !151
-  %call4 = call i64 @List.len(i64 %fget), !dbg !151
-  %ge = icmp sge i64 %call, %call4, !dbg !151
-  %ge.i64 = zext i1 %ge to i64, !dbg !151
-  %cond = trunc i64 %ge.i64 to i1, !dbg !151
-  br i1 %cond, label %then, label %else, !dbg !151
+  %mgr = alloca i64, align 8, !dbg !152
+  store i64 %0, ptr %mgr, align 8, !dbg !152
+  %worker_id = alloca i64, align 8, !dbg !152
+  store i64 %1, ptr %worker_id, align 8, !dbg !152
+  %fn_id = alloca i64, align 8, !dbg !152
+  store i64 %2, ptr %fn_id, align 8, !dbg !152
+  %args = alloca i64, align 8, !dbg !152
+  store i64 %3, ptr %args, align 8, !dbg !152
+  %mgr1 = load i64, ptr %mgr, align 8, !dbg !157, !tbaa !8
+  %worker_id2 = load i64, ptr %worker_id, align 8, !dbg !157, !tbaa !8
+  %call = call i64 @__pfm_handle_index(i64 %mgr1, i64 %worker_id2), !dbg !157
+  %idx = alloca i64, align 8, !dbg !157
+  store i64 %call, ptr %idx, align 8, !dbg !157
+    #dbg_declare(ptr %idx, !141, !DIExpression(), !158)
+  %mgr3 = load i64, ptr %mgr, align 8, !dbg !157, !tbaa !8
+  %s.ptr = inttoptr i64 %mgr3 to ptr, !dbg !157
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !157
+  %worker_ids = load i64, ptr %field, align 8, !dbg !157
+  %call4 = call i64 @List.len(i64 %worker_ids), !dbg !157
+  %ge = icmp sge i64 %call, %call4, !dbg !157
+  %ge.i64 = zext i1 %ge to i64, !dbg !157
+  %cond = trunc i64 %ge.i64 to i1, !dbg !157
+  br i1 %cond, label %then, label %else, !dbg !157
 
 then:                                             ; preds = %entry
-  %call5 = call i64 @__pfm_marshal_err(i64 -7), !dbg !153
-  ret i64 %call5, !dbg !153
+  %call5 = call i64 @__pfm_marshal_err(i64 -7), !dbg !159
+  ret i64 %call5, !dbg !159
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !153
+  br label %merge, !dbg !159
 
 merge:                                            ; preds = %else
-  %mgr6 = load i64, ptr %mgr, align 8, !dbg !154
-  %xm.ptr7 = inttoptr i64 %mgr6 to ptr, !dbg !154
-  %fget8 = call i64 @ProcessFfiManager.__field_get_worker_handles(ptr %xm.ptr7), !dbg !154
-  %idx9 = call i64 @List.__index(i64 %fget8, i64 %call), !dbg !154
-  %handle = alloca i64, align 8, !dbg !154
-  store i64 %idx9, ptr %handle, align 8, !dbg !154
-    #dbg_declare(ptr %handle, !136, !DIExpression(), !155)
-  %call10 = call i64 @worker_handle_shmem_addr(i64 %idx9), !dbg !156
-  %shmem_addr = alloca i64, align 8, !dbg !156
-  store i64 %call10, ptr %shmem_addr, align 8, !dbg !156
-    #dbg_declare(ptr %shmem_addr, !137, !DIExpression(), !157)
-  %eq = icmp eq i64 %call10, 0, !dbg !156
-  %eq.i64 = zext i1 %eq to i64, !dbg !156
-  %cond11 = trunc i64 %eq.i64 to i1, !dbg !156
-  br i1 %cond11, label %then12, label %else13, !dbg !156
+  %mgr6 = load i64, ptr %mgr, align 8, !dbg !160, !tbaa !8
+  %s.ptr7 = inttoptr i64 %mgr6 to ptr, !dbg !160
+  %field8 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr7, i32 0, i32 6, !dbg !160
+  %worker_handles = load i64, ptr %field8, align 8, !dbg !160
+  %idx9 = call i64 @List.__index(i64 %worker_handles, i64 %call), !dbg !160
+  %handle = alloca i64, align 8, !dbg !160
+  store i64 %idx9, ptr %handle, align 8, !dbg !160
+    #dbg_declare(ptr %handle, !142, !DIExpression(), !161)
+  %call10 = call i64 @worker_handle_shmem_addr(i64 %idx9), !dbg !162
+  %shmem_addr = alloca i64, align 8, !dbg !162
+  store i64 %call10, ptr %shmem_addr, align 8, !dbg !162
+    #dbg_declare(ptr %shmem_addr, !143, !DIExpression(), !163)
+  %eq = icmp eq i64 %call10, 0, !dbg !162
+  %eq.i64 = zext i1 %eq to i64, !dbg !162
+  %cond11 = trunc i64 %eq.i64 to i1, !dbg !162
+  br i1 %cond11, label %then12, label %else13, !dbg !162
 
 then12:                                           ; preds = %merge
-  %call15 = call i64 @__pfm_marshal_err(i64 -6), !dbg !158
-  ret i64 %call15, !dbg !158
+  %call15 = call i64 @__pfm_marshal_err(i64 -6), !dbg !164
+  ret i64 %call15, !dbg !164
 
 else13:                                           ; preds = %merge
-  br label %merge14, !dbg !158
+  br label %merge14, !dbg !164
 
 merge14:                                          ; preds = %else13
-  %mgr16 = load i64, ptr %mgr, align 8, !dbg !159
-  %call17 = call i64 @ProcessFfiManager.__field_get_config(i64 %mgr16), !dbg !159
-  %call18 = call i64 @WorkerConfig.__field_get_shmem_size_bytes(i64 %call17), !dbg !159
-  %shmem_size = alloca i64, align 8, !dbg !159
-  store i64 %call18, ptr %shmem_size, align 8, !dbg !159
-    #dbg_declare(ptr %shmem_size, !138, !DIExpression(), !160)
-  %fn_id19 = load i64, ptr %fn_id, align 8, !dbg !161
-  %args20 = load i64, ptr %args, align 8, !dbg !161
-  %call21 = call i64 @marshal_encode(i64 %call10, i64 %call18, i64 %fn_id19, i64 %args20), !dbg !161
-  %enc_rc = alloca i64, align 8, !dbg !161
-  store i64 %call21, ptr %enc_rc, align 8, !dbg !161
-    #dbg_declare(ptr %enc_rc, !139, !DIExpression(), !162)
-  %ne = icmp ne i64 %call21, 0, !dbg !161
-  %ne.i64 = zext i1 %ne to i64, !dbg !161
-  %cond22 = trunc i64 %ne.i64 to i1, !dbg !161
-  br i1 %cond22, label %then23, label %else24, !dbg !161
+  %mgr16 = load i64, ptr %mgr, align 8, !dbg !165, !tbaa !8
+  %call17 = call i64 @ProcessFfiManager.__field_get_config(i64 %mgr16), !dbg !165
+  %call18 = call i64 @WorkerConfig.__field_get_shmem_size_bytes(i64 %call17), !dbg !165
+  %shmem_size = alloca i64, align 8, !dbg !165
+  store i64 %call18, ptr %shmem_size, align 8, !dbg !165
+    #dbg_declare(ptr %shmem_size, !144, !DIExpression(), !166)
+  %fn_id19 = load i64, ptr %fn_id, align 8, !dbg !167, !tbaa !8
+  %args20 = load i64, ptr %args, align 8, !dbg !167, !tbaa !8
+  %call21 = call i64 @marshal_encode(i64 %call10, i64 %call18, i64 %fn_id19, i64 %args20), !dbg !167
+  %enc_rc = alloca i64, align 8, !dbg !167
+  store i64 %call21, ptr %enc_rc, align 8, !dbg !167
+    #dbg_declare(ptr %enc_rc, !145, !DIExpression(), !168)
+  %ne = icmp ne i64 %call21, 0, !dbg !167
+  %ne.i64 = zext i1 %ne to i64, !dbg !167
+  %cond22 = trunc i64 %ne.i64 to i1, !dbg !167
+  br i1 %cond22, label %then23, label %else24, !dbg !167
 
 then23:                                           ; preds = %merge14
-  %call26 = call i64 @__pfm_marshal_err(i64 %call21), !dbg !163
-  ret i64 %call26, !dbg !163
+  %call26 = call i64 @__pfm_marshal_err(i64 %call21), !dbg !169
+  ret i64 %call26, !dbg !169
 
 else24:                                           ; preds = %merge14
-  br label %merge25, !dbg !163
+  br label %merge25, !dbg !169
 
 merge25:                                          ; preds = %else24
-  %mgr27 = load i64, ptr %mgr, align 8, !dbg !164
-  %xm.ptr28 = inttoptr i64 %mgr27 to ptr, !dbg !164
-  %fget29 = call i64 @ProcessFfiManager.__field_get_spawner(ptr %xm.ptr28), !dbg !164
-  %call30 = call i64 @worker_spawner_signal_worker(i64 %fget29, i64 %idx9, i64 1), !dbg !164
-  %signaled = alloca i64, align 8, !dbg !164
-  store i64 %call30, ptr %signaled, align 8, !dbg !164
-    #dbg_declare(ptr %signaled, !140, !DIExpression(), !165)
-  %eq31 = icmp eq i64 %call30, 0, !dbg !164
-  %eq.i6432 = zext i1 %eq31 to i64, !dbg !164
-  %cond33 = trunc i64 %eq.i6432 to i1, !dbg !164
-  br i1 %cond33, label %then34, label %else35, !dbg !164
+  %mgr27 = load i64, ptr %mgr, align 8, !dbg !170, !tbaa !8
+  %s.ptr28 = inttoptr i64 %mgr27 to ptr, !dbg !170
+  %field29 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr28, i32 0, i32 7, !dbg !170
+  %spawner = load i64, ptr %field29, align 8, !dbg !170
+  %call30 = call i64 @worker_spawner_signal_worker(i64 %spawner, i64 %idx9, i64 1), !dbg !170
+  %signaled = alloca i64, align 8, !dbg !170
+  store i64 %call30, ptr %signaled, align 8, !dbg !170
+    #dbg_declare(ptr %signaled, !146, !DIExpression(), !171)
+  %eq31 = icmp eq i64 %call30, 0, !dbg !170
+  %eq.i6432 = zext i1 %eq31 to i64, !dbg !170
+  %cond33 = trunc i64 %eq.i6432 to i1, !dbg !170
+  br i1 %cond33, label %then34, label %else35, !dbg !170
 
 then34:                                           ; preds = %merge25
-  %call37 = call i64 @__pfm_marshal_err(i64 -8), !dbg !166
-  ret i64 %call37, !dbg !166
+  %call37 = call i64 @__pfm_marshal_err(i64 -8), !dbg !172
+  ret i64 %call37, !dbg !172
 
 else35:                                           ; preds = %merge25
-  br label %merge36, !dbg !166
+  br label %merge36, !dbg !172
 
 merge36:                                          ; preds = %else35
-  %mgr38 = load i64, ptr %mgr, align 8, !dbg !167
-  %xm.ptr39 = inttoptr i64 %mgr38 to ptr, !dbg !167
-  %fget40 = call i64 @ProcessFfiManager.__field_get_spawner(ptr %xm.ptr39), !dbg !167
-  %call41 = call i64 @worker_spawner_wait_for_worker(i64 %fget40, i64 %idx9), !dbg !167
-  %wait_rc = alloca i64, align 8, !dbg !167
-  store i64 %call41, ptr %wait_rc, align 8, !dbg !167
-    #dbg_declare(ptr %wait_rc, !141, !DIExpression(), !168)
-  %lt = icmp slt i64 %call41, 0, !dbg !167
-  %lt.i64 = zext i1 %lt to i64, !dbg !167
-  %cond42 = trunc i64 %lt.i64 to i1, !dbg !167
-  br i1 %cond42, label %then43, label %else44, !dbg !167
+  %mgr38 = load i64, ptr %mgr, align 8, !dbg !173, !tbaa !8
+  %s.ptr39 = inttoptr i64 %mgr38 to ptr, !dbg !173
+  %field40 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr39, i32 0, i32 7, !dbg !173
+  %spawner41 = load i64, ptr %field40, align 8, !dbg !173
+  %call42 = call i64 @worker_spawner_wait_for_worker(i64 %spawner41, i64 %idx9), !dbg !173
+  %wait_rc = alloca i64, align 8, !dbg !173
+  store i64 %call42, ptr %wait_rc, align 8, !dbg !173
+    #dbg_declare(ptr %wait_rc, !147, !DIExpression(), !174)
+  %lt = icmp slt i64 %call42, 0, !dbg !173
+  %lt.i64 = zext i1 %lt to i64, !dbg !173
+  %cond43 = trunc i64 %lt.i64 to i1, !dbg !173
+  br i1 %cond43, label %then44, label %else45, !dbg !173
 
-then43:                                           ; preds = %merge36
-  %call46 = call i64 @worker_handle_pid(i64 %idx9), !dbg !169
-  %dead_pid = alloca i64, align 8, !dbg !169
-  store i64 %call46, ptr %dead_pid, align 8, !dbg !169
-    #dbg_declare(ptr %dead_pid, !142, !DIExpression(), !170)
-  %call47 = call i64 @__vela_proc_waitpid(i64 %call46, i64 1), !dbg !171
-  %packed = alloca i64, align 8, !dbg !171
-  store i64 %call47, ptr %packed, align 8, !dbg !171
-    #dbg_declare(ptr %packed, !143, !DIExpression(), !172)
-  %and = and i64 %call47, 4294967295, !dbg !173
-  %lo32 = alloca i64, align 8, !dbg !173
-  store i64 %and, ptr %lo32, align 8, !dbg !173
-    #dbg_declare(ptr %lo32, !144, !DIExpression(), !174)
-  %reaped_neg1 = alloca i64, align 8, !dbg !175
-  store i64 4294967295, ptr %reaped_neg1, align 8, !dbg !175
-    #dbg_declare(ptr %reaped_neg1, !145, !DIExpression(), !176)
-  %eq48 = icmp eq i64 %and, %call46, !dbg !175
-  %eq.i6449 = zext i1 %eq48 to i64, !dbg !175
-  %or.l = trunc i64 %eq.i6449 to i1, !dbg !175
-  br i1 %or.l, label %or.merge, label %or.rhs, !dbg !175
+then44:                                           ; preds = %merge36
+  %call47 = call i64 @worker_handle_pid(i64 %idx9), !dbg !175
+  %dead_pid = alloca i64, align 8, !dbg !175
+  store i64 %call47, ptr %dead_pid, align 8, !dbg !175
+    #dbg_declare(ptr %dead_pid, !148, !DIExpression(), !176)
+  %call48 = call i64 @__vela_proc_waitpid(i64 %call47, i64 1), !dbg !177
+  %packed = alloca i64, align 8, !dbg !177
+  store i64 %call48, ptr %packed, align 8, !dbg !177
+    #dbg_declare(ptr %packed, !149, !DIExpression(), !178)
+  %and = and i64 %call48, 4294967295, !dbg !179
+  %lo32 = alloca i64, align 8, !dbg !179
+  store i64 %and, ptr %lo32, align 8, !dbg !179
+    #dbg_declare(ptr %lo32, !150, !DIExpression(), !180)
+  %reaped_neg1 = alloca i64, align 8, !dbg !181
+  store i64 4294967295, ptr %reaped_neg1, align 8, !dbg !181
+    #dbg_declare(ptr %reaped_neg1, !151, !DIExpression(), !182)
+  %eq49 = icmp eq i64 %and, %call47, !dbg !181
+  %eq.i6450 = zext i1 %eq49 to i64, !dbg !181
+  %or.l = trunc i64 %eq.i6450 to i1, !dbg !181
+  br i1 %or.l, label %or.merge, label %or.rhs, !dbg !181
 
-else44:                                           ; preds = %merge36
-  br label %merge45, !dbg !177
+else45:                                           ; preds = %merge36
+  br label %merge46, !dbg !183
 
-merge45:                                          ; preds = %else44
-  %call71 = call i64 @__pfm_decode_result_inline(i64 %call10, i64 %call18), !dbg !178
-  ret i64 %call71, !dbg !178
+merge46:                                          ; preds = %else45
+  %call72 = call i64 @__pfm_decode_result_inline(i64 %call10, i64 %call18), !dbg !184
+  ret i64 %call72, !dbg !184
 
-or.rhs:                                           ; preds = %then43
-  %eq50 = icmp eq i64 %and, 4294967295, !dbg !175
-  %eq.i6451 = zext i1 %eq50 to i64, !dbg !175
-  br label %or.merge, !dbg !175
+or.rhs:                                           ; preds = %then44
+  %eq51 = icmp eq i64 %and, 4294967295, !dbg !181
+  %eq.i6452 = zext i1 %eq51 to i64, !dbg !181
+  br label %or.merge, !dbg !181
 
-or.merge:                                         ; preds = %or.rhs, %then43
-  %or = phi i64 [ 1, %then43 ], [ %eq.i6451, %or.rhs ], !dbg !175
-  %cond52 = trunc i64 %or to i1, !dbg !175
-  br i1 %cond52, label %then53, label %else54, !dbg !175
+or.merge:                                         ; preds = %or.rhs, %then44
+  %or = phi i64 [ 1, %then44 ], [ %eq.i6452, %or.rhs ], !dbg !181
+  %cond53 = trunc i64 %or to i1, !dbg !181
+  br i1 %cond53, label %then54, label %else55, !dbg !181
 
-then53:                                           ; preds = %or.merge
-  %mgr56 = load i64, ptr %mgr, align 8, !dbg !175
-  %worker_id57 = load i64, ptr %worker_id, align 8, !dbg !175
-  %call58 = call i64 @process_ffi_handle_crash_void(i64 %mgr56, i64 %worker_id57, i64 0), !dbg !175
-  %mgr59 = load i64, ptr %mgr, align 8, !dbg !175
-  %call60 = call i64 @ProcessFfiManager.__field_get_config(i64 %mgr59), !dbg !175
-  %call61 = call i64 @WorkerConfig.__field_get_restart_on_crash(i64 %call60), !dbg !175
-  %cond62 = trunc i64 %call61 to i1, !dbg !175
-  br i1 %cond62, label %then63, label %else64, !dbg !175
+then54:                                           ; preds = %or.merge
+  %mgr57 = load i64, ptr %mgr, align 8, !dbg !181, !tbaa !8
+  %worker_id58 = load i64, ptr %worker_id, align 8, !dbg !181, !tbaa !8
+  %call59 = call i64 @process_ffi_handle_crash_void(i64 %mgr57, i64 %worker_id58, i64 0), !dbg !181
+  %mgr60 = load i64, ptr %mgr, align 8, !dbg !181, !tbaa !8
+  %call61 = call i64 @ProcessFfiManager.__field_get_config(i64 %mgr60), !dbg !181
+  %call62 = call i64 @WorkerConfig.__field_get_restart_on_crash(i64 %call61), !dbg !181
+  %cond63 = trunc i64 %call62 to i1, !dbg !181
+  br i1 %cond63, label %then64, label %else65, !dbg !181
 
-else54:                                           ; preds = %or.merge
-  br label %merge55, !dbg !175
+else55:                                           ; preds = %or.merge
+  br label %merge56, !dbg !181
 
-merge55:                                          ; preds = %else54, %merge65
-  %ifval69 = phi i64 [ %ifval, %merge65 ], [ 0, %else54 ], !dbg !175
-  %call70 = call i64 @__pfm_marshal_err(i64 -9), !dbg !177
-  ret i64 %call70, !dbg !177
+merge56:                                          ; preds = %else55, %merge66
+  %ifval70 = phi i64 [ %ifval, %merge66 ], [ 0, %else55 ], !dbg !181
+  %call71 = call i64 @__pfm_marshal_err(i64 -9), !dbg !183
+  ret i64 %call71, !dbg !183
 
-then63:                                           ; preds = %then53
-  %mgr66 = load i64, ptr %mgr, align 8, !dbg !175
-  %worker_id67 = load i64, ptr %worker_id, align 8, !dbg !175
-  %call68 = call i64 @process_ffi_restart_worker(i64 %mgr66, i64 %worker_id67), !dbg !175
-  br label %merge65, !dbg !175
+then64:                                           ; preds = %then54
+  %mgr67 = load i64, ptr %mgr, align 8, !dbg !181, !tbaa !8
+  %worker_id68 = load i64, ptr %worker_id, align 8, !dbg !181, !tbaa !8
+  %call69 = call i64 @process_ffi_restart_worker(i64 %mgr67, i64 %worker_id68), !dbg !181
+  br label %merge66, !dbg !181
 
-else64:                                           ; preds = %then53
-  br label %merge65, !dbg !175
+else65:                                           ; preds = %then54
+  br label %merge66, !dbg !181
 
-merge65:                                          ; preds = %else64, %then63
-  %ifval = phi i64 [ %call68, %then63 ], [ 0, %else64 ], !dbg !175
-  br label %merge55, !dbg !175
+merge66:                                          ; preds = %else65, %then64
+  %ifval = phi i64 [ %call69, %then64 ], [ 0, %else65 ], !dbg !181
+  br label %merge56, !dbg !181
 }
 
-define internal i64 @__pfm_marshal_err(i64 %0) !dbg !179 {
+define internal i64 @__pfm_marshal_err(i64 %0) !dbg !185 {
 entry:
-  %code = alloca i64, align 8, !dbg !180
-  store i64 %0, ptr %code, align 8, !dbg !180
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !203
-  %code1 = load i64, ptr %code, align 8, !dbg !203
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !203
-  store i64 %code1, ptr %field, align 8, !dbg !203
-  %field2 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !203
-  store i64 3, ptr %field2, align 8, !dbg !203
-  %field3 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !203
-  store i64 0, ptr %field3, align 8, !dbg !203
-  %call = call i64 @List.new(), !dbg !203
-  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !203
-  store i64 %call, ptr %field4, align 8, !dbg !203
-  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !203
-  ret i64 %struct.i64, !dbg !203
+  %code = alloca i64, align 8, !dbg !186
+  store i64 %0, ptr %code, align 8, !dbg !186
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !209
+  %code1 = load i64, ptr %code, align 8, !dbg !209, !tbaa !8
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !209
+  store i64 %code1, ptr %field, align 8, !dbg !209
+  %field2 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !209
+  store i64 3, ptr %field2, align 8, !dbg !209
+  %field3 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !209
+  store i64 0, ptr %field3, align 8, !dbg !209
+  %call = call i64 @List.new(), !dbg !209
+  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !209
+  store i64 %call, ptr %field4, align 8, !dbg !209
+  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !209
+  ret i64 %struct.i64, !dbg !209
 }
 
-define internal i64 @__pfm_handle_index(ptr %0, i64 %1) !dbg !147 {
+define internal i64 @__pfm_handle_index(i64 %0, i64 %1) !dbg !153 {
 entry:
-  %mgr = alloca ptr, align 8, !dbg !132
-  store ptr %0, ptr %mgr, align 8, !dbg !132
-  %worker_id = alloca i64, align 8, !dbg !132
-  store i64 %1, ptr %worker_id, align 8, !dbg !132
-  %i = alloca i64, align 8, !dbg !204
-  store i64 0, ptr %i, align 8, !dbg !204
-    #dbg_declare(ptr %i, !149, !DIExpression(), !205)
-  %mgr1 = load i64, ptr %mgr, align 8, !dbg !206
-  %xm.ptr = inttoptr i64 %mgr1 to ptr, !dbg !206
-  %fget = call i64 @ProcessFfiManager.__field_get_worker_ids(ptr %xm.ptr), !dbg !206
-  %call = call i64 @List.len(i64 %fget), !dbg !206
-  %n = alloca i64, align 8, !dbg !206
-  store i64 %call, ptr %n, align 8, !dbg !206
-    #dbg_declare(ptr %n, !150, !DIExpression(), !207)
-  br label %while.cond, !dbg !208
+  %mgr = alloca i64, align 8, !dbg !138
+  store i64 %0, ptr %mgr, align 8, !dbg !138
+  %worker_id = alloca i64, align 8, !dbg !138
+  store i64 %1, ptr %worker_id, align 8, !dbg !138
+  %i = alloca i64, align 8, !dbg !210
+  store i64 0, ptr %i, align 8, !dbg !210, !tbaa !8
+    #dbg_declare(ptr %i, !155, !DIExpression(), !211)
+  %mgr1 = load i64, ptr %mgr, align 8, !dbg !212, !tbaa !8
+  %s.ptr = inttoptr i64 %mgr1 to ptr, !dbg !212
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !212
+  %worker_ids = load i64, ptr %field, align 8, !dbg !212
+  %call = call i64 @List.len(i64 %worker_ids), !dbg !212
+  %n = alloca i64, align 8, !dbg !212
+  store i64 %call, ptr %n, align 8, !dbg !212
+    #dbg_declare(ptr %n, !156, !DIExpression(), !213)
+  br label %while.cond, !dbg !214
 
 while.cond:                                       ; preds = %merge, %entry
-  %i2 = load i64, ptr %i, align 8, !dbg !208
-  %lt = icmp slt i64 %i2, %call, !dbg !208
-  %lt.i64 = zext i1 %lt to i64, !dbg !208
-  %cond = trunc i64 %lt.i64 to i1, !dbg !208
-  br i1 %cond, label %while.body, label %while.end, !dbg !208
+  %i2 = load i64, ptr %i, align 8, !dbg !214, !tbaa !8
+  %lt = icmp slt i64 %i2, %call, !dbg !214
+  %lt.i64 = zext i1 %lt to i64, !dbg !214
+  %cond = trunc i64 %lt.i64 to i1, !dbg !214
+  br i1 %cond, label %while.body, label %while.end, !dbg !214
 
 while.body:                                       ; preds = %while.cond
-  %mgr3 = load i64, ptr %mgr, align 8, !dbg !208
-  %xm.ptr4 = inttoptr i64 %mgr3 to ptr, !dbg !208
-  %fget5 = call i64 @ProcessFfiManager.__field_get_worker_ids(ptr %xm.ptr4), !dbg !208
-  %i6 = load i64, ptr %i, align 8, !dbg !208
-  %idx = call i64 @List.__index(i64 %fget5, i64 %i6), !dbg !208
-  %worker_id7 = load i64, ptr %worker_id, align 8, !dbg !208
-  %eq = icmp eq i64 %idx, %worker_id7, !dbg !208
-  %eq.i64 = zext i1 %eq to i64, !dbg !208
-  %cond8 = trunc i64 %eq.i64 to i1, !dbg !208
-  br i1 %cond8, label %then, label %else, !dbg !208
+  %mgr3 = load i64, ptr %mgr, align 8, !dbg !214, !tbaa !8
+  %s.ptr4 = inttoptr i64 %mgr3 to ptr, !dbg !214
+  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 0, !dbg !214
+  %worker_ids6 = load i64, ptr %field5, align 8, !dbg !214
+  %i7 = load i64, ptr %i, align 8, !dbg !214, !tbaa !8
+  %idx = call i64 @List.__index(i64 %worker_ids6, i64 %i7), !dbg !214
+  %worker_id8 = load i64, ptr %worker_id, align 8, !dbg !214, !tbaa !8
+  %eq = icmp eq i64 %idx, %worker_id8, !dbg !214
+  %eq.i64 = zext i1 %eq to i64, !dbg !214
+  %cond9 = trunc i64 %eq.i64 to i1, !dbg !214
+  br i1 %cond9, label %then, label %else, !dbg !214
 
 while.end:                                        ; preds = %while.cond
-  ret i64 %call, !dbg !146
+  ret i64 %call, !dbg !152
 
 then:                                             ; preds = %while.body
-  %i9 = load i64, ptr %i, align 8, !dbg !209
-  ret i64 %i9, !dbg !209
+  %i10 = load i64, ptr %i, align 8, !dbg !215, !tbaa !8
+  ret i64 %i10, !dbg !215
 
 else:                                             ; preds = %while.body
-  br label %merge, !dbg !209
+  br label %merge, !dbg !215
 
 merge:                                            ; preds = %else
-  %i10 = load i64, ptr %i, align 8, !dbg !210
-  %add = add i64 %i10, 1, !dbg !210
-  store i64 %add, ptr %i, align 8, !dbg !210
-  br label %while.cond, !dbg !210
+  %i11 = load i64, ptr %i, align 8, !dbg !216, !tbaa !8
+  %add = add i64 %i11, 1, !dbg !216
+  store i64 %add, ptr %i, align 8, !dbg !216, !tbaa !8
+  br label %while.cond, !dbg !216
 }
 
-declare i64 @ProcessFfiManager.__field_get_worker_ids(i64)
-
-declare i64 @ProcessFfiManager.__field_get_worker_handles(i64)
+declare i64 @List.len(i64)
 
 declare i64 @worker_handle_shmem_addr(i64)
 
@@ -1598,8 +1622,6 @@ declare i64 @WorkerConfig.__field_get_shmem_size_bytes(i64)
 declare i64 @marshal_encode(i64, i64, i64, i64)
 
 declare i64 @worker_spawner_signal_worker(i64, i64, i64)
-
-declare i64 @ProcessFfiManager.__field_get_spawner(i64)
 
 declare i64 @worker_spawner_wait_for_worker(i64, i64)
 
@@ -1613,315 +1635,315 @@ declare i64 @WorkerConfig.__field_get_restart_on_crash(i64)
 
 declare i64 @process_ffi_restart_worker(i64, i64)
 
-define internal i64 @__pfm_decode_result_inline(i64 %0, i64 %1) !dbg !181 {
+define internal i64 @__pfm_decode_result_inline(i64 %0, i64 %1) !dbg !187 {
 entry:
-  %shmem_addr = alloca i64, align 8, !dbg !178
-  store i64 %0, ptr %shmem_addr, align 8, !dbg !178
-  %shmem_size = alloca i64, align 8, !dbg !178
-  store i64 %1, ptr %shmem_size, align 8, !dbg !178
-  %REPLY_MAGIC = alloca i64, align 8, !dbg !211
-  store i64 6216458703890629444, ptr %REPLY_MAGIC, align 8, !dbg !211
-    #dbg_declare(ptr %REPLY_MAGIC, !183, !DIExpression(), !212)
-  %RESULTS_OFF = alloca i64, align 8, !dbg !213
-  store i64 2048, ptr %RESULTS_OFF, align 8, !dbg !213
-    #dbg_declare(ptr %RESULTS_OFF, !184, !DIExpression(), !214)
-  %T_U64 = alloca i64, align 8, !dbg !215
-  store i64 0, ptr %T_U64, align 8, !dbg !215
-    #dbg_declare(ptr %T_U64, !185, !DIExpression(), !216)
-  %T_I64 = alloca i64, align 8, !dbg !217
-  store i64 1, ptr %T_I64, align 8, !dbg !217
-    #dbg_declare(ptr %T_I64, !186, !DIExpression(), !218)
-  %T_BYTES = alloca i64, align 8, !dbg !219
-  store i64 2, ptr %T_BYTES, align 8, !dbg !219
-    #dbg_declare(ptr %T_BYTES, !187, !DIExpression(), !220)
-  %T_VOID = alloca i64, align 8, !dbg !221
-  store i64 3, ptr %T_VOID, align 8, !dbg !221
-    #dbg_declare(ptr %T_VOID, !188, !DIExpression(), !222)
-  %E_SHMEM_TOO_SMALL = alloca i64, align 8, !dbg !223
-  store i64 1, ptr %E_SHMEM_TOO_SMALL, align 8, !dbg !223
-    #dbg_declare(ptr %E_SHMEM_TOO_SMALL, !189, !DIExpression(), !224)
-  %E_BAD_RESULT_TAG = alloca i64, align 8, !dbg !225
-  store i64 3, ptr %E_BAD_RESULT_TAG, align 8, !dbg !225
-    #dbg_declare(ptr %E_BAD_RESULT_TAG, !190, !DIExpression(), !226)
-  %E_WORKER_ERR = alloca i64, align 8, !dbg !227
-  store i64 4, ptr %E_WORKER_ERR, align 8, !dbg !227
-    #dbg_declare(ptr %E_WORKER_ERR, !191, !DIExpression(), !228)
-  %E_MAGIC_MISMATCH = alloca i64, align 8, !dbg !229
-  store i64 5, ptr %E_MAGIC_MISMATCH, align 8, !dbg !229
-    #dbg_declare(ptr %E_MAGIC_MISMATCH, !192, !DIExpression(), !230)
-  %E_NULL_SHMEM = alloca i64, align 8, !dbg !231
-  store i64 6, ptr %E_NULL_SHMEM, align 8, !dbg !231
-    #dbg_declare(ptr %E_NULL_SHMEM, !193, !DIExpression(), !232)
-  %shmem_addr1 = load i64, ptr %shmem_addr, align 8, !dbg !231
-  %eq = icmp eq i64 %shmem_addr1, 0, !dbg !231
-  %eq.i64 = zext i1 %eq to i64, !dbg !231
-  %cond = trunc i64 %eq.i64 to i1, !dbg !231
-  br i1 %cond, label %then, label %else, !dbg !231
+  %shmem_addr = alloca i64, align 8, !dbg !184
+  store i64 %0, ptr %shmem_addr, align 8, !dbg !184
+  %shmem_size = alloca i64, align 8, !dbg !184
+  store i64 %1, ptr %shmem_size, align 8, !dbg !184
+  %REPLY_MAGIC = alloca i64, align 8, !dbg !217
+  store i64 6216458703890629444, ptr %REPLY_MAGIC, align 8, !dbg !217
+    #dbg_declare(ptr %REPLY_MAGIC, !189, !DIExpression(), !218)
+  %RESULTS_OFF = alloca i64, align 8, !dbg !219
+  store i64 2048, ptr %RESULTS_OFF, align 8, !dbg !219
+    #dbg_declare(ptr %RESULTS_OFF, !190, !DIExpression(), !220)
+  %T_U64 = alloca i64, align 8, !dbg !221
+  store i64 0, ptr %T_U64, align 8, !dbg !221
+    #dbg_declare(ptr %T_U64, !191, !DIExpression(), !222)
+  %T_I64 = alloca i64, align 8, !dbg !223
+  store i64 1, ptr %T_I64, align 8, !dbg !223
+    #dbg_declare(ptr %T_I64, !192, !DIExpression(), !224)
+  %T_BYTES = alloca i64, align 8, !dbg !225
+  store i64 2, ptr %T_BYTES, align 8, !dbg !225
+    #dbg_declare(ptr %T_BYTES, !193, !DIExpression(), !226)
+  %T_VOID = alloca i64, align 8, !dbg !227
+  store i64 3, ptr %T_VOID, align 8, !dbg !227
+    #dbg_declare(ptr %T_VOID, !194, !DIExpression(), !228)
+  %E_SHMEM_TOO_SMALL = alloca i64, align 8, !dbg !229
+  store i64 1, ptr %E_SHMEM_TOO_SMALL, align 8, !dbg !229
+    #dbg_declare(ptr %E_SHMEM_TOO_SMALL, !195, !DIExpression(), !230)
+  %E_BAD_RESULT_TAG = alloca i64, align 8, !dbg !231
+  store i64 3, ptr %E_BAD_RESULT_TAG, align 8, !dbg !231
+    #dbg_declare(ptr %E_BAD_RESULT_TAG, !196, !DIExpression(), !232)
+  %E_WORKER_ERR = alloca i64, align 8, !dbg !233
+  store i64 4, ptr %E_WORKER_ERR, align 8, !dbg !233
+    #dbg_declare(ptr %E_WORKER_ERR, !197, !DIExpression(), !234)
+  %E_MAGIC_MISMATCH = alloca i64, align 8, !dbg !235
+  store i64 5, ptr %E_MAGIC_MISMATCH, align 8, !dbg !235
+    #dbg_declare(ptr %E_MAGIC_MISMATCH, !198, !DIExpression(), !236)
+  %E_NULL_SHMEM = alloca i64, align 8, !dbg !237
+  store i64 6, ptr %E_NULL_SHMEM, align 8, !dbg !237
+    #dbg_declare(ptr %E_NULL_SHMEM, !199, !DIExpression(), !238)
+  %shmem_addr1 = load i64, ptr %shmem_addr, align 8, !dbg !237, !tbaa !8
+  %eq = icmp eq i64 %shmem_addr1, 0, !dbg !237
+  %eq.i64 = zext i1 %eq to i64, !dbg !237
+  %cond = trunc i64 %eq.i64 to i1, !dbg !237
+  br i1 %cond, label %then, label %else, !dbg !237
 
 then:                                             ; preds = %entry
-  %call = call i64 @__pfm_marshal_err(i64 -6), !dbg !233
-  ret i64 %call, !dbg !233
+  %call = call i64 @__pfm_marshal_err(i64 -6), !dbg !239
+  ret i64 %call, !dbg !239
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !233
+  br label %merge, !dbg !239
 
 merge:                                            ; preds = %else
-  %shmem_size2 = load i64, ptr %shmem_size, align 8, !dbg !233
-  %lt = icmp slt i64 %shmem_size2, 2072, !dbg !233
-  %lt.i64 = zext i1 %lt to i64, !dbg !233
-  %cond3 = trunc i64 %lt.i64 to i1, !dbg !233
-  br i1 %cond3, label %then4, label %else5, !dbg !233
+  %shmem_size2 = load i64, ptr %shmem_size, align 8, !dbg !239, !tbaa !8
+  %lt = icmp slt i64 %shmem_size2, 2072, !dbg !239
+  %lt.i64 = zext i1 %lt to i64, !dbg !239
+  %cond3 = trunc i64 %lt.i64 to i1, !dbg !239
+  br i1 %cond3, label %then4, label %else5, !dbg !239
 
 then4:                                            ; preds = %merge
-  %call7 = call i64 @__pfm_marshal_err(i64 -1), !dbg !234
-  ret i64 %call7, !dbg !234
+  %call7 = call i64 @__pfm_marshal_err(i64 -1), !dbg !240
+  ret i64 %call7, !dbg !240
 
 else5:                                            ; preds = %merge
-  br label %merge6, !dbg !234
+  br label %merge6, !dbg !240
 
 merge6:                                           ; preds = %else5
-  %shmem_addr8 = load i64, ptr %shmem_addr, align 8, !dbg !235
-  %add = add i64 %shmem_addr8, 24, !dbg !235
-  %vload.ptr = inttoptr i64 %add to ptr, !dbg !235
-  %vload = load volatile i64, ptr %vload.ptr, align 8, !dbg !235
-  %status = alloca i64, align 8, !dbg !235
-  store i64 %vload, ptr %status, align 8, !dbg !235
-    #dbg_declare(ptr %status, !194, !DIExpression(), !236)
-  %ne = icmp ne i64 %vload, 0, !dbg !235
-  %ne.i64 = zext i1 %ne to i64, !dbg !235
-  %cond9 = trunc i64 %ne.i64 to i1, !dbg !235
-  br i1 %cond9, label %then10, label %else11, !dbg !235
+  %shmem_addr8 = load i64, ptr %shmem_addr, align 8, !dbg !241, !tbaa !8
+  %add = add i64 %shmem_addr8, 24, !dbg !241
+  %vload.ptr = inttoptr i64 %add to ptr, !dbg !241
+  %vload = load volatile i64, ptr %vload.ptr, align 8, !dbg !241
+  %status = alloca i64, align 8, !dbg !241
+  store i64 %vload, ptr %status, align 8, !dbg !241
+    #dbg_declare(ptr %status, !200, !DIExpression(), !242)
+  %ne = icmp ne i64 %vload, 0, !dbg !241
+  %ne.i64 = zext i1 %ne to i64, !dbg !241
+  %cond9 = trunc i64 %ne.i64 to i1, !dbg !241
+  br i1 %cond9, label %then10, label %else11, !dbg !241
 
 then10:                                           ; preds = %merge6
-  %call13 = call i64 @__pfm_marshal_err(i64 -4), !dbg !237
-  ret i64 %call13, !dbg !237
+  %call13 = call i64 @__pfm_marshal_err(i64 -4), !dbg !243
+  ret i64 %call13, !dbg !243
 
 else11:                                           ; preds = %merge6
-  br label %merge12, !dbg !237
+  br label %merge12, !dbg !243
 
 merge12:                                          ; preds = %else11
-  %shmem_addr14 = load i64, ptr %shmem_addr, align 8, !dbg !238
-  %add15 = add i64 %shmem_addr14, 2048, !dbg !238
-  %vload.ptr16 = inttoptr i64 %add15 to ptr, !dbg !238
-  %vload17 = load volatile i64, ptr %vload.ptr16, align 8, !dbg !238
-  %reply_magic = alloca i64, align 8, !dbg !238
-  store i64 %vload17, ptr %reply_magic, align 8, !dbg !238
-    #dbg_declare(ptr %reply_magic, !195, !DIExpression(), !239)
-  %ne18 = icmp ne i64 %vload17, 6216458703890629444, !dbg !238
-  %ne.i6419 = zext i1 %ne18 to i64, !dbg !238
-  %cond20 = trunc i64 %ne.i6419 to i1, !dbg !238
-  br i1 %cond20, label %then21, label %else22, !dbg !238
+  %shmem_addr14 = load i64, ptr %shmem_addr, align 8, !dbg !244, !tbaa !8
+  %add15 = add i64 %shmem_addr14, 2048, !dbg !244
+  %vload.ptr16 = inttoptr i64 %add15 to ptr, !dbg !244
+  %vload17 = load volatile i64, ptr %vload.ptr16, align 8, !dbg !244
+  %reply_magic = alloca i64, align 8, !dbg !244
+  store i64 %vload17, ptr %reply_magic, align 8, !dbg !244
+    #dbg_declare(ptr %reply_magic, !201, !DIExpression(), !245)
+  %ne18 = icmp ne i64 %vload17, 6216458703890629444, !dbg !244
+  %ne.i6419 = zext i1 %ne18 to i64, !dbg !244
+  %cond20 = trunc i64 %ne.i6419 to i1, !dbg !244
+  br i1 %cond20, label %then21, label %else22, !dbg !244
 
 then21:                                           ; preds = %merge12
-  %call24 = call i64 @__pfm_marshal_err(i64 -5), !dbg !240
-  ret i64 %call24, !dbg !240
+  %call24 = call i64 @__pfm_marshal_err(i64 -5), !dbg !246
+  ret i64 %call24, !dbg !246
 
 else22:                                           ; preds = %merge12
-  br label %merge23, !dbg !240
+  br label %merge23, !dbg !246
 
 merge23:                                          ; preds = %else22
-  %shmem_addr25 = load i64, ptr %shmem_addr, align 8, !dbg !241
-  %add26 = add i64 %shmem_addr25, 2048, !dbg !241
-  %add27 = add i64 %add26, 8, !dbg !241
-  %vload.ptr28 = inttoptr i64 %add27 to ptr, !dbg !241
-  %vload29 = load volatile i64, ptr %vload.ptr28, align 8, !dbg !241
-  %result_count = alloca i64, align 8, !dbg !241
-  store i64 %vload29, ptr %result_count, align 8, !dbg !241
-    #dbg_declare(ptr %result_count, !196, !DIExpression(), !242)
-  %eq30 = icmp eq i64 %vload29, 0, !dbg !241
-  %eq.i6431 = zext i1 %eq30 to i64, !dbg !241
-  %cond32 = trunc i64 %eq.i6431 to i1, !dbg !241
-  br i1 %cond32, label %then33, label %else34, !dbg !241
+  %shmem_addr25 = load i64, ptr %shmem_addr, align 8, !dbg !247, !tbaa !8
+  %add26 = add i64 %shmem_addr25, 2048, !dbg !247
+  %add27 = add i64 %add26, 8, !dbg !247
+  %vload.ptr28 = inttoptr i64 %add27 to ptr, !dbg !247
+  %vload29 = load volatile i64, ptr %vload.ptr28, align 8, !dbg !247
+  %result_count = alloca i64, align 8, !dbg !247
+  store i64 %vload29, ptr %result_count, align 8, !dbg !247
+    #dbg_declare(ptr %result_count, !202, !DIExpression(), !248)
+  %eq30 = icmp eq i64 %vload29, 0, !dbg !247
+  %eq.i6431 = zext i1 %eq30 to i64, !dbg !247
+  %cond32 = trunc i64 %eq.i6431 to i1, !dbg !247
+  br i1 %cond32, label %then33, label %else34, !dbg !247
 
 then33:                                           ; preds = %merge23
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !243
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !243
-  store i64 0, ptr %field, align 8, !dbg !243
-  %field36 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !243
-  store i64 3, ptr %field36, align 8, !dbg !243
-  %field37 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !243
-  store i64 0, ptr %field37, align 8, !dbg !243
-  %call38 = call i64 @List.new(), !dbg !243
-  %field39 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !243
-  store i64 %call38, ptr %field39, align 8, !dbg !243
-  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !243
-  ret i64 %struct.i64, !dbg !243
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !249
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !249
+  store i64 0, ptr %field, align 8, !dbg !249
+  %field36 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !249
+  store i64 3, ptr %field36, align 8, !dbg !249
+  %field37 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !249
+  store i64 0, ptr %field37, align 8, !dbg !249
+  %call38 = call i64 @List.new(), !dbg !249
+  %field39 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !249
+  store i64 %call38, ptr %field39, align 8, !dbg !249
+  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !249
+  ret i64 %struct.i64, !dbg !249
 
 else34:                                           ; preds = %merge23
-  br label %merge35, !dbg !243
+  br label %merge35, !dbg !249
 
 merge35:                                          ; preds = %else34
-  %off = alloca i64, align 8, !dbg !244
-  store i64 2064, ptr %off, align 8, !dbg !244
-    #dbg_declare(ptr %off, !197, !DIExpression(), !245)
-  %off40 = load i64, ptr %off, align 8, !dbg !244
-  %add41 = add i64 %off40, 8, !dbg !244
-  %shmem_size42 = load i64, ptr %shmem_size, align 8, !dbg !244
-  %gt = icmp sgt i64 %add41, %shmem_size42, !dbg !244
-  %gt.i64 = zext i1 %gt to i64, !dbg !244
-  %cond43 = trunc i64 %gt.i64 to i1, !dbg !244
-  br i1 %cond43, label %then44, label %else45, !dbg !244
+  %off = alloca i64, align 8, !dbg !250
+  store i64 2064, ptr %off, align 8, !dbg !250, !tbaa !8
+    #dbg_declare(ptr %off, !203, !DIExpression(), !251)
+  %off40 = load i64, ptr %off, align 8, !dbg !250, !tbaa !8
+  %add41 = add i64 %off40, 8, !dbg !250
+  %shmem_size42 = load i64, ptr %shmem_size, align 8, !dbg !250, !tbaa !8
+  %gt = icmp sgt i64 %add41, %shmem_size42, !dbg !250
+  %gt.i64 = zext i1 %gt to i64, !dbg !250
+  %cond43 = trunc i64 %gt.i64 to i1, !dbg !250
+  br i1 %cond43, label %then44, label %else45, !dbg !250
 
 then44:                                           ; preds = %merge35
-  %call47 = call i64 @__pfm_marshal_err(i64 -1), !dbg !246
-  ret i64 %call47, !dbg !246
+  %call47 = call i64 @__pfm_marshal_err(i64 -1), !dbg !252
+  ret i64 %call47, !dbg !252
 
 else45:                                           ; preds = %merge35
-  br label %merge46, !dbg !246
+  br label %merge46, !dbg !252
 
 merge46:                                          ; preds = %else45
-  %shmem_addr48 = load i64, ptr %shmem_addr, align 8, !dbg !247
-  %off49 = load i64, ptr %off, align 8, !dbg !247
-  %add50 = add i64 %shmem_addr48, %off49, !dbg !247
-  %vload.ptr51 = inttoptr i64 %add50 to ptr, !dbg !247
-  %vload52 = load volatile i64, ptr %vload.ptr51, align 8, !dbg !247
-  %tag = alloca i64, align 8, !dbg !247
-  store i64 %vload52, ptr %tag, align 8, !dbg !247
-    #dbg_declare(ptr %tag, !198, !DIExpression(), !248)
-  %off53 = load i64, ptr %off, align 8, !dbg !249
-  %add54 = add i64 %off53, 8, !dbg !249
-  store i64 %add54, ptr %off, align 8, !dbg !249
-  %eq55 = icmp eq i64 %vload52, 3, !dbg !249
-  %eq.i6456 = zext i1 %eq55 to i64, !dbg !249
-  %cond57 = trunc i64 %eq.i6456 to i1, !dbg !249
-  br i1 %cond57, label %then58, label %else59, !dbg !249
+  %shmem_addr48 = load i64, ptr %shmem_addr, align 8, !dbg !253, !tbaa !8
+  %off49 = load i64, ptr %off, align 8, !dbg !253, !tbaa !8
+  %add50 = add i64 %shmem_addr48, %off49, !dbg !253
+  %vload.ptr51 = inttoptr i64 %add50 to ptr, !dbg !253
+  %vload52 = load volatile i64, ptr %vload.ptr51, align 8, !dbg !253
+  %tag = alloca i64, align 8, !dbg !253
+  store i64 %vload52, ptr %tag, align 8, !dbg !253
+    #dbg_declare(ptr %tag, !204, !DIExpression(), !254)
+  %off53 = load i64, ptr %off, align 8, !dbg !255, !tbaa !8
+  %add54 = add i64 %off53, 8, !dbg !255
+  store i64 %add54, ptr %off, align 8, !dbg !255, !tbaa !8
+  %eq55 = icmp eq i64 %vload52, 3, !dbg !255
+  %eq.i6456 = zext i1 %eq55 to i64, !dbg !255
+  %cond57 = trunc i64 %eq.i6456 to i1, !dbg !255
+  br i1 %cond57, label %then58, label %else59, !dbg !255
 
 then58:                                           ; preds = %merge46
-  %struct61 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !250
-  %field62 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct61, i32 0, i32 0, !dbg !250
-  store i64 0, ptr %field62, align 8, !dbg !250
-  %field63 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct61, i32 0, i32 1, !dbg !250
-  store i64 3, ptr %field63, align 8, !dbg !250
-  %field64 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct61, i32 0, i32 2, !dbg !250
-  store i64 0, ptr %field64, align 8, !dbg !250
-  %call65 = call i64 @List.new(), !dbg !250
-  %field66 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct61, i32 0, i32 3, !dbg !250
-  store i64 %call65, ptr %field66, align 8, !dbg !250
-  %struct.i6467 = ptrtoint ptr %struct61 to i64, !dbg !250
-  ret i64 %struct.i6467, !dbg !250
+  %struct61 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !256
+  %field62 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct61, i32 0, i32 0, !dbg !256
+  store i64 0, ptr %field62, align 8, !dbg !256
+  %field63 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct61, i32 0, i32 1, !dbg !256
+  store i64 3, ptr %field63, align 8, !dbg !256
+  %field64 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct61, i32 0, i32 2, !dbg !256
+  store i64 0, ptr %field64, align 8, !dbg !256
+  %call65 = call i64 @List.new(), !dbg !256
+  %field66 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct61, i32 0, i32 3, !dbg !256
+  store i64 %call65, ptr %field66, align 8, !dbg !256
+  %struct.i6467 = ptrtoint ptr %struct61 to i64, !dbg !256
+  ret i64 %struct.i6467, !dbg !256
 
 else59:                                           ; preds = %merge46
-  br label %merge60, !dbg !250
+  br label %merge60, !dbg !256
 
 merge60:                                          ; preds = %else59
-  %ne68 = icmp ne i64 %vload52, 0, !dbg !250
-  %ne.i6469 = zext i1 %ne68 to i64, !dbg !250
-  %and.l = trunc i64 %ne.i6469 to i1, !dbg !250
-  br i1 %and.l, label %and.rhs, label %and.merge, !dbg !250
+  %ne68 = icmp ne i64 %vload52, 0, !dbg !256
+  %ne.i6469 = zext i1 %ne68 to i64, !dbg !256
+  %and.l = trunc i64 %ne.i6469 to i1, !dbg !256
+  br i1 %and.l, label %and.rhs, label %and.merge, !dbg !256
 
 and.rhs:                                          ; preds = %merge60
-  %ne70 = icmp ne i64 %vload52, 1, !dbg !250
-  %ne.i6471 = zext i1 %ne70 to i64, !dbg !250
-  %and.r = trunc i64 %ne.i6471 to i1, !dbg !250
-  br label %and.merge, !dbg !250
+  %ne70 = icmp ne i64 %vload52, 1, !dbg !256
+  %ne.i6471 = zext i1 %ne70 to i64, !dbg !256
+  %and.r = trunc i64 %ne.i6471 to i1, !dbg !256
+  br label %and.merge, !dbg !256
 
 and.merge:                                        ; preds = %and.rhs, %merge60
-  %and = phi i64 [ 0, %merge60 ], [ %ne.i6471, %and.rhs ], !dbg !250
-  %and.l72 = trunc i64 %and to i1, !dbg !250
-  br i1 %and.l72, label %and.rhs73, label %and.merge74, !dbg !250
+  %and = phi i64 [ 0, %merge60 ], [ %ne.i6471, %and.rhs ], !dbg !256
+  %and.l72 = trunc i64 %and to i1, !dbg !256
+  br i1 %and.l72, label %and.rhs73, label %and.merge74, !dbg !256
 
 and.rhs73:                                        ; preds = %and.merge
-  %ne75 = icmp ne i64 %vload52, 2, !dbg !250
-  %ne.i6476 = zext i1 %ne75 to i64, !dbg !250
-  %and.r77 = trunc i64 %ne.i6476 to i1, !dbg !250
-  br label %and.merge74, !dbg !250
+  %ne75 = icmp ne i64 %vload52, 2, !dbg !256
+  %ne.i6476 = zext i1 %ne75 to i64, !dbg !256
+  %and.r77 = trunc i64 %ne.i6476 to i1, !dbg !256
+  br label %and.merge74, !dbg !256
 
 and.merge74:                                      ; preds = %and.rhs73, %and.merge
-  %and78 = phi i64 [ 0, %and.merge ], [ %ne.i6476, %and.rhs73 ], !dbg !250
-  %cond79 = trunc i64 %and78 to i1, !dbg !250
-  br i1 %cond79, label %then80, label %else81, !dbg !250
+  %and78 = phi i64 [ 0, %and.merge ], [ %ne.i6476, %and.rhs73 ], !dbg !256
+  %cond79 = trunc i64 %and78 to i1, !dbg !256
+  br i1 %cond79, label %then80, label %else81, !dbg !256
 
 then80:                                           ; preds = %and.merge74
-  %call83 = call i64 @__pfm_marshal_err(i64 -3), !dbg !251
-  ret i64 %call83, !dbg !251
+  %call83 = call i64 @__pfm_marshal_err(i64 -3), !dbg !257
+  ret i64 %call83, !dbg !257
 
 else81:                                           ; preds = %and.merge74
-  br label %merge82, !dbg !251
+  br label %merge82, !dbg !257
 
 merge82:                                          ; preds = %else81
-  %off84 = load i64, ptr %off, align 8, !dbg !251
-  %add85 = add i64 %off84, 8, !dbg !251
-  %shmem_size86 = load i64, ptr %shmem_size, align 8, !dbg !251
-  %gt87 = icmp sgt i64 %add85, %shmem_size86, !dbg !251
-  %gt.i6488 = zext i1 %gt87 to i64, !dbg !251
-  %cond89 = trunc i64 %gt.i6488 to i1, !dbg !251
-  br i1 %cond89, label %then90, label %else91, !dbg !251
+  %off84 = load i64, ptr %off, align 8, !dbg !257, !tbaa !8
+  %add85 = add i64 %off84, 8, !dbg !257
+  %shmem_size86 = load i64, ptr %shmem_size, align 8, !dbg !257, !tbaa !8
+  %gt87 = icmp sgt i64 %add85, %shmem_size86, !dbg !257
+  %gt.i6488 = zext i1 %gt87 to i64, !dbg !257
+  %cond89 = trunc i64 %gt.i6488 to i1, !dbg !257
+  br i1 %cond89, label %then90, label %else91, !dbg !257
 
 then90:                                           ; preds = %merge82
-  %call93 = call i64 @__pfm_marshal_err(i64 -1), !dbg !252
-  ret i64 %call93, !dbg !252
+  %call93 = call i64 @__pfm_marshal_err(i64 -1), !dbg !258
+  ret i64 %call93, !dbg !258
 
 else91:                                           ; preds = %merge82
-  br label %merge92, !dbg !252
+  br label %merge92, !dbg !258
 
 merge92:                                          ; preds = %else91
-  %shmem_addr94 = load i64, ptr %shmem_addr, align 8, !dbg !253
-  %off95 = load i64, ptr %off, align 8, !dbg !253
-  %add96 = add i64 %shmem_addr94, %off95, !dbg !253
-  %vload.ptr97 = inttoptr i64 %add96 to ptr, !dbg !253
-  %vload98 = load volatile i64, ptr %vload.ptr97, align 8, !dbg !253
-  %value = alloca i64, align 8, !dbg !253
-  store i64 %vload98, ptr %value, align 8, !dbg !253
-    #dbg_declare(ptr %value, !199, !DIExpression(), !254)
-  %off99 = load i64, ptr %off, align 8, !dbg !255
-  %add100 = add i64 %off99, 8, !dbg !255
-  store i64 %add100, ptr %off, align 8, !dbg !255
-  %data = alloca i64, align 8, !dbg !256
-  %call101 = call i64 @List.new(), !dbg !256
-  store i64 %call101, ptr %data, align 8, !dbg !256
-    #dbg_declare(ptr %data, !200, !DIExpression(), !257)
-  %eq102 = icmp eq i64 %vload52, 2, !dbg !256
-  %eq.i64103 = zext i1 %eq102 to i64, !dbg !256
-  %cond104 = trunc i64 %eq.i64103 to i1, !dbg !256
-  br i1 %cond104, label %then105, label %else106, !dbg !256
+  %shmem_addr94 = load i64, ptr %shmem_addr, align 8, !dbg !259, !tbaa !8
+  %off95 = load i64, ptr %off, align 8, !dbg !259, !tbaa !8
+  %add96 = add i64 %shmem_addr94, %off95, !dbg !259
+  %vload.ptr97 = inttoptr i64 %add96 to ptr, !dbg !259
+  %vload98 = load volatile i64, ptr %vload.ptr97, align 8, !dbg !259
+  %value = alloca i64, align 8, !dbg !259
+  store i64 %vload98, ptr %value, align 8, !dbg !259
+    #dbg_declare(ptr %value, !205, !DIExpression(), !260)
+  %off99 = load i64, ptr %off, align 8, !dbg !261, !tbaa !8
+  %add100 = add i64 %off99, 8, !dbg !261
+  store i64 %add100, ptr %off, align 8, !dbg !261, !tbaa !8
+  %data = alloca i64, align 8, !dbg !262
+  %call101 = call i64 @List.new(), !dbg !262
+  store i64 %call101, ptr %data, align 8, !dbg !262, !tbaa !8
+    #dbg_declare(ptr %data, !206, !DIExpression(), !263)
+  %eq102 = icmp eq i64 %vload52, 2, !dbg !262
+  %eq.i64103 = zext i1 %eq102 to i64, !dbg !262
+  %cond104 = trunc i64 %eq.i64103 to i1, !dbg !262
+  br i1 %cond104, label %then105, label %else106, !dbg !262
 
 then105:                                          ; preds = %merge92
-  %shmem_size108 = load i64, ptr %shmem_size, align 8, !dbg !258
-  %off109 = load i64, ptr %off, align 8, !dbg !258
-  %sub = sub i64 %shmem_size108, %off109, !dbg !258
-  %remaining = alloca i64, align 8, !dbg !258
-  store i64 %sub, ptr %remaining, align 8, !dbg !258
-    #dbg_declare(ptr %remaining, !201, !DIExpression(), !259)
-  %call110 = call i64 @safe_padded_bytes(i64 %vload98, i64 %sub), !dbg !260
-  %pad_i = alloca i64, align 8, !dbg !260
-  store i64 %call110, ptr %pad_i, align 8, !dbg !260
-    #dbg_declare(ptr %pad_i, !202, !DIExpression(), !261)
-  %lt111 = icmp slt i64 %call110, 0, !dbg !260
-  %lt.i64112 = zext i1 %lt111 to i64, !dbg !260
-  %cond113 = trunc i64 %lt.i64112 to i1, !dbg !260
-  br i1 %cond113, label %then114, label %else115, !dbg !260
+  %shmem_size108 = load i64, ptr %shmem_size, align 8, !dbg !264, !tbaa !8
+  %off109 = load i64, ptr %off, align 8, !dbg !264, !tbaa !8
+  %sub = sub i64 %shmem_size108, %off109, !dbg !264
+  %remaining = alloca i64, align 8, !dbg !264
+  store i64 %sub, ptr %remaining, align 8, !dbg !264
+    #dbg_declare(ptr %remaining, !207, !DIExpression(), !265)
+  %call110 = call i64 @safe_padded_bytes(i64 %vload98, i64 %sub), !dbg !266
+  %pad_i = alloca i64, align 8, !dbg !266
+  store i64 %call110, ptr %pad_i, align 8, !dbg !266
+    #dbg_declare(ptr %pad_i, !208, !DIExpression(), !267)
+  %lt111 = icmp slt i64 %call110, 0, !dbg !266
+  %lt.i64112 = zext i1 %lt111 to i64, !dbg !266
+  %cond113 = trunc i64 %lt.i64112 to i1, !dbg !266
+  br i1 %cond113, label %then114, label %else115, !dbg !266
 
 else106:                                          ; preds = %merge92
-  br label %merge107, !dbg !262
+  br label %merge107, !dbg !268
 
 merge107:                                         ; preds = %else106, %merge116
-  %ifval = phi i64 [ %call120, %merge116 ], [ 0, %else106 ], !dbg !262
-  %struct121 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !180
-  %field122 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct121, i32 0, i32 0, !dbg !180
-  store i64 0, ptr %field122, align 8, !dbg !180
-  %field123 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct121, i32 0, i32 1, !dbg !180
-  store i64 %vload52, ptr %field123, align 8, !dbg !180
-  %field124 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct121, i32 0, i32 2, !dbg !180
-  store i64 %vload98, ptr %field124, align 8, !dbg !180
-  %data125 = load i64, ptr %data, align 8, !dbg !180
-  %field126 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct121, i32 0, i32 3, !dbg !180
-  store i64 %data125, ptr %field126, align 8, !dbg !180
-  %struct.i64127 = ptrtoint ptr %struct121 to i64, !dbg !180
-  ret i64 %struct.i64127, !dbg !180
+  %ifval = phi i64 [ %call120, %merge116 ], [ 0, %else106 ], !dbg !268
+  %struct121 = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !186
+  %field122 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct121, i32 0, i32 0, !dbg !186
+  store i64 0, ptr %field122, align 8, !dbg !186
+  %field123 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct121, i32 0, i32 1, !dbg !186
+  store i64 %vload52, ptr %field123, align 8, !dbg !186
+  %field124 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct121, i32 0, i32 2, !dbg !186
+  store i64 %vload98, ptr %field124, align 8, !dbg !186
+  %data125 = load i64, ptr %data, align 8, !dbg !186, !tbaa !8
+  %field126 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct121, i32 0, i32 3, !dbg !186
+  store i64 %data125, ptr %field126, align 8, !dbg !186
+  %struct.i64127 = ptrtoint ptr %struct121 to i64, !dbg !186
+  ret i64 %struct.i64127, !dbg !186
 
 then114:                                          ; preds = %then105
-  %call117 = call i64 @__pfm_marshal_err(i64 %call110), !dbg !263
-  ret i64 %call117, !dbg !263
+  %call117 = call i64 @__pfm_marshal_err(i64 %call110), !dbg !269
+  ret i64 %call117, !dbg !269
 
 else115:                                          ; preds = %then105
-  br label %merge116, !dbg !263
+  br label %merge116, !dbg !269
 
 merge116:                                         ; preds = %else115
-  %shmem_addr118 = load i64, ptr %shmem_addr, align 8, !dbg !262
-  %off119 = load i64, ptr %off, align 8, !dbg !262
-  %call120 = call i64 @read_bytes(i64 %shmem_addr118, i64 %off119, i64 %vload98), !dbg !262
-  store i64 %call120, ptr %data, align 8, !dbg !262
-  br label %merge107, !dbg !262
+  %shmem_addr118 = load i64, ptr %shmem_addr, align 8, !dbg !268, !tbaa !8
+  %off119 = load i64, ptr %off, align 8, !dbg !268, !tbaa !8
+  %call120 = call i64 @read_bytes(i64 %shmem_addr118, i64 %off119, i64 %vload98), !dbg !268
+  store i64 %call120, ptr %data, align 8, !dbg !268, !tbaa !8
+  br label %merge107, !dbg !268
 }
 
 declare noalias ptr @malloc(i32)
@@ -1930,512 +1952,491 @@ declare i64 @safe_padded_bytes(i64, i64)
 
 declare i64 @read_bytes(i64, i64, i64)
 
-define internal i64 @__pfm_u64_max() !dbg !264 {
+define internal i64 @__pfm_u64_max() !dbg !270 {
 entry:
-  ret i64 -1, !dbg !265
+  ret i64 -1, !dbg !271
 }
 
-define internal i64 @__pfm_marshal_arg(i64 %0, i64 %1) !dbg !266 {
+define internal i64 @__pfm_marshal_arg(i64 %0, i64 %1) !dbg !272 {
 entry:
-  %tag = alloca i64, align 8, !dbg !265
-  store i64 %0, ptr %tag, align 8, !dbg !265
-  %value = alloca i64, align 8, !dbg !265
-  store i64 %1, ptr %value, align 8, !dbg !265
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !267
-  %tag1 = load i64, ptr %tag, align 8, !dbg !267
-  %field = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !267
-  store i64 %tag1, ptr %field, align 8, !dbg !267
-  %value2 = load i64, ptr %value, align 8, !dbg !267
-  %field3 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !267
-  store i64 %value2, ptr %field3, align 8, !dbg !267
-  %call = call i64 @List.new(), !dbg !267
-  %field4 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !267
-  store i64 %call, ptr %field4, align 8, !dbg !267
-  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !267
-  ret i64 %struct.i64, !dbg !267
+  %tag = alloca i64, align 8, !dbg !271
+  store i64 %0, ptr %tag, align 8, !dbg !271
+  %value = alloca i64, align 8, !dbg !271
+  store i64 %1, ptr %value, align 8, !dbg !271
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !273
+  %tag1 = load i64, ptr %tag, align 8, !dbg !273, !tbaa !8
+  %field = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !273
+  store i64 %tag1, ptr %field, align 8, !dbg !273
+  %value2 = load i64, ptr %value, align 8, !dbg !273, !tbaa !8
+  %field3 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !273
+  store i64 %value2, ptr %field3, align 8, !dbg !273
+  %call = call i64 @List.new(), !dbg !273
+  %field4 = getelementptr inbounds nuw { i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !273
+  store i64 %call, ptr %field4, align 8, !dbg !273
+  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !273
+  ret i64 %struct.i64, !dbg !273
 }
 
-define internal i64 @__pfm_worker_config(i64 %0, i64 %1, i64 %2, i64 %3, i64 %4, ptr %5) !dbg !268 {
+define internal i64 @__pfm_worker_config(i64 %0, i64 %1, i64 %2, i64 %3, i64 %4, i64 %5) !dbg !274 {
 entry:
-  %pool_size = alloca i64, align 8, !dbg !267
-  store i64 %0, ptr %pool_size, align 8, !dbg !267
-  %shmem_bytes = alloca i64, align 8, !dbg !267
-  store i64 %1, ptr %shmem_bytes, align 8, !dbg !267
-  %timeout_secs = alloca i64, align 8, !dbg !267
-  store i64 %2, ptr %timeout_secs, align 8, !dbg !267
-  %restart_on_crash = alloca i64, align 8, !dbg !267
-  store i64 %3, ptr %restart_on_crash, align 8, !dbg !267
-  %max_mem_bytes = alloca i64, align 8, !dbg !267
-  store i64 %4, ptr %max_mem_bytes, align 8, !dbg !267
-  %profile_name = alloca ptr, align 8, !dbg !267
-  store ptr %5, ptr %profile_name, align 8, !dbg !267
-  %restart = alloca i64, align 8, !dbg !271
-  store i64 0, ptr %restart, align 8, !dbg !271
-    #dbg_declare(ptr %restart, !270, !DIExpression(), !272)
-  %restart_on_crash1 = load i64, ptr %restart_on_crash, align 8, !dbg !271
-  %ne = icmp ne i64 %restart_on_crash1, 0, !dbg !271
-  %ne.i64 = zext i1 %ne to i64, !dbg !271
-  %cond = trunc i64 %ne.i64 to i1, !dbg !271
-  br i1 %cond, label %then, label %else, !dbg !271
+  %pool_size = alloca i64, align 8, !dbg !273
+  store i64 %0, ptr %pool_size, align 8, !dbg !273
+  %shmem_bytes = alloca i64, align 8, !dbg !273
+  store i64 %1, ptr %shmem_bytes, align 8, !dbg !273
+  %timeout_secs = alloca i64, align 8, !dbg !273
+  store i64 %2, ptr %timeout_secs, align 8, !dbg !273
+  %restart_on_crash = alloca i64, align 8, !dbg !273
+  store i64 %3, ptr %restart_on_crash, align 8, !dbg !273
+  %max_mem_bytes = alloca i64, align 8, !dbg !273
+  store i64 %4, ptr %max_mem_bytes, align 8, !dbg !273
+  %profile_name = alloca i64, align 8, !dbg !273
+  store i64 %5, ptr %profile_name, align 8, !dbg !273
+  %restart = alloca i64, align 8, !dbg !277
+  store i64 0, ptr %restart, align 8, !dbg !277, !tbaa !8
+    #dbg_declare(ptr %restart, !276, !DIExpression(), !278)
+  %restart_on_crash1 = load i64, ptr %restart_on_crash, align 8, !dbg !277, !tbaa !8
+  %ne = icmp ne i64 %restart_on_crash1, 0, !dbg !277
+  %ne.i64 = zext i1 %ne to i64, !dbg !277
+  %cond = trunc i64 %ne.i64 to i1, !dbg !277
+  br i1 %cond, label %then, label %else, !dbg !277
 
 then:                                             ; preds = %entry
-  store i64 1, ptr %restart, align 8, !dbg !273
-  br label %merge, !dbg !273
+  store i64 1, ptr %restart, align 8, !dbg !279, !tbaa !8
+  br label %merge, !dbg !279
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !273
+  br label %merge, !dbg !279
 
 merge:                                            ; preds = %else, %then
-  %ifval = phi i64 [ 1, %then ], [ 0, %else ], !dbg !273
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !274
-  %pool_size2 = load i64, ptr %pool_size, align 8, !dbg !274
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !274
-  store i64 %pool_size2, ptr %field, align 8, !dbg !274
-  %etag = call i64 @TransportKind.SharedMemory(), !dbg !274
-  %field3 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !274
-  store i64 %etag, ptr %field3, align 8, !dbg !274
-  %timeout_secs4 = load i64, ptr %timeout_secs, align 8, !dbg !274
-  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !274
-  store i64 %timeout_secs4, ptr %field5, align 8, !dbg !274
-  %max_mem_bytes6 = load i64, ptr %max_mem_bytes, align 8, !dbg !274
-  %field7 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !274
-  store i64 %max_mem_bytes6, ptr %field7, align 8, !dbg !274
-  %field8 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !274
-  store i64 60, ptr %field8, align 8, !dbg !274
-  %restart9 = load i64, ptr %restart, align 8, !dbg !274
-  %field10 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 5, !dbg !274
-  store i64 %restart9, ptr %field10, align 8, !dbg !274
-  %field11 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 6, !dbg !274
-  store i64 5, ptr %field11, align 8, !dbg !274
-  %field12 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 7, !dbg !274
-  store i64 1, ptr %field12, align 8, !dbg !274
-  %profile_name13 = load ptr, ptr %profile_name, align 8, !dbg !274
-  %v.i64 = ptrtoint ptr %profile_name13 to i64, !dbg !274
-  %field14 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 8, !dbg !274
-  store i64 %v.i64, ptr %field14, align 8, !dbg !274
-  %field15 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 9, !dbg !274
-  store i64 1, ptr %field15, align 8, !dbg !274
-  %field16 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 10, !dbg !274
-  store i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.16, i32 0, i32 1) to i64), ptr %field16, align 8, !dbg !274
-  %shmem_bytes17 = load i64, ptr %shmem_bytes, align 8, !dbg !274
-  %field18 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 11, !dbg !274
-  store i64 %shmem_bytes17, ptr %field18, align 8, !dbg !274
-  %field19 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 12, !dbg !274
-  store i64 0, ptr %field19, align 8, !dbg !274
-  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !274
-  ret i64 %struct.i64, !dbg !274
+  %ifval = phi i64 [ 1, %then ], [ 0, %else ], !dbg !279
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !280
+  %pool_size2 = load i64, ptr %pool_size, align 8, !dbg !280, !tbaa !8
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !280
+  store i64 %pool_size2, ptr %field, align 8, !dbg !280
+  %field3 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !280
+  store i64 0, ptr %field3, align 8, !dbg !280
+  %timeout_secs4 = load i64, ptr %timeout_secs, align 8, !dbg !280, !tbaa !8
+  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !280
+  store i64 %timeout_secs4, ptr %field5, align 8, !dbg !280
+  %max_mem_bytes6 = load i64, ptr %max_mem_bytes, align 8, !dbg !280, !tbaa !8
+  %field7 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !280
+  store i64 %max_mem_bytes6, ptr %field7, align 8, !dbg !280
+  %field8 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !280
+  store i64 60, ptr %field8, align 8, !dbg !280
+  %restart9 = load i64, ptr %restart, align 8, !dbg !280, !tbaa !8
+  %field10 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 5, !dbg !280
+  store i64 %restart9, ptr %field10, align 8, !dbg !280
+  %field11 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 6, !dbg !280
+  store i64 5, ptr %field11, align 8, !dbg !280
+  %field12 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 7, !dbg !280
+  store i64 1, ptr %field12, align 8, !dbg !280
+  %profile_name13 = load i64, ptr %profile_name, align 8, !dbg !280, !tbaa !8
+  %field14 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 8, !dbg !280
+  store i64 %profile_name13, ptr %field14, align 8, !dbg !280
+  %field15 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 9, !dbg !280
+  store i64 1, ptr %field15, align 8, !dbg !280
+  %field16 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 10, !dbg !280
+  store i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.16, i32 0, i32 1) to i64), ptr %field16, align 8, !dbg !280
+  %shmem_bytes17 = load i64, ptr %shmem_bytes, align 8, !dbg !280, !tbaa !8
+  %field18 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 11, !dbg !280
+  store i64 %shmem_bytes17, ptr %field18, align 8, !dbg !280
+  %field19 = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 12, !dbg !280
+  store i64 0, ptr %field19, align 8, !dbg !280
+  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !280
+  ret i64 %struct.i64, !dbg !280
 }
 
-declare i64 @TransportKind.SharedMemory()
-
-define internal i64 @__pfm_get_or_init(i64 %0, i64 %1, i64 %2, i64 %3, i64 %4, i64 %5, ptr %6) !dbg !275 {
+define internal i64 @__pfm_get_or_init(i64 %0, i64 %1, i64 %2, i64 %3, i64 %4, i64 %5, i64 %6) !dbg !281 {
 entry:
-  %module_id = alloca i64, align 8, !dbg !274
-  store i64 %0, ptr %module_id, align 8, !dbg !274
-  %pool_size = alloca i64, align 8, !dbg !274
-  store i64 %1, ptr %pool_size, align 8, !dbg !274
-  %shmem_bytes = alloca i64, align 8, !dbg !274
-  store i64 %2, ptr %shmem_bytes, align 8, !dbg !274
-  %timeout_secs = alloca i64, align 8, !dbg !274
-  store i64 %3, ptr %timeout_secs, align 8, !dbg !274
-  %restart_on_crash = alloca i64, align 8, !dbg !274
-  store i64 %4, ptr %restart_on_crash, align 8, !dbg !274
-  %max_mem_bytes = alloca i64, align 8, !dbg !274
-  store i64 %5, ptr %max_mem_bytes, align 8, !dbg !274
-  %profile_name = alloca ptr, align 8, !dbg !274
-  store ptr %6, ptr %profile_name, align 8, !dbg !274
-  call void @__pfm_ensure_init(), !dbg !274
-  %module_id1 = load i64, ptr %module_id, align 8, !dbg !282
-  %call = call i64 @__pfm_find_slot(i64 %module_id1), !dbg !282
-  %found = alloca i64, align 8, !dbg !282
-  store i64 %call, ptr %found, align 8, !dbg !282
-    #dbg_declare(ptr %found, !277, !DIExpression(), !283)
-  %lt = icmp slt i64 %call, 8, !dbg !282
-  %lt.i64 = zext i1 %lt to i64, !dbg !282
-  %cond = trunc i64 %lt.i64 to i1, !dbg !282
-  br i1 %cond, label %then, label %else, !dbg !282
+  %module_id = alloca i64, align 8, !dbg !280
+  store i64 %0, ptr %module_id, align 8, !dbg !280
+  %pool_size = alloca i64, align 8, !dbg !280
+  store i64 %1, ptr %pool_size, align 8, !dbg !280
+  %shmem_bytes = alloca i64, align 8, !dbg !280
+  store i64 %2, ptr %shmem_bytes, align 8, !dbg !280
+  %timeout_secs = alloca i64, align 8, !dbg !280
+  store i64 %3, ptr %timeout_secs, align 8, !dbg !280
+  %restart_on_crash = alloca i64, align 8, !dbg !280
+  store i64 %4, ptr %restart_on_crash, align 8, !dbg !280
+  %max_mem_bytes = alloca i64, align 8, !dbg !280
+  store i64 %5, ptr %max_mem_bytes, align 8, !dbg !280
+  %profile_name = alloca i64, align 8, !dbg !280
+  store i64 %6, ptr %profile_name, align 8, !dbg !280
+  %call = call i64 @__pfm_ensure_init(), !dbg !280
+  %module_id1 = load i64, ptr %module_id, align 8, !dbg !288, !tbaa !8
+  %call2 = call i64 @__pfm_find_slot(i64 %module_id1), !dbg !288
+  %found = alloca i64, align 8, !dbg !288
+  store i64 %call2, ptr %found, align 8, !dbg !288
+    #dbg_declare(ptr %found, !283, !DIExpression(), !289)
+  %lt = icmp slt i64 %call2, 8, !dbg !288
+  %lt.i64 = zext i1 %lt to i64, !dbg !288
+  %cond = trunc i64 %lt.i64 to i1, !dbg !288
+  br i1 %cond, label %then, label %else, !dbg !288
 
 then:                                             ; preds = %entry
-  ret i64 %call, !dbg !284
+  ret i64 %call2, !dbg !290
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !284
+  br label %merge, !dbg !290
 
 merge:                                            ; preds = %else
-  %free_idx = alloca i64, align 8, !dbg !285
-  store i64 8, ptr %free_idx, align 8, !dbg !285
-    #dbg_declare(ptr %free_idx, !278, !DIExpression(), !286)
-  %si = alloca i64, align 8, !dbg !287
-  store i64 0, ptr %si, align 8, !dbg !287
-    #dbg_declare(ptr %si, !279, !DIExpression(), !288)
-  br label %while.cond, !dbg !289
+  %free_idx = alloca i64, align 8, !dbg !291
+  store i64 8, ptr %free_idx, align 8, !dbg !291, !tbaa !8
+    #dbg_declare(ptr %free_idx, !284, !DIExpression(), !292)
+  %si = alloca i64, align 8, !dbg !293
+  store i64 0, ptr %si, align 8, !dbg !293, !tbaa !8
+    #dbg_declare(ptr %si, !285, !DIExpression(), !294)
+  br label %while.cond, !dbg !295
 
-while.cond:                                       ; preds = %merge10, %merge
-  %si2 = load i64, ptr %si, align 8, !dbg !289
-  %lt3 = icmp slt i64 %si2, 8, !dbg !289
-  %lt.i644 = zext i1 %lt3 to i64, !dbg !289
-  %cond5 = trunc i64 %lt.i644 to i1, !dbg !289
-  br i1 %cond5, label %while.body, label %while.end, !dbg !289
+while.cond:                                       ; preds = %merge11, %merge
+  %si3 = load i64, ptr %si, align 8, !dbg !295, !tbaa !8
+  %lt4 = icmp slt i64 %si3, 8, !dbg !295
+  %lt.i645 = zext i1 %lt4 to i64, !dbg !295
+  %cond6 = trunc i64 %lt.i645 to i1, !dbg !295
+  br i1 %cond6, label %while.body, label %while.end, !dbg !295
 
 while.body:                                       ; preds = %while.cond
-  %__PFM_SLOT_USED = load i64, ptr @__PFM_SLOT_USED, align 8, !dbg !289
-  %si6 = load i64, ptr %si, align 8, !dbg !289
-  %idx = call i64 @List.__index(i64 %__PFM_SLOT_USED, i64 %si6), !dbg !289
-  %eq = icmp eq i64 %idx, 0, !dbg !289
-  %eq.i64 = zext i1 %eq to i64, !dbg !289
-  %cond7 = trunc i64 %eq.i64 to i1, !dbg !289
-  br i1 %cond7, label %then8, label %else9, !dbg !289
+  %__PFM_SLOT_USED = load i64, ptr @__PFM_SLOT_USED, align 8, !dbg !295, !tbaa !8
+  %si7 = load i64, ptr %si, align 8, !dbg !295, !tbaa !8
+  %idx = call i64 @List.__index(i64 %__PFM_SLOT_USED, i64 %si7), !dbg !295
+  %eq = icmp eq i64 %idx, 0, !dbg !295
+  %eq.i64 = zext i1 %eq to i64, !dbg !295
+  %cond8 = trunc i64 %eq.i64 to i1, !dbg !295
+  br i1 %cond8, label %then9, label %else10, !dbg !295
 
 while.end:                                        ; preds = %while.cond
-  %free_idx13 = load i64, ptr %free_idx, align 8, !dbg !290
-  %ge = icmp sge i64 %free_idx13, 8, !dbg !290
-  %ge.i64 = zext i1 %ge to i64, !dbg !290
-  %cond14 = trunc i64 %ge.i64 to i1, !dbg !290
-  br i1 %cond14, label %then15, label %else16, !dbg !290
+  %free_idx14 = load i64, ptr %free_idx, align 8, !dbg !296, !tbaa !8
+  %ge = icmp sge i64 %free_idx14, 8, !dbg !296
+  %ge.i64 = zext i1 %ge to i64, !dbg !296
+  %cond15 = trunc i64 %ge.i64 to i1, !dbg !296
+  br i1 %cond15, label %then16, label %else17, !dbg !296
 
-then8:                                            ; preds = %while.body
-  %si11 = load i64, ptr %si, align 8, !dbg !291
-  store i64 %si11, ptr %free_idx, align 8, !dbg !291
-  store i64 8, ptr %si, align 8, !dbg !292
-  br label %merge10, !dbg !292
+then9:                                            ; preds = %while.body
+  %si12 = load i64, ptr %si, align 8, !dbg !297, !tbaa !8
+  store i64 %si12, ptr %free_idx, align 8, !dbg !297, !tbaa !8
+  store i64 8, ptr %si, align 8, !dbg !298, !tbaa !8
+  br label %merge11, !dbg !298
 
-else9:                                            ; preds = %while.body
-  %si12 = load i64, ptr %si, align 8, !dbg !290
-  %add = add i64 %si12, 1, !dbg !290
-  store i64 %add, ptr %si, align 8, !dbg !290
-  br label %merge10, !dbg !290
+else10:                                           ; preds = %while.body
+  %si13 = load i64, ptr %si, align 8, !dbg !296, !tbaa !8
+  %add = add i64 %si13, 1, !dbg !296
+  store i64 %add, ptr %si, align 8, !dbg !296, !tbaa !8
+  br label %merge11, !dbg !296
 
-merge10:                                          ; preds = %else9, %then8
-  %ifval = phi i64 [ 8, %then8 ], [ %add, %else9 ], !dbg !290
-  br label %while.cond, !dbg !290
+merge11:                                          ; preds = %else10, %then9
+  %ifval = phi i64 [ 8, %then9 ], [ %add, %else10 ], !dbg !296
+  br label %while.cond, !dbg !296
 
-then15:                                           ; preds = %while.end
-  %call18 = call i64 @__pfm_u64_max(), !dbg !293
-  ret i64 %call18, !dbg !293
+then16:                                           ; preds = %while.end
+  %call19 = call i64 @__pfm_u64_max(), !dbg !299
+  ret i64 %call19, !dbg !299
 
-else16:                                           ; preds = %while.end
-  br label %merge17, !dbg !293
+else17:                                           ; preds = %while.end
+  br label %merge18, !dbg !299
 
-merge17:                                          ; preds = %else16
-  %__PFM_SLOT_USED19 = load i64, ptr @__PFM_SLOT_USED, align 8, !dbg !294
-  %free_idx20 = load i64, ptr %free_idx, align 8, !dbg !294
-  %a.ptr = inttoptr i64 %__PFM_SLOT_USED19 to ptr, !dbg !294
-  %call21 = call ptr @__pfm_list_set_u64(ptr %a.ptr, i64 %free_idx20, i64 1), !dbg !294
-  %r.nat = ptrtoint ptr %call21 to i64, !dbg !294
-  store i64 %r.nat, ptr @__PFM_SLOT_USED, align 8, !dbg !294
-  %__PFM_MIDS = load i64, ptr @__PFM_MIDS, align 8, !dbg !295
-  %free_idx22 = load i64, ptr %free_idx, align 8, !dbg !295
-  %module_id23 = load i64, ptr %module_id, align 8, !dbg !295
-  %a.ptr24 = inttoptr i64 %__PFM_MIDS to ptr, !dbg !295
-  %call25 = call ptr @__pfm_list_set_u64(ptr %a.ptr24, i64 %free_idx22, i64 %module_id23), !dbg !295
-  %r.nat26 = ptrtoint ptr %call25 to i64, !dbg !295
-  store i64 %r.nat26, ptr @__PFM_MIDS, align 8, !dbg !295
-  %cfg = alloca i64, align 8, !dbg !296
-  %pool_size27 = load i64, ptr %pool_size, align 8, !dbg !296
-  %shmem_bytes28 = load i64, ptr %shmem_bytes, align 8, !dbg !296
-  %timeout_secs29 = load i64, ptr %timeout_secs, align 8, !dbg !296
-  %restart_on_crash30 = load i64, ptr %restart_on_crash, align 8, !dbg !296
-  %max_mem_bytes31 = load i64, ptr %max_mem_bytes, align 8, !dbg !296
-  %profile_name32 = load ptr, ptr %profile_name, align 8, !dbg !296
-  %v.i64 = ptrtoint ptr %profile_name32 to i64, !dbg !296
-  %a.ptr33 = inttoptr i64 %v.i64 to ptr, !dbg !296
-  %call34 = call i64 @__pfm_worker_config(i64 %pool_size27, i64 %shmem_bytes28, i64 %timeout_secs29, i64 %restart_on_crash30, i64 %max_mem_bytes31, ptr %a.ptr33), !dbg !296
-  store i64 %call34, ptr %cfg, align 8, !dbg !296
-    #dbg_declare(ptr %cfg, !280, !DIExpression(), !297)
-  %module_id35 = load i64, ptr %module_id, align 8, !dbg !298
-  %cfg36 = load i64, ptr %cfg, align 8, !dbg !298
-  %s.ptr = inttoptr i64 %cfg36 to ptr, !dbg !298
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 12, !dbg !298
-  store i64 %module_id35, ptr %field, align 8, !dbg !298
-  %free_idx37 = load i64, ptr %free_idx, align 8, !dbg !299
-  %cfg38 = load i64, ptr %cfg, align 8, !dbg !299
-  %a.ptr39 = inttoptr i64 %cfg38 to ptr, !dbg !299
-  %call40 = call i1 @__pfm_init_slot(i64 %free_idx37, ptr %a.ptr39), !dbg !299
-  %p.nat = zext i1 %call40 to i64, !dbg !299
-  %ok = alloca i64, align 8, !dbg !299
-  store i64 %p.nat, ptr %ok, align 8, !dbg !299
-    #dbg_declare(ptr %ok, !281, !DIExpression(), !300)
-  %eq41 = icmp eq i64 %p.nat, 0, !dbg !299
-  %eq.i6442 = zext i1 %eq41 to i64, !dbg !299
-  %cond43 = trunc i64 %eq.i6442 to i1, !dbg !299
-  br i1 %cond43, label %then44, label %else45, !dbg !299
+merge18:                                          ; preds = %else17
+  %__PFM_SLOT_USED20 = load i64, ptr @__PFM_SLOT_USED, align 8, !dbg !300, !tbaa !8
+  %free_idx21 = load i64, ptr %free_idx, align 8, !dbg !300, !tbaa !8
+  %call22 = call i64 @__pfm_list_set_u64(i64 %__PFM_SLOT_USED20, i64 %free_idx21, i64 1), !dbg !300
+  store i64 %call22, ptr @__PFM_SLOT_USED, align 8, !dbg !300, !tbaa !8
+  %__PFM_MIDS = load i64, ptr @__PFM_MIDS, align 8, !dbg !301, !tbaa !8
+  %free_idx23 = load i64, ptr %free_idx, align 8, !dbg !301, !tbaa !8
+  %module_id24 = load i64, ptr %module_id, align 8, !dbg !301, !tbaa !8
+  %call25 = call i64 @__pfm_list_set_u64(i64 %__PFM_MIDS, i64 %free_idx23, i64 %module_id24), !dbg !301
+  store i64 %call25, ptr @__PFM_MIDS, align 8, !dbg !301, !tbaa !8
+  %cfg = alloca i64, align 8, !dbg !302
+  %pool_size26 = load i64, ptr %pool_size, align 8, !dbg !302, !tbaa !8
+  %shmem_bytes27 = load i64, ptr %shmem_bytes, align 8, !dbg !302, !tbaa !8
+  %timeout_secs28 = load i64, ptr %timeout_secs, align 8, !dbg !302, !tbaa !8
+  %restart_on_crash29 = load i64, ptr %restart_on_crash, align 8, !dbg !302, !tbaa !8
+  %max_mem_bytes30 = load i64, ptr %max_mem_bytes, align 8, !dbg !302, !tbaa !8
+  %profile_name31 = load i64, ptr %profile_name, align 8, !dbg !302, !tbaa !8
+  %call32 = call i64 @__pfm_worker_config(i64 %pool_size26, i64 %shmem_bytes27, i64 %timeout_secs28, i64 %restart_on_crash29, i64 %max_mem_bytes30, i64 %profile_name31), !dbg !302
+  store i64 %call32, ptr %cfg, align 8, !dbg !302, !tbaa !8
+    #dbg_declare(ptr %cfg, !286, !DIExpression(), !303)
+  %module_id33 = load i64, ptr %module_id, align 8, !dbg !304, !tbaa !8
+  %cfg34 = load i64, ptr %cfg, align 8, !dbg !304, !tbaa !8
+  %s.ptr = inttoptr i64 %cfg34 to ptr, !dbg !304
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 12, !dbg !304
+  store i64 %module_id33, ptr %field, align 8, !dbg !304
+  %free_idx35 = load i64, ptr %free_idx, align 8, !dbg !305, !tbaa !8
+  %cfg36 = load i64, ptr %cfg, align 8, !dbg !305, !tbaa !8
+  %call37 = call i64 @__pfm_init_slot(i64 %free_idx35, i64 %cfg36), !dbg !305
+  %ok = alloca i64, align 8, !dbg !305
+  store i64 %call37, ptr %ok, align 8, !dbg !305
+    #dbg_declare(ptr %ok, !287, !DIExpression(), !306)
+  %eq38 = icmp eq i64 %call37, 0, !dbg !305
+  %eq.i6439 = zext i1 %eq38 to i64, !dbg !305
+  %cond40 = trunc i64 %eq.i6439 to i1, !dbg !305
+  br i1 %cond40, label %then41, label %else42, !dbg !305
 
-then44:                                           ; preds = %merge17
-  %__PFM_SLOT_USED47 = load i64, ptr @__PFM_SLOT_USED, align 8, !dbg !301
-  %free_idx48 = load i64, ptr %free_idx, align 8, !dbg !301
-  %a.ptr49 = inttoptr i64 %__PFM_SLOT_USED47 to ptr, !dbg !301
-  %call50 = call ptr @__pfm_list_set_u64(ptr %a.ptr49, i64 %free_idx48, i64 0), !dbg !301
-  %r.nat51 = ptrtoint ptr %call50 to i64, !dbg !301
-  store i64 %r.nat51, ptr @__PFM_SLOT_USED, align 8, !dbg !301
-  %__PFM_MIDS52 = load i64, ptr @__PFM_MIDS, align 8, !dbg !302
-  %free_idx53 = load i64, ptr %free_idx, align 8, !dbg !302
-  %a.ptr54 = inttoptr i64 %__PFM_MIDS52 to ptr, !dbg !302
-  %call55 = call ptr @__pfm_list_set_u64(ptr %a.ptr54, i64 %free_idx53, i64 0), !dbg !302
-  %r.nat56 = ptrtoint ptr %call55 to i64, !dbg !302
-  store i64 %r.nat56, ptr @__PFM_MIDS, align 8, !dbg !302
-  %call57 = call i64 @__pfm_u64_max(), !dbg !303
-  ret i64 %call57, !dbg !303
+then41:                                           ; preds = %merge18
+  %__PFM_SLOT_USED44 = load i64, ptr @__PFM_SLOT_USED, align 8, !dbg !307, !tbaa !8
+  %free_idx45 = load i64, ptr %free_idx, align 8, !dbg !307, !tbaa !8
+  %call46 = call i64 @__pfm_list_set_u64(i64 %__PFM_SLOT_USED44, i64 %free_idx45, i64 0), !dbg !307
+  store i64 %call46, ptr @__PFM_SLOT_USED, align 8, !dbg !307, !tbaa !8
+  %__PFM_MIDS47 = load i64, ptr @__PFM_MIDS, align 8, !dbg !308, !tbaa !8
+  %free_idx48 = load i64, ptr %free_idx, align 8, !dbg !308, !tbaa !8
+  %call49 = call i64 @__pfm_list_set_u64(i64 %__PFM_MIDS47, i64 %free_idx48, i64 0), !dbg !308
+  store i64 %call49, ptr @__PFM_MIDS, align 8, !dbg !308, !tbaa !8
+  %call50 = call i64 @__pfm_u64_max(), !dbg !309
+  ret i64 %call50, !dbg !309
 
-else45:                                           ; preds = %merge17
-  br label %merge46, !dbg !303
+else42:                                           ; preds = %merge18
+  br label %merge43, !dbg !309
 
-merge46:                                          ; preds = %else45
-  %free_idx58 = load i64, ptr %free_idx, align 8, !dbg !304
-  ret i64 %free_idx58, !dbg !304
+merge43:                                          ; preds = %else42
+  %free_idx51 = load i64, ptr %free_idx, align 8, !dbg !310, !tbaa !8
+  ret i64 %free_idx51, !dbg !310
 }
 
-define i64 @process_ffi_module_dispatch_scalar(i64 %0, i64 %1, i64 %2, i64 %3, i64 %4, i64 %5, ptr %6, i64 %7, i64 %8, i64 %9, i64 %10) !dbg !305 {
+define i64 @process_ffi_module_dispatch_scalar(i64 %0, i64 %1, i64 %2, i64 %3, i64 %4, i64 %5, i64 %6, i64 %7, i64 %8, i64 %9, i64 %10) !dbg !311 {
 entry:
-  %module_id = alloca i64, align 8, !dbg !304
-  store i64 %0, ptr %module_id, align 8, !dbg !304
-  %pool_size = alloca i64, align 8, !dbg !304
-  store i64 %1, ptr %pool_size, align 8, !dbg !304
-  %shmem_bytes = alloca i64, align 8, !dbg !304
-  store i64 %2, ptr %shmem_bytes, align 8, !dbg !304
-  %timeout_secs = alloca i64, align 8, !dbg !304
-  store i64 %3, ptr %timeout_secs, align 8, !dbg !304
-  %restart_on_crash = alloca i64, align 8, !dbg !304
-  store i64 %4, ptr %restart_on_crash, align 8, !dbg !304
-  %max_mem_bytes = alloca i64, align 8, !dbg !304
-  store i64 %5, ptr %max_mem_bytes, align 8, !dbg !304
-  %profile_name = alloca ptr, align 8, !dbg !304
-  store ptr %6, ptr %profile_name, align 8, !dbg !304
-  %fn_id = alloca i64, align 8, !dbg !304
-  store i64 %7, ptr %fn_id, align 8, !dbg !304
-  %args_count = alloca i64, align 8, !dbg !304
-  store i64 %8, ptr %args_count, align 8, !dbg !304
-  %args_packed_addr = alloca i64, align 8, !dbg !304
-  store i64 %9, ptr %args_packed_addr, align 8, !dbg !304
-  %out_value_addr = alloca i64, align 8, !dbg !304
-  store i64 %10, ptr %out_value_addr, align 8, !dbg !304
-  call void @__pfm_ensure_init(), !dbg !304
-  %args = alloca i64, align 8, !dbg !315
-  %call = call i64 @List.new(), !dbg !315
-  store i64 %call, ptr %args, align 8, !dbg !315
-    #dbg_declare(ptr %args, !307, !DIExpression(), !316)
-  %i = alloca i64, align 8, !dbg !317
-  store i64 0, ptr %i, align 8, !dbg !317
-    #dbg_declare(ptr %i, !308, !DIExpression(), !318)
-  br label %while.cond, !dbg !319
+  %module_id = alloca i64, align 8, !dbg !310
+  store i64 %0, ptr %module_id, align 8, !dbg !310
+  %pool_size = alloca i64, align 8, !dbg !310
+  store i64 %1, ptr %pool_size, align 8, !dbg !310
+  %shmem_bytes = alloca i64, align 8, !dbg !310
+  store i64 %2, ptr %shmem_bytes, align 8, !dbg !310
+  %timeout_secs = alloca i64, align 8, !dbg !310
+  store i64 %3, ptr %timeout_secs, align 8, !dbg !310
+  %restart_on_crash = alloca i64, align 8, !dbg !310
+  store i64 %4, ptr %restart_on_crash, align 8, !dbg !310
+  %max_mem_bytes = alloca i64, align 8, !dbg !310
+  store i64 %5, ptr %max_mem_bytes, align 8, !dbg !310
+  %profile_name = alloca i64, align 8, !dbg !310
+  store i64 %6, ptr %profile_name, align 8, !dbg !310
+  %fn_id = alloca i64, align 8, !dbg !310
+  store i64 %7, ptr %fn_id, align 8, !dbg !310
+  %args_count = alloca i64, align 8, !dbg !310
+  store i64 %8, ptr %args_count, align 8, !dbg !310
+  %args_packed_addr = alloca i64, align 8, !dbg !310
+  store i64 %9, ptr %args_packed_addr, align 8, !dbg !310
+  %out_value_addr = alloca i64, align 8, !dbg !310
+  store i64 %10, ptr %out_value_addr, align 8, !dbg !310
+  %call = call i64 @__pfm_ensure_init(), !dbg !310
+  %args = alloca i64, align 8, !dbg !321
+  %call1 = call i64 @List.new(), !dbg !321
+  store i64 %call1, ptr %args, align 8, !dbg !321, !tbaa !8
+    #dbg_declare(ptr %args, !313, !DIExpression(), !322)
+  %i = alloca i64, align 8, !dbg !323
+  store i64 0, ptr %i, align 8, !dbg !323, !tbaa !8
+    #dbg_declare(ptr %i, !314, !DIExpression(), !324)
+  br label %while.cond, !dbg !325
 
 while.cond:                                       ; preds = %while.body, %entry
-  %i1 = load i64, ptr %i, align 8, !dbg !319
-  %args_count2 = load i64, ptr %args_count, align 8, !dbg !319
-  %lt = icmp slt i64 %i1, %args_count2, !dbg !319
-  %lt.i64 = zext i1 %lt to i64, !dbg !319
-  %cond = trunc i64 %lt.i64 to i1, !dbg !319
-  br i1 %cond, label %while.body, label %while.end, !dbg !319
+  %i2 = load i64, ptr %i, align 8, !dbg !325, !tbaa !8
+  %args_count3 = load i64, ptr %args_count, align 8, !dbg !325, !tbaa !8
+  %lt = icmp slt i64 %i2, %args_count3, !dbg !325
+  %lt.i64 = zext i1 %lt to i64, !dbg !325
+  %cond = trunc i64 %lt.i64 to i1, !dbg !325
+  br i1 %cond, label %while.body, label %while.end, !dbg !325
 
 while.body:                                       ; preds = %while.cond
-  %i3 = load i64, ptr %i, align 8, !dbg !320
-  %mul = mul i64 %i3, 16, !dbg !320
-  %off = alloca i64, align 8, !dbg !320
-  store i64 %mul, ptr %off, align 8, !dbg !320
-    #dbg_declare(ptr %off, !309, !DIExpression(), !321)
-  %args_packed_addr4 = load i64, ptr %args_packed_addr, align 8, !dbg !322
-  %add = add i64 %args_packed_addr4, %mul, !dbg !322
-  %vload.ptr = inttoptr i64 %add to ptr, !dbg !322
-  %vload = load volatile i64, ptr %vload.ptr, align 8, !dbg !322
-  %tag = alloca i64, align 8, !dbg !322
-  store i64 %vload, ptr %tag, align 8, !dbg !322
-    #dbg_declare(ptr %tag, !310, !DIExpression(), !323)
-  %args_packed_addr5 = load i64, ptr %args_packed_addr, align 8, !dbg !324
-  %add6 = add i64 %args_packed_addr5, %mul, !dbg !324
-  %add7 = add i64 %add6, 8, !dbg !324
-  %vload.ptr8 = inttoptr i64 %add7 to ptr, !dbg !324
-  %vload9 = load volatile i64, ptr %vload.ptr8, align 8, !dbg !324
-  %val = alloca i64, align 8, !dbg !324
-  store i64 %vload9, ptr %val, align 8, !dbg !324
-    #dbg_declare(ptr %val, !311, !DIExpression(), !325)
-  %args10 = load i64, ptr %args, align 8, !dbg !324
-  %call11 = call i64 @__pfm_marshal_arg(i64 %vload, i64 %vload9), !dbg !324
-  %call12 = call i64 @List.push(i64 %args10, i64 %call11), !dbg !324
-  %i13 = load i64, ptr %i, align 8, !dbg !326
-  %add14 = add i64 %i13, 1, !dbg !326
-  store i64 %add14, ptr %i, align 8, !dbg !326
-  br label %while.cond, !dbg !326
+  %i4 = load i64, ptr %i, align 8, !dbg !326, !tbaa !8
+  %mul = mul i64 %i4, 16, !dbg !326
+  %off = alloca i64, align 8, !dbg !326
+  store i64 %mul, ptr %off, align 8, !dbg !326
+    #dbg_declare(ptr %off, !315, !DIExpression(), !327)
+  %args_packed_addr5 = load i64, ptr %args_packed_addr, align 8, !dbg !328, !tbaa !8
+  %add = add i64 %args_packed_addr5, %mul, !dbg !328
+  %vload.ptr = inttoptr i64 %add to ptr, !dbg !328
+  %vload = load volatile i64, ptr %vload.ptr, align 8, !dbg !328
+  %tag = alloca i64, align 8, !dbg !328
+  store i64 %vload, ptr %tag, align 8, !dbg !328
+    #dbg_declare(ptr %tag, !316, !DIExpression(), !329)
+  %args_packed_addr6 = load i64, ptr %args_packed_addr, align 8, !dbg !330, !tbaa !8
+  %add7 = add i64 %args_packed_addr6, %mul, !dbg !330
+  %add8 = add i64 %add7, 8, !dbg !330
+  %vload.ptr9 = inttoptr i64 %add8 to ptr, !dbg !330
+  %vload10 = load volatile i64, ptr %vload.ptr9, align 8, !dbg !330
+  %val = alloca i64, align 8, !dbg !330
+  store i64 %vload10, ptr %val, align 8, !dbg !330
+    #dbg_declare(ptr %val, !317, !DIExpression(), !331)
+  %args11 = load i64, ptr %args, align 8, !dbg !330, !tbaa !8
+  %call12 = call i64 @__pfm_marshal_arg(i64 %vload, i64 %vload10), !dbg !330
+  %call13 = call i64 @List.push(i64 %args11, i64 %call12), !dbg !330
+  %i14 = load i64, ptr %i, align 8, !dbg !332, !tbaa !8
+  %add15 = add i64 %i14, 1, !dbg !332
+  store i64 %add15, ptr %i, align 8, !dbg !332, !tbaa !8
+  br label %while.cond, !dbg !332
 
 while.end:                                        ; preds = %while.cond
-  %module_id15 = load i64, ptr %module_id, align 8, !dbg !327
-  %pool_size16 = load i64, ptr %pool_size, align 8, !dbg !327
-  %shmem_bytes17 = load i64, ptr %shmem_bytes, align 8, !dbg !327
-  %timeout_secs18 = load i64, ptr %timeout_secs, align 8, !dbg !327
-  %restart_on_crash19 = load i64, ptr %restart_on_crash, align 8, !dbg !327
-  %max_mem_bytes20 = load i64, ptr %max_mem_bytes, align 8, !dbg !327
-  %profile_name21 = load ptr, ptr %profile_name, align 8, !dbg !327
-  %v.i64 = ptrtoint ptr %profile_name21 to i64, !dbg !327
-  %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !327
-  %call22 = call i64 @__pfm_get_or_init(i64 %module_id15, i64 %pool_size16, i64 %shmem_bytes17, i64 %timeout_secs18, i64 %restart_on_crash19, i64 %max_mem_bytes20, ptr %a.ptr), !dbg !327
-  %slot = alloca i64, align 8, !dbg !327
-  store i64 %call22, ptr %slot, align 8, !dbg !327
-    #dbg_declare(ptr %slot, !312, !DIExpression(), !328)
-  %call23 = call i64 @__pfm_u64_max(), !dbg !327
-  %eq = icmp eq i64 %call22, %call23, !dbg !327
-  %eq.i64 = zext i1 %eq to i64, !dbg !327
-  %cond24 = trunc i64 %eq.i64 to i1, !dbg !327
-  br i1 %cond24, label %then, label %else, !dbg !327
+  %module_id16 = load i64, ptr %module_id, align 8, !dbg !333, !tbaa !8
+  %pool_size17 = load i64, ptr %pool_size, align 8, !dbg !333, !tbaa !8
+  %shmem_bytes18 = load i64, ptr %shmem_bytes, align 8, !dbg !333, !tbaa !8
+  %timeout_secs19 = load i64, ptr %timeout_secs, align 8, !dbg !333, !tbaa !8
+  %restart_on_crash20 = load i64, ptr %restart_on_crash, align 8, !dbg !333, !tbaa !8
+  %max_mem_bytes21 = load i64, ptr %max_mem_bytes, align 8, !dbg !333, !tbaa !8
+  %profile_name22 = load i64, ptr %profile_name, align 8, !dbg !333, !tbaa !8
+  %call23 = call i64 @__pfm_get_or_init(i64 %module_id16, i64 %pool_size17, i64 %shmem_bytes18, i64 %timeout_secs19, i64 %restart_on_crash20, i64 %max_mem_bytes21, i64 %profile_name22), !dbg !333
+  %slot = alloca i64, align 8, !dbg !333
+  store i64 %call23, ptr %slot, align 8, !dbg !333
+    #dbg_declare(ptr %slot, !318, !DIExpression(), !334)
+  %call24 = call i64 @__pfm_u64_max(), !dbg !333
+  %eq = icmp eq i64 %call23, %call24, !dbg !333
+  %eq.i64 = zext i1 %eq to i64, !dbg !333
+  %cond25 = trunc i64 %eq.i64 to i1, !dbg !333
+  br i1 %cond25, label %then, label %else, !dbg !333
 
 then:                                             ; preds = %while.end
-  ret i64 -7, !dbg !329
+  ret i64 -7, !dbg !335
 
 else:                                             ; preds = %while.end
-  br label %merge, !dbg !329
+  br label %merge, !dbg !335
 
 merge:                                            ; preds = %else
-  %call25 = call i1 @__pfm_is_initialized_in_slot(i64 %call22), !dbg !329
-  %p.nat = zext i1 %call25 to i64, !dbg !329
-  %eq26 = icmp eq i64 %p.nat, 0, !dbg !329
-  %eq.i6427 = zext i1 %eq26 to i64, !dbg !329
-  %cond28 = trunc i64 %eq.i6427 to i1, !dbg !329
-  br i1 %cond28, label %then29, label %else30, !dbg !329
+  %call26 = call i64 @__pfm_is_initialized_in_slot(i64 %call23), !dbg !335
+  %eq27 = icmp eq i64 %call26, 0, !dbg !335
+  %eq.i6428 = zext i1 %eq27 to i64, !dbg !335
+  %cond29 = trunc i64 %eq.i6428 to i1, !dbg !335
+  br i1 %cond29, label %then30, label %else31, !dbg !335
 
-then29:                                           ; preds = %merge
-  ret i64 -7, !dbg !330
+then30:                                           ; preds = %merge
+  ret i64 -7, !dbg !336
 
-else30:                                           ; preds = %merge
-  br label %merge31, !dbg !330
+else31:                                           ; preds = %merge
+  br label %merge32, !dbg !336
 
-merge31:                                          ; preds = %else30
-  %call32 = call i64 @__pfm_find_idle_worker_in_slot(i64 %call22), !dbg !331
-  %wid = alloca i64, align 8, !dbg !331
-  store i64 %call32, ptr %wid, align 8, !dbg !331
-    #dbg_declare(ptr %wid, !313, !DIExpression(), !332)
-  %call33 = call i64 @__pfm_pool_size_in_slot(i64 %call22), !dbg !331
-  %ge = icmp sge i64 %call32, %call33, !dbg !331
-  %ge.i64 = zext i1 %ge to i64, !dbg !331
-  %cond34 = trunc i64 %ge.i64 to i1, !dbg !331
-  br i1 %cond34, label %then35, label %else36, !dbg !331
+merge32:                                          ; preds = %else31
+  %call33 = call i64 @__pfm_find_idle_worker_in_slot(i64 %call23), !dbg !337
+  %wid = alloca i64, align 8, !dbg !337
+  store i64 %call33, ptr %wid, align 8, !dbg !337
+    #dbg_declare(ptr %wid, !319, !DIExpression(), !338)
+  %call34 = call i64 @__pfm_pool_size_in_slot(i64 %call23), !dbg !337
+  %ge = icmp sge i64 %call33, %call34, !dbg !337
+  %ge.i64 = zext i1 %ge to i64, !dbg !337
+  %cond35 = trunc i64 %ge.i64 to i1, !dbg !337
+  br i1 %cond35, label %then36, label %else37, !dbg !337
 
-then35:                                           ; preds = %merge31
-  ret i64 -7, !dbg !333
+then36:                                           ; preds = %merge32
+  ret i64 -7, !dbg !339
 
-else36:                                           ; preds = %merge31
-  br label %merge37, !dbg !333
+else37:                                           ; preds = %merge32
+  br label %merge38, !dbg !339
 
-merge37:                                          ; preds = %else36
-  %call38 = call i1 @__pfm_mark_busy_in_slot(i64 %call22, i64 %call32), !dbg !333
-  %p.nat39 = zext i1 %call38 to i64, !dbg !333
-  %fn_id40 = load i64, ptr %fn_id, align 8, !dbg !334
-  %args41 = load i64, ptr %args, align 8, !dbg !334
-  %a.ptr42 = inttoptr i64 %args41 to ptr, !dbg !334
-  %call43 = call i64 @__pfm_marshal_call_in_slot(i64 %call22, i64 %call32, i64 %fn_id40, ptr %a.ptr42), !dbg !334
-  %r = alloca i64, align 8, !dbg !334
-  store i64 %call43, ptr %r, align 8, !dbg !334
-    #dbg_declare(ptr %r, !314, !DIExpression(), !335)
-  %call44 = call i1 @__pfm_mark_idle_in_slot(i64 %call22, i64 %call32), !dbg !334
-  %p.nat45 = zext i1 %call44 to i64, !dbg !334
-  %s.ptr = inttoptr i64 %call43 to ptr, !dbg !334
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !334
-  %error_code = load i64, ptr %field, align 8, !dbg !334
-  %ne = icmp ne i64 %error_code, 0, !dbg !334
-  %ne.i64 = zext i1 %ne to i64, !dbg !334
-  %cond46 = trunc i64 %ne.i64 to i1, !dbg !334
-  br i1 %cond46, label %then47, label %else48, !dbg !334
+merge38:                                          ; preds = %else37
+  %call39 = call i64 @__pfm_mark_busy_in_slot(i64 %call23, i64 %call33), !dbg !339
+  %fn_id40 = load i64, ptr %fn_id, align 8, !dbg !340, !tbaa !8
+  %args41 = load i64, ptr %args, align 8, !dbg !340, !tbaa !8
+  %ref = load ptr, ptr %args, align 8, !dbg !340, !tbaa !55
+  %call42 = call i64 @__pfm_marshal_call_in_slot(i64 %call23, i64 %call33, i64 %fn_id40, ptr %ref), !dbg !340
+  %r = alloca i64, align 8, !dbg !340
+  store i64 %call42, ptr %r, align 8, !dbg !340
+    #dbg_declare(ptr %r, !320, !DIExpression(), !341)
+  %call43 = call i64 @__pfm_mark_idle_in_slot(i64 %call23, i64 %call33), !dbg !340
+  %s.ptr = inttoptr i64 %call42 to ptr, !dbg !340
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !340
+  %error_code = load i64, ptr %field, align 8, !dbg !340
+  %ne = icmp ne i64 %error_code, 0, !dbg !340
+  %ne.i64 = zext i1 %ne to i64, !dbg !340
+  %cond44 = trunc i64 %ne.i64 to i1, !dbg !340
+  br i1 %cond44, label %then45, label %else46, !dbg !340
 
-then47:                                           ; preds = %merge37
-  %s.ptr50 = inttoptr i64 %call43 to ptr, !dbg !336
-  %field51 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr50, i32 0, i32 0, !dbg !336
-  %error_code52 = load i64, ptr %field51, align 8, !dbg !336
-  ret i64 %error_code52, !dbg !336
+then45:                                           ; preds = %merge38
+  %s.ptr48 = inttoptr i64 %call42 to ptr, !dbg !342
+  %field49 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr48, i32 0, i32 0, !dbg !342
+  %error_code50 = load i64, ptr %field49, align 8, !dbg !342
+  ret i64 %error_code50, !dbg !342
 
-else48:                                           ; preds = %merge37
-  br label %merge49, !dbg !336
+else46:                                           ; preds = %merge38
+  br label %merge47, !dbg !342
 
-merge49:                                          ; preds = %else48
-  %out_value_addr53 = load i64, ptr %out_value_addr, align 8, !dbg !336
-  %ne54 = icmp ne i64 %out_value_addr53, 0, !dbg !336
-  %ne.i6455 = zext i1 %ne54 to i64, !dbg !336
-  %cond56 = trunc i64 %ne.i6455 to i1, !dbg !336
-  br i1 %cond56, label %then57, label %else58, !dbg !336
+merge47:                                          ; preds = %else46
+  %out_value_addr51 = load i64, ptr %out_value_addr, align 8, !dbg !342, !tbaa !8
+  %ne52 = icmp ne i64 %out_value_addr51, 0, !dbg !342
+  %ne.i6453 = zext i1 %ne52 to i64, !dbg !342
+  %cond54 = trunc i64 %ne.i6453 to i1, !dbg !342
+  br i1 %cond54, label %then55, label %else56, !dbg !342
 
-then57:                                           ; preds = %merge49
-  %out_value_addr60 = load i64, ptr %out_value_addr, align 8, !dbg !336
-  %s.ptr61 = inttoptr i64 %call43 to ptr, !dbg !336
-  %field62 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr61, i32 0, i32 2, !dbg !336
-  %value = load i64, ptr %field62, align 8, !dbg !336
-  %vstore.ptr = inttoptr i64 %out_value_addr60 to ptr, !dbg !336
-  store volatile i64 %value, ptr %vstore.ptr, align 8, !dbg !336
-  br label %merge59, !dbg !336
+then55:                                           ; preds = %merge47
+  %out_value_addr58 = load i64, ptr %out_value_addr, align 8, !dbg !342, !tbaa !8
+  %s.ptr59 = inttoptr i64 %call42 to ptr, !dbg !342
+  %field60 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr59, i32 0, i32 2, !dbg !342
+  %value = load i64, ptr %field60, align 8, !dbg !342
+  %vstore.ptr = inttoptr i64 %out_value_addr58 to ptr, !dbg !342
+  store volatile i64 %value, ptr %vstore.ptr, align 8, !dbg !342
+  br label %merge57, !dbg !342
 
-else58:                                           ; preds = %merge49
-  br label %merge59, !dbg !336
+else56:                                           ; preds = %merge47
+  br label %merge57, !dbg !342
 
-merge59:                                          ; preds = %else58, %then57
-  %ifval = phi i64 [ 0, %then57 ], [ 0, %else58 ], !dbg !336
-  ret i64 0, !dbg !337
+merge57:                                          ; preds = %else56, %then55
+  %ifval = phi i64 [ 0, %then55 ], [ 0, %else56 ], !dbg !342
+  ret i64 0, !dbg !343
 }
 
-define i64 @__pfm_pool_len() !dbg !338 {
+define i64 @__pfm_pool_len() !dbg !344 {
 entry:
-  call void @__pfm_ensure_init(), !dbg !337
-  %count = alloca i64, align 8, !dbg !342
-  store i64 0, ptr %count, align 8, !dbg !342
-    #dbg_declare(ptr %count, !340, !DIExpression(), !343)
-  %i = alloca i64, align 8, !dbg !344
-  store i64 0, ptr %i, align 8, !dbg !344
-    #dbg_declare(ptr %i, !341, !DIExpression(), !345)
-  br label %while.cond, !dbg !346
+  %call = call i64 @__pfm_ensure_init(), !dbg !343
+  %count = alloca i64, align 8, !dbg !348
+  store i64 0, ptr %count, align 8, !dbg !348, !tbaa !8
+    #dbg_declare(ptr %count, !346, !DIExpression(), !349)
+  %i = alloca i64, align 8, !dbg !350
+  store i64 0, ptr %i, align 8, !dbg !350, !tbaa !8
+    #dbg_declare(ptr %i, !347, !DIExpression(), !351)
+  br label %while.cond, !dbg !352
 
 while.cond:                                       ; preds = %merge, %entry
-  %i1 = load i64, ptr %i, align 8, !dbg !346
-  %lt = icmp slt i64 %i1, 8, !dbg !346
-  %lt.i64 = zext i1 %lt to i64, !dbg !346
-  %cond = trunc i64 %lt.i64 to i1, !dbg !346
-  br i1 %cond, label %while.body, label %while.end, !dbg !346
+  %i1 = load i64, ptr %i, align 8, !dbg !352, !tbaa !8
+  %lt = icmp slt i64 %i1, 8, !dbg !352
+  %lt.i64 = zext i1 %lt to i64, !dbg !352
+  %cond = trunc i64 %lt.i64 to i1, !dbg !352
+  br i1 %cond, label %while.body, label %while.end, !dbg !352
 
 while.body:                                       ; preds = %while.cond
-  %__PFM_SLOT_USED = load i64, ptr @__PFM_SLOT_USED, align 8, !dbg !346
-  %i2 = load i64, ptr %i, align 8, !dbg !346
-  %idx = call i64 @List.__index(i64 %__PFM_SLOT_USED, i64 %i2), !dbg !346
-  %ne = icmp ne i64 %idx, 0, !dbg !346
-  %ne.i64 = zext i1 %ne to i64, !dbg !346
-  %cond3 = trunc i64 %ne.i64 to i1, !dbg !346
-  br i1 %cond3, label %then, label %else, !dbg !346
+  %__PFM_SLOT_USED = load i64, ptr @__PFM_SLOT_USED, align 8, !dbg !352, !tbaa !8
+  %i2 = load i64, ptr %i, align 8, !dbg !352, !tbaa !8
+  %idx = call i64 @List.__index(i64 %__PFM_SLOT_USED, i64 %i2), !dbg !352
+  %ne = icmp ne i64 %idx, 0, !dbg !352
+  %ne.i64 = zext i1 %ne to i64, !dbg !352
+  %cond3 = trunc i64 %ne.i64 to i1, !dbg !352
+  br i1 %cond3, label %then, label %else, !dbg !352
 
 while.end:                                        ; preds = %while.cond
-  %count7 = load i64, ptr %count, align 8, !dbg !347
-  ret i64 %count7, !dbg !347
+  %count7 = load i64, ptr %count, align 8, !dbg !353, !tbaa !8
+  ret i64 %count7, !dbg !353
 
 then:                                             ; preds = %while.body
-  %count4 = load i64, ptr %count, align 8, !dbg !348
-  %add = add i64 %count4, 1, !dbg !348
-  store i64 %add, ptr %count, align 8, !dbg !348
-  br label %merge, !dbg !348
+  %count4 = load i64, ptr %count, align 8, !dbg !354, !tbaa !8
+  %add = add i64 %count4, 1, !dbg !354
+  store i64 %add, ptr %count, align 8, !dbg !354, !tbaa !8
+  br label %merge, !dbg !354
 
 else:                                             ; preds = %while.body
-  br label %merge, !dbg !348
+  br label %merge, !dbg !354
 
 merge:                                            ; preds = %else, %then
-  %ifval = phi i64 [ %add, %then ], [ 0, %else ], !dbg !348
-  %i5 = load i64, ptr %i, align 8, !dbg !349
-  %add6 = add i64 %i5, 1, !dbg !349
-  store i64 %add6, ptr %i, align 8, !dbg !349
-  br label %while.cond, !dbg !349
+  %ifval = phi i64 [ %add, %then ], [ 0, %else ], !dbg !354
+  %i5 = load i64, ptr %i, align 8, !dbg !355, !tbaa !8
+  %add6 = add i64 %i5, 1, !dbg !355
+  store i64 %add6, ptr %i, align 8, !dbg !355, !tbaa !8
+  br label %while.cond, !dbg !355
 }
 
-define i64 @__pfm_pool_has_mid(i64 %0) !dbg !350 {
+define i64 @__pfm_pool_has_mid(i64 %0) !dbg !356 {
 entry:
-  %mid = alloca i64, align 8, !dbg !347
-  store i64 %0, ptr %mid, align 8, !dbg !347
-  call void @__pfm_ensure_init(), !dbg !347
-  %mid1 = load i64, ptr %mid, align 8, !dbg !353
-  %call = call i64 @__pfm_find_slot(i64 %mid1), !dbg !353
-  %idx = alloca i64, align 8, !dbg !353
-  store i64 %call, ptr %idx, align 8, !dbg !353
-    #dbg_declare(ptr %idx, !352, !DIExpression(), !354)
-  %lt = icmp slt i64 %call, 8, !dbg !353
-  %lt.i64 = zext i1 %lt to i64, !dbg !353
-  %cond = trunc i64 %lt.i64 to i1, !dbg !353
-  br i1 %cond, label %then, label %else, !dbg !353
+  %mid = alloca i64, align 8, !dbg !353
+  store i64 %0, ptr %mid, align 8, !dbg !353
+  %call = call i64 @__pfm_ensure_init(), !dbg !353
+  %mid1 = load i64, ptr %mid, align 8, !dbg !359, !tbaa !8
+  %call2 = call i64 @__pfm_find_slot(i64 %mid1), !dbg !359
+  %idx = alloca i64, align 8, !dbg !359
+  store i64 %call2, ptr %idx, align 8, !dbg !359
+    #dbg_declare(ptr %idx, !358, !DIExpression(), !360)
+  %lt = icmp slt i64 %call2, 8, !dbg !359
+  %lt.i64 = zext i1 %lt to i64, !dbg !359
+  %cond = trunc i64 %lt.i64 to i1, !dbg !359
+  br i1 %cond, label %then, label %else, !dbg !359
 
 then:                                             ; preds = %entry
-  ret i64 1, !dbg !355
+  ret i64 1, !dbg !361
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !355
+  br label %merge, !dbg !361
 
 merge:                                            ; preds = %else
-  ret i64 0, !dbg !356
+  ret i64 0, !dbg !362
 }
 
 !llvm.dbg.cu = !{!0}
@@ -2448,352 +2449,358 @@ merge:                                            ; preds = %else
 !5 = !{!6}
 !6 = !DILocalVariable(name: "i", scope: !2, file: !1, line: 67, type: !7)
 !7 = !DIBasicType(name: "i64", size: 64, encoding: DW_ATE_signed)
-!8 = !DILocation(line: 56, column: 33, scope: !2)
-!9 = !DILocation(line: 57, column: 18, scope: !2)
-!10 = !DILocation(line: 58, column: 18, scope: !2)
-!11 = !DILocation(line: 59, column: 18, scope: !2)
-!12 = !DILocation(line: 60, column: 18, scope: !2)
-!13 = !DILocation(line: 61, column: 18, scope: !2)
-!14 = !DILocation(line: 62, column: 18, scope: !2)
-!15 = !DILocation(line: 63, column: 18, scope: !2)
-!16 = !DILocation(line: 64, column: 18, scope: !2)
-!17 = !DILocation(line: 65, column: 21, scope: !2)
-!18 = !DILocation(line: 66, column: 16, scope: !2)
-!19 = !DILocation(line: 67, column: 5, scope: !2)
-!20 = !DILocation(line: 67, scope: !2)
-!21 = !DILocation(line: 68, column: 5, scope: !2)
-!22 = !DILocation(line: 71, column: 11, scope: !2)
-!23 = !DILocation(line: 73, column: 23, scope: !2)
-!24 = distinct !DISubprogram(name: "__pfm_list_set_u64", linkageName: "__pfm_list_set_u64", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !25)
-!25 = !{!26, !27, !28}
-!26 = !DILocalVariable(name: "out", scope: !24, file: !1, line: 79, type: !7)
-!27 = !DILocalVariable(name: "i", scope: !24, file: !1, line: 80, type: !7)
-!28 = !DILocalVariable(name: "n", scope: !24, file: !1, line: 81, type: !7)
-!29 = !DILocation(line: 79, column: 5, scope: !24)
-!30 = !DILocation(line: 79, scope: !24)
-!31 = !DILocation(line: 80, column: 5, scope: !24)
-!32 = !DILocation(line: 80, scope: !24)
-!33 = !DILocation(line: 81, column: 5, scope: !24)
-!34 = !DILocation(line: 81, scope: !24)
-!35 = !DILocation(line: 82, column: 5, scope: !24)
-!36 = !DILocation(line: 86, column: 5, scope: !24)
-!37 = !DILocation(line: 84, column: 11, scope: !24)
-!38 = distinct !DISubprogram(name: "__pfm_find_slot", linkageName: "__pfm_find_slot", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !39)
-!39 = !{!40}
-!40 = !DILocalVariable(name: "i", scope: !38, file: !1, line: 91, type: !7)
-!41 = !DILocation(line: 91, column: 5, scope: !38)
-!42 = !DILocation(line: 91, scope: !38)
-!43 = !DILocation(line: 92, column: 5, scope: !38)
-!44 = !DILocation(line: 98, column: 5, scope: !38)
-!45 = !DILocation(line: 94, column: 39, scope: !38)
-!46 = !DILocation(line: 96, column: 11, scope: !38)
-!47 = distinct !DISubprogram(name: "__pfm_init_slot", linkageName: "__pfm_init_slot", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!48 = !DILocation(line: 104, column: 22, scope: !47)
-!49 = !DILocation(line: 105, column: 32, scope: !47)
-!50 = !DILocation(line: 106, column: 9, scope: !47)
-!51 = !DILocation(line: 109, column: 22, scope: !47)
-!52 = !DILocation(line: 110, column: 32, scope: !47)
-!53 = !DILocation(line: 111, column: 9, scope: !47)
-!54 = !DILocation(line: 114, column: 22, scope: !47)
-!55 = !DILocation(line: 115, column: 32, scope: !47)
-!56 = !DILocation(line: 116, column: 9, scope: !47)
-!57 = !DILocation(line: 119, column: 22, scope: !47)
-!58 = !DILocation(line: 120, column: 32, scope: !47)
-!59 = !DILocation(line: 121, column: 9, scope: !47)
-!60 = !DILocation(line: 124, column: 22, scope: !47)
-!61 = !DILocation(line: 125, column: 32, scope: !47)
-!62 = !DILocation(line: 126, column: 9, scope: !47)
-!63 = !DILocation(line: 129, column: 22, scope: !47)
-!64 = !DILocation(line: 130, column: 32, scope: !47)
-!65 = !DILocation(line: 131, column: 9, scope: !47)
-!66 = !DILocation(line: 134, column: 22, scope: !47)
-!67 = !DILocation(line: 135, column: 32, scope: !47)
-!68 = !DILocation(line: 136, column: 9, scope: !47)
-!69 = !DILocation(line: 139, column: 22, scope: !47)
-!70 = !DILocation(line: 140, column: 32, scope: !47)
-!71 = !DILocation(line: 141, column: 9, scope: !47)
-!72 = !DILocation(line: 143, column: 5, scope: !47)
-!73 = distinct !DISubprogram(name: "__pfm_is_initialized_in_slot", linkageName: "__pfm_is_initialized_in_slot", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!74 = !DILocation(line: 147, column: 19, scope: !73)
-!75 = !DILocation(line: 148, column: 19, scope: !73)
-!76 = !DILocation(line: 149, column: 19, scope: !73)
-!77 = !DILocation(line: 150, column: 19, scope: !73)
-!78 = !DILocation(line: 151, column: 19, scope: !73)
-!79 = !DILocation(line: 152, column: 19, scope: !73)
-!80 = !DILocation(line: 153, column: 19, scope: !73)
-!81 = !DILocation(line: 154, column: 19, scope: !73)
-!82 = !DILocation(line: 155, column: 5, scope: !73)
-!83 = distinct !DISubprogram(name: "__pfm_pool_size_in_slot", linkageName: "__pfm_pool_size_in_slot", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!84 = !DILocation(line: 160, column: 19, scope: !83)
-!85 = !DILocation(line: 161, column: 19, scope: !83)
-!86 = !DILocation(line: 162, column: 19, scope: !83)
-!87 = !DILocation(line: 163, column: 19, scope: !83)
-!88 = !DILocation(line: 164, column: 19, scope: !83)
-!89 = !DILocation(line: 165, column: 19, scope: !83)
-!90 = !DILocation(line: 166, column: 19, scope: !83)
-!91 = !DILocation(line: 167, column: 19, scope: !83)
-!92 = !DILocation(line: 168, column: 5, scope: !83)
-!93 = distinct !DISubprogram(name: "__pfm_find_idle_worker_in_slot", linkageName: "__pfm_find_idle_worker_in_slot", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!94 = !DILocation(line: 172, column: 19, scope: !93)
-!95 = !DILocation(line: 173, column: 19, scope: !93)
-!96 = !DILocation(line: 174, column: 19, scope: !93)
-!97 = !DILocation(line: 175, column: 19, scope: !93)
-!98 = !DILocation(line: 176, column: 19, scope: !93)
-!99 = !DILocation(line: 177, column: 19, scope: !93)
-!100 = !DILocation(line: 178, column: 19, scope: !93)
-!101 = !DILocation(line: 179, column: 19, scope: !93)
-!102 = !DILocation(line: 180, column: 5, scope: !93)
-!103 = distinct !DISubprogram(name: "__pfm_mark_busy_in_slot", linkageName: "__pfm_mark_busy_in_slot", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!104 = !DILocation(line: 184, column: 19, scope: !103)
-!105 = !DILocation(line: 185, column: 19, scope: !103)
-!106 = !DILocation(line: 186, column: 19, scope: !103)
-!107 = !DILocation(line: 187, column: 19, scope: !103)
-!108 = !DILocation(line: 188, column: 19, scope: !103)
-!109 = !DILocation(line: 189, column: 19, scope: !103)
-!110 = !DILocation(line: 190, column: 19, scope: !103)
-!111 = !DILocation(line: 191, column: 19, scope: !103)
-!112 = !DILocation(line: 192, column: 5, scope: !103)
-!113 = distinct !DISubprogram(name: "__pfm_mark_idle_in_slot", linkageName: "__pfm_mark_idle_in_slot", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!114 = !DILocation(line: 196, column: 19, scope: !113)
-!115 = !DILocation(line: 197, column: 19, scope: !113)
-!116 = !DILocation(line: 198, column: 19, scope: !113)
-!117 = !DILocation(line: 199, column: 19, scope: !113)
-!118 = !DILocation(line: 200, column: 19, scope: !113)
-!119 = !DILocation(line: 201, column: 19, scope: !113)
-!120 = !DILocation(line: 202, column: 19, scope: !113)
-!121 = !DILocation(line: 203, column: 19, scope: !113)
-!122 = !DILocation(line: 204, column: 5, scope: !113)
-!123 = distinct !DISubprogram(name: "__pfm_marshal_call_in_slot", linkageName: "__pfm_marshal_call_in_slot", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!124 = !DILocation(line: 209, column: 19, scope: !123)
-!125 = !DILocation(line: 210, column: 19, scope: !123)
-!126 = !DILocation(line: 211, column: 19, scope: !123)
-!127 = !DILocation(line: 212, column: 19, scope: !123)
-!128 = !DILocation(line: 213, column: 19, scope: !123)
-!129 = !DILocation(line: 214, column: 19, scope: !123)
-!130 = !DILocation(line: 215, column: 19, scope: !123)
-!131 = !DILocation(line: 216, column: 19, scope: !123)
-!132 = !DILocation(line: 217, column: 5, scope: !123)
-!133 = distinct !DISubprogram(name: "__pfm_marshal_call_inline", linkageName: "__pfm_marshal_call_inline", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !134)
-!134 = !{!135, !136, !137, !138, !139, !140, !141, !142, !143, !144, !145}
-!135 = !DILocalVariable(name: "idx", scope: !133, file: !1, line: 239, type: !7)
-!136 = !DILocalVariable(name: "handle", scope: !133, file: !1, line: 243, type: !7)
-!137 = !DILocalVariable(name: "shmem_addr", scope: !133, file: !1, line: 244, type: !7)
-!138 = !DILocalVariable(name: "shmem_size", scope: !133, file: !1, line: 248, type: !7)
-!139 = !DILocalVariable(name: "enc_rc", scope: !133, file: !1, line: 250, type: !7)
-!140 = !DILocalVariable(name: "signaled", scope: !133, file: !1, line: 255, type: !7)
-!141 = !DILocalVariable(name: "wait_rc", scope: !133, file: !1, line: 260, type: !7)
-!142 = !DILocalVariable(name: "dead_pid", scope: !133, file: !1, line: 270, type: !7)
-!143 = !DILocalVariable(name: "packed", scope: !133, file: !1, line: 271, type: !7)
-!144 = !DILocalVariable(name: "lo32", scope: !133, file: !1, line: 272, type: !7)
-!145 = !DILocalVariable(name: "reaped_neg1", scope: !133, file: !1, line: 273, type: !7)
-!146 = !DILocation(line: 230, column: 5, scope: !147)
-!147 = distinct !DISubprogram(name: "__pfm_handle_index", linkageName: "__pfm_handle_index", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !148)
-!148 = !{!149, !150}
-!149 = !DILocalVariable(name: "i", scope: !147, file: !1, line: 224, type: !7)
-!150 = !DILocalVariable(name: "n", scope: !147, file: !1, line: 225, type: !7)
-!151 = !DILocation(line: 239, column: 5, scope: !133)
-!152 = !DILocation(line: 239, scope: !133)
-!153 = !DILocation(line: 241, column: 9, scope: !133)
-!154 = !DILocation(line: 243, column: 5, scope: !133)
-!155 = !DILocation(line: 243, scope: !133)
-!156 = !DILocation(line: 244, column: 5, scope: !133)
-!157 = !DILocation(line: 244, scope: !133)
-!158 = !DILocation(line: 246, column: 9, scope: !133)
-!159 = !DILocation(line: 248, column: 5, scope: !133)
-!160 = !DILocation(line: 248, scope: !133)
-!161 = !DILocation(line: 250, column: 5, scope: !133)
-!162 = !DILocation(line: 250, scope: !133)
-!163 = !DILocation(line: 252, column: 9, scope: !133)
-!164 = !DILocation(line: 255, column: 5, scope: !133)
-!165 = !DILocation(line: 255, scope: !133)
-!166 = !DILocation(line: 257, column: 9, scope: !133)
-!167 = !DILocation(line: 260, column: 5, scope: !133)
-!168 = !DILocation(line: 260, scope: !133)
-!169 = !DILocation(line: 270, column: 9, scope: !133)
-!170 = !DILocation(line: 270, scope: !133)
-!171 = !DILocation(line: 271, column: 9, scope: !133)
-!172 = !DILocation(line: 271, scope: !133)
-!173 = !DILocation(line: 272, column: 9, scope: !133)
-!174 = !DILocation(line: 272, scope: !133)
-!175 = !DILocation(line: 273, column: 9, scope: !133)
-!176 = !DILocation(line: 273, scope: !133)
-!177 = !DILocation(line: 280, column: 9, scope: !133)
-!178 = !DILocation(line: 283, column: 5, scope: !133)
-!179 = distinct !DISubprogram(name: "__pfm_marshal_err", linkageName: "__pfm_marshal_err", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!180 = !DILocation(line: 350, column: 5, scope: !181)
-!181 = distinct !DISubprogram(name: "__pfm_decode_result_inline", linkageName: "__pfm_decode_result_inline", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !182)
-!182 = !{!183, !184, !185, !186, !187, !188, !189, !190, !191, !192, !193, !194, !195, !196, !197, !198, !199, !200, !201, !202}
-!183 = !DILocalVariable(name: "REPLY_MAGIC", scope: !181, file: !1, line: 295, type: !7)
-!184 = !DILocalVariable(name: "RESULTS_OFF", scope: !181, file: !1, line: 296, type: !7)
-!185 = !DILocalVariable(name: "T_U64", scope: !181, file: !1, line: 297, type: !7)
-!186 = !DILocalVariable(name: "T_I64", scope: !181, file: !1, line: 298, type: !7)
-!187 = !DILocalVariable(name: "T_BYTES", scope: !181, file: !1, line: 299, type: !7)
-!188 = !DILocalVariable(name: "T_VOID", scope: !181, file: !1, line: 300, type: !7)
-!189 = !DILocalVariable(name: "E_SHMEM_TOO_SMALL", scope: !181, file: !1, line: 301, type: !7)
-!190 = !DILocalVariable(name: "E_BAD_RESULT_TAG", scope: !181, file: !1, line: 302, type: !7)
-!191 = !DILocalVariable(name: "E_WORKER_ERR", scope: !181, file: !1, line: 303, type: !7)
-!192 = !DILocalVariable(name: "E_MAGIC_MISMATCH", scope: !181, file: !1, line: 304, type: !7)
-!193 = !DILocalVariable(name: "E_NULL_SHMEM", scope: !181, file: !1, line: 305, type: !7)
-!194 = !DILocalVariable(name: "status", scope: !181, file: !1, line: 312, type: !7)
-!195 = !DILocalVariable(name: "reply_magic", scope: !181, file: !1, line: 315, type: !7)
-!196 = !DILocalVariable(name: "result_count", scope: !181, file: !1, line: 320, type: !7)
-!197 = !DILocalVariable(name: "off", scope: !181, file: !1, line: 326, type: !7)
-!198 = !DILocalVariable(name: "tag", scope: !181, file: !1, line: 328, type: !7)
-!199 = !DILocalVariable(name: "value", scope: !181, file: !1, line: 340, type: !7)
-!200 = !DILocalVariable(name: "data", scope: !181, file: !1, line: 343, type: !7)
-!201 = !DILocalVariable(name: "remaining", scope: !181, file: !1, line: 345, type: !7)
-!202 = !DILocalVariable(name: "pad_i", scope: !181, file: !1, line: 346, type: !7)
-!203 = !DILocation(line: 354, column: 5, scope: !179)
-!204 = !DILocation(line: 224, column: 5, scope: !147)
-!205 = !DILocation(line: 224, scope: !147)
-!206 = !DILocation(line: 225, column: 5, scope: !147)
-!207 = !DILocation(line: 225, scope: !147)
-!208 = !DILocation(line: 226, column: 5, scope: !147)
-!209 = !DILocation(line: 227, column: 45, scope: !147)
-!210 = !DILocation(line: 228, column: 11, scope: !147)
-!211 = !DILocation(line: 295, column: 5, scope: !181)
-!212 = !DILocation(line: 295, scope: !181)
-!213 = !DILocation(line: 296, column: 5, scope: !181)
-!214 = !DILocation(line: 296, scope: !181)
-!215 = !DILocation(line: 297, column: 5, scope: !181)
-!216 = !DILocation(line: 297, scope: !181)
-!217 = !DILocation(line: 298, column: 5, scope: !181)
-!218 = !DILocation(line: 298, scope: !181)
-!219 = !DILocation(line: 299, column: 5, scope: !181)
-!220 = !DILocation(line: 299, scope: !181)
-!221 = !DILocation(line: 300, column: 5, scope: !181)
-!222 = !DILocation(line: 300, scope: !181)
-!223 = !DILocation(line: 301, column: 5, scope: !181)
-!224 = !DILocation(line: 301, scope: !181)
-!225 = !DILocation(line: 302, column: 5, scope: !181)
-!226 = !DILocation(line: 302, scope: !181)
-!227 = !DILocation(line: 303, column: 5, scope: !181)
-!228 = !DILocation(line: 303, scope: !181)
-!229 = !DILocation(line: 304, column: 5, scope: !181)
-!230 = !DILocation(line: 304, scope: !181)
-!231 = !DILocation(line: 305, column: 5, scope: !181)
-!232 = !DILocation(line: 305, scope: !181)
-!233 = !DILocation(line: 307, column: 26, scope: !181)
-!234 = !DILocation(line: 309, column: 9, scope: !181)
-!235 = !DILocation(line: 312, column: 5, scope: !181)
-!236 = !DILocation(line: 312, scope: !181)
-!237 = !DILocation(line: 313, column: 22, scope: !181)
-!238 = !DILocation(line: 315, column: 5, scope: !181)
-!239 = !DILocation(line: 315, scope: !181)
-!240 = !DILocation(line: 317, column: 9, scope: !181)
-!241 = !DILocation(line: 320, column: 5, scope: !181)
-!242 = !DILocation(line: 320, scope: !181)
-!243 = !DILocation(line: 322, column: 9, scope: !181)
-!244 = !DILocation(line: 326, column: 5, scope: !181)
-!245 = !DILocation(line: 326, scope: !181)
-!246 = !DILocation(line: 327, column: 31, scope: !181)
-!247 = !DILocation(line: 328, column: 5, scope: !181)
-!248 = !DILocation(line: 328, scope: !181)
-!249 = !DILocation(line: 329, column: 9, scope: !181)
-!250 = !DILocation(line: 332, column: 9, scope: !181)
-!251 = !DILocation(line: 336, column: 9, scope: !181)
-!252 = !DILocation(line: 339, column: 31, scope: !181)
-!253 = !DILocation(line: 340, column: 5, scope: !181)
-!254 = !DILocation(line: 340, scope: !181)
-!255 = !DILocation(line: 341, column: 9, scope: !181)
-!256 = !DILocation(line: 343, column: 5, scope: !181)
-!257 = !DILocation(line: 343, scope: !181)
-!258 = !DILocation(line: 345, column: 9, scope: !181)
-!259 = !DILocation(line: 345, scope: !181)
-!260 = !DILocation(line: 346, column: 9, scope: !181)
-!261 = !DILocation(line: 346, scope: !181)
-!262 = !DILocation(line: 348, column: 14, scope: !181)
-!263 = !DILocation(line: 347, column: 24, scope: !181)
-!264 = distinct !DISubprogram(name: "__pfm_u64_max", linkageName: "__pfm_u64_max", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!265 = !DILocation(line: 359, column: 5, scope: !264)
-!266 = distinct !DISubprogram(name: "__pfm_marshal_arg", linkageName: "__pfm_marshal_arg", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!267 = !DILocation(line: 366, column: 5, scope: !266)
-!268 = distinct !DISubprogram(name: "__pfm_worker_config", linkageName: "__pfm_worker_config", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !269)
-!269 = !{!270}
-!270 = !DILocalVariable(name: "restart", scope: !268, file: !1, line: 377, type: !7)
-!271 = !DILocation(line: 377, column: 5, scope: !268)
-!272 = !DILocation(line: 377, scope: !268)
-!273 = !DILocation(line: 378, column: 40, scope: !268)
-!274 = !DILocation(line: 379, column: 5, scope: !268)
-!275 = distinct !DISubprogram(name: "__pfm_get_or_init", linkageName: "__pfm_get_or_init", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !276)
-!276 = !{!277, !278, !279, !280, !281}
-!277 = !DILocalVariable(name: "found", scope: !275, file: !1, line: 397, type: !7)
-!278 = !DILocalVariable(name: "free_idx", scope: !275, file: !1, line: 401, type: !7)
-!279 = !DILocalVariable(name: "si", scope: !275, file: !1, line: 402, type: !7)
-!280 = !DILocalVariable(name: "cfg", scope: !275, file: !1, line: 417, type: !7)
-!281 = !DILocalVariable(name: "ok", scope: !275, file: !1, line: 421, type: !7)
-!282 = !DILocation(line: 397, column: 5, scope: !275)
-!283 = !DILocation(line: 397, scope: !275)
-!284 = !DILocation(line: 398, column: 34, scope: !275)
-!285 = !DILocation(line: 401, column: 5, scope: !275)
-!286 = !DILocation(line: 401, scope: !275)
-!287 = !DILocation(line: 402, column: 5, scope: !275)
-!288 = !DILocation(line: 402, scope: !275)
-!289 = !DILocation(line: 403, column: 5, scope: !275)
-!290 = !DILocation(line: 408, column: 16, scope: !275)
-!291 = !DILocation(line: 405, column: 22, scope: !275)
-!292 = !DILocation(line: 406, column: 16, scope: !275)
-!293 = !DILocation(line: 411, column: 38, scope: !275)
-!294 = !DILocation(line: 414, column: 21, scope: !275)
-!295 = !DILocation(line: 415, column: 16, scope: !275)
-!296 = !DILocation(line: 417, column: 5, scope: !275)
-!297 = !DILocation(line: 417, scope: !275)
-!298 = !DILocation(line: 419, column: 19, scope: !275)
-!299 = !DILocation(line: 421, column: 5, scope: !275)
-!300 = !DILocation(line: 421, scope: !275)
-!301 = !DILocation(line: 424, column: 25, scope: !275)
-!302 = !DILocation(line: 425, column: 20, scope: !275)
-!303 = !DILocation(line: 426, column: 9, scope: !275)
-!304 = !DILocation(line: 428, column: 5, scope: !275)
-!305 = distinct !DISubprogram(name: "process_ffi_module_dispatch_scalar", linkageName: "process_ffi_module_dispatch_scalar", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !306)
-!306 = !{!307, !308, !309, !310, !311, !312, !313, !314}
-!307 = !DILocalVariable(name: "args", scope: !305, file: !1, line: 454, type: !7)
-!308 = !DILocalVariable(name: "i", scope: !305, file: !1, line: 455, type: !7)
-!309 = !DILocalVariable(name: "off", scope: !305, file: !1, line: 457, type: !7)
-!310 = !DILocalVariable(name: "tag", scope: !305, file: !1, line: 458, type: !7)
-!311 = !DILocalVariable(name: "val", scope: !305, file: !1, line: 459, type: !7)
-!312 = !DILocalVariable(name: "slot", scope: !305, file: !1, line: 464, type: !7)
-!313 = !DILocalVariable(name: "wid", scope: !305, file: !1, line: 473, type: !7)
-!314 = !DILocalVariable(name: "r", scope: !305, file: !1, line: 483, type: !7)
-!315 = !DILocation(line: 454, column: 5, scope: !305)
-!316 = !DILocation(line: 454, scope: !305)
-!317 = !DILocation(line: 455, column: 5, scope: !305)
-!318 = !DILocation(line: 455, scope: !305)
-!319 = !DILocation(line: 456, column: 5, scope: !305)
-!320 = !DILocation(line: 457, column: 9, scope: !305)
-!321 = !DILocation(line: 457, scope: !305)
-!322 = !DILocation(line: 458, column: 9, scope: !305)
-!323 = !DILocation(line: 458, scope: !305)
-!324 = !DILocation(line: 459, column: 9, scope: !305)
-!325 = !DILocation(line: 459, scope: !305)
-!326 = !DILocation(line: 461, column: 11, scope: !305)
-!327 = !DILocation(line: 464, column: 5, scope: !305)
-!328 = !DILocation(line: 464, scope: !305)
-!329 = !DILocation(line: 467, column: 9, scope: !305)
-!330 = !DILocation(line: 471, column: 9, scope: !305)
-!331 = !DILocation(line: 473, column: 5, scope: !305)
-!332 = !DILocation(line: 473, scope: !305)
-!333 = !DILocation(line: 475, column: 9, scope: !305)
-!334 = !DILocation(line: 483, column: 5, scope: !305)
-!335 = !DILocation(line: 483, scope: !305)
-!336 = !DILocation(line: 492, column: 28, scope: !305)
-!337 = !DILocation(line: 496, column: 5, scope: !305)
-!338 = distinct !DISubprogram(name: "__pfm_pool_len", linkageName: "__pfm_pool_len", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !339)
-!339 = !{!340, !341}
-!340 = !DILocalVariable(name: "count", scope: !338, file: !1, line: 503, type: !7)
-!341 = !DILocalVariable(name: "i", scope: !338, file: !1, line: 504, type: !7)
-!342 = !DILocation(line: 503, column: 5, scope: !338)
-!343 = !DILocation(line: 503, scope: !338)
-!344 = !DILocation(line: 504, column: 5, scope: !338)
-!345 = !DILocation(line: 504, scope: !338)
-!346 = !DILocation(line: 505, column: 5, scope: !338)
-!347 = !DILocation(line: 509, column: 5, scope: !338)
-!348 = !DILocation(line: 506, column: 44, scope: !338)
-!349 = !DILocation(line: 507, column: 11, scope: !338)
-!350 = distinct !DISubprogram(name: "__pfm_pool_has_mid", linkageName: "__pfm_pool_has_mid", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !351)
-!351 = !{!352}
-!352 = !DILocalVariable(name: "idx", scope: !350, file: !1, line: 514, type: !7)
-!353 = !DILocation(line: 514, column: 5, scope: !350)
-!354 = !DILocation(line: 514, scope: !350)
-!355 = !DILocation(line: 515, column: 32, scope: !350)
-!356 = !DILocation(line: 516, column: 5, scope: !350)
+!8 = !{!9, !9, i64 0}
+!9 = !{!"vela_i64", !10, i64 0}
+!10 = !{!"omnipotent_char", !11, i64 0}
+!11 = !{!"Vela TBAA"}
+!12 = !DILocation(line: 56, column: 33, scope: !2)
+!13 = !DILocation(line: 57, column: 18, scope: !2)
+!14 = !DILocation(line: 58, column: 18, scope: !2)
+!15 = !DILocation(line: 59, column: 18, scope: !2)
+!16 = !DILocation(line: 60, column: 18, scope: !2)
+!17 = !DILocation(line: 61, column: 18, scope: !2)
+!18 = !DILocation(line: 62, column: 18, scope: !2)
+!19 = !DILocation(line: 63, column: 18, scope: !2)
+!20 = !DILocation(line: 64, column: 18, scope: !2)
+!21 = !DILocation(line: 65, column: 21, scope: !2)
+!22 = !DILocation(line: 66, column: 16, scope: !2)
+!23 = !DILocation(line: 67, column: 5, scope: !2)
+!24 = !DILocation(line: 67, scope: !2)
+!25 = !DILocation(line: 68, column: 5, scope: !2)
+!26 = !DILocation(line: 71, column: 11, scope: !2)
+!27 = !DILocation(line: 73, column: 23, scope: !2)
+!28 = distinct !DISubprogram(name: "__pfm_list_set_u64", linkageName: "__pfm_list_set_u64", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !29)
+!29 = !{!30, !31, !32}
+!30 = !DILocalVariable(name: "out", scope: !28, file: !1, line: 79, type: !7)
+!31 = !DILocalVariable(name: "i", scope: !28, file: !1, line: 80, type: !7)
+!32 = !DILocalVariable(name: "n", scope: !28, file: !1, line: 81, type: !7)
+!33 = !DILocation(line: 79, column: 5, scope: !28)
+!34 = !DILocation(line: 79, scope: !28)
+!35 = !DILocation(line: 80, column: 5, scope: !28)
+!36 = !DILocation(line: 80, scope: !28)
+!37 = !DILocation(line: 81, column: 5, scope: !28)
+!38 = !DILocation(line: 81, scope: !28)
+!39 = !DILocation(line: 82, column: 5, scope: !28)
+!40 = !DILocation(line: 86, column: 5, scope: !28)
+!41 = !DILocation(line: 84, column: 11, scope: !28)
+!42 = distinct !DISubprogram(name: "__pfm_find_slot", linkageName: "__pfm_find_slot", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !43)
+!43 = !{!44}
+!44 = !DILocalVariable(name: "i", scope: !42, file: !1, line: 91, type: !7)
+!45 = !DILocation(line: 91, column: 5, scope: !42)
+!46 = !DILocation(line: 91, scope: !42)
+!47 = !DILocation(line: 92, column: 5, scope: !42)
+!48 = !DILocation(line: 98, column: 5, scope: !42)
+!49 = !DILocation(line: 94, column: 39, scope: !42)
+!50 = !DILocation(line: 96, column: 11, scope: !42)
+!51 = distinct !DISubprogram(name: "__pfm_init_slot", linkageName: "__pfm_init_slot", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!52 = !DILocation(line: 104, column: 22, scope: !51)
+!53 = !DILocation(line: 105, column: 32, scope: !51)
+!54 = !DILocation(line: 106, column: 9, scope: !51)
+!55 = !{!56, !56, i64 0}
+!56 = !{!"vela_ptr", !10, i64 0}
+!57 = !DILocation(line: 109, column: 22, scope: !51)
+!58 = !DILocation(line: 110, column: 32, scope: !51)
+!59 = !DILocation(line: 111, column: 9, scope: !51)
+!60 = !DILocation(line: 114, column: 22, scope: !51)
+!61 = !DILocation(line: 115, column: 32, scope: !51)
+!62 = !DILocation(line: 116, column: 9, scope: !51)
+!63 = !DILocation(line: 119, column: 22, scope: !51)
+!64 = !DILocation(line: 120, column: 32, scope: !51)
+!65 = !DILocation(line: 121, column: 9, scope: !51)
+!66 = !DILocation(line: 124, column: 22, scope: !51)
+!67 = !DILocation(line: 125, column: 32, scope: !51)
+!68 = !DILocation(line: 126, column: 9, scope: !51)
+!69 = !DILocation(line: 129, column: 22, scope: !51)
+!70 = !DILocation(line: 130, column: 32, scope: !51)
+!71 = !DILocation(line: 131, column: 9, scope: !51)
+!72 = !DILocation(line: 134, column: 22, scope: !51)
+!73 = !DILocation(line: 135, column: 32, scope: !51)
+!74 = !DILocation(line: 136, column: 9, scope: !51)
+!75 = !DILocation(line: 139, column: 22, scope: !51)
+!76 = !DILocation(line: 140, column: 32, scope: !51)
+!77 = !DILocation(line: 141, column: 9, scope: !51)
+!78 = !DILocation(line: 143, column: 5, scope: !51)
+!79 = distinct !DISubprogram(name: "__pfm_is_initialized_in_slot", linkageName: "__pfm_is_initialized_in_slot", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!80 = !DILocation(line: 147, column: 19, scope: !79)
+!81 = !DILocation(line: 148, column: 19, scope: !79)
+!82 = !DILocation(line: 149, column: 19, scope: !79)
+!83 = !DILocation(line: 150, column: 19, scope: !79)
+!84 = !DILocation(line: 151, column: 19, scope: !79)
+!85 = !DILocation(line: 152, column: 19, scope: !79)
+!86 = !DILocation(line: 153, column: 19, scope: !79)
+!87 = !DILocation(line: 154, column: 19, scope: !79)
+!88 = !DILocation(line: 155, column: 5, scope: !79)
+!89 = distinct !DISubprogram(name: "__pfm_pool_size_in_slot", linkageName: "__pfm_pool_size_in_slot", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!90 = !DILocation(line: 160, column: 19, scope: !89)
+!91 = !DILocation(line: 161, column: 19, scope: !89)
+!92 = !DILocation(line: 162, column: 19, scope: !89)
+!93 = !DILocation(line: 163, column: 19, scope: !89)
+!94 = !DILocation(line: 164, column: 19, scope: !89)
+!95 = !DILocation(line: 165, column: 19, scope: !89)
+!96 = !DILocation(line: 166, column: 19, scope: !89)
+!97 = !DILocation(line: 167, column: 19, scope: !89)
+!98 = !DILocation(line: 168, column: 5, scope: !89)
+!99 = distinct !DISubprogram(name: "__pfm_find_idle_worker_in_slot", linkageName: "__pfm_find_idle_worker_in_slot", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!100 = !DILocation(line: 172, column: 19, scope: !99)
+!101 = !DILocation(line: 173, column: 19, scope: !99)
+!102 = !DILocation(line: 174, column: 19, scope: !99)
+!103 = !DILocation(line: 175, column: 19, scope: !99)
+!104 = !DILocation(line: 176, column: 19, scope: !99)
+!105 = !DILocation(line: 177, column: 19, scope: !99)
+!106 = !DILocation(line: 178, column: 19, scope: !99)
+!107 = !DILocation(line: 179, column: 19, scope: !99)
+!108 = !DILocation(line: 180, column: 5, scope: !99)
+!109 = distinct !DISubprogram(name: "__pfm_mark_busy_in_slot", linkageName: "__pfm_mark_busy_in_slot", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!110 = !DILocation(line: 184, column: 19, scope: !109)
+!111 = !DILocation(line: 185, column: 19, scope: !109)
+!112 = !DILocation(line: 186, column: 19, scope: !109)
+!113 = !DILocation(line: 187, column: 19, scope: !109)
+!114 = !DILocation(line: 188, column: 19, scope: !109)
+!115 = !DILocation(line: 189, column: 19, scope: !109)
+!116 = !DILocation(line: 190, column: 19, scope: !109)
+!117 = !DILocation(line: 191, column: 19, scope: !109)
+!118 = !DILocation(line: 192, column: 5, scope: !109)
+!119 = distinct !DISubprogram(name: "__pfm_mark_idle_in_slot", linkageName: "__pfm_mark_idle_in_slot", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!120 = !DILocation(line: 196, column: 19, scope: !119)
+!121 = !DILocation(line: 197, column: 19, scope: !119)
+!122 = !DILocation(line: 198, column: 19, scope: !119)
+!123 = !DILocation(line: 199, column: 19, scope: !119)
+!124 = !DILocation(line: 200, column: 19, scope: !119)
+!125 = !DILocation(line: 201, column: 19, scope: !119)
+!126 = !DILocation(line: 202, column: 19, scope: !119)
+!127 = !DILocation(line: 203, column: 19, scope: !119)
+!128 = !DILocation(line: 204, column: 5, scope: !119)
+!129 = distinct !DISubprogram(name: "__pfm_marshal_call_in_slot", linkageName: "__pfm_marshal_call_in_slot", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!130 = !DILocation(line: 209, column: 19, scope: !129)
+!131 = !DILocation(line: 210, column: 19, scope: !129)
+!132 = !DILocation(line: 211, column: 19, scope: !129)
+!133 = !DILocation(line: 212, column: 19, scope: !129)
+!134 = !DILocation(line: 213, column: 19, scope: !129)
+!135 = !DILocation(line: 214, column: 19, scope: !129)
+!136 = !DILocation(line: 215, column: 19, scope: !129)
+!137 = !DILocation(line: 216, column: 19, scope: !129)
+!138 = !DILocation(line: 217, column: 5, scope: !129)
+!139 = distinct !DISubprogram(name: "__pfm_marshal_call_inline", linkageName: "__pfm_marshal_call_inline", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !140)
+!140 = !{!141, !142, !143, !144, !145, !146, !147, !148, !149, !150, !151}
+!141 = !DILocalVariable(name: "idx", scope: !139, file: !1, line: 239, type: !7)
+!142 = !DILocalVariable(name: "handle", scope: !139, file: !1, line: 243, type: !7)
+!143 = !DILocalVariable(name: "shmem_addr", scope: !139, file: !1, line: 244, type: !7)
+!144 = !DILocalVariable(name: "shmem_size", scope: !139, file: !1, line: 248, type: !7)
+!145 = !DILocalVariable(name: "enc_rc", scope: !139, file: !1, line: 250, type: !7)
+!146 = !DILocalVariable(name: "signaled", scope: !139, file: !1, line: 255, type: !7)
+!147 = !DILocalVariable(name: "wait_rc", scope: !139, file: !1, line: 260, type: !7)
+!148 = !DILocalVariable(name: "dead_pid", scope: !139, file: !1, line: 270, type: !7)
+!149 = !DILocalVariable(name: "packed", scope: !139, file: !1, line: 271, type: !7)
+!150 = !DILocalVariable(name: "lo32", scope: !139, file: !1, line: 272, type: !7)
+!151 = !DILocalVariable(name: "reaped_neg1", scope: !139, file: !1, line: 273, type: !7)
+!152 = !DILocation(line: 230, column: 5, scope: !153)
+!153 = distinct !DISubprogram(name: "__pfm_handle_index", linkageName: "__pfm_handle_index", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !154)
+!154 = !{!155, !156}
+!155 = !DILocalVariable(name: "i", scope: !153, file: !1, line: 224, type: !7)
+!156 = !DILocalVariable(name: "n", scope: !153, file: !1, line: 225, type: !7)
+!157 = !DILocation(line: 239, column: 5, scope: !139)
+!158 = !DILocation(line: 239, scope: !139)
+!159 = !DILocation(line: 241, column: 9, scope: !139)
+!160 = !DILocation(line: 243, column: 5, scope: !139)
+!161 = !DILocation(line: 243, scope: !139)
+!162 = !DILocation(line: 244, column: 5, scope: !139)
+!163 = !DILocation(line: 244, scope: !139)
+!164 = !DILocation(line: 246, column: 9, scope: !139)
+!165 = !DILocation(line: 248, column: 5, scope: !139)
+!166 = !DILocation(line: 248, scope: !139)
+!167 = !DILocation(line: 250, column: 5, scope: !139)
+!168 = !DILocation(line: 250, scope: !139)
+!169 = !DILocation(line: 252, column: 9, scope: !139)
+!170 = !DILocation(line: 255, column: 5, scope: !139)
+!171 = !DILocation(line: 255, scope: !139)
+!172 = !DILocation(line: 257, column: 9, scope: !139)
+!173 = !DILocation(line: 260, column: 5, scope: !139)
+!174 = !DILocation(line: 260, scope: !139)
+!175 = !DILocation(line: 270, column: 9, scope: !139)
+!176 = !DILocation(line: 270, scope: !139)
+!177 = !DILocation(line: 271, column: 9, scope: !139)
+!178 = !DILocation(line: 271, scope: !139)
+!179 = !DILocation(line: 272, column: 9, scope: !139)
+!180 = !DILocation(line: 272, scope: !139)
+!181 = !DILocation(line: 273, column: 9, scope: !139)
+!182 = !DILocation(line: 273, scope: !139)
+!183 = !DILocation(line: 280, column: 9, scope: !139)
+!184 = !DILocation(line: 283, column: 5, scope: !139)
+!185 = distinct !DISubprogram(name: "__pfm_marshal_err", linkageName: "__pfm_marshal_err", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!186 = !DILocation(line: 350, column: 5, scope: !187)
+!187 = distinct !DISubprogram(name: "__pfm_decode_result_inline", linkageName: "__pfm_decode_result_inline", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !188)
+!188 = !{!189, !190, !191, !192, !193, !194, !195, !196, !197, !198, !199, !200, !201, !202, !203, !204, !205, !206, !207, !208}
+!189 = !DILocalVariable(name: "REPLY_MAGIC", scope: !187, file: !1, line: 295, type: !7)
+!190 = !DILocalVariable(name: "RESULTS_OFF", scope: !187, file: !1, line: 296, type: !7)
+!191 = !DILocalVariable(name: "T_U64", scope: !187, file: !1, line: 297, type: !7)
+!192 = !DILocalVariable(name: "T_I64", scope: !187, file: !1, line: 298, type: !7)
+!193 = !DILocalVariable(name: "T_BYTES", scope: !187, file: !1, line: 299, type: !7)
+!194 = !DILocalVariable(name: "T_VOID", scope: !187, file: !1, line: 300, type: !7)
+!195 = !DILocalVariable(name: "E_SHMEM_TOO_SMALL", scope: !187, file: !1, line: 301, type: !7)
+!196 = !DILocalVariable(name: "E_BAD_RESULT_TAG", scope: !187, file: !1, line: 302, type: !7)
+!197 = !DILocalVariable(name: "E_WORKER_ERR", scope: !187, file: !1, line: 303, type: !7)
+!198 = !DILocalVariable(name: "E_MAGIC_MISMATCH", scope: !187, file: !1, line: 304, type: !7)
+!199 = !DILocalVariable(name: "E_NULL_SHMEM", scope: !187, file: !1, line: 305, type: !7)
+!200 = !DILocalVariable(name: "status", scope: !187, file: !1, line: 312, type: !7)
+!201 = !DILocalVariable(name: "reply_magic", scope: !187, file: !1, line: 315, type: !7)
+!202 = !DILocalVariable(name: "result_count", scope: !187, file: !1, line: 320, type: !7)
+!203 = !DILocalVariable(name: "off", scope: !187, file: !1, line: 326, type: !7)
+!204 = !DILocalVariable(name: "tag", scope: !187, file: !1, line: 328, type: !7)
+!205 = !DILocalVariable(name: "value", scope: !187, file: !1, line: 340, type: !7)
+!206 = !DILocalVariable(name: "data", scope: !187, file: !1, line: 343, type: !7)
+!207 = !DILocalVariable(name: "remaining", scope: !187, file: !1, line: 345, type: !7)
+!208 = !DILocalVariable(name: "pad_i", scope: !187, file: !1, line: 346, type: !7)
+!209 = !DILocation(line: 354, column: 5, scope: !185)
+!210 = !DILocation(line: 224, column: 5, scope: !153)
+!211 = !DILocation(line: 224, scope: !153)
+!212 = !DILocation(line: 225, column: 5, scope: !153)
+!213 = !DILocation(line: 225, scope: !153)
+!214 = !DILocation(line: 226, column: 5, scope: !153)
+!215 = !DILocation(line: 227, column: 45, scope: !153)
+!216 = !DILocation(line: 228, column: 11, scope: !153)
+!217 = !DILocation(line: 295, column: 5, scope: !187)
+!218 = !DILocation(line: 295, scope: !187)
+!219 = !DILocation(line: 296, column: 5, scope: !187)
+!220 = !DILocation(line: 296, scope: !187)
+!221 = !DILocation(line: 297, column: 5, scope: !187)
+!222 = !DILocation(line: 297, scope: !187)
+!223 = !DILocation(line: 298, column: 5, scope: !187)
+!224 = !DILocation(line: 298, scope: !187)
+!225 = !DILocation(line: 299, column: 5, scope: !187)
+!226 = !DILocation(line: 299, scope: !187)
+!227 = !DILocation(line: 300, column: 5, scope: !187)
+!228 = !DILocation(line: 300, scope: !187)
+!229 = !DILocation(line: 301, column: 5, scope: !187)
+!230 = !DILocation(line: 301, scope: !187)
+!231 = !DILocation(line: 302, column: 5, scope: !187)
+!232 = !DILocation(line: 302, scope: !187)
+!233 = !DILocation(line: 303, column: 5, scope: !187)
+!234 = !DILocation(line: 303, scope: !187)
+!235 = !DILocation(line: 304, column: 5, scope: !187)
+!236 = !DILocation(line: 304, scope: !187)
+!237 = !DILocation(line: 305, column: 5, scope: !187)
+!238 = !DILocation(line: 305, scope: !187)
+!239 = !DILocation(line: 307, column: 26, scope: !187)
+!240 = !DILocation(line: 309, column: 9, scope: !187)
+!241 = !DILocation(line: 312, column: 5, scope: !187)
+!242 = !DILocation(line: 312, scope: !187)
+!243 = !DILocation(line: 313, column: 22, scope: !187)
+!244 = !DILocation(line: 315, column: 5, scope: !187)
+!245 = !DILocation(line: 315, scope: !187)
+!246 = !DILocation(line: 317, column: 9, scope: !187)
+!247 = !DILocation(line: 320, column: 5, scope: !187)
+!248 = !DILocation(line: 320, scope: !187)
+!249 = !DILocation(line: 322, column: 9, scope: !187)
+!250 = !DILocation(line: 326, column: 5, scope: !187)
+!251 = !DILocation(line: 326, scope: !187)
+!252 = !DILocation(line: 327, column: 31, scope: !187)
+!253 = !DILocation(line: 328, column: 5, scope: !187)
+!254 = !DILocation(line: 328, scope: !187)
+!255 = !DILocation(line: 329, column: 9, scope: !187)
+!256 = !DILocation(line: 332, column: 9, scope: !187)
+!257 = !DILocation(line: 336, column: 9, scope: !187)
+!258 = !DILocation(line: 339, column: 31, scope: !187)
+!259 = !DILocation(line: 340, column: 5, scope: !187)
+!260 = !DILocation(line: 340, scope: !187)
+!261 = !DILocation(line: 341, column: 9, scope: !187)
+!262 = !DILocation(line: 343, column: 5, scope: !187)
+!263 = !DILocation(line: 343, scope: !187)
+!264 = !DILocation(line: 345, column: 9, scope: !187)
+!265 = !DILocation(line: 345, scope: !187)
+!266 = !DILocation(line: 346, column: 9, scope: !187)
+!267 = !DILocation(line: 346, scope: !187)
+!268 = !DILocation(line: 348, column: 14, scope: !187)
+!269 = !DILocation(line: 347, column: 24, scope: !187)
+!270 = distinct !DISubprogram(name: "__pfm_u64_max", linkageName: "__pfm_u64_max", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!271 = !DILocation(line: 359, column: 5, scope: !270)
+!272 = distinct !DISubprogram(name: "__pfm_marshal_arg", linkageName: "__pfm_marshal_arg", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!273 = !DILocation(line: 366, column: 5, scope: !272)
+!274 = distinct !DISubprogram(name: "__pfm_worker_config", linkageName: "__pfm_worker_config", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !275)
+!275 = !{!276}
+!276 = !DILocalVariable(name: "restart", scope: !274, file: !1, line: 377, type: !7)
+!277 = !DILocation(line: 377, column: 5, scope: !274)
+!278 = !DILocation(line: 377, scope: !274)
+!279 = !DILocation(line: 378, column: 40, scope: !274)
+!280 = !DILocation(line: 379, column: 5, scope: !274)
+!281 = distinct !DISubprogram(name: "__pfm_get_or_init", linkageName: "__pfm_get_or_init", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !282)
+!282 = !{!283, !284, !285, !286, !287}
+!283 = !DILocalVariable(name: "found", scope: !281, file: !1, line: 397, type: !7)
+!284 = !DILocalVariable(name: "free_idx", scope: !281, file: !1, line: 401, type: !7)
+!285 = !DILocalVariable(name: "si", scope: !281, file: !1, line: 402, type: !7)
+!286 = !DILocalVariable(name: "cfg", scope: !281, file: !1, line: 417, type: !7)
+!287 = !DILocalVariable(name: "ok", scope: !281, file: !1, line: 421, type: !7)
+!288 = !DILocation(line: 397, column: 5, scope: !281)
+!289 = !DILocation(line: 397, scope: !281)
+!290 = !DILocation(line: 398, column: 34, scope: !281)
+!291 = !DILocation(line: 401, column: 5, scope: !281)
+!292 = !DILocation(line: 401, scope: !281)
+!293 = !DILocation(line: 402, column: 5, scope: !281)
+!294 = !DILocation(line: 402, scope: !281)
+!295 = !DILocation(line: 403, column: 5, scope: !281)
+!296 = !DILocation(line: 408, column: 16, scope: !281)
+!297 = !DILocation(line: 405, column: 22, scope: !281)
+!298 = !DILocation(line: 406, column: 16, scope: !281)
+!299 = !DILocation(line: 411, column: 38, scope: !281)
+!300 = !DILocation(line: 414, column: 21, scope: !281)
+!301 = !DILocation(line: 415, column: 16, scope: !281)
+!302 = !DILocation(line: 417, column: 5, scope: !281)
+!303 = !DILocation(line: 417, scope: !281)
+!304 = !DILocation(line: 419, column: 19, scope: !281)
+!305 = !DILocation(line: 421, column: 5, scope: !281)
+!306 = !DILocation(line: 421, scope: !281)
+!307 = !DILocation(line: 424, column: 25, scope: !281)
+!308 = !DILocation(line: 425, column: 20, scope: !281)
+!309 = !DILocation(line: 426, column: 9, scope: !281)
+!310 = !DILocation(line: 428, column: 5, scope: !281)
+!311 = distinct !DISubprogram(name: "process_ffi_module_dispatch_scalar", linkageName: "process_ffi_module_dispatch_scalar", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !312)
+!312 = !{!313, !314, !315, !316, !317, !318, !319, !320}
+!313 = !DILocalVariable(name: "args", scope: !311, file: !1, line: 454, type: !7)
+!314 = !DILocalVariable(name: "i", scope: !311, file: !1, line: 455, type: !7)
+!315 = !DILocalVariable(name: "off", scope: !311, file: !1, line: 457, type: !7)
+!316 = !DILocalVariable(name: "tag", scope: !311, file: !1, line: 458, type: !7)
+!317 = !DILocalVariable(name: "val", scope: !311, file: !1, line: 459, type: !7)
+!318 = !DILocalVariable(name: "slot", scope: !311, file: !1, line: 464, type: !7)
+!319 = !DILocalVariable(name: "wid", scope: !311, file: !1, line: 473, type: !7)
+!320 = !DILocalVariable(name: "r", scope: !311, file: !1, line: 483, type: !7)
+!321 = !DILocation(line: 454, column: 5, scope: !311)
+!322 = !DILocation(line: 454, scope: !311)
+!323 = !DILocation(line: 455, column: 5, scope: !311)
+!324 = !DILocation(line: 455, scope: !311)
+!325 = !DILocation(line: 456, column: 5, scope: !311)
+!326 = !DILocation(line: 457, column: 9, scope: !311)
+!327 = !DILocation(line: 457, scope: !311)
+!328 = !DILocation(line: 458, column: 9, scope: !311)
+!329 = !DILocation(line: 458, scope: !311)
+!330 = !DILocation(line: 459, column: 9, scope: !311)
+!331 = !DILocation(line: 459, scope: !311)
+!332 = !DILocation(line: 461, column: 11, scope: !311)
+!333 = !DILocation(line: 464, column: 5, scope: !311)
+!334 = !DILocation(line: 464, scope: !311)
+!335 = !DILocation(line: 467, column: 9, scope: !311)
+!336 = !DILocation(line: 471, column: 9, scope: !311)
+!337 = !DILocation(line: 473, column: 5, scope: !311)
+!338 = !DILocation(line: 473, scope: !311)
+!339 = !DILocation(line: 475, column: 9, scope: !311)
+!340 = !DILocation(line: 483, column: 5, scope: !311)
+!341 = !DILocation(line: 483, scope: !311)
+!342 = !DILocation(line: 492, column: 28, scope: !311)
+!343 = !DILocation(line: 496, column: 5, scope: !311)
+!344 = distinct !DISubprogram(name: "__pfm_pool_len", linkageName: "__pfm_pool_len", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !345)
+!345 = !{!346, !347}
+!346 = !DILocalVariable(name: "count", scope: !344, file: !1, line: 503, type: !7)
+!347 = !DILocalVariable(name: "i", scope: !344, file: !1, line: 504, type: !7)
+!348 = !DILocation(line: 503, column: 5, scope: !344)
+!349 = !DILocation(line: 503, scope: !344)
+!350 = !DILocation(line: 504, column: 5, scope: !344)
+!351 = !DILocation(line: 504, scope: !344)
+!352 = !DILocation(line: 505, column: 5, scope: !344)
+!353 = !DILocation(line: 509, column: 5, scope: !344)
+!354 = !DILocation(line: 506, column: 44, scope: !344)
+!355 = !DILocation(line: 507, column: 11, scope: !344)
+!356 = distinct !DISubprogram(name: "__pfm_pool_has_mid", linkageName: "__pfm_pool_has_mid", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !357)
+!357 = !{!358}
+!358 = !DILocalVariable(name: "idx", scope: !356, file: !1, line: 514, type: !7)
+!359 = !DILocation(line: 514, column: 5, scope: !356)
+!360 = !DILocation(line: 514, scope: !356)
+!361 = !DILocation(line: 515, column: 32, scope: !356)
+!362 = !DILocation(line: 516, column: 5, scope: !356)

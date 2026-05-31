@@ -44,193 +44,219 @@ entry:
   ret i64 2
 }
 
-define i64 @TlsSlot.__field_get_id(ptr %0) {
+define i64 @TlsSlot.__field_get_id(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0
   %id = load i64, ptr %f.ptr, align 8
   ret i64 %id
 }
 
-define i64 @TlsSlot.__field_set_id(ptr %0, i64 %1) {
+define i64 @TlsSlot.__field_set_id(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 0
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0
   store i64 %1, ptr %f.ptr, align 8
   ret i64 0
 }
 
-define i64 @TlsSlot.__field_get_state(ptr %0) {
+define i64 @TlsSlot.__field_get_state(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1
   %state = load i64, ptr %f.ptr, align 8
   ret i64 %state
 }
 
-define i64 @TlsSlot.__field_set_state(ptr %0, i64 %1) {
+define i64 @TlsSlot.__field_set_state(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 1
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1
   store i64 %1, ptr %f.ptr, align 8
   ret i64 0
 }
 
-define i64 @TlsSlot.__field_get_value(ptr %0) {
+define i64 @TlsSlot.__field_get_value(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2
   %value = load i64, ptr %f.ptr, align 8
   ret i64 %value
 }
 
-define i64 @TlsSlot.__field_set_value(ptr %0, i64 %1) {
+define i64 @TlsSlot.__field_set_value(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 2
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2
   store i64 %1, ptr %f.ptr, align 8
   ret i64 0
 }
 
-define i64 @TlsSlot.__field_get_thread_id(ptr %0) {
+define i64 @TlsSlot.__field_get_thread_id(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3
   %thread_id = load i64, ptr %f.ptr, align 8
   ret i64 %thread_id
 }
 
-define i64 @TlsSlot.__field_set_thread_id(ptr %0, i64 %1) {
+define i64 @TlsSlot.__field_set_thread_id(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 3
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3
   store i64 %1, ptr %f.ptr, align 8
   ret i64 0
 }
 
-define i64 @TlsSlot.__field_get_name(ptr %0) {
+define i64 @TlsSlot.__field_get_name(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 4
   %name = load i64, ptr %f.ptr, align 8
   ret i64 %name
 }
 
-define i64 @TlsSlot.__field_set_name(ptr %0, i64 %1) {
+define i64 @TlsSlot.__field_set_name(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %0, i32 0, i32 4
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 4
   store i64 %1, ptr %f.ptr, align 8
   ret i64 0
 }
 
-define i64 @TlsRegistry.__field_get_slots(ptr %0) {
+define i64 @TlsRegistry.__field_get_slots(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 0
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0
   %slots = load i64, ptr %f.ptr, align 8
   ret i64 %slots
 }
 
-define i64 @TlsRegistry.__field_set_slots(ptr %0, i64 %1) {
+define i64 @TlsRegistry.__field_set_slots(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 0
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0
   store i64 %1, ptr %f.ptr, align 8
   ret i64 0
 }
 
-define i64 @TlsRegistry.__field_get_thread_id(ptr %0) {
+define i64 @TlsRegistry.__field_get_thread_id(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 1
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1
   %thread_id = load i64, ptr %f.ptr, align 8
   ret i64 %thread_id
 }
 
-define i64 @TlsRegistry.__field_set_thread_id(ptr %0, i64 %1) {
+define i64 @TlsRegistry.__field_set_thread_id(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 1
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1
   store i64 %1, ptr %f.ptr, align 8
   ret i64 0
 }
 
-define i64 @TlsRegistry.__field_get_next_slot_id(ptr %0) {
+define i64 @TlsRegistry.__field_get_next_slot_id(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 2
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2
   %next_slot_id = load i64, ptr %f.ptr, align 8
   ret i64 %next_slot_id
 }
 
-define i64 @TlsRegistry.__field_set_next_slot_id(ptr %0, i64 %1) {
+define i64 @TlsRegistry.__field_set_next_slot_id(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 2
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2
   store i64 %1, ptr %f.ptr, align 8
   ret i64 0
 }
 
-define i64 @TlsRegistry.__field_get_is_active(ptr %0) {
+define i64 @TlsRegistry.__field_get_is_active(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 3
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3
   %is_active = load i64, ptr %f.ptr, align 8
   ret i64 %is_active
 }
 
-define i64 @TlsRegistry.__field_set_is_active(ptr %0, i64 %1) {
+define i64 @TlsRegistry.__field_set_is_active(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 3
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3
   store i64 %1, ptr %f.ptr, align 8
   ret i64 0
 }
 
-define i64 @TlsArena.__field_get_thread_id(ptr %0) {
+define i64 @TlsArena.__field_get_thread_id(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 0
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0
   %thread_id = load i64, ptr %f.ptr, align 8
   ret i64 %thread_id
 }
 
-define i64 @TlsArena.__field_set_thread_id(ptr %0, i64 %1) {
+define i64 @TlsArena.__field_set_thread_id(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 0
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0
   store i64 %1, ptr %f.ptr, align 8
   ret i64 0
 }
 
-define i64 @TlsArena.__field_get_bytes_allocated(ptr %0) {
+define i64 @TlsArena.__field_get_bytes_allocated(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 1
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1
   %bytes_allocated = load i64, ptr %f.ptr, align 8
   ret i64 %bytes_allocated
 }
 
-define i64 @TlsArena.__field_set_bytes_allocated(ptr %0, i64 %1) {
+define i64 @TlsArena.__field_set_bytes_allocated(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 1
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1
   store i64 %1, ptr %f.ptr, align 8
   ret i64 0
 }
 
-define i64 @TlsArena.__field_get_reset_count(ptr %0) {
+define i64 @TlsArena.__field_get_reset_count(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 2
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2
   %reset_count = load i64, ptr %f.ptr, align 8
   ret i64 %reset_count
 }
 
-define i64 @TlsArena.__field_set_reset_count(ptr %0, i64 %1) {
+define i64 @TlsArena.__field_set_reset_count(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 2
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2
   store i64 %1, ptr %f.ptr, align 8
   ret i64 0
 }
 
-define i64 @TlsArena.__field_get_is_valid(ptr %0) {
+define i64 @TlsArena.__field_get_is_valid(i64 %0) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 3
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3
   %is_valid = load i64, ptr %f.ptr, align 8
   ret i64 %is_valid
 }
 
-define i64 @TlsArena.__field_set_is_valid(ptr %0, i64 %1) {
+define i64 @TlsArena.__field_set_is_valid(i64 %0, i64 %1) {
 entry:
-  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %0, i32 0, i32 3
+  %s.ptr = inttoptr i64 %0 to ptr
+  %f.ptr = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3
   store i64 %1, ptr %f.ptr, align 8
   ret i64 0
 }
 
-define ptr @tls_state_name(i64 %0) !dbg !2 {
+define i64 @tls_state_name(i64 %0) !dbg !2 {
 entry:
   %state = alloca i64, align 8
   store i64 %0, ptr %state, align 8
-  %state1 = load i64, ptr %state, align 8
+  %state1 = load i64, ptr %state, align 8, !tbaa !5
   %match.res = alloca i64, align 8
   store i64 0, ptr %match.res, align 8
   %tag = and i64 %state1, 255
@@ -238,1174 +264,1079 @@ entry:
   br i1 %match.cmp, label %match.arm, label %match.next
 
 match.end:                                        ; preds = %match.next4
-  %match.val = load i64, ptr %match.res, align 8, !dbg !5
-  %ret.ptr = inttoptr i64 %match.val to ptr, !dbg !5
-  ret ptr %ret.ptr, !dbg !5
+  %match.val = load i64, ptr %match.res, align 8, !dbg !9
+  ret i64 %match.val, !dbg !9
 
 match.arm:                                        ; preds = %entry
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64) to ptr), !dbg !6
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [14 x i8] }>, ptr @.vstr, i32 0, i32 1) to i64), !dbg !10
 
 match.next:                                       ; preds = %entry
-  %match.cmp3 = icmp eq i64 %tag, 1, !dbg !6
-  br i1 %match.cmp3, label %match.arm2, label %match.next4, !dbg !6
+  %match.cmp3 = icmp eq i64 %tag, 1, !dbg !10
+  br i1 %match.cmp3, label %match.arm2, label %match.next4, !dbg !10
 
 match.arm2:                                       ; preds = %match.next
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64) to ptr), !dbg !7
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.1, i32 0, i32 1) to i64), !dbg !11
 
 match.next4:                                      ; preds = %match.next
-  %match.cmp6 = icmp eq i64 %tag, 2, !dbg !7
-  br i1 %match.cmp6, label %match.arm5, label %match.end, !dbg !7
+  %match.cmp6 = icmp eq i64 %tag, 2, !dbg !11
+  br i1 %match.cmp6, label %match.arm5, label %match.end, !dbg !11
 
 match.arm5:                                       ; preds = %match.next4
-  ret ptr inttoptr (i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.2, i32 0, i32 1) to i64) to ptr), !dbg !5
+  ret i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.2, i32 0, i32 1) to i64), !dbg !9
 }
 
-define i1 @tls_state_is_accessible(i64 %0) !dbg !8 {
+define i64 @tls_state_is_accessible(i64 %0) !dbg !12 {
 entry:
-  %state = alloca i64, align 8, !dbg !5
-  store i64 %0, ptr %state, align 8, !dbg !5
-  %state1 = load i64, ptr %state, align 8, !dbg !5
-  %match.res = alloca i64, align 8, !dbg !5
-  store i64 0, ptr %match.res, align 8, !dbg !5
-  %tag = and i64 %state1, 255, !dbg !5
-  %match.cmp = icmp eq i64 %tag, 1, !dbg !5
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !5
+  %state = alloca i64, align 8, !dbg !9
+  store i64 %0, ptr %state, align 8, !dbg !9
+  %state1 = load i64, ptr %state, align 8, !dbg !9, !tbaa !5
+  %match.res = alloca i64, align 8, !dbg !9
+  store i64 0, ptr %match.res, align 8, !dbg !9
+  %tag = and i64 %state1, 255, !dbg !9
+  %match.cmp = icmp eq i64 %tag, 1, !dbg !9
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !9
 
 match.end:                                        ; No predecessors!
-  %match.val = load i64, ptr %match.res, align 8, !dbg !9
-  %r.i1 = trunc i64 %match.val to i1, !dbg !9
-  ret i1 %r.i1, !dbg !9
+  %match.val = load i64, ptr %match.res, align 8, !dbg !13
+  ret i64 %match.val, !dbg !13
 
 match.arm:                                        ; preds = %entry
-  ret i1 true, !dbg !10
+  ret i64 1, !dbg !14
 
 match.next:                                       ; preds = %entry
-  br label %match.arm2, !dbg !10
+  br label %match.arm2, !dbg !14
 
 match.arm2:                                       ; preds = %match.next
-  ret i1 false, !dbg !9
+  ret i64 0, !dbg !13
 }
 
-define ptr @new_tls_slot(i64 %0, i64 %1, ptr %2) !dbg !11 {
+define i64 @new_tls_slot(i64 %0, i64 %1, i64 %2) !dbg !15 {
 entry:
-  %id = alloca i64, align 8, !dbg !9
-  store i64 %0, ptr %id, align 8, !dbg !9
-  %thread_id = alloca i64, align 8, !dbg !9
-  store i64 %1, ptr %thread_id, align 8, !dbg !9
-  %name = alloca ptr, align 8, !dbg !9
-  store ptr %2, ptr %name, align 8, !dbg !9
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !12
-  %id1 = load i64, ptr %id, align 8, !dbg !12
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !12
-  store i64 %id1, ptr %field, align 8, !dbg !12
-  %field2 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !12
-  store i64 0, ptr %field2, align 8, !dbg !12
-  %field3 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !12
-  store i64 0, ptr %field3, align 8, !dbg !12
-  %thread_id4 = load i64, ptr %thread_id, align 8, !dbg !12
-  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !12
-  store i64 %thread_id4, ptr %field5, align 8, !dbg !12
-  %name6 = load ptr, ptr %name, align 8, !dbg !12
-  %v.i64 = ptrtoint ptr %name6 to i64, !dbg !12
-  %field7 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !12
-  store i64 %v.i64, ptr %field7, align 8, !dbg !12
-  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !12
-  %ret.ptr = inttoptr i64 %struct.i64 to ptr, !dbg !12
-  ret ptr %ret.ptr, !dbg !12
+  %id = alloca i64, align 8, !dbg !13
+  store i64 %0, ptr %id, align 8, !dbg !13
+  %thread_id = alloca i64, align 8, !dbg !13
+  store i64 %1, ptr %thread_id, align 8, !dbg !13
+  %name = alloca i64, align 8, !dbg !13
+  store i64 %2, ptr %name, align 8, !dbg !13
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !16
+  %id1 = load i64, ptr %id, align 8, !dbg !16, !tbaa !5
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !16
+  store i64 %id1, ptr %field, align 8, !dbg !16
+  %field2 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !16
+  store i64 0, ptr %field2, align 8, !dbg !16
+  %field3 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !16
+  store i64 0, ptr %field3, align 8, !dbg !16
+  %thread_id4 = load i64, ptr %thread_id, align 8, !dbg !16, !tbaa !5
+  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !16
+  store i64 %thread_id4, ptr %field5, align 8, !dbg !16
+  %name6 = load i64, ptr %name, align 8, !dbg !16, !tbaa !5
+  %field7 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !16
+  store i64 %name6, ptr %field7, align 8, !dbg !16
+  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !16
+  ret i64 %struct.i64, !dbg !16
 }
 
 declare noalias ptr @malloc(i32)
 
-define i64 @tls_slot_get(ptr %0) !dbg !13 {
+define i64 @tls_slot_get(i64 %0) !dbg !17 {
 entry:
-  %slot = alloca ptr, align 8, !dbg !12
-  store ptr %0, ptr %slot, align 8, !dbg !12
-  %slot1 = load ptr, ptr %slot, align 8, !dbg !12
-  %v.i64 = ptrtoint ptr %slot1 to i64, !dbg !12
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !12
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !12
-  %state = load i64, ptr %field, align 8, !dbg !12
-  %a.ptr = inttoptr i64 %state to ptr, !dbg !12
-  %call = call i1 @tls_state_is_accessible(ptr %a.ptr), !dbg !12
-  %p.nat = zext i1 %call to i64, !dbg !12
-  %not.cmp = icmp eq i64 %p.nat, 0, !dbg !12
-  %not = zext i1 %not.cmp to i64, !dbg !12
-  %cond = trunc i64 %not to i1, !dbg !12
-  br i1 %cond, label %then, label %else, !dbg !12
+  %slot = alloca i64, align 8, !dbg !16
+  store i64 %0, ptr %slot, align 8, !dbg !16
+  %slot1 = load i64, ptr %slot, align 8, !dbg !16, !tbaa !5
+  %s.ptr = inttoptr i64 %slot1 to ptr, !dbg !16
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !16
+  %state = load i64, ptr %field, align 8, !dbg !16
+  %call = call i64 @tls_state_is_accessible(i64 %state), !dbg !16
+  %not.cmp = icmp eq i64 %call, 0, !dbg !16
+  %not = zext i1 %not.cmp to i64, !dbg !16
+  %cond = trunc i64 %not to i1, !dbg !16
+  br i1 %cond, label %then, label %else, !dbg !16
 
 then:                                             ; preds = %entry
-  ret i64 0, !dbg !14
+  ret i64 0, !dbg !18
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !14
+  br label %merge, !dbg !18
 
 merge:                                            ; preds = %else
-  %slot2 = load ptr, ptr %slot, align 8, !dbg !15
-  %v.i643 = ptrtoint ptr %slot2 to i64, !dbg !15
-  %s.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !15
-  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 2, !dbg !15
-  %value = load i64, ptr %field5, align 8, !dbg !15
-  ret i64 %value, !dbg !15
+  %slot2 = load i64, ptr %slot, align 8, !dbg !19, !tbaa !5
+  %s.ptr3 = inttoptr i64 %slot2 to ptr, !dbg !19
+  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr3, i32 0, i32 2, !dbg !19
+  %value = load i64, ptr %field4, align 8, !dbg !19
+  ret i64 %value, !dbg !19
 }
 
-define i1 @tls_slot_set(ptr %0, i64 %1) !dbg !16 {
+define i64 @tls_slot_set(i64 %0, i64 %1) !dbg !20 {
 entry:
-  %slot = alloca ptr, align 8, !dbg !15
-  store ptr %0, ptr %slot, align 8, !dbg !15
-  %value = alloca i64, align 8, !dbg !15
-  store i64 %1, ptr %value, align 8, !dbg !15
-  %slot1 = load ptr, ptr %slot, align 8, !dbg !15
-  %v.i64 = ptrtoint ptr %slot1 to i64, !dbg !15
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !15
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !15
-  %state = load i64, ptr %field, align 8, !dbg !15
-  %match.res = alloca i64, align 8, !dbg !15
-  store i64 0, ptr %match.res, align 8, !dbg !15
-  %tag = and i64 %state, 255, !dbg !15
-  %match.cmp = icmp eq i64 %tag, 2, !dbg !15
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !15
+  %slot = alloca i64, align 8, !dbg !19
+  store i64 %0, ptr %slot, align 8, !dbg !19
+  %value = alloca i64, align 8, !dbg !19
+  store i64 %1, ptr %value, align 8, !dbg !19
+  %slot1 = load i64, ptr %slot, align 8, !dbg !19, !tbaa !5
+  %s.ptr = inttoptr i64 %slot1 to ptr, !dbg !19
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !19
+  %state = load i64, ptr %field, align 8, !dbg !19
+  %match.res = alloca i64, align 8, !dbg !19
+  store i64 0, ptr %match.res, align 8, !dbg !19
+  %tag = and i64 %state, 255, !dbg !19
+  %match.cmp = icmp eq i64 %tag, 2, !dbg !19
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !19
 
 match.end:                                        ; preds = %match.arm2
-  %match.val = load i64, ptr %match.res, align 8, !dbg !17
-  %value3 = load i64, ptr %value, align 8, !dbg !18
-  %slot4 = load ptr, ptr %slot, align 8, !dbg !18
-  %v.i645 = ptrtoint ptr %slot4 to i64, !dbg !18
-  %s.ptr6 = inttoptr i64 %v.i645 to ptr, !dbg !18
-  %field7 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr6, i32 0, i32 2, !dbg !18
-  store i64 %value3, ptr %field7, align 8, !dbg !18
-  %slot8 = load ptr, ptr %slot, align 8, !dbg !19
-  %v.i649 = ptrtoint ptr %slot8 to i64, !dbg !19
-  %s.ptr10 = inttoptr i64 %v.i649 to ptr, !dbg !19
-  %field11 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr10, i32 0, i32 1, !dbg !19
-  store i64 1, ptr %field11, align 8, !dbg !19
-  ret i1 true, !dbg !20
+  %match.val = load i64, ptr %match.res, align 8, !dbg !21
+  %value3 = load i64, ptr %value, align 8, !dbg !22, !tbaa !5
+  %slot4 = load i64, ptr %slot, align 8, !dbg !22, !tbaa !5
+  %s.ptr5 = inttoptr i64 %slot4 to ptr, !dbg !22
+  %field6 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr5, i32 0, i32 2, !dbg !22
+  store i64 %value3, ptr %field6, align 8, !dbg !22
+  %slot7 = load i64, ptr %slot, align 8, !dbg !23, !tbaa !5
+  %s.ptr8 = inttoptr i64 %slot7 to ptr, !dbg !23
+  %field9 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr8, i32 0, i32 1, !dbg !23
+  store i64 1, ptr %field9, align 8, !dbg !23
+  ret i64 1, !dbg !24
 
 match.arm:                                        ; preds = %entry
-  ret i1 false, !dbg !17
+  ret i64 0, !dbg !21
 
 match.next:                                       ; preds = %entry
-  br label %match.arm2, !dbg !17
+  br label %match.arm2, !dbg !21
 
 match.arm2:                                       ; preds = %match.next
-  br label %match.end, !dbg !17
+  br label %match.end, !dbg !21
 }
 
-define i1 @tls_slot_is_initialized(ptr %0) !dbg !21 {
+define i64 @tls_slot_is_initialized(i64 %0) !dbg !25 {
 entry:
-  %slot = alloca ptr, align 8, !dbg !20
-  store ptr %0, ptr %slot, align 8, !dbg !20
-  %slot1 = load ptr, ptr %slot, align 8, !dbg !22
-  %v.i64 = ptrtoint ptr %slot1 to i64, !dbg !22
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !22
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !22
-  %state = load i64, ptr %field, align 8, !dbg !22
-  %a.ptr = inttoptr i64 %state to ptr, !dbg !22
-  %call = call i1 @tls_state_is_accessible(ptr %a.ptr), !dbg !22
-  %p.nat = zext i1 %call to i64, !dbg !22
-  %r.i1 = trunc i64 %p.nat to i1, !dbg !22
-  ret i1 %r.i1, !dbg !22
+  %slot = alloca i64, align 8, !dbg !24
+  store i64 %0, ptr %slot, align 8, !dbg !24
+  %slot1 = load i64, ptr %slot, align 8, !dbg !26, !tbaa !5
+  %s.ptr = inttoptr i64 %slot1 to ptr, !dbg !26
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !26
+  %state = load i64, ptr %field, align 8, !dbg !26
+  %call = call i64 @tls_state_is_accessible(i64 %state), !dbg !26
+  ret i64 %call, !dbg !26
 }
 
-define void @tls_slot_destroy(ptr %0) !dbg !23 {
+define i64 @tls_slot_destroy(i64 %0) !dbg !27 {
 entry:
-  %slot = alloca ptr, align 8, !dbg !22
-  store ptr %0, ptr %slot, align 8, !dbg !22
-  %slot1 = load ptr, ptr %slot, align 8, !dbg !24
-  %v.i64 = ptrtoint ptr %slot1 to i64, !dbg !24
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !24
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !24
-  store i64 0, ptr %field, align 8, !dbg !24
-  %slot2 = load ptr, ptr %slot, align 8, !dbg !25
-  %v.i643 = ptrtoint ptr %slot2 to i64, !dbg !25
-  %s.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !25
-  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 1, !dbg !25
-  store i64 2, ptr %field5, align 8, !dbg !25
-  ret void, !dbg !25
+  %slot = alloca i64, align 8, !dbg !26
+  store i64 %0, ptr %slot, align 8, !dbg !26
+  %slot1 = load i64, ptr %slot, align 8, !dbg !28, !tbaa !5
+  %s.ptr = inttoptr i64 %slot1 to ptr, !dbg !28
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 2, !dbg !28
+  store i64 0, ptr %field, align 8, !dbg !28
+  %slot2 = load i64, ptr %slot, align 8, !dbg !29, !tbaa !5
+  %s.ptr3 = inttoptr i64 %slot2 to ptr, !dbg !29
+  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr3, i32 0, i32 1, !dbg !29
+  store i64 2, ptr %field4, align 8, !dbg !29
+  ret i64 2, !dbg !29
 }
 
-define ptr @tls_slot_summary(ptr %0) !dbg !26 {
+define i64 @tls_slot_summary(i64 %0) !dbg !30 {
 entry:
-  %slot = alloca ptr, align 8, !dbg !25
-  store ptr %0, ptr %slot, align 8, !dbg !25
-  %slot1 = load ptr, ptr %slot, align 8, !dbg !30
-  %v.i64 = ptrtoint ptr %slot1 to i64, !dbg !30
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !30
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !30
-  %state = load i64, ptr %field, align 8, !dbg !30
-  %a.ptr = inttoptr i64 %state to ptr, !dbg !30
-  %call = call ptr @tls_state_name(ptr %a.ptr), !dbg !30
-  %r.nat = ptrtoint ptr %call to i64, !dbg !30
-  %sname = alloca i64, align 8, !dbg !30
-  store i64 %r.nat, ptr %sname, align 8, !dbg !30
-    #dbg_declare(ptr %sname, !28, !DIExpression(), !31)
-  %slot2 = load ptr, ptr %slot, align 8, !dbg !32
-  %field3 = call i64 @TlsSlot.__field_get_id(ptr %slot2), !dbg !32
-  %istr = call ptr @__vela_i64_to_string(i64 %field3), !dbg !32
-  %istr.i64 = ptrtoint ptr %istr to i64, !dbg !32
-  %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.3, i32 0, i32 1) to i64), i64 %istr.i64), !dbg !32
-  %concat.i64 = ptrtoint ptr %concat to i64, !dbg !32
-  %concat4 = call ptr @__vela_string_concat(i64 %concat.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.4, i32 0, i32 1) to i64)), !dbg !32
-  %concat.i645 = ptrtoint ptr %concat4 to i64, !dbg !32
-  %slot6 = load ptr, ptr %slot, align 8, !dbg !32
-  %field7 = call i64 @TlsSlot.__field_get_name(ptr %slot6), !dbg !32
-  %concat8 = call ptr @__vela_string_concat(i64 %concat.i645, i64 %field7), !dbg !32
-  %concat.i649 = ptrtoint ptr %concat8 to i64, !dbg !32
-  %concat10 = call ptr @__vela_string_concat(i64 %concat.i649, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.5, i32 0, i32 1) to i64)), !dbg !32
-  %concat.i6411 = ptrtoint ptr %concat10 to i64, !dbg !32
-  %concat12 = call ptr @__vela_string_concat(i64 %concat.i6411, i64 %r.nat), !dbg !32
-  %concat.i6413 = ptrtoint ptr %concat12 to i64, !dbg !32
-  %concat14 = call ptr @__vela_string_concat(i64 %concat.i6413, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.6, i32 0, i32 1) to i64)), !dbg !32
-  %concat.i6415 = ptrtoint ptr %concat14 to i64, !dbg !32
-  %slot16 = load ptr, ptr %slot, align 8, !dbg !32
-  %field17 = call i64 @TlsSlot.__field_get_thread_id(ptr %slot16), !dbg !32
-  %istr18 = call ptr @__vela_i64_to_string(i64 %field17), !dbg !32
-  %istr.i6419 = ptrtoint ptr %istr18 to i64, !dbg !32
-  %concat20 = call ptr @__vela_string_concat(i64 %concat.i6415, i64 %istr.i6419), !dbg !32
-  %concat.i6421 = ptrtoint ptr %concat20 to i64, !dbg !32
-  %concat22 = call ptr @__vela_string_concat(i64 %concat.i6421, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.7, i32 0, i32 1) to i64)), !dbg !32
-  %concat.i6423 = ptrtoint ptr %concat22 to i64, !dbg !32
-  %ret.ptr = inttoptr i64 %concat.i6423 to ptr, !dbg !32
-  ret ptr %ret.ptr, !dbg !32
+  %slot = alloca i64, align 8, !dbg !29
+  store i64 %0, ptr %slot, align 8, !dbg !29
+  %slot1 = load i64, ptr %slot, align 8, !dbg !34, !tbaa !5
+  %s.ptr = inttoptr i64 %slot1 to ptr, !dbg !34
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 1, !dbg !34
+  %state = load i64, ptr %field, align 8, !dbg !34
+  %call = call i64 @tls_state_name(i64 %state), !dbg !34
+  %sname = alloca i64, align 8, !dbg !34
+  store i64 %call, ptr %sname, align 8, !dbg !34
+    #dbg_declare(ptr %sname, !32, !DIExpression(), !35)
+  %slot2 = load i64, ptr %slot, align 8, !dbg !36, !tbaa !5
+  %s.ptr3 = inttoptr i64 %slot2 to ptr, !dbg !36
+  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr3, i32 0, i32 0, !dbg !36
+  %id = load i64, ptr %field4, align 8, !dbg !36
+  %istr = call i64 @__vela_i64_to_string(i64 %id), !dbg !36
+  %concat = call i64 @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [12 x i8] }>, ptr @.vstr.3, i32 0, i32 1) to i64), i64 %istr), !dbg !36
+  %concat5 = call i64 @__vela_string_concat(i64 %concat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.4, i32 0, i32 1) to i64)), !dbg !36
+  %slot6 = load i64, ptr %slot, align 8, !dbg !36, !tbaa !5
+  %s.ptr7 = inttoptr i64 %slot6 to ptr, !dbg !36
+  %field8 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr7, i32 0, i32 4, !dbg !36
+  %name = load i64, ptr %field8, align 8, !dbg !36
+  %concat9 = call i64 @__vela_string_concat(i64 %concat5, i64 %name), !dbg !36
+  %concat10 = call i64 @__vela_string_concat(i64 %concat9, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.5, i32 0, i32 1) to i64)), !dbg !36
+  %concat11 = call i64 @__vela_string_concat(i64 %concat10, i64 %call), !dbg !36
+  %concat12 = call i64 @__vela_string_concat(i64 %concat11, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.6, i32 0, i32 1) to i64)), !dbg !36
+  %slot13 = load i64, ptr %slot, align 8, !dbg !36, !tbaa !5
+  %s.ptr14 = inttoptr i64 %slot13 to ptr, !dbg !36
+  %field15 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr14, i32 0, i32 3, !dbg !36
+  %thread_id = load i64, ptr %field15, align 8, !dbg !36
+  %istr16 = call i64 @__vela_i64_to_string(i64 %thread_id), !dbg !36
+  %concat17 = call i64 @__vela_string_concat(i64 %concat12, i64 %istr16), !dbg !36
+  %concat18 = call i64 @__vela_string_concat(i64 %concat17, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.7, i32 0, i32 1) to i64)), !dbg !36
+  ret i64 %concat18, !dbg !36
 }
 
-declare ptr @__vela_i64_to_string(i64)
+declare i64 @__vela_i64_to_string(i64)
 
-declare ptr @__vela_string_concat(ptr, ptr)
+declare i64 @__vela_string_concat(i64, i64)
 
-define ptr @new_tls_registry(i64 %0) !dbg !33 {
+define i64 @new_tls_registry(i64 %0) !dbg !37 {
 entry:
-  %thread_id = alloca i64, align 8, !dbg !32
-  store i64 %0, ptr %thread_id, align 8, !dbg !32
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !34
-  %call = call i64 @List.new(), !dbg !34
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !34
-  store i64 %call, ptr %field, align 8, !dbg !34
-  %thread_id1 = load i64, ptr %thread_id, align 8, !dbg !34
-  %field2 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !34
-  store i64 %thread_id1, ptr %field2, align 8, !dbg !34
-  %field3 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !34
-  store i64 1, ptr %field3, align 8, !dbg !34
-  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !34
-  store i64 1, ptr %field4, align 8, !dbg !34
-  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !34
-  %ret.ptr = inttoptr i64 %struct.i64 to ptr, !dbg !34
-  ret ptr %ret.ptr, !dbg !34
+  %thread_id = alloca i64, align 8, !dbg !36
+  store i64 %0, ptr %thread_id, align 8, !dbg !36
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !38
+  %call = call i64 @List.new(), !dbg !38
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !38
+  store i64 %call, ptr %field, align 8, !dbg !38
+  %thread_id1 = load i64, ptr %thread_id, align 8, !dbg !38, !tbaa !5
+  %field2 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !38
+  store i64 %thread_id1, ptr %field2, align 8, !dbg !38
+  %field3 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !38
+  store i64 1, ptr %field3, align 8, !dbg !38
+  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !38
+  store i64 1, ptr %field4, align 8, !dbg !38
+  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !38
+  ret i64 %struct.i64, !dbg !38
 }
 
 declare i64 @List.new()
 
-define i64 @tls_find_slot_index(ptr %0, i64 %1) !dbg !35 {
+define i64 @tls_find_slot_index(i64 %0, i64 %1) !dbg !39 {
 entry:
-  %reg = alloca ptr, align 8, !dbg !34
-  store ptr %0, ptr %reg, align 8, !dbg !34
-  %slot_id = alloca i64, align 8, !dbg !34
-  store i64 %1, ptr %slot_id, align 8, !dbg !34
-  %i = alloca i64, align 8, !dbg !39
-  store i64 0, ptr %i, align 8, !dbg !39
-    #dbg_declare(ptr %i, !37, !DIExpression(), !40)
-  %reg1 = load ptr, ptr %reg, align 8, !dbg !41
-  %v.i64 = ptrtoint ptr %reg1 to i64, !dbg !41
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !41
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !41
-  %slots = load i64, ptr %field, align 8, !dbg !41
-  %call = call i64 @List.len(i64 %slots), !dbg !41
-  %len = alloca i64, align 8, !dbg !41
-  store i64 %call, ptr %len, align 8, !dbg !41
-    #dbg_declare(ptr %len, !38, !DIExpression(), !42)
-  br label %while.cond, !dbg !43
+  %reg = alloca i64, align 8, !dbg !38
+  store i64 %0, ptr %reg, align 8, !dbg !38
+  %slot_id = alloca i64, align 8, !dbg !38
+  store i64 %1, ptr %slot_id, align 8, !dbg !38
+  %i = alloca i64, align 8, !dbg !43
+  store i64 0, ptr %i, align 8, !dbg !43, !tbaa !5
+    #dbg_declare(ptr %i, !41, !DIExpression(), !44)
+  %reg1 = load i64, ptr %reg, align 8, !dbg !45, !tbaa !5
+  %s.ptr = inttoptr i64 %reg1 to ptr, !dbg !45
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !45
+  %slots = load i64, ptr %field, align 8, !dbg !45
+  %call = call i64 @List.len(i64 %slots), !dbg !45
+  %len = alloca i64, align 8, !dbg !45
+  store i64 %call, ptr %len, align 8, !dbg !45
+    #dbg_declare(ptr %len, !42, !DIExpression(), !46)
+  br label %while.cond, !dbg !47
 
 while.cond:                                       ; preds = %merge, %entry
-  %i2 = load i64, ptr %i, align 8, !dbg !43
-  %lt = icmp slt i64 %i2, %call, !dbg !43
-  %lt.i64 = zext i1 %lt to i64, !dbg !43
-  %cond = trunc i64 %lt.i64 to i1, !dbg !43
-  br i1 %cond, label %while.body, label %while.end, !dbg !43
+  %i2 = load i64, ptr %i, align 8, !dbg !47, !tbaa !5
+  %lt = icmp slt i64 %i2, %call, !dbg !47
+  %lt.i64 = zext i1 %lt to i64, !dbg !47
+  %cond = trunc i64 %lt.i64 to i1, !dbg !47
+  br i1 %cond, label %while.body, label %while.end, !dbg !47
 
 while.body:                                       ; preds = %while.cond
-  %reg3 = load ptr, ptr %reg, align 8, !dbg !43
-  %v.i644 = ptrtoint ptr %reg3 to i64, !dbg !43
-  %s.ptr5 = inttoptr i64 %v.i644 to ptr, !dbg !43
-  %field6 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr5, i32 0, i32 0, !dbg !43
-  %slots7 = load i64, ptr %field6, align 8, !dbg !43
-  %i8 = load i64, ptr %i, align 8, !dbg !43
-  %idx = call i64 @List.__index(i64 %slots7, i64 %i8), !dbg !43
-  %s.ptr9 = inttoptr i64 %idx to ptr, !dbg !43
-  %field10 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr9, i32 0, i32 0, !dbg !43
-  %id = load i64, ptr %field10, align 8, !dbg !43
-  %slot_id11 = load i64, ptr %slot_id, align 8, !dbg !43
-  %eq = icmp eq i64 %id, %slot_id11, !dbg !43
-  %eq.i64 = zext i1 %eq to i64, !dbg !43
-  %cond12 = trunc i64 %eq.i64 to i1, !dbg !43
-  br i1 %cond12, label %then, label %else, !dbg !43
+  %reg3 = load i64, ptr %reg, align 8, !dbg !47, !tbaa !5
+  %s.ptr4 = inttoptr i64 %reg3 to ptr, !dbg !47
+  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 0, !dbg !47
+  %slots6 = load i64, ptr %field5, align 8, !dbg !47
+  %i7 = load i64, ptr %i, align 8, !dbg !47, !tbaa !5
+  %tget = call i64 @__typed_list_get_8(i64 %slots6, i64 %i7), !dbg !47
+  %s.ptr8 = inttoptr i64 %tget to ptr, !dbg !47
+  %field9 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr8, i32 0, i32 0, !dbg !47
+  %id = load i64, ptr %field9, align 8, !dbg !47
+  %slot_id10 = load i64, ptr %slot_id, align 8, !dbg !47, !tbaa !5
+  %eq = icmp eq i64 %id, %slot_id10, !dbg !47
+  %eq.i64 = zext i1 %eq to i64, !dbg !47
+  %cond11 = trunc i64 %eq.i64 to i1, !dbg !47
+  br i1 %cond11, label %then, label %else, !dbg !47
 
 while.end:                                        ; preds = %while.cond
-  ret i64 -1, !dbg !44
+  ret i64 -1, !dbg !48
 
 then:                                             ; preds = %while.body
-  %i13 = load i64, ptr %i, align 8, !dbg !45
-  ret i64 %i13, !dbg !45
+  %i12 = load i64, ptr %i, align 8, !dbg !49, !tbaa !5
+  ret i64 %i12, !dbg !49
 
 else:                                             ; preds = %while.body
-  br label %merge, !dbg !45
+  br label %merge, !dbg !49
 
 merge:                                            ; preds = %else
-  %i14 = load i64, ptr %i, align 8, !dbg !46
-  %add = add i64 %i14, 1, !dbg !46
-  store i64 %add, ptr %i, align 8, !dbg !46
-  br label %while.cond, !dbg !46
+  %i13 = load i64, ptr %i, align 8, !dbg !50, !tbaa !5
+  %add = add i64 %i13, 1, !dbg !50
+  store i64 %add, ptr %i, align 8, !dbg !50, !tbaa !5
+  br label %while.cond, !dbg !50
 }
 
 declare i64 @List.len(i64)
 
-declare i64 @List.__index(i64, i64)
+declare i64 @__typed_list_get_8(i64, i64)
 
-define i64 @tls_registry_create_slot(ptr %0, ptr %1) !dbg !47 {
+define i64 @tls_registry_create_slot(i64 %0, i64 %1) !dbg !51 {
 entry:
-  %reg = alloca ptr, align 8, !dbg !44
-  store ptr %0, ptr %reg, align 8, !dbg !44
-  %name = alloca ptr, align 8, !dbg !44
-  store ptr %1, ptr %name, align 8, !dbg !44
-  %reg1 = load ptr, ptr %reg, align 8, !dbg !44
-  %v.i64 = ptrtoint ptr %reg1 to i64, !dbg !44
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !44
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !44
-  %is_active = load i64, ptr %field, align 8, !dbg !44
-  %not.cmp = icmp eq i64 %is_active, 0, !dbg !44
-  %not = zext i1 %not.cmp to i64, !dbg !44
-  %cond = trunc i64 %not to i1, !dbg !44
-  br i1 %cond, label %then, label %else, !dbg !44
+  %reg = alloca i64, align 8, !dbg !48
+  store i64 %0, ptr %reg, align 8, !dbg !48
+  %name = alloca i64, align 8, !dbg !48
+  store i64 %1, ptr %name, align 8, !dbg !48
+  %reg1 = load i64, ptr %reg, align 8, !dbg !48, !tbaa !5
+  %s.ptr = inttoptr i64 %reg1 to ptr, !dbg !48
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !48
+  %is_active = load i64, ptr %field, align 8, !dbg !48
+  %not.cmp = icmp eq i64 %is_active, 0, !dbg !48
+  %not = zext i1 %not.cmp to i64, !dbg !48
+  %cond = trunc i64 %not to i1, !dbg !48
+  br i1 %cond, label %then, label %else, !dbg !48
 
 then:                                             ; preds = %entry
-  ret i64 0, !dbg !54
+  ret i64 0, !dbg !58
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !54
+  br label %merge, !dbg !58
 
 merge:                                            ; preds = %else
-  %count = alloca i64, align 8, !dbg !55
-  store i64 0, ptr %count, align 8, !dbg !55
-    #dbg_declare(ptr %count, !49, !DIExpression(), !56)
-  %ci = alloca i64, align 8, !dbg !57
-  store i64 0, ptr %ci, align 8, !dbg !57
-    #dbg_declare(ptr %ci, !50, !DIExpression(), !58)
-  %reg2 = load ptr, ptr %reg, align 8, !dbg !59
-  %v.i643 = ptrtoint ptr %reg2 to i64, !dbg !59
-  %s.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !59
-  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 0, !dbg !59
-  %slots = load i64, ptr %field5, align 8, !dbg !59
-  %call = call i64 @List.len(i64 %slots), !dbg !59
-  %len = alloca i64, align 8, !dbg !59
-  store i64 %call, ptr %len, align 8, !dbg !59
-    #dbg_declare(ptr %len, !51, !DIExpression(), !60)
-  br label %while.cond, !dbg !61
+  %count = alloca i64, align 8, !dbg !59
+  store i64 0, ptr %count, align 8, !dbg !59, !tbaa !5
+    #dbg_declare(ptr %count, !53, !DIExpression(), !60)
+  %ci = alloca i64, align 8, !dbg !61
+  store i64 0, ptr %ci, align 8, !dbg !61, !tbaa !5
+    #dbg_declare(ptr %ci, !54, !DIExpression(), !62)
+  %reg2 = load i64, ptr %reg, align 8, !dbg !63, !tbaa !5
+  %s.ptr3 = inttoptr i64 %reg2 to ptr, !dbg !63
+  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr3, i32 0, i32 0, !dbg !63
+  %slots = load i64, ptr %field4, align 8, !dbg !63
+  %call = call i64 @List.len(i64 %slots), !dbg !63
+  %len = alloca i64, align 8, !dbg !63
+  store i64 %call, ptr %len, align 8, !dbg !63
+    #dbg_declare(ptr %len, !55, !DIExpression(), !64)
+  br label %while.cond, !dbg !65
 
 while.cond:                                       ; preds = %while.body, %merge
-  %ci6 = load i64, ptr %ci, align 8, !dbg !61
-  %lt = icmp slt i64 %ci6, %call, !dbg !61
-  %lt.i64 = zext i1 %lt to i64, !dbg !61
-  %cond7 = trunc i64 %lt.i64 to i1, !dbg !61
-  br i1 %cond7, label %while.body, label %while.end, !dbg !61
+  %ci5 = load i64, ptr %ci, align 8, !dbg !65, !tbaa !5
+  %lt = icmp slt i64 %ci5, %call, !dbg !65
+  %lt.i64 = zext i1 %lt to i64, !dbg !65
+  %cond6 = trunc i64 %lt.i64 to i1, !dbg !65
+  br i1 %cond6, label %while.body, label %while.end, !dbg !65
 
 while.body:                                       ; preds = %while.cond
-  %count8 = load i64, ptr %count, align 8, !dbg !62
-  %add = add i64 %count8, 1, !dbg !62
-  store i64 %add, ptr %count, align 8, !dbg !62
-  %ci9 = load i64, ptr %ci, align 8, !dbg !63
-  %add10 = add i64 %ci9, 1, !dbg !63
-  store i64 %add10, ptr %ci, align 8, !dbg !63
-  br label %while.cond, !dbg !63
+  %count7 = load i64, ptr %count, align 8, !dbg !66, !tbaa !5
+  %add = add i64 %count7, 1, !dbg !66
+  store i64 %add, ptr %count, align 8, !dbg !66, !tbaa !5
+  %ci8 = load i64, ptr %ci, align 8, !dbg !67, !tbaa !5
+  %add9 = add i64 %ci8, 1, !dbg !67
+  store i64 %add9, ptr %ci, align 8, !dbg !67, !tbaa !5
+  br label %while.cond, !dbg !67
 
 while.end:                                        ; preds = %while.cond
-  %count11 = load i64, ptr %count, align 8, !dbg !63
-  %ge = icmp sge i64 %count11, 256, !dbg !63
-  %ge.i64 = zext i1 %ge to i64, !dbg !63
-  %cond12 = trunc i64 %ge.i64 to i1, !dbg !63
-  br i1 %cond12, label %then13, label %else14, !dbg !63
+  %count10 = load i64, ptr %count, align 8, !dbg !67, !tbaa !5
+  %ge = icmp sge i64 %count10, 256, !dbg !67
+  %ge.i64 = zext i1 %ge to i64, !dbg !67
+  %cond11 = trunc i64 %ge.i64 to i1, !dbg !67
+  br i1 %cond11, label %then12, label %else13, !dbg !67
 
-then13:                                           ; preds = %while.end
-  ret i64 0, !dbg !64
+then12:                                           ; preds = %while.end
+  ret i64 0, !dbg !68
 
-else14:                                           ; preds = %while.end
-  br label %merge15, !dbg !64
+else13:                                           ; preds = %while.end
+  br label %merge14, !dbg !68
 
-merge15:                                          ; preds = %else14
-  %reg16 = load ptr, ptr %reg, align 8, !dbg !65
-  %v.i6417 = ptrtoint ptr %reg16 to i64, !dbg !65
-  %s.ptr18 = inttoptr i64 %v.i6417 to ptr, !dbg !65
-  %field19 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr18, i32 0, i32 2, !dbg !65
-  %next_slot_id = load i64, ptr %field19, align 8, !dbg !65
-  %id = alloca i64, align 8, !dbg !65
-  store i64 %next_slot_id, ptr %id, align 8, !dbg !65
-    #dbg_declare(ptr %id, !52, !DIExpression(), !66)
-  %reg20 = load ptr, ptr %reg, align 8, !dbg !67
-  %v.i6421 = ptrtoint ptr %reg20 to i64, !dbg !67
-  %s.ptr22 = inttoptr i64 %v.i6421 to ptr, !dbg !67
-  %field23 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr22, i32 0, i32 1, !dbg !67
-  %thread_id = load i64, ptr %field23, align 8, !dbg !67
-  %name24 = load ptr, ptr %name, align 8, !dbg !67
-  %v.i6425 = ptrtoint ptr %name24 to i64, !dbg !67
-  %a.ptr = inttoptr i64 %v.i6425 to ptr, !dbg !67
-  %call26 = call ptr @new_tls_slot(i64 %next_slot_id, i64 %thread_id, ptr %a.ptr), !dbg !67
-  %r.nat = ptrtoint ptr %call26 to i64, !dbg !67
-  %slot = alloca i64, align 8, !dbg !67
-  store i64 %r.nat, ptr %slot, align 8, !dbg !67
-    #dbg_declare(ptr %slot, !53, !DIExpression(), !68)
-  %reg27 = load ptr, ptr %reg, align 8, !dbg !67
-  %v.i6428 = ptrtoint ptr %reg27 to i64, !dbg !67
-  %s.ptr29 = inttoptr i64 %v.i6428 to ptr, !dbg !67
-  %field30 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr29, i32 0, i32 0, !dbg !67
-  %slots31 = load i64, ptr %field30, align 8, !dbg !67
-  %call32 = call i64 @List.push(i64 %slots31, i64 %r.nat), !dbg !67
-  %reg33 = load ptr, ptr %reg, align 8, !dbg !69
-  %v.i6434 = ptrtoint ptr %reg33 to i64, !dbg !69
-  %s.ptr35 = inttoptr i64 %v.i6434 to ptr, !dbg !69
-  %field36 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr35, i32 0, i32 2, !dbg !69
-  %next_slot_id37 = load i64, ptr %field36, align 8, !dbg !69
-  %add38 = add i64 %next_slot_id37, 1, !dbg !69
-  %reg39 = load ptr, ptr %reg, align 8, !dbg !69
-  %v.i6440 = ptrtoint ptr %reg39 to i64, !dbg !69
-  %s.ptr41 = inttoptr i64 %v.i6440 to ptr, !dbg !69
-  %field42 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr41, i32 0, i32 2, !dbg !69
-  store i64 %add38, ptr %field42, align 8, !dbg !69
-  ret i64 %next_slot_id, !dbg !70
+merge14:                                          ; preds = %else13
+  %reg15 = load i64, ptr %reg, align 8, !dbg !69, !tbaa !5
+  %s.ptr16 = inttoptr i64 %reg15 to ptr, !dbg !69
+  %field17 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr16, i32 0, i32 2, !dbg !69
+  %next_slot_id = load i64, ptr %field17, align 8, !dbg !69
+  %id = alloca i64, align 8, !dbg !69
+  store i64 %next_slot_id, ptr %id, align 8, !dbg !69
+    #dbg_declare(ptr %id, !56, !DIExpression(), !70)
+  %reg18 = load i64, ptr %reg, align 8, !dbg !71, !tbaa !5
+  %s.ptr19 = inttoptr i64 %reg18 to ptr, !dbg !71
+  %field20 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr19, i32 0, i32 1, !dbg !71
+  %thread_id = load i64, ptr %field20, align 8, !dbg !71
+  %name21 = load i64, ptr %name, align 8, !dbg !71, !tbaa !5
+  %call22 = call i64 @new_tls_slot(i64 %next_slot_id, i64 %thread_id, i64 %name21), !dbg !71
+  %slot = alloca i64, align 8, !dbg !71
+  store i64 %call22, ptr %slot, align 8, !dbg !71
+    #dbg_declare(ptr %slot, !57, !DIExpression(), !72)
+  %reg23 = load i64, ptr %reg, align 8, !dbg !71, !tbaa !5
+  %s.ptr24 = inttoptr i64 %reg23 to ptr, !dbg !71
+  %field25 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr24, i32 0, i32 0, !dbg !71
+  %slots26 = load i64, ptr %field25, align 8, !dbg !71
+  %call27 = call i64 @List.push(i64 %slots26, i64 %call22), !dbg !71
+  %reg28 = load i64, ptr %reg, align 8, !dbg !73, !tbaa !5
+  %s.ptr29 = inttoptr i64 %reg28 to ptr, !dbg !73
+  %field30 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr29, i32 0, i32 2, !dbg !73
+  %next_slot_id31 = load i64, ptr %field30, align 8, !dbg !73
+  %add32 = add i64 %next_slot_id31, 1, !dbg !73
+  %reg33 = load i64, ptr %reg, align 8, !dbg !73, !tbaa !5
+  %s.ptr34 = inttoptr i64 %reg33 to ptr, !dbg !73
+  %field35 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr34, i32 0, i32 2, !dbg !73
+  store i64 %add32, ptr %field35, align 8, !dbg !73
+  ret i64 %next_slot_id, !dbg !74
 }
 
 declare i64 @List.push(i64, i64)
 
-define i64 @tls_registry_get(ptr %0, i64 %1) !dbg !71 {
+define i64 @tls_registry_get(i64 %0, i64 %1) !dbg !75 {
 entry:
-  %reg = alloca ptr, align 8, !dbg !70
-  store ptr %0, ptr %reg, align 8, !dbg !70
-  %slot_id = alloca i64, align 8, !dbg !70
-  store i64 %1, ptr %slot_id, align 8, !dbg !70
-  %reg1 = load ptr, ptr %reg, align 8, !dbg !74
-  %v.i64 = ptrtoint ptr %reg1 to i64, !dbg !74
-  %slot_id2 = load i64, ptr %slot_id, align 8, !dbg !74
-  %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !74
-  %call = call i64 @tls_find_slot_index(ptr %a.ptr, i64 %slot_id2), !dbg !74
-  %idx = alloca i64, align 8, !dbg !74
-  store i64 %call, ptr %idx, align 8, !dbg !74
-    #dbg_declare(ptr %idx, !73, !DIExpression(), !75)
-  %lt = icmp slt i64 %call, 0, !dbg !74
-  %lt.i64 = zext i1 %lt to i64, !dbg !74
-  %cond = trunc i64 %lt.i64 to i1, !dbg !74
-  br i1 %cond, label %then, label %else, !dbg !74
+  %reg = alloca i64, align 8, !dbg !74
+  store i64 %0, ptr %reg, align 8, !dbg !74
+  %slot_id = alloca i64, align 8, !dbg !74
+  store i64 %1, ptr %slot_id, align 8, !dbg !74
+  %reg1 = load i64, ptr %reg, align 8, !dbg !78, !tbaa !5
+  %slot_id2 = load i64, ptr %slot_id, align 8, !dbg !78, !tbaa !5
+  %call = call i64 @tls_find_slot_index(i64 %reg1, i64 %slot_id2), !dbg !78
+  %idx = alloca i64, align 8, !dbg !78
+  store i64 %call, ptr %idx, align 8, !dbg !78
+    #dbg_declare(ptr %idx, !77, !DIExpression(), !79)
+  %lt = icmp slt i64 %call, 0, !dbg !78
+  %lt.i64 = zext i1 %lt to i64, !dbg !78
+  %cond = trunc i64 %lt.i64 to i1, !dbg !78
+  br i1 %cond, label %then, label %else, !dbg !78
 
 then:                                             ; preds = %entry
-  ret i64 0, !dbg !76
+  ret i64 0, !dbg !80
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !76
+  br label %merge, !dbg !80
 
 merge:                                            ; preds = %else
-  %reg3 = load ptr, ptr %reg, align 8, !dbg !77
-  %v.i644 = ptrtoint ptr %reg3 to i64, !dbg !77
-  %s.ptr = inttoptr i64 %v.i644 to ptr, !dbg !77
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !77
-  %slots = load i64, ptr %field, align 8, !dbg !77
-  %idx5 = call i64 @List.__index(i64 %slots, i64 %call), !dbg !77
-  %a.ptr6 = inttoptr i64 %idx5 to ptr, !dbg !77
-  %call7 = call i64 @tls_slot_get(ptr %a.ptr6), !dbg !77
-  ret i64 %call7, !dbg !77
+  %reg3 = load i64, ptr %reg, align 8, !dbg !81, !tbaa !5
+  %s.ptr = inttoptr i64 %reg3 to ptr, !dbg !81
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !81
+  %slots = load i64, ptr %field, align 8, !dbg !81
+  %tget = call i64 @__typed_list_get_8(i64 %slots, i64 %call), !dbg !81
+  %call4 = call i64 @tls_slot_get(i64 %tget), !dbg !81
+  ret i64 %call4, !dbg !81
 }
 
-define i1 @tls_registry_set(ptr %0, i64 %1, i64 %2) !dbg !78 {
+define i64 @tls_registry_set(i64 %0, i64 %1, i64 %2) !dbg !82 {
 entry:
-  %reg = alloca ptr, align 8, !dbg !77
-  store ptr %0, ptr %reg, align 8, !dbg !77
-  %slot_id = alloca i64, align 8, !dbg !77
-  store i64 %1, ptr %slot_id, align 8, !dbg !77
-  %value = alloca i64, align 8, !dbg !77
-  store i64 %2, ptr %value, align 8, !dbg !77
-  %reg1 = load ptr, ptr %reg, align 8, !dbg !77
-  %v.i64 = ptrtoint ptr %reg1 to i64, !dbg !77
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !77
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !77
-  %is_active = load i64, ptr %field, align 8, !dbg !77
-  %not.cmp = icmp eq i64 %is_active, 0, !dbg !77
-  %not = zext i1 %not.cmp to i64, !dbg !77
-  %cond = trunc i64 %not to i1, !dbg !77
-  br i1 %cond, label %then, label %else, !dbg !77
+  %reg = alloca i64, align 8, !dbg !81
+  store i64 %0, ptr %reg, align 8, !dbg !81
+  %slot_id = alloca i64, align 8, !dbg !81
+  store i64 %1, ptr %slot_id, align 8, !dbg !81
+  %value = alloca i64, align 8, !dbg !81
+  store i64 %2, ptr %value, align 8, !dbg !81
+  %reg1 = load i64, ptr %reg, align 8, !dbg !81, !tbaa !5
+  %s.ptr = inttoptr i64 %reg1 to ptr, !dbg !81
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !81
+  %is_active = load i64, ptr %field, align 8, !dbg !81
+  %not.cmp = icmp eq i64 %is_active, 0, !dbg !81
+  %not = zext i1 %not.cmp to i64, !dbg !81
+  %cond = trunc i64 %not to i1, !dbg !81
+  br i1 %cond, label %then, label %else, !dbg !81
 
 then:                                             ; preds = %entry
-  ret i1 false, !dbg !87
+  ret i64 0, !dbg !91
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !87
+  br label %merge, !dbg !91
 
 merge:                                            ; preds = %else
-  %reg2 = load ptr, ptr %reg, align 8, !dbg !88
-  %v.i643 = ptrtoint ptr %reg2 to i64, !dbg !88
-  %slot_id4 = load i64, ptr %slot_id, align 8, !dbg !88
-  %a.ptr = inttoptr i64 %v.i643 to ptr, !dbg !88
-  %call = call i64 @tls_find_slot_index(ptr %a.ptr, i64 %slot_id4), !dbg !88
-  %idx = alloca i64, align 8, !dbg !88
-  store i64 %call, ptr %idx, align 8, !dbg !88
-    #dbg_declare(ptr %idx, !80, !DIExpression(), !89)
-  %lt = icmp slt i64 %call, 0, !dbg !88
-  %lt.i64 = zext i1 %lt to i64, !dbg !88
-  %cond5 = trunc i64 %lt.i64 to i1, !dbg !88
-  br i1 %cond5, label %then6, label %else7, !dbg !88
+  %reg2 = load i64, ptr %reg, align 8, !dbg !92, !tbaa !5
+  %slot_id3 = load i64, ptr %slot_id, align 8, !dbg !92, !tbaa !5
+  %call = call i64 @tls_find_slot_index(i64 %reg2, i64 %slot_id3), !dbg !92
+  %idx = alloca i64, align 8, !dbg !92
+  store i64 %call, ptr %idx, align 8, !dbg !92
+    #dbg_declare(ptr %idx, !84, !DIExpression(), !93)
+  %lt = icmp slt i64 %call, 0, !dbg !92
+  %lt.i64 = zext i1 %lt to i64, !dbg !92
+  %cond4 = trunc i64 %lt.i64 to i1, !dbg !92
+  br i1 %cond4, label %then5, label %else6, !dbg !92
 
-then6:                                            ; preds = %merge
-  ret i1 false, !dbg !90
+then5:                                            ; preds = %merge
+  ret i64 0, !dbg !94
 
-else7:                                            ; preds = %merge
-  br label %merge8, !dbg !90
+else6:                                            ; preds = %merge
+  br label %merge7, !dbg !94
 
-merge8:                                           ; preds = %else7
-  %reg9 = load ptr, ptr %reg, align 8, !dbg !91
-  %v.i6410 = ptrtoint ptr %reg9 to i64, !dbg !91
-  %s.ptr11 = inttoptr i64 %v.i6410 to ptr, !dbg !91
-  %field12 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr11, i32 0, i32 0, !dbg !91
-  %slots = load i64, ptr %field12, align 8, !dbg !91
-  %idx13 = call i64 @List.__index(i64 %slots, i64 %call), !dbg !91
-  %target = alloca i64, align 8, !dbg !91
-  store i64 %idx13, ptr %target, align 8, !dbg !91
-    #dbg_declare(ptr %target, !81, !DIExpression(), !92)
-  %s.ptr14 = inttoptr i64 %idx13 to ptr, !dbg !91
-  %field15 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr14, i32 0, i32 1, !dbg !91
-  %state = load i64, ptr %field15, align 8, !dbg !91
-  %match.res = alloca i64, align 8, !dbg !91
-  store i64 0, ptr %match.res, align 8, !dbg !91
-  %tag = and i64 %state, 255, !dbg !91
-  %match.cmp = icmp eq i64 %tag, 2, !dbg !91
-  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !91
+merge7:                                           ; preds = %else6
+  %reg8 = load i64, ptr %reg, align 8, !dbg !95, !tbaa !5
+  %s.ptr9 = inttoptr i64 %reg8 to ptr, !dbg !95
+  %field10 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr9, i32 0, i32 0, !dbg !95
+  %slots = load i64, ptr %field10, align 8, !dbg !95
+  %tget = call i64 @__typed_list_get_8(i64 %slots, i64 %call), !dbg !95
+  %target = alloca i64, align 8, !dbg !95
+  store i64 %tget, ptr %target, align 8, !dbg !95
+    #dbg_declare(ptr %target, !85, !DIExpression(), !96)
+  %s.ptr11 = inttoptr i64 %tget to ptr, !dbg !95
+  %field12 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr11, i32 0, i32 1, !dbg !95
+  %state = load i64, ptr %field12, align 8, !dbg !95
+  %match.res = alloca i64, align 8, !dbg !95
+  store i64 0, ptr %match.res, align 8, !dbg !95
+  %tag = and i64 %state, 255, !dbg !95
+  %match.cmp = icmp eq i64 %tag, 2, !dbg !95
+  br i1 %match.cmp, label %match.arm, label %match.next, !dbg !95
 
-match.end:                                        ; preds = %match.arm16
-  %match.val = load i64, ptr %match.res, align 8, !dbg !93
-  %new_slots = alloca i64, align 8, !dbg !94
-  %call17 = call i64 @List.new(), !dbg !94
-  store i64 %call17, ptr %new_slots, align 8, !dbg !94
-    #dbg_declare(ptr %new_slots, !82, !DIExpression(), !95)
-  %i = alloca i64, align 8, !dbg !96
-  store i64 0, ptr %i, align 8, !dbg !96
-    #dbg_declare(ptr %i, !83, !DIExpression(), !97)
-  %reg18 = load ptr, ptr %reg, align 8, !dbg !98
-  %v.i6419 = ptrtoint ptr %reg18 to i64, !dbg !98
-  %s.ptr20 = inttoptr i64 %v.i6419 to ptr, !dbg !98
-  %field21 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr20, i32 0, i32 0, !dbg !98
-  %slots22 = load i64, ptr %field21, align 8, !dbg !98
-  %call23 = call i64 @List.len(i64 %slots22), !dbg !98
-  %len = alloca i64, align 8, !dbg !98
-  store i64 %call23, ptr %len, align 8, !dbg !98
-    #dbg_declare(ptr %len, !84, !DIExpression(), !99)
-  br label %while.cond, !dbg !100
+match.end:                                        ; preds = %match.arm13
+  %match.val = load i64, ptr %match.res, align 8, !dbg !97
+  %new_slots = alloca i64, align 8, !dbg !98
+  %call14 = call i64 @List.new(), !dbg !98
+  store i64 %call14, ptr %new_slots, align 8, !dbg !98, !tbaa !5
+    #dbg_declare(ptr %new_slots, !86, !DIExpression(), !99)
+  %i = alloca i64, align 8, !dbg !100
+  store i64 0, ptr %i, align 8, !dbg !100, !tbaa !5
+    #dbg_declare(ptr %i, !87, !DIExpression(), !101)
+  %reg15 = load i64, ptr %reg, align 8, !dbg !102, !tbaa !5
+  %s.ptr16 = inttoptr i64 %reg15 to ptr, !dbg !102
+  %field17 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr16, i32 0, i32 0, !dbg !102
+  %slots18 = load i64, ptr %field17, align 8, !dbg !102
+  %call19 = call i64 @List.len(i64 %slots18), !dbg !102
+  %len = alloca i64, align 8, !dbg !102
+  store i64 %call19, ptr %len, align 8, !dbg !102
+    #dbg_declare(ptr %len, !88, !DIExpression(), !103)
+  br label %while.cond, !dbg !104
 
-match.arm:                                        ; preds = %merge8
-  ret i1 false, !dbg !93
+match.arm:                                        ; preds = %merge7
+  ret i64 0, !dbg !97
 
-match.next:                                       ; preds = %merge8
-  br label %match.arm16, !dbg !93
+match.next:                                       ; preds = %merge7
+  br label %match.arm13, !dbg !97
 
-match.arm16:                                      ; preds = %match.next
-  br label %match.end, !dbg !93
+match.arm13:                                      ; preds = %match.next
+  br label %match.end, !dbg !97
 
-while.cond:                                       ; preds = %merge32, %match.end
-  %i24 = load i64, ptr %i, align 8, !dbg !100
-  %lt25 = icmp slt i64 %i24, %call23, !dbg !100
-  %lt.i6426 = zext i1 %lt25 to i64, !dbg !100
-  %cond27 = trunc i64 %lt.i6426 to i1, !dbg !100
-  br i1 %cond27, label %while.body, label %while.end, !dbg !100
+while.cond:                                       ; preds = %merge28, %match.end
+  %i20 = load i64, ptr %i, align 8, !dbg !104, !tbaa !5
+  %lt21 = icmp slt i64 %i20, %call19, !dbg !104
+  %lt.i6422 = zext i1 %lt21 to i64, !dbg !104
+  %cond23 = trunc i64 %lt.i6422 to i1, !dbg !104
+  br i1 %cond23, label %while.body, label %while.end, !dbg !104
 
 while.body:                                       ; preds = %while.cond
-  %i28 = load i64, ptr %i, align 8, !dbg !100
-  %eq = icmp eq i64 %i28, %call, !dbg !100
-  %eq.i64 = zext i1 %eq to i64, !dbg !100
-  %cond29 = trunc i64 %eq.i64 to i1, !dbg !100
-  br i1 %cond29, label %then30, label %else31, !dbg !100
+  %i24 = load i64, ptr %i, align 8, !dbg !104, !tbaa !5
+  %eq = icmp eq i64 %i24, %call, !dbg !104
+  %eq.i64 = zext i1 %eq to i64, !dbg !104
+  %cond25 = trunc i64 %eq.i64 to i1, !dbg !104
+  br i1 %cond25, label %then26, label %else27, !dbg !104
 
 while.end:                                        ; preds = %while.cond
-  %new_slots66 = load i64, ptr %new_slots, align 8, !dbg !101
-  %reg67 = load ptr, ptr %reg, align 8, !dbg !101
-  %v.i6468 = ptrtoint ptr %reg67 to i64, !dbg !101
-  %s.ptr69 = inttoptr i64 %v.i6468 to ptr, !dbg !101
-  %field70 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr69, i32 0, i32 0, !dbg !101
-  store i64 %new_slots66, ptr %field70, align 8, !dbg !101
-  ret i1 true, !dbg !102
+  %new_slots59 = load i64, ptr %new_slots, align 8, !dbg !105, !tbaa !5
+  %reg60 = load i64, ptr %reg, align 8, !dbg !105, !tbaa !5
+  %s.ptr61 = inttoptr i64 %reg60 to ptr, !dbg !105
+  %field62 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr61, i32 0, i32 0, !dbg !105
+  store i64 %new_slots59, ptr %field62, align 8, !dbg !105
+  ret i64 1, !dbg !106
 
-then30:                                           ; preds = %while.body
-  %reg33 = load ptr, ptr %reg, align 8, !dbg !103
-  %v.i6434 = ptrtoint ptr %reg33 to i64, !dbg !103
-  %s.ptr35 = inttoptr i64 %v.i6434 to ptr, !dbg !103
-  %field36 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr35, i32 0, i32 0, !dbg !103
-  %slots37 = load i64, ptr %field36, align 8, !dbg !103
-  %i38 = load i64, ptr %i, align 8, !dbg !103
-  %idx39 = call i64 @List.__index(i64 %slots37, i64 %i38), !dbg !103
-  %src = alloca i64, align 8, !dbg !103
-  store i64 %idx39, ptr %src, align 8, !dbg !103
-    #dbg_declare(ptr %src, !85, !DIExpression(), !104)
-  %updated = alloca ptr, align 8, !dbg !105
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !105
-  %s.ptr40 = inttoptr i64 %idx39 to ptr, !dbg !105
-  %field41 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr40, i32 0, i32 0, !dbg !105
-  %id = load i64, ptr %field41, align 8, !dbg !105
-  %field42 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !105
-  store i64 %id, ptr %field42, align 8, !dbg !105
-  %field43 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !105
-  store i64 1, ptr %field43, align 8, !dbg !105
-  %value44 = load i64, ptr %value, align 8, !dbg !105
-  %field45 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !105
-  store i64 %value44, ptr %field45, align 8, !dbg !105
-  %s.ptr46 = inttoptr i64 %idx39 to ptr, !dbg !105
-  %field47 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr46, i32 0, i32 3, !dbg !105
-  %thread_id = load i64, ptr %field47, align 8, !dbg !105
-  %field48 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !105
-  store i64 %thread_id, ptr %field48, align 8, !dbg !105
-  %s.ptr49 = inttoptr i64 %idx39 to ptr, !dbg !105
-  %field50 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr49, i32 0, i32 4, !dbg !105
-  %name = load i64, ptr %field50, align 8, !dbg !105
-  %field51 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !105
-  store i64 %name, ptr %field51, align 8, !dbg !105
-  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !105
-  store i64 %struct.i64, ptr %updated, align 8, !dbg !105
-    #dbg_declare(ptr %updated, !86, !DIExpression(), !106)
-  %new_slots52 = load i64, ptr %new_slots, align 8, !dbg !105
-  %updated53 = load ptr, ptr %updated, align 8, !dbg !105
-  %v.i6454 = ptrtoint ptr %updated53 to i64, !dbg !105
-  %call55 = call i64 @List.push(i64 %new_slots52, i64 %v.i6454), !dbg !105
-  br label %merge32, !dbg !105
+then26:                                           ; preds = %while.body
+  %reg29 = load i64, ptr %reg, align 8, !dbg !107, !tbaa !5
+  %s.ptr30 = inttoptr i64 %reg29 to ptr, !dbg !107
+  %field31 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr30, i32 0, i32 0, !dbg !107
+  %slots32 = load i64, ptr %field31, align 8, !dbg !107
+  %i33 = load i64, ptr %i, align 8, !dbg !107, !tbaa !5
+  %tget34 = call i64 @__typed_list_get_8(i64 %slots32, i64 %i33), !dbg !107
+  %src = alloca i64, align 8, !dbg !107
+  store i64 %tget34, ptr %src, align 8, !dbg !107
+    #dbg_declare(ptr %src, !89, !DIExpression(), !108)
+  %updated = alloca i64, align 8, !dbg !109
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !109
+  %s.ptr35 = inttoptr i64 %tget34 to ptr, !dbg !109
+  %field36 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr35, i32 0, i32 0, !dbg !109
+  %id = load i64, ptr %field36, align 8, !dbg !109
+  %field37 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !109
+  store i64 %id, ptr %field37, align 8, !dbg !109
+  %field38 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !109
+  store i64 1, ptr %field38, align 8, !dbg !109
+  %value39 = load i64, ptr %value, align 8, !dbg !109, !tbaa !5
+  %field40 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !109
+  store i64 %value39, ptr %field40, align 8, !dbg !109
+  %s.ptr41 = inttoptr i64 %tget34 to ptr, !dbg !109
+  %field42 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr41, i32 0, i32 3, !dbg !109
+  %thread_id = load i64, ptr %field42, align 8, !dbg !109
+  %field43 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !109
+  store i64 %thread_id, ptr %field43, align 8, !dbg !109
+  %s.ptr44 = inttoptr i64 %tget34 to ptr, !dbg !109
+  %field45 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr44, i32 0, i32 4, !dbg !109
+  %name = load i64, ptr %field45, align 8, !dbg !109
+  %field46 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !109
+  store i64 %name, ptr %field46, align 8, !dbg !109
+  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !109
+  store i64 %struct.i64, ptr %updated, align 8, !dbg !109, !tbaa !5
+    #dbg_declare(ptr %updated, !90, !DIExpression(), !110)
+  %new_slots47 = load i64, ptr %new_slots, align 8, !dbg !109, !tbaa !5
+  %updated48 = load i64, ptr %updated, align 8, !dbg !109, !tbaa !5
+  %call49 = call i64 @List.push(i64 %new_slots47, i64 %updated48), !dbg !109
+  br label %merge28, !dbg !109
 
-else31:                                           ; preds = %while.body
-  %new_slots56 = load i64, ptr %new_slots, align 8, !dbg !105
-  %reg57 = load ptr, ptr %reg, align 8, !dbg !105
-  %v.i6458 = ptrtoint ptr %reg57 to i64, !dbg !105
-  %s.ptr59 = inttoptr i64 %v.i6458 to ptr, !dbg !105
-  %field60 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr59, i32 0, i32 0, !dbg !105
-  %slots61 = load i64, ptr %field60, align 8, !dbg !105
-  %i62 = load i64, ptr %i, align 8, !dbg !105
-  %idx63 = call i64 @List.__index(i64 %slots61, i64 %i62), !dbg !105
-  %call64 = call i64 @List.push(i64 %new_slots56, i64 %idx63), !dbg !105
-  br label %merge32, !dbg !105
+else27:                                           ; preds = %while.body
+  %new_slots50 = load i64, ptr %new_slots, align 8, !dbg !109, !tbaa !5
+  %reg51 = load i64, ptr %reg, align 8, !dbg !109, !tbaa !5
+  %s.ptr52 = inttoptr i64 %reg51 to ptr, !dbg !109
+  %field53 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr52, i32 0, i32 0, !dbg !109
+  %slots54 = load i64, ptr %field53, align 8, !dbg !109
+  %i55 = load i64, ptr %i, align 8, !dbg !109, !tbaa !5
+  %tget56 = call i64 @__typed_list_get_8(i64 %slots54, i64 %i55), !dbg !109
+  %call57 = call i64 @List.push(i64 %new_slots50, i64 %tget56), !dbg !109
+  br label %merge28, !dbg !109
 
-merge32:                                          ; preds = %else31, %then30
-  %ifval = phi i64 [ %call55, %then30 ], [ %call64, %else31 ], !dbg !105
-  %i65 = load i64, ptr %i, align 8, !dbg !107
-  %add = add i64 %i65, 1, !dbg !107
-  store i64 %add, ptr %i, align 8, !dbg !107
-  br label %while.cond, !dbg !107
+merge28:                                          ; preds = %else27, %then26
+  %ifval = phi i64 [ %call49, %then26 ], [ %call57, %else27 ], !dbg !109
+  %i58 = load i64, ptr %i, align 8, !dbg !111, !tbaa !5
+  %add = add i64 %i58, 1, !dbg !111
+  store i64 %add, ptr %i, align 8, !dbg !111, !tbaa !5
+  br label %while.cond, !dbg !111
 }
 
-define i1 @tls_registry_destroy_slot(ptr %0, i64 %1) !dbg !108 {
+define i64 @tls_registry_destroy_slot(i64 %0, i64 %1) !dbg !112 {
 entry:
-  %reg = alloca ptr, align 8, !dbg !102
-  store ptr %0, ptr %reg, align 8, !dbg !102
-  %slot_id = alloca i64, align 8, !dbg !102
-  store i64 %1, ptr %slot_id, align 8, !dbg !102
-  %reg1 = load ptr, ptr %reg, align 8, !dbg !102
-  %v.i64 = ptrtoint ptr %reg1 to i64, !dbg !102
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !102
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !102
-  %is_active = load i64, ptr %field, align 8, !dbg !102
-  %not.cmp = icmp eq i64 %is_active, 0, !dbg !102
-  %not = zext i1 %not.cmp to i64, !dbg !102
-  %cond = trunc i64 %not to i1, !dbg !102
-  br i1 %cond, label %then, label %else, !dbg !102
+  %reg = alloca i64, align 8, !dbg !106
+  store i64 %0, ptr %reg, align 8, !dbg !106
+  %slot_id = alloca i64, align 8, !dbg !106
+  store i64 %1, ptr %slot_id, align 8, !dbg !106
+  %reg1 = load i64, ptr %reg, align 8, !dbg !106, !tbaa !5
+  %s.ptr = inttoptr i64 %reg1 to ptr, !dbg !106
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !106
+  %is_active = load i64, ptr %field, align 8, !dbg !106
+  %not.cmp = icmp eq i64 %is_active, 0, !dbg !106
+  %not = zext i1 %not.cmp to i64, !dbg !106
+  %cond = trunc i64 %not to i1, !dbg !106
+  br i1 %cond, label %then, label %else, !dbg !106
 
 then:                                             ; preds = %entry
-  ret i1 false, !dbg !116
+  ret i64 0, !dbg !120
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !116
+  br label %merge, !dbg !120
 
 merge:                                            ; preds = %else
-  %reg2 = load ptr, ptr %reg, align 8, !dbg !117
-  %v.i643 = ptrtoint ptr %reg2 to i64, !dbg !117
-  %slot_id4 = load i64, ptr %slot_id, align 8, !dbg !117
-  %a.ptr = inttoptr i64 %v.i643 to ptr, !dbg !117
-  %call = call i64 @tls_find_slot_index(ptr %a.ptr, i64 %slot_id4), !dbg !117
-  %idx = alloca i64, align 8, !dbg !117
-  store i64 %call, ptr %idx, align 8, !dbg !117
-    #dbg_declare(ptr %idx, !110, !DIExpression(), !118)
-  %lt = icmp slt i64 %call, 0, !dbg !117
-  %lt.i64 = zext i1 %lt to i64, !dbg !117
-  %cond5 = trunc i64 %lt.i64 to i1, !dbg !117
-  br i1 %cond5, label %then6, label %else7, !dbg !117
+  %reg2 = load i64, ptr %reg, align 8, !dbg !121, !tbaa !5
+  %slot_id3 = load i64, ptr %slot_id, align 8, !dbg !121, !tbaa !5
+  %call = call i64 @tls_find_slot_index(i64 %reg2, i64 %slot_id3), !dbg !121
+  %idx = alloca i64, align 8, !dbg !121
+  store i64 %call, ptr %idx, align 8, !dbg !121
+    #dbg_declare(ptr %idx, !114, !DIExpression(), !122)
+  %lt = icmp slt i64 %call, 0, !dbg !121
+  %lt.i64 = zext i1 %lt to i64, !dbg !121
+  %cond4 = trunc i64 %lt.i64 to i1, !dbg !121
+  br i1 %cond4, label %then5, label %else6, !dbg !121
 
-then6:                                            ; preds = %merge
-  ret i1 false, !dbg !119
+then5:                                            ; preds = %merge
+  ret i64 0, !dbg !123
 
-else7:                                            ; preds = %merge
-  br label %merge8, !dbg !119
+else6:                                            ; preds = %merge
+  br label %merge7, !dbg !123
 
-merge8:                                           ; preds = %else7
-  %new_slots = alloca i64, align 8, !dbg !120
-  %call9 = call i64 @List.new(), !dbg !120
-  store i64 %call9, ptr %new_slots, align 8, !dbg !120
-    #dbg_declare(ptr %new_slots, !111, !DIExpression(), !121)
-  %i = alloca i64, align 8, !dbg !122
-  store i64 0, ptr %i, align 8, !dbg !122
-    #dbg_declare(ptr %i, !112, !DIExpression(), !123)
-  %reg10 = load ptr, ptr %reg, align 8, !dbg !124
-  %v.i6411 = ptrtoint ptr %reg10 to i64, !dbg !124
-  %s.ptr12 = inttoptr i64 %v.i6411 to ptr, !dbg !124
-  %field13 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr12, i32 0, i32 0, !dbg !124
-  %slots = load i64, ptr %field13, align 8, !dbg !124
-  %call14 = call i64 @List.len(i64 %slots), !dbg !124
-  %len = alloca i64, align 8, !dbg !124
-  store i64 %call14, ptr %len, align 8, !dbg !124
-    #dbg_declare(ptr %len, !113, !DIExpression(), !125)
-  br label %while.cond, !dbg !126
+merge7:                                           ; preds = %else6
+  %new_slots = alloca i64, align 8, !dbg !124
+  %call8 = call i64 @List.new(), !dbg !124
+  store i64 %call8, ptr %new_slots, align 8, !dbg !124, !tbaa !5
+    #dbg_declare(ptr %new_slots, !115, !DIExpression(), !125)
+  %i = alloca i64, align 8, !dbg !126
+  store i64 0, ptr %i, align 8, !dbg !126, !tbaa !5
+    #dbg_declare(ptr %i, !116, !DIExpression(), !127)
+  %reg9 = load i64, ptr %reg, align 8, !dbg !128, !tbaa !5
+  %s.ptr10 = inttoptr i64 %reg9 to ptr, !dbg !128
+  %field11 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr10, i32 0, i32 0, !dbg !128
+  %slots = load i64, ptr %field11, align 8, !dbg !128
+  %call12 = call i64 @List.len(i64 %slots), !dbg !128
+  %len = alloca i64, align 8, !dbg !128
+  store i64 %call12, ptr %len, align 8, !dbg !128
+    #dbg_declare(ptr %len, !117, !DIExpression(), !129)
+  br label %while.cond, !dbg !130
 
-while.cond:                                       ; preds = %merge23, %merge8
-  %i15 = load i64, ptr %i, align 8, !dbg !126
-  %lt16 = icmp slt i64 %i15, %call14, !dbg !126
-  %lt.i6417 = zext i1 %lt16 to i64, !dbg !126
-  %cond18 = trunc i64 %lt.i6417 to i1, !dbg !126
-  br i1 %cond18, label %while.body, label %while.end, !dbg !126
+while.cond:                                       ; preds = %merge21, %merge7
+  %i13 = load i64, ptr %i, align 8, !dbg !130, !tbaa !5
+  %lt14 = icmp slt i64 %i13, %call12, !dbg !130
+  %lt.i6415 = zext i1 %lt14 to i64, !dbg !130
+  %cond16 = trunc i64 %lt.i6415 to i1, !dbg !130
+  br i1 %cond16, label %while.body, label %while.end, !dbg !130
 
 while.body:                                       ; preds = %while.cond
-  %i19 = load i64, ptr %i, align 8, !dbg !126
-  %eq = icmp eq i64 %i19, %call, !dbg !126
-  %eq.i64 = zext i1 %eq to i64, !dbg !126
-  %cond20 = trunc i64 %eq.i64 to i1, !dbg !126
-  br i1 %cond20, label %then21, label %else22, !dbg !126
+  %i17 = load i64, ptr %i, align 8, !dbg !130, !tbaa !5
+  %eq = icmp eq i64 %i17, %call, !dbg !130
+  %eq.i64 = zext i1 %eq to i64, !dbg !130
+  %cond18 = trunc i64 %eq.i64 to i1, !dbg !130
+  br i1 %cond18, label %then19, label %else20, !dbg !130
 
 while.end:                                        ; preds = %while.cond
-  %new_slots56 = load i64, ptr %new_slots, align 8, !dbg !127
-  %reg57 = load ptr, ptr %reg, align 8, !dbg !127
-  %v.i6458 = ptrtoint ptr %reg57 to i64, !dbg !127
-  %s.ptr59 = inttoptr i64 %v.i6458 to ptr, !dbg !127
-  %field60 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr59, i32 0, i32 0, !dbg !127
-  store i64 %new_slots56, ptr %field60, align 8, !dbg !127
-  ret i1 true, !dbg !128
+  %new_slots50 = load i64, ptr %new_slots, align 8, !dbg !131, !tbaa !5
+  %reg51 = load i64, ptr %reg, align 8, !dbg !131, !tbaa !5
+  %s.ptr52 = inttoptr i64 %reg51 to ptr, !dbg !131
+  %field53 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr52, i32 0, i32 0, !dbg !131
+  store i64 %new_slots50, ptr %field53, align 8, !dbg !131
+  ret i64 1, !dbg !132
 
-then21:                                           ; preds = %while.body
-  %reg24 = load ptr, ptr %reg, align 8, !dbg !129
-  %v.i6425 = ptrtoint ptr %reg24 to i64, !dbg !129
-  %s.ptr26 = inttoptr i64 %v.i6425 to ptr, !dbg !129
-  %field27 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr26, i32 0, i32 0, !dbg !129
-  %slots28 = load i64, ptr %field27, align 8, !dbg !129
-  %i29 = load i64, ptr %i, align 8, !dbg !129
-  %idx30 = call i64 @List.__index(i64 %slots28, i64 %i29), !dbg !129
-  %src = alloca i64, align 8, !dbg !129
-  store i64 %idx30, ptr %src, align 8, !dbg !129
-    #dbg_declare(ptr %src, !114, !DIExpression(), !130)
-  %destroyed = alloca ptr, align 8, !dbg !131
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !131
-  %s.ptr31 = inttoptr i64 %idx30 to ptr, !dbg !131
-  %field32 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr31, i32 0, i32 0, !dbg !131
-  %id = load i64, ptr %field32, align 8, !dbg !131
-  %field33 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !131
-  store i64 %id, ptr %field33, align 8, !dbg !131
-  %field34 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !131
-  store i64 2, ptr %field34, align 8, !dbg !131
-  %field35 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !131
-  store i64 0, ptr %field35, align 8, !dbg !131
-  %s.ptr36 = inttoptr i64 %idx30 to ptr, !dbg !131
-  %field37 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr36, i32 0, i32 3, !dbg !131
-  %thread_id = load i64, ptr %field37, align 8, !dbg !131
-  %field38 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !131
-  store i64 %thread_id, ptr %field38, align 8, !dbg !131
-  %s.ptr39 = inttoptr i64 %idx30 to ptr, !dbg !131
-  %field40 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr39, i32 0, i32 4, !dbg !131
-  %name = load i64, ptr %field40, align 8, !dbg !131
-  %field41 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !131
-  store i64 %name, ptr %field41, align 8, !dbg !131
-  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !131
-  store i64 %struct.i64, ptr %destroyed, align 8, !dbg !131
-    #dbg_declare(ptr %destroyed, !115, !DIExpression(), !132)
-  %new_slots42 = load i64, ptr %new_slots, align 8, !dbg !131
-  %destroyed43 = load ptr, ptr %destroyed, align 8, !dbg !131
-  %v.i6444 = ptrtoint ptr %destroyed43 to i64, !dbg !131
-  %call45 = call i64 @List.push(i64 %new_slots42, i64 %v.i6444), !dbg !131
-  br label %merge23, !dbg !131
+then19:                                           ; preds = %while.body
+  %reg22 = load i64, ptr %reg, align 8, !dbg !133, !tbaa !5
+  %s.ptr23 = inttoptr i64 %reg22 to ptr, !dbg !133
+  %field24 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr23, i32 0, i32 0, !dbg !133
+  %slots25 = load i64, ptr %field24, align 8, !dbg !133
+  %i26 = load i64, ptr %i, align 8, !dbg !133, !tbaa !5
+  %tget = call i64 @__typed_list_get_8(i64 %slots25, i64 %i26), !dbg !133
+  %src = alloca i64, align 8, !dbg !133
+  store i64 %tget, ptr %src, align 8, !dbg !133
+    #dbg_declare(ptr %src, !118, !DIExpression(), !134)
+  %destroyed = alloca i64, align 8, !dbg !135
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !135
+  %s.ptr27 = inttoptr i64 %tget to ptr, !dbg !135
+  %field28 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr27, i32 0, i32 0, !dbg !135
+  %id = load i64, ptr %field28, align 8, !dbg !135
+  %field29 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !135
+  store i64 %id, ptr %field29, align 8, !dbg !135
+  %field30 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !135
+  store i64 2, ptr %field30, align 8, !dbg !135
+  %field31 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !135
+  store i64 0, ptr %field31, align 8, !dbg !135
+  %s.ptr32 = inttoptr i64 %tget to ptr, !dbg !135
+  %field33 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr32, i32 0, i32 3, !dbg !135
+  %thread_id = load i64, ptr %field33, align 8, !dbg !135
+  %field34 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !135
+  store i64 %thread_id, ptr %field34, align 8, !dbg !135
+  %s.ptr35 = inttoptr i64 %tget to ptr, !dbg !135
+  %field36 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr35, i32 0, i32 4, !dbg !135
+  %name = load i64, ptr %field36, align 8, !dbg !135
+  %field37 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !135
+  store i64 %name, ptr %field37, align 8, !dbg !135
+  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !135
+  store i64 %struct.i64, ptr %destroyed, align 8, !dbg !135, !tbaa !5
+    #dbg_declare(ptr %destroyed, !119, !DIExpression(), !136)
+  %new_slots38 = load i64, ptr %new_slots, align 8, !dbg !135, !tbaa !5
+  %destroyed39 = load i64, ptr %destroyed, align 8, !dbg !135, !tbaa !5
+  %call40 = call i64 @List.push(i64 %new_slots38, i64 %destroyed39), !dbg !135
+  br label %merge21, !dbg !135
 
-else22:                                           ; preds = %while.body
-  %new_slots46 = load i64, ptr %new_slots, align 8, !dbg !131
-  %reg47 = load ptr, ptr %reg, align 8, !dbg !131
-  %v.i6448 = ptrtoint ptr %reg47 to i64, !dbg !131
-  %s.ptr49 = inttoptr i64 %v.i6448 to ptr, !dbg !131
-  %field50 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr49, i32 0, i32 0, !dbg !131
-  %slots51 = load i64, ptr %field50, align 8, !dbg !131
-  %i52 = load i64, ptr %i, align 8, !dbg !131
-  %idx53 = call i64 @List.__index(i64 %slots51, i64 %i52), !dbg !131
-  %call54 = call i64 @List.push(i64 %new_slots46, i64 %idx53), !dbg !131
-  br label %merge23, !dbg !131
+else20:                                           ; preds = %while.body
+  %new_slots41 = load i64, ptr %new_slots, align 8, !dbg !135, !tbaa !5
+  %reg42 = load i64, ptr %reg, align 8, !dbg !135, !tbaa !5
+  %s.ptr43 = inttoptr i64 %reg42 to ptr, !dbg !135
+  %field44 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr43, i32 0, i32 0, !dbg !135
+  %slots45 = load i64, ptr %field44, align 8, !dbg !135
+  %i46 = load i64, ptr %i, align 8, !dbg !135, !tbaa !5
+  %tget47 = call i64 @__typed_list_get_8(i64 %slots45, i64 %i46), !dbg !135
+  %call48 = call i64 @List.push(i64 %new_slots41, i64 %tget47), !dbg !135
+  br label %merge21, !dbg !135
 
-merge23:                                          ; preds = %else22, %then21
-  %ifval = phi i64 [ %call45, %then21 ], [ %call54, %else22 ], !dbg !131
-  %i55 = load i64, ptr %i, align 8, !dbg !133
-  %add = add i64 %i55, 1, !dbg !133
-  store i64 %add, ptr %i, align 8, !dbg !133
-  br label %while.cond, !dbg !133
+merge21:                                          ; preds = %else20, %then19
+  %ifval = phi i64 [ %call40, %then19 ], [ %call48, %else20 ], !dbg !135
+  %i49 = load i64, ptr %i, align 8, !dbg !137, !tbaa !5
+  %add = add i64 %i49, 1, !dbg !137
+  store i64 %add, ptr %i, align 8, !dbg !137, !tbaa !5
+  br label %while.cond, !dbg !137
 }
 
-define void @tls_registry_cleanup(ptr %0) !dbg !134 {
+define i64 @tls_registry_cleanup(i64 %0) !dbg !138 {
 entry:
-  %reg = alloca ptr, align 8, !dbg !128
-  store ptr %0, ptr %reg, align 8, !dbg !128
-  %reg1 = load ptr, ptr %reg, align 8, !dbg !141
-  %v.i64 = ptrtoint ptr %reg1 to i64, !dbg !141
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !141
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !141
-  %slots = load i64, ptr %field, align 8, !dbg !141
-  %call = call i64 @List.len(i64 %slots), !dbg !141
-  %len = alloca i64, align 8, !dbg !141
-  store i64 %call, ptr %len, align 8, !dbg !141
-    #dbg_declare(ptr %len, !136, !DIExpression(), !142)
-  %new_slots = alloca i64, align 8, !dbg !143
-  %call2 = call i64 @List.new(), !dbg !143
-  store i64 %call2, ptr %new_slots, align 8, !dbg !143
-    #dbg_declare(ptr %new_slots, !137, !DIExpression(), !144)
-  %ri = alloca i64, align 8, !dbg !145
-  %sub = sub i64 %call, 1, !dbg !145
-  store i64 %sub, ptr %ri, align 8, !dbg !145
-    #dbg_declare(ptr %ri, !138, !DIExpression(), !146)
-  br label %while.cond, !dbg !147
+  %reg = alloca i64, align 8, !dbg !132
+  store i64 %0, ptr %reg, align 8, !dbg !132
+  %reg1 = load i64, ptr %reg, align 8, !dbg !145, !tbaa !5
+  %s.ptr = inttoptr i64 %reg1 to ptr, !dbg !145
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !145
+  %slots = load i64, ptr %field, align 8, !dbg !145
+  %call = call i64 @List.len(i64 %slots), !dbg !145
+  %len = alloca i64, align 8, !dbg !145
+  store i64 %call, ptr %len, align 8, !dbg !145
+    #dbg_declare(ptr %len, !140, !DIExpression(), !146)
+  %new_slots = alloca i64, align 8, !dbg !147
+  %call2 = call i64 @List.new(), !dbg !147
+  store i64 %call2, ptr %new_slots, align 8, !dbg !147, !tbaa !5
+    #dbg_declare(ptr %new_slots, !141, !DIExpression(), !148)
+  %ri = alloca i64, align 8, !dbg !149
+  %sub = sub i64 %call, 1, !dbg !149
+  store i64 %sub, ptr %ri, align 8, !dbg !149, !tbaa !5
+    #dbg_declare(ptr %ri, !142, !DIExpression(), !150)
+  br label %while.cond, !dbg !151
 
 while.cond:                                       ; preds = %while.body, %entry
-  %ri3 = load i64, ptr %ri, align 8, !dbg !147
-  %ge = icmp sge i64 %ri3, 0, !dbg !147
-  %ge.i64 = zext i1 %ge to i64, !dbg !147
-  %cond = trunc i64 %ge.i64 to i1, !dbg !147
-  br i1 %cond, label %while.body, label %while.end, !dbg !147
+  %ri3 = load i64, ptr %ri, align 8, !dbg !151, !tbaa !5
+  %ge = icmp sge i64 %ri3, 0, !dbg !151
+  %ge.i64 = zext i1 %ge to i64, !dbg !151
+  %cond = trunc i64 %ge.i64 to i1, !dbg !151
+  br i1 %cond, label %while.body, label %while.end, !dbg !151
 
 while.body:                                       ; preds = %while.cond
-  %reg4 = load ptr, ptr %reg, align 8, !dbg !148
-  %v.i645 = ptrtoint ptr %reg4 to i64, !dbg !148
-  %s.ptr6 = inttoptr i64 %v.i645 to ptr, !dbg !148
-  %field7 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr6, i32 0, i32 0, !dbg !148
-  %slots8 = load i64, ptr %field7, align 8, !dbg !148
-  %ri9 = load i64, ptr %ri, align 8, !dbg !148
-  %idx = call i64 @List.__index(i64 %slots8, i64 %ri9), !dbg !148
-  %src = alloca i64, align 8, !dbg !148
-  store i64 %idx, ptr %src, align 8, !dbg !148
-    #dbg_declare(ptr %src, !139, !DIExpression(), !149)
-  %destroyed = alloca ptr, align 8, !dbg !150
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !150
-  %s.ptr10 = inttoptr i64 %idx to ptr, !dbg !150
-  %field11 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr10, i32 0, i32 0, !dbg !150
-  %id = load i64, ptr %field11, align 8, !dbg !150
-  %field12 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !150
-  store i64 %id, ptr %field12, align 8, !dbg !150
-  %field13 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !150
-  store i64 2, ptr %field13, align 8, !dbg !150
-  %field14 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !150
-  store i64 0, ptr %field14, align 8, !dbg !150
-  %s.ptr15 = inttoptr i64 %idx to ptr, !dbg !150
-  %field16 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr15, i32 0, i32 3, !dbg !150
-  %thread_id = load i64, ptr %field16, align 8, !dbg !150
-  %field17 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !150
-  store i64 %thread_id, ptr %field17, align 8, !dbg !150
-  %s.ptr18 = inttoptr i64 %idx to ptr, !dbg !150
-  %field19 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr18, i32 0, i32 4, !dbg !150
-  %name = load i64, ptr %field19, align 8, !dbg !150
-  %field20 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !150
-  store i64 %name, ptr %field20, align 8, !dbg !150
-  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !150
-  store i64 %struct.i64, ptr %destroyed, align 8, !dbg !150
-    #dbg_declare(ptr %destroyed, !140, !DIExpression(), !151)
-  %new_slots21 = load i64, ptr %new_slots, align 8, !dbg !150
-  %destroyed22 = load ptr, ptr %destroyed, align 8, !dbg !150
-  %v.i6423 = ptrtoint ptr %destroyed22 to i64, !dbg !150
-  %call24 = call i64 @List.push(i64 %new_slots21, i64 %v.i6423), !dbg !150
-  %ri25 = load i64, ptr %ri, align 8, !dbg !152
-  %sub26 = sub i64 %ri25, 1, !dbg !152
-  store i64 %sub26, ptr %ri, align 8, !dbg !152
-  br label %while.cond, !dbg !152
+  %reg4 = load i64, ptr %reg, align 8, !dbg !152, !tbaa !5
+  %s.ptr5 = inttoptr i64 %reg4 to ptr, !dbg !152
+  %field6 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr5, i32 0, i32 0, !dbg !152
+  %slots7 = load i64, ptr %field6, align 8, !dbg !152
+  %ri8 = load i64, ptr %ri, align 8, !dbg !152, !tbaa !5
+  %tget = call i64 @__typed_list_get_8(i64 %slots7, i64 %ri8), !dbg !152
+  %src = alloca i64, align 8, !dbg !152
+  store i64 %tget, ptr %src, align 8, !dbg !152
+    #dbg_declare(ptr %src, !143, !DIExpression(), !153)
+  %destroyed = alloca i64, align 8, !dbg !154
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !154
+  %s.ptr9 = inttoptr i64 %tget to ptr, !dbg !154
+  %field10 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr9, i32 0, i32 0, !dbg !154
+  %id = load i64, ptr %field10, align 8, !dbg !154
+  %field11 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !154
+  store i64 %id, ptr %field11, align 8, !dbg !154
+  %field12 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !154
+  store i64 2, ptr %field12, align 8, !dbg !154
+  %field13 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !154
+  store i64 0, ptr %field13, align 8, !dbg !154
+  %s.ptr14 = inttoptr i64 %tget to ptr, !dbg !154
+  %field15 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr14, i32 0, i32 3, !dbg !154
+  %thread_id = load i64, ptr %field15, align 8, !dbg !154
+  %field16 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !154
+  store i64 %thread_id, ptr %field16, align 8, !dbg !154
+  %s.ptr17 = inttoptr i64 %tget to ptr, !dbg !154
+  %field18 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %s.ptr17, i32 0, i32 4, !dbg !154
+  %name = load i64, ptr %field18, align 8, !dbg !154
+  %field19 = getelementptr inbounds nuw { i64, i64, i64, i64, i64 }, ptr %struct, i32 0, i32 4, !dbg !154
+  store i64 %name, ptr %field19, align 8, !dbg !154
+  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !154
+  store i64 %struct.i64, ptr %destroyed, align 8, !dbg !154, !tbaa !5
+    #dbg_declare(ptr %destroyed, !144, !DIExpression(), !155)
+  %new_slots20 = load i64, ptr %new_slots, align 8, !dbg !154, !tbaa !5
+  %destroyed21 = load i64, ptr %destroyed, align 8, !dbg !154, !tbaa !5
+  %call22 = call i64 @List.push(i64 %new_slots20, i64 %destroyed21), !dbg !154
+  %ri23 = load i64, ptr %ri, align 8, !dbg !156, !tbaa !5
+  %sub24 = sub i64 %ri23, 1, !dbg !156
+  store i64 %sub24, ptr %ri, align 8, !dbg !156, !tbaa !5
+  br label %while.cond, !dbg !156
 
 while.end:                                        ; preds = %while.cond
-  %new_slots27 = load i64, ptr %new_slots, align 8, !dbg !153
-  %reg28 = load ptr, ptr %reg, align 8, !dbg !153
-  %v.i6429 = ptrtoint ptr %reg28 to i64, !dbg !153
-  %s.ptr30 = inttoptr i64 %v.i6429 to ptr, !dbg !153
-  %field31 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr30, i32 0, i32 0, !dbg !153
-  store i64 %new_slots27, ptr %field31, align 8, !dbg !153
-  %reg32 = load ptr, ptr %reg, align 8, !dbg !154
-  %v.i6433 = ptrtoint ptr %reg32 to i64, !dbg !154
-  %s.ptr34 = inttoptr i64 %v.i6433 to ptr, !dbg !154
-  %field35 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr34, i32 0, i32 3, !dbg !154
-  store i64 0, ptr %field35, align 8, !dbg !154
-  ret void, !dbg !154
+  %new_slots25 = load i64, ptr %new_slots, align 8, !dbg !157, !tbaa !5
+  %reg26 = load i64, ptr %reg, align 8, !dbg !157, !tbaa !5
+  %s.ptr27 = inttoptr i64 %reg26 to ptr, !dbg !157
+  %field28 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr27, i32 0, i32 0, !dbg !157
+  store i64 %new_slots25, ptr %field28, align 8, !dbg !157
+  %reg29 = load i64, ptr %reg, align 8, !dbg !158, !tbaa !5
+  %s.ptr30 = inttoptr i64 %reg29 to ptr, !dbg !158
+  %field31 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr30, i32 0, i32 3, !dbg !158
+  store i64 0, ptr %field31, align 8, !dbg !158
+  ret i64 0, !dbg !158
 }
 
-define i64 @tls_registry_slot_count(ptr %0) !dbg !155 {
+define i64 @tls_registry_slot_count(i64 %0) !dbg !159 {
 entry:
-  %reg = alloca ptr, align 8, !dbg !154
-  store ptr %0, ptr %reg, align 8, !dbg !154
-  %count = alloca i64, align 8, !dbg !160
-  store i64 0, ptr %count, align 8, !dbg !160
-    #dbg_declare(ptr %count, !157, !DIExpression(), !161)
-  %i = alloca i64, align 8, !dbg !162
-  store i64 0, ptr %i, align 8, !dbg !162
-    #dbg_declare(ptr %i, !158, !DIExpression(), !163)
-  %reg1 = load ptr, ptr %reg, align 8, !dbg !164
-  %v.i64 = ptrtoint ptr %reg1 to i64, !dbg !164
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !164
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !164
-  %slots = load i64, ptr %field, align 8, !dbg !164
-  %call = call i64 @List.len(i64 %slots), !dbg !164
-  %len = alloca i64, align 8, !dbg !164
-  store i64 %call, ptr %len, align 8, !dbg !164
-    #dbg_declare(ptr %len, !159, !DIExpression(), !165)
-  br label %while.cond, !dbg !166
+  %reg = alloca i64, align 8, !dbg !158
+  store i64 %0, ptr %reg, align 8, !dbg !158
+  %count = alloca i64, align 8, !dbg !164
+  store i64 0, ptr %count, align 8, !dbg !164, !tbaa !5
+    #dbg_declare(ptr %count, !161, !DIExpression(), !165)
+  %i = alloca i64, align 8, !dbg !166
+  store i64 0, ptr %i, align 8, !dbg !166, !tbaa !5
+    #dbg_declare(ptr %i, !162, !DIExpression(), !167)
+  %reg1 = load i64, ptr %reg, align 8, !dbg !168, !tbaa !5
+  %s.ptr = inttoptr i64 %reg1 to ptr, !dbg !168
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 0, !dbg !168
+  %slots = load i64, ptr %field, align 8, !dbg !168
+  %call = call i64 @List.len(i64 %slots), !dbg !168
+  %len = alloca i64, align 8, !dbg !168
+  store i64 %call, ptr %len, align 8, !dbg !168
+    #dbg_declare(ptr %len, !163, !DIExpression(), !169)
+  br label %while.cond, !dbg !170
 
 while.cond:                                       ; preds = %while.body, %entry
-  %i2 = load i64, ptr %i, align 8, !dbg !166
-  %lt = icmp slt i64 %i2, %call, !dbg !166
-  %lt.i64 = zext i1 %lt to i64, !dbg !166
-  %cond = trunc i64 %lt.i64 to i1, !dbg !166
-  br i1 %cond, label %while.body, label %while.end, !dbg !166
+  %i2 = load i64, ptr %i, align 8, !dbg !170, !tbaa !5
+  %lt = icmp slt i64 %i2, %call, !dbg !170
+  %lt.i64 = zext i1 %lt to i64, !dbg !170
+  %cond = trunc i64 %lt.i64 to i1, !dbg !170
+  br i1 %cond, label %while.body, label %while.end, !dbg !170
 
 while.body:                                       ; preds = %while.cond
-  %count3 = load i64, ptr %count, align 8, !dbg !167
-  %add = add i64 %count3, 1, !dbg !167
-  store i64 %add, ptr %count, align 8, !dbg !167
-  %i4 = load i64, ptr %i, align 8, !dbg !168
-  %add5 = add i64 %i4, 1, !dbg !168
-  store i64 %add5, ptr %i, align 8, !dbg !168
-  br label %while.cond, !dbg !168
+  %count3 = load i64, ptr %count, align 8, !dbg !171, !tbaa !5
+  %add = add i64 %count3, 1, !dbg !171
+  store i64 %add, ptr %count, align 8, !dbg !171, !tbaa !5
+  %i4 = load i64, ptr %i, align 8, !dbg !172, !tbaa !5
+  %add5 = add i64 %i4, 1, !dbg !172
+  store i64 %add5, ptr %i, align 8, !dbg !172, !tbaa !5
+  br label %while.cond, !dbg !172
 
 while.end:                                        ; preds = %while.cond
-  %count6 = load i64, ptr %count, align 8, !dbg !169
-  ret i64 %count6, !dbg !169
+  %count6 = load i64, ptr %count, align 8, !dbg !173, !tbaa !5
+  ret i64 %count6, !dbg !173
 }
 
-define i1 @tls_registry_is_active(ptr %0) !dbg !170 {
+define i64 @tls_registry_is_active(i64 %0) !dbg !174 {
 entry:
-  %reg = alloca ptr, align 8, !dbg !169
-  store ptr %0, ptr %reg, align 8, !dbg !169
-  %reg1 = load ptr, ptr %reg, align 8, !dbg !171
-  %v.i64 = ptrtoint ptr %reg1 to i64, !dbg !171
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !171
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !171
-  %is_active = load i64, ptr %field, align 8, !dbg !171
-  %r.i1 = trunc i64 %is_active to i1, !dbg !171
-  ret i1 %r.i1, !dbg !171
+  %reg = alloca i64, align 8, !dbg !173
+  store i64 %0, ptr %reg, align 8, !dbg !173
+  %reg1 = load i64, ptr %reg, align 8, !dbg !175, !tbaa !5
+  %s.ptr = inttoptr i64 %reg1 to ptr, !dbg !175
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !175
+  %is_active = load i64, ptr %field, align 8, !dbg !175
+  ret i64 %is_active, !dbg !175
 }
 
-define ptr @tls_registry_summary(ptr %0) !dbg !172 {
+define i64 @tls_registry_summary(i64 %0) !dbg !176 {
 entry:
-  %reg = alloca ptr, align 8, !dbg !171
-  store ptr %0, ptr %reg, align 8, !dbg !171
-  %reg1 = load ptr, ptr %reg, align 8, !dbg !176
-  %v.i64 = ptrtoint ptr %reg1 to i64, !dbg !176
-  %a.ptr = inttoptr i64 %v.i64 to ptr, !dbg !176
-  %call = call i64 @tls_registry_slot_count(ptr %a.ptr), !dbg !176
-  %count = alloca i64, align 8, !dbg !176
-  store i64 %call, ptr %count, align 8, !dbg !176
-    #dbg_declare(ptr %count, !174, !DIExpression(), !177)
-  %active_str = alloca ptr, align 8, !dbg !178
-  store i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.8, i32 0, i32 1) to i64), ptr %active_str, align 8, !dbg !178
-    #dbg_declare(ptr %active_str, !175, !DIExpression(), !179)
-  %reg2 = load ptr, ptr %reg, align 8, !dbg !178
-  %v.i643 = ptrtoint ptr %reg2 to i64, !dbg !178
-  %s.ptr = inttoptr i64 %v.i643 to ptr, !dbg !178
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !178
-  %is_active = load i64, ptr %field, align 8, !dbg !178
-  %cond = trunc i64 %is_active to i1, !dbg !178
-  br i1 %cond, label %then, label %else, !dbg !178
+  %reg = alloca i64, align 8, !dbg !175
+  store i64 %0, ptr %reg, align 8, !dbg !175
+  %reg1 = load i64, ptr %reg, align 8, !dbg !180, !tbaa !5
+  %call = call i64 @tls_registry_slot_count(i64 %reg1), !dbg !180
+  %count = alloca i64, align 8, !dbg !180
+  store i64 %call, ptr %count, align 8, !dbg !180
+    #dbg_declare(ptr %count, !178, !DIExpression(), !181)
+  %active_str = alloca i64, align 8, !dbg !182
+  store i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.8, i32 0, i32 1) to i64), ptr %active_str, align 8, !dbg !182, !tbaa !5
+    #dbg_declare(ptr %active_str, !179, !DIExpression(), !183)
+  %reg2 = load i64, ptr %reg, align 8, !dbg !182, !tbaa !5
+  %s.ptr = inttoptr i64 %reg2 to ptr, !dbg !182
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !182
+  %is_active = load i64, ptr %field, align 8, !dbg !182
+  %cond = trunc i64 %is_active to i1, !dbg !182
+  br i1 %cond, label %then, label %else, !dbg !182
 
 then:                                             ; preds = %entry
-  store i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.9, i32 0, i32 1) to i64), ptr %active_str, align 8, !dbg !180
-  br label %merge, !dbg !180
+  store i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.9, i32 0, i32 1) to i64), ptr %active_str, align 8, !dbg !184, !tbaa !5
+  br label %merge, !dbg !184
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !180
+  br label %merge, !dbg !184
 
 merge:                                            ; preds = %else, %then
-  %ifval = phi i64 [ ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.9, i32 0, i32 1) to i64), %then ], [ 0, %else ], !dbg !180
-  %reg4 = load ptr, ptr %reg, align 8, !dbg !181
-  %field5 = call i64 @TlsRegistry.__field_get_thread_id(ptr %reg4), !dbg !181
-  %istr = call ptr @__vela_i64_to_string(i64 %field5), !dbg !181
-  %istr.i64 = ptrtoint ptr %istr to i64, !dbg !181
-  %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.10, i32 0, i32 1) to i64), i64 %istr.i64), !dbg !181
-  %concat.i64 = ptrtoint ptr %concat to i64, !dbg !181
-  %concat6 = call ptr @__vela_string_concat(i64 %concat.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.11, i32 0, i32 1) to i64)), !dbg !181
-  %concat.i647 = ptrtoint ptr %concat6 to i64, !dbg !181
-  %istr8 = call ptr @__vela_i64_to_string(i64 %call), !dbg !181
-  %istr.i649 = ptrtoint ptr %istr8 to i64, !dbg !181
-  %concat10 = call ptr @__vela_string_concat(i64 %concat.i647, i64 %istr.i649), !dbg !181
-  %concat.i6411 = ptrtoint ptr %concat10 to i64, !dbg !181
-  %concat12 = call ptr @__vela_string_concat(i64 %concat.i6411, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.12, i32 0, i32 1) to i64)), !dbg !181
-  %concat.i6413 = ptrtoint ptr %concat12 to i64, !dbg !181
-  %active_str14 = load ptr, ptr %active_str, align 8, !dbg !181
-  %concat15 = call ptr @__vela_string_concat(i64 %concat.i6413, ptr %active_str14), !dbg !181
-  %concat.i6416 = ptrtoint ptr %concat15 to i64, !dbg !181
-  %concat17 = call ptr @__vela_string_concat(i64 %concat.i6416, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.13, i32 0, i32 1) to i64)), !dbg !181
-  %concat.i6418 = ptrtoint ptr %concat17 to i64, !dbg !181
-  %ret.ptr = inttoptr i64 %concat.i6418 to ptr, !dbg !181
-  ret ptr %ret.ptr, !dbg !181
+  %ifval = phi i64 [ ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [7 x i8] }>, ptr @.vstr.9, i32 0, i32 1) to i64), %then ], [ 0, %else ], !dbg !184
+  %reg3 = load i64, ptr %reg, align 8, !dbg !185, !tbaa !5
+  %s.ptr4 = inttoptr i64 %reg3 to ptr, !dbg !185
+  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 1, !dbg !185
+  %thread_id = load i64, ptr %field5, align 8, !dbg !185
+  %istr = call i64 @__vela_i64_to_string(i64 %thread_id), !dbg !185
+  %concat = call i64 @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [20 x i8] }>, ptr @.vstr.10, i32 0, i32 1) to i64), i64 %istr), !dbg !185
+  %concat6 = call i64 @__vela_string_concat(i64 %concat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [9 x i8] }>, ptr @.vstr.11, i32 0, i32 1) to i64)), !dbg !185
+  %istr7 = call i64 @__vela_i64_to_string(i64 %call), !dbg !185
+  %concat8 = call i64 @__vela_string_concat(i64 %concat6, i64 %istr7), !dbg !185
+  %concat9 = call i64 @__vela_string_concat(i64 %concat8, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.12, i32 0, i32 1) to i64)), !dbg !185
+  %active_str10 = load i64, ptr %active_str, align 8, !dbg !185, !tbaa !5
+  %concat11 = call i64 @__vela_string_concat(i64 %concat9, i64 %active_str10), !dbg !185
+  %concat12 = call i64 @__vela_string_concat(i64 %concat11, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.13, i32 0, i32 1) to i64)), !dbg !185
+  ret i64 %concat12, !dbg !185
 }
 
-define ptr @new_tls_arena(i64 %0) !dbg !182 {
+define i64 @new_tls_arena(i64 %0) !dbg !186 {
 entry:
-  %thread_id = alloca i64, align 8, !dbg !181
-  store i64 %0, ptr %thread_id, align 8, !dbg !181
-  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !183
-  %thread_id1 = load i64, ptr %thread_id, align 8, !dbg !183
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !183
-  store i64 %thread_id1, ptr %field, align 8, !dbg !183
-  %field2 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !183
-  store i64 0, ptr %field2, align 8, !dbg !183
-  %field3 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !183
-  store i64 0, ptr %field3, align 8, !dbg !183
-  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !183
-  store i64 1, ptr %field4, align 8, !dbg !183
-  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !183
-  %ret.ptr = inttoptr i64 %struct.i64 to ptr, !dbg !183
-  ret ptr %ret.ptr, !dbg !183
+  %thread_id = alloca i64, align 8, !dbg !185
+  store i64 %0, ptr %thread_id, align 8, !dbg !185
+  %struct = tail call ptr @malloc(i32 ptrtoint (ptr getelementptr ({ i64, i64, i64, i64 }, ptr null, i32 1) to i32)), !dbg !187
+  %thread_id1 = load i64, ptr %thread_id, align 8, !dbg !187, !tbaa !5
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 0, !dbg !187
+  store i64 %thread_id1, ptr %field, align 8, !dbg !187
+  %field2 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 1, !dbg !187
+  store i64 0, ptr %field2, align 8, !dbg !187
+  %field3 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 2, !dbg !187
+  store i64 0, ptr %field3, align 8, !dbg !187
+  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %struct, i32 0, i32 3, !dbg !187
+  store i64 1, ptr %field4, align 8, !dbg !187
+  %struct.i64 = ptrtoint ptr %struct to i64, !dbg !187
+  ret i64 %struct.i64, !dbg !187
 }
 
-define void @tls_arena_track_alloc(ptr %0, i64 %1) !dbg !184 {
+define i64 @tls_arena_track_alloc(i64 %0, i64 %1) !dbg !188 {
 entry:
-  %arena = alloca ptr, align 8, !dbg !183
-  store ptr %0, ptr %arena, align 8, !dbg !183
-  %bytes = alloca i64, align 8, !dbg !183
-  store i64 %1, ptr %bytes, align 8, !dbg !183
-  %arena1 = load ptr, ptr %arena, align 8, !dbg !183
-  %v.i64 = ptrtoint ptr %arena1 to i64, !dbg !183
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !183
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !183
-  %is_valid = load i64, ptr %field, align 8, !dbg !183
-  %not.cmp = icmp eq i64 %is_valid, 0, !dbg !183
-  %not = zext i1 %not.cmp to i64, !dbg !183
-  %cond = trunc i64 %not to i1, !dbg !183
-  br i1 %cond, label %then, label %else, !dbg !183
+  %arena = alloca i64, align 8, !dbg !187
+  store i64 %0, ptr %arena, align 8, !dbg !187
+  %bytes = alloca i64, align 8, !dbg !187
+  store i64 %1, ptr %bytes, align 8, !dbg !187
+  %arena1 = load i64, ptr %arena, align 8, !dbg !187, !tbaa !5
+  %s.ptr = inttoptr i64 %arena1 to ptr, !dbg !187
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !187
+  %is_valid = load i64, ptr %field, align 8, !dbg !187
+  %not.cmp = icmp eq i64 %is_valid, 0, !dbg !187
+  %not = zext i1 %not.cmp to i64, !dbg !187
+  %cond = trunc i64 %not to i1, !dbg !187
+  br i1 %cond, label %then, label %else, !dbg !187
 
 then:                                             ; preds = %entry
-  ret void, !dbg !185
+  ret i64 0, !dbg !189
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !185
+  br label %merge, !dbg !189
 
 merge:                                            ; preds = %else
-  %arena2 = load ptr, ptr %arena, align 8, !dbg !186
-  %v.i643 = ptrtoint ptr %arena2 to i64, !dbg !186
-  %s.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !186
-  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 1, !dbg !186
-  %bytes_allocated = load i64, ptr %field5, align 8, !dbg !186
-  %bytes6 = load i64, ptr %bytes, align 8, !dbg !186
-  %add = add i64 %bytes_allocated, %bytes6, !dbg !186
-  %arena7 = load ptr, ptr %arena, align 8, !dbg !186
-  %v.i648 = ptrtoint ptr %arena7 to i64, !dbg !186
-  %s.ptr9 = inttoptr i64 %v.i648 to ptr, !dbg !186
-  %field10 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr9, i32 0, i32 1, !dbg !186
-  store i64 %add, ptr %field10, align 8, !dbg !186
-  ret void, !dbg !186
+  %arena2 = load i64, ptr %arena, align 8, !dbg !190, !tbaa !5
+  %s.ptr3 = inttoptr i64 %arena2 to ptr, !dbg !190
+  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr3, i32 0, i32 1, !dbg !190
+  %bytes_allocated = load i64, ptr %field4, align 8, !dbg !190
+  %bytes5 = load i64, ptr %bytes, align 8, !dbg !190, !tbaa !5
+  %add = add i64 %bytes_allocated, %bytes5, !dbg !190
+  %arena6 = load i64, ptr %arena, align 8, !dbg !190, !tbaa !5
+  %s.ptr7 = inttoptr i64 %arena6 to ptr, !dbg !190
+  %field8 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr7, i32 0, i32 1, !dbg !190
+  store i64 %add, ptr %field8, align 8, !dbg !190
+  ret i64 %add, !dbg !190
 }
 
-define void @tls_arena_reset(ptr %0) !dbg !187 {
+define i64 @tls_arena_reset(i64 %0) !dbg !191 {
 entry:
-  %arena = alloca ptr, align 8, !dbg !186
-  store ptr %0, ptr %arena, align 8, !dbg !186
-  %arena1 = load ptr, ptr %arena, align 8, !dbg !186
-  %v.i64 = ptrtoint ptr %arena1 to i64, !dbg !186
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !186
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !186
-  %is_valid = load i64, ptr %field, align 8, !dbg !186
-  %not.cmp = icmp eq i64 %is_valid, 0, !dbg !186
-  %not = zext i1 %not.cmp to i64, !dbg !186
-  %cond = trunc i64 %not to i1, !dbg !186
-  br i1 %cond, label %then, label %else, !dbg !186
+  %arena = alloca i64, align 8, !dbg !190
+  store i64 %0, ptr %arena, align 8, !dbg !190
+  %arena1 = load i64, ptr %arena, align 8, !dbg !190, !tbaa !5
+  %s.ptr = inttoptr i64 %arena1 to ptr, !dbg !190
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !190
+  %is_valid = load i64, ptr %field, align 8, !dbg !190
+  %not.cmp = icmp eq i64 %is_valid, 0, !dbg !190
+  %not = zext i1 %not.cmp to i64, !dbg !190
+  %cond = trunc i64 %not to i1, !dbg !190
+  br i1 %cond, label %then, label %else, !dbg !190
 
 then:                                             ; preds = %entry
-  ret void, !dbg !188
+  ret i64 0, !dbg !192
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !188
+  br label %merge, !dbg !192
 
 merge:                                            ; preds = %else
-  %arena2 = load ptr, ptr %arena, align 8, !dbg !189
-  %v.i643 = ptrtoint ptr %arena2 to i64, !dbg !189
-  %s.ptr4 = inttoptr i64 %v.i643 to ptr, !dbg !189
-  %field5 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr4, i32 0, i32 1, !dbg !189
-  store i64 0, ptr %field5, align 8, !dbg !189
-  %arena6 = load ptr, ptr %arena, align 8, !dbg !190
-  %v.i647 = ptrtoint ptr %arena6 to i64, !dbg !190
-  %s.ptr8 = inttoptr i64 %v.i647 to ptr, !dbg !190
-  %field9 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr8, i32 0, i32 2, !dbg !190
-  %reset_count = load i64, ptr %field9, align 8, !dbg !190
-  %add = add i64 %reset_count, 1, !dbg !190
-  %arena10 = load ptr, ptr %arena, align 8, !dbg !190
-  %v.i6411 = ptrtoint ptr %arena10 to i64, !dbg !190
-  %s.ptr12 = inttoptr i64 %v.i6411 to ptr, !dbg !190
-  %field13 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr12, i32 0, i32 2, !dbg !190
-  store i64 %add, ptr %field13, align 8, !dbg !190
-  ret void, !dbg !190
+  %arena2 = load i64, ptr %arena, align 8, !dbg !193, !tbaa !5
+  %s.ptr3 = inttoptr i64 %arena2 to ptr, !dbg !193
+  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr3, i32 0, i32 1, !dbg !193
+  store i64 0, ptr %field4, align 8, !dbg !193
+  %arena5 = load i64, ptr %arena, align 8, !dbg !194, !tbaa !5
+  %s.ptr6 = inttoptr i64 %arena5 to ptr, !dbg !194
+  %field7 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr6, i32 0, i32 2, !dbg !194
+  %reset_count = load i64, ptr %field7, align 8, !dbg !194
+  %add = add i64 %reset_count, 1, !dbg !194
+  %arena8 = load i64, ptr %arena, align 8, !dbg !194, !tbaa !5
+  %s.ptr9 = inttoptr i64 %arena8 to ptr, !dbg !194
+  %field10 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr9, i32 0, i32 2, !dbg !194
+  store i64 %add, ptr %field10, align 8, !dbg !194
+  ret i64 %add, !dbg !194
 }
 
-define void @tls_arena_invalidate(ptr %0) !dbg !191 {
+define i64 @tls_arena_invalidate(i64 %0) !dbg !195 {
 entry:
-  %arena = alloca ptr, align 8, !dbg !190
-  store ptr %0, ptr %arena, align 8, !dbg !190
-  %arena1 = load ptr, ptr %arena, align 8, !dbg !192
-  %v.i64 = ptrtoint ptr %arena1 to i64, !dbg !192
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !192
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !192
-  store i64 0, ptr %field, align 8, !dbg !192
-  ret void, !dbg !192
+  %arena = alloca i64, align 8, !dbg !194
+  store i64 %0, ptr %arena, align 8, !dbg !194
+  %arena1 = load i64, ptr %arena, align 8, !dbg !196, !tbaa !5
+  %s.ptr = inttoptr i64 %arena1 to ptr, !dbg !196
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !196
+  store i64 0, ptr %field, align 8, !dbg !196
+  ret i64 0, !dbg !196
 }
 
-define i1 @tls_arena_is_valid(ptr %0) !dbg !193 {
+define i64 @tls_arena_is_valid(i64 %0) !dbg !197 {
 entry:
-  %arena = alloca ptr, align 8, !dbg !192
-  store ptr %0, ptr %arena, align 8, !dbg !192
-  %arena1 = load ptr, ptr %arena, align 8, !dbg !194
-  %v.i64 = ptrtoint ptr %arena1 to i64, !dbg !194
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !194
-  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !194
-  %is_valid = load i64, ptr %field, align 8, !dbg !194
-  %r.i1 = trunc i64 %is_valid to i1, !dbg !194
-  ret i1 %r.i1, !dbg !194
-}
-
-define ptr @tls_arena_summary(ptr %0) !dbg !195 {
-entry:
-  %arena = alloca ptr, align 8, !dbg !194
-  store ptr %0, ptr %arena, align 8, !dbg !194
-  %valid_str = alloca ptr, align 8, !dbg !198
-  store i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.14, i32 0, i32 1) to i64), ptr %valid_str, align 8, !dbg !198
-    #dbg_declare(ptr %valid_str, !197, !DIExpression(), !199)
-  %arena1 = load ptr, ptr %arena, align 8, !dbg !198
-  %v.i64 = ptrtoint ptr %arena1 to i64, !dbg !198
-  %s.ptr = inttoptr i64 %v.i64 to ptr, !dbg !198
+  %arena = alloca i64, align 8, !dbg !196
+  store i64 %0, ptr %arena, align 8, !dbg !196
+  %arena1 = load i64, ptr %arena, align 8, !dbg !198, !tbaa !5
+  %s.ptr = inttoptr i64 %arena1 to ptr, !dbg !198
   %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !198
   %is_valid = load i64, ptr %field, align 8, !dbg !198
-  %cond = trunc i64 %is_valid to i1, !dbg !198
-  br i1 %cond, label %then, label %else, !dbg !198
+  ret i64 %is_valid, !dbg !198
+}
+
+define i64 @tls_arena_summary(i64 %0) !dbg !199 {
+entry:
+  %arena = alloca i64, align 8, !dbg !198
+  store i64 %0, ptr %arena, align 8, !dbg !198
+  %valid_str = alloca i64, align 8, !dbg !202
+  store i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [8 x i8] }>, ptr @.vstr.14, i32 0, i32 1) to i64), ptr %valid_str, align 8, !dbg !202, !tbaa !5
+    #dbg_declare(ptr %valid_str, !201, !DIExpression(), !203)
+  %arena1 = load i64, ptr %arena, align 8, !dbg !202, !tbaa !5
+  %s.ptr = inttoptr i64 %arena1 to ptr, !dbg !202
+  %field = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr, i32 0, i32 3, !dbg !202
+  %is_valid = load i64, ptr %field, align 8, !dbg !202
+  %cond = trunc i64 %is_valid to i1, !dbg !202
+  br i1 %cond, label %then, label %else, !dbg !202
 
 then:                                             ; preds = %entry
-  store i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.15, i32 0, i32 1) to i64), ptr %valid_str, align 8, !dbg !200
-  br label %merge, !dbg !200
+  store i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.15, i32 0, i32 1) to i64), ptr %valid_str, align 8, !dbg !204, !tbaa !5
+  br label %merge, !dbg !204
 
 else:                                             ; preds = %entry
-  br label %merge, !dbg !200
+  br label %merge, !dbg !204
 
 merge:                                            ; preds = %else, %then
-  %ifval = phi i64 [ ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.15, i32 0, i32 1) to i64), %then ], [ 0, %else ], !dbg !200
-  %arena2 = load ptr, ptr %arena, align 8, !dbg !201
-  %field3 = call i64 @TlsArena.__field_get_thread_id(ptr %arena2), !dbg !201
-  %istr = call ptr @__vela_i64_to_string(i64 %field3), !dbg !201
-  %istr.i64 = ptrtoint ptr %istr to i64, !dbg !201
-  %concat = call ptr @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.16, i32 0, i32 1) to i64), i64 %istr.i64), !dbg !201
-  %concat.i64 = ptrtoint ptr %concat to i64, !dbg !201
-  %concat4 = call ptr @__vela_string_concat(i64 %concat.i64, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.17, i32 0, i32 1) to i64)), !dbg !201
-  %concat.i645 = ptrtoint ptr %concat4 to i64, !dbg !201
-  %arena6 = load ptr, ptr %arena, align 8, !dbg !201
-  %field7 = call i64 @TlsArena.__field_get_bytes_allocated(ptr %arena6), !dbg !201
-  %istr8 = call ptr @__vela_i64_to_string(i64 %field7), !dbg !201
-  %istr.i649 = ptrtoint ptr %istr8 to i64, !dbg !201
-  %concat10 = call ptr @__vela_string_concat(i64 %concat.i645, i64 %istr.i649), !dbg !201
-  %concat.i6411 = ptrtoint ptr %concat10 to i64, !dbg !201
-  %concat12 = call ptr @__vela_string_concat(i64 %concat.i6411, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.18, i32 0, i32 1) to i64)), !dbg !201
-  %concat.i6413 = ptrtoint ptr %concat12 to i64, !dbg !201
-  %arena14 = load ptr, ptr %arena, align 8, !dbg !201
-  %field15 = call i64 @TlsArena.__field_get_reset_count(ptr %arena14), !dbg !201
-  %istr16 = call ptr @__vela_i64_to_string(i64 %field15), !dbg !201
-  %istr.i6417 = ptrtoint ptr %istr16 to i64, !dbg !201
-  %concat18 = call ptr @__vela_string_concat(i64 %concat.i6413, i64 %istr.i6417), !dbg !201
-  %concat.i6419 = ptrtoint ptr %concat18 to i64, !dbg !201
-  %concat20 = call ptr @__vela_string_concat(i64 %concat.i6419, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.19, i32 0, i32 1) to i64)), !dbg !201
-  %concat.i6421 = ptrtoint ptr %concat20 to i64, !dbg !201
-  %valid_str22 = load ptr, ptr %valid_str, align 8, !dbg !201
-  %concat23 = call ptr @__vela_string_concat(i64 %concat.i6421, ptr %valid_str22), !dbg !201
-  %concat.i6424 = ptrtoint ptr %concat23 to i64, !dbg !201
-  %concat25 = call ptr @__vela_string_concat(i64 %concat.i6424, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.20, i32 0, i32 1) to i64)), !dbg !201
-  %concat.i6426 = ptrtoint ptr %concat25 to i64, !dbg !201
-  %ret.ptr = inttoptr i64 %concat.i6426 to ptr, !dbg !201
-  ret ptr %ret.ptr, !dbg !201
+  %ifval = phi i64 [ ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [6 x i8] }>, ptr @.vstr.15, i32 0, i32 1) to i64), %then ], [ 0, %else ], !dbg !204
+  %arena2 = load i64, ptr %arena, align 8, !dbg !205, !tbaa !5
+  %s.ptr3 = inttoptr i64 %arena2 to ptr, !dbg !205
+  %field4 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr3, i32 0, i32 0, !dbg !205
+  %thread_id = load i64, ptr %field4, align 8, !dbg !205
+  %istr = call i64 @__vela_i64_to_string(i64 %thread_id), !dbg !205
+  %concat = call i64 @__vela_string_concat(i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [17 x i8] }>, ptr @.vstr.16, i32 0, i32 1) to i64), i64 %istr), !dbg !205
+  %concat5 = call i64 @__vela_string_concat(i64 %concat, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [13 x i8] }>, ptr @.vstr.17, i32 0, i32 1) to i64)), !dbg !205
+  %arena6 = load i64, ptr %arena, align 8, !dbg !205, !tbaa !5
+  %s.ptr7 = inttoptr i64 %arena6 to ptr, !dbg !205
+  %field8 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr7, i32 0, i32 1, !dbg !205
+  %bytes_allocated = load i64, ptr %field8, align 8, !dbg !205
+  %istr9 = call i64 @__vela_i64_to_string(i64 %bytes_allocated), !dbg !205
+  %concat10 = call i64 @__vela_string_concat(i64 %concat5, i64 %istr9), !dbg !205
+  %concat11 = call i64 @__vela_string_concat(i64 %concat10, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [10 x i8] }>, ptr @.vstr.18, i32 0, i32 1) to i64)), !dbg !205
+  %arena12 = load i64, ptr %arena, align 8, !dbg !205, !tbaa !5
+  %s.ptr13 = inttoptr i64 %arena12 to ptr, !dbg !205
+  %field14 = getelementptr inbounds nuw { i64, i64, i64, i64 }, ptr %s.ptr13, i32 0, i32 2, !dbg !205
+  %reset_count = load i64, ptr %field14, align 8, !dbg !205
+  %istr15 = call i64 @__vela_i64_to_string(i64 %reset_count), !dbg !205
+  %concat16 = call i64 @__vela_string_concat(i64 %concat11, i64 %istr15), !dbg !205
+  %concat17 = call i64 @__vela_string_concat(i64 %concat16, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [3 x i8] }>, ptr @.vstr.19, i32 0, i32 1) to i64)), !dbg !205
+  %valid_str18 = load i64, ptr %valid_str, align 8, !dbg !205, !tbaa !5
+  %concat19 = call i64 @__vela_string_concat(i64 %concat17, i64 %valid_str18), !dbg !205
+  %concat20 = call i64 @__vela_string_concat(i64 %concat19, i64 ptrtoint (ptr getelementptr inbounds nuw (<{ i64, [2 x i8] }>, ptr @.vstr.20, i32 0, i32 1) to i64)), !dbg !205
+  ret i64 %concat20, !dbg !205
 }
 
 !llvm.dbg.cu = !{!0}
@@ -1415,200 +1346,204 @@ merge:                                            ; preds = %else, %then
 !2 = distinct !DISubprogram(name: "tls_state_name", linkageName: "tls_state_name", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
 !3 = !DISubroutineType(types: !4)
 !4 = !{}
-!5 = !DILocation(line: 98, column: 33, scope: !2)
-!6 = !DILocation(line: 96, column: 37, scope: !2)
-!7 = !DILocation(line: 97, column: 35, scope: !2)
-!8 = distinct !DISubprogram(name: "tls_state_is_accessible", linkageName: "tls_state_is_accessible", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!9 = !DILocation(line: 108, column: 16, scope: !8)
-!10 = !DILocation(line: 107, column: 35, scope: !8)
-!11 = distinct !DISubprogram(name: "new_tls_slot", linkageName: "new_tls_slot", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!12 = !DILocation(line: 118, column: 5, scope: !11)
-!13 = distinct !DISubprogram(name: "tls_slot_get", linkageName: "tls_slot_get", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!14 = !DILocation(line: 131, column: 9, scope: !13)
-!15 = !DILocation(line: 133, column: 5, scope: !13)
-!16 = distinct !DISubprogram(name: "tls_slot_set", linkageName: "tls_slot_set", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!17 = !DILocation(line: 141, column: 33, scope: !16)
-!18 = !DILocation(line: 144, column: 16, scope: !16)
-!19 = !DILocation(line: 145, column: 16, scope: !16)
-!20 = !DILocation(line: 146, column: 5, scope: !16)
-!21 = distinct !DISubprogram(name: "tls_slot_is_initialized", linkageName: "tls_slot_is_initialized", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!22 = !DILocation(line: 151, column: 5, scope: !21)
-!23 = distinct !DISubprogram(name: "tls_slot_destroy", linkageName: "tls_slot_destroy", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!24 = !DILocation(line: 158, column: 16, scope: !23)
-!25 = !DILocation(line: 159, column: 16, scope: !23)
-!26 = distinct !DISubprogram(name: "tls_slot_summary", linkageName: "tls_slot_summary", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !27)
-!27 = !{!28}
-!28 = !DILocalVariable(name: "sname", scope: !26, file: !1, line: 164, type: !29)
-!29 = !DIBasicType(name: "i64", size: 64, encoding: DW_ATE_signed)
-!30 = !DILocation(line: 164, column: 5, scope: !26)
-!31 = !DILocation(line: 164, scope: !26)
-!32 = !DILocation(line: 165, column: 5, scope: !26)
-!33 = distinct !DISubprogram(name: "new_tls_registry", linkageName: "new_tls_registry", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!34 = !DILocation(line: 176, column: 5, scope: !33)
-!35 = distinct !DISubprogram(name: "tls_find_slot_index", linkageName: "tls_find_slot_index", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !36)
-!36 = !{!37, !38}
-!37 = !DILocalVariable(name: "i", scope: !35, file: !1, line: 188, type: !29)
-!38 = !DILocalVariable(name: "len", scope: !35, file: !1, line: 189, type: !29)
-!39 = !DILocation(line: 188, column: 5, scope: !35)
-!40 = !DILocation(line: 188, scope: !35)
-!41 = !DILocation(line: 189, column: 5, scope: !35)
-!42 = !DILocation(line: 189, scope: !35)
-!43 = !DILocation(line: 190, column: 5, scope: !35)
-!44 = !DILocation(line: 196, column: 5, scope: !35)
-!45 = !DILocation(line: 192, column: 13, scope: !35)
-!46 = !DILocation(line: 194, column: 11, scope: !35)
-!47 = distinct !DISubprogram(name: "tls_registry_create_slot", linkageName: "tls_registry_create_slot", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !48)
-!48 = !{!49, !50, !51, !52, !53}
-!49 = !DILocalVariable(name: "count", scope: !47, file: !1, line: 207, type: !29)
-!50 = !DILocalVariable(name: "ci", scope: !47, file: !1, line: 208, type: !29)
-!51 = !DILocalVariable(name: "len", scope: !47, file: !1, line: 209, type: !29)
-!52 = !DILocalVariable(name: "id", scope: !47, file: !1, line: 217, type: !29)
-!53 = !DILocalVariable(name: "slot", scope: !47, file: !1, line: 218, type: !29)
-!54 = !DILocation(line: 204, column: 9, scope: !47)
-!55 = !DILocation(line: 207, column: 5, scope: !47)
-!56 = !DILocation(line: 207, scope: !47)
-!57 = !DILocation(line: 208, column: 5, scope: !47)
-!58 = !DILocation(line: 208, scope: !47)
-!59 = !DILocation(line: 209, column: 5, scope: !47)
-!60 = !DILocation(line: 209, scope: !47)
-!61 = !DILocation(line: 210, column: 5, scope: !47)
-!62 = !DILocation(line: 211, column: 15, scope: !47)
-!63 = !DILocation(line: 212, column: 12, scope: !47)
-!64 = !DILocation(line: 215, column: 9, scope: !47)
-!65 = !DILocation(line: 217, column: 5, scope: !47)
-!66 = !DILocation(line: 217, scope: !47)
-!67 = !DILocation(line: 218, column: 5, scope: !47)
-!68 = !DILocation(line: 218, scope: !47)
-!69 = !DILocation(line: 220, column: 22, scope: !47)
-!70 = !DILocation(line: 221, column: 5, scope: !47)
-!71 = distinct !DISubprogram(name: "tls_registry_get", linkageName: "tls_registry_get", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !72)
-!72 = !{!73}
-!73 = !DILocalVariable(name: "idx", scope: !71, file: !1, line: 227, type: !29)
-!74 = !DILocation(line: 227, column: 5, scope: !71)
-!75 = !DILocation(line: 227, scope: !71)
-!76 = !DILocation(line: 229, column: 9, scope: !71)
-!77 = !DILocation(line: 231, column: 5, scope: !71)
-!78 = distinct !DISubprogram(name: "tls_registry_set", linkageName: "tls_registry_set", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !79)
-!79 = !{!80, !81, !82, !83, !84, !85, !86}
-!80 = !DILocalVariable(name: "idx", scope: !78, file: !1, line: 242, type: !29)
-!81 = !DILocalVariable(name: "target", scope: !78, file: !1, line: 247, type: !29)
-!82 = !DILocalVariable(name: "new_slots", scope: !78, file: !1, line: 253, type: !29)
-!83 = !DILocalVariable(name: "i", scope: !78, file: !1, line: 254, type: !29)
-!84 = !DILocalVariable(name: "len", scope: !78, file: !1, line: 255, type: !29)
-!85 = !DILocalVariable(name: "src", scope: !78, file: !1, line: 258, type: !29)
-!86 = !DILocalVariable(name: "updated", scope: !78, file: !1, line: 259, type: !29)
-!87 = !DILocation(line: 240, column: 9, scope: !78)
-!88 = !DILocation(line: 242, column: 5, scope: !78)
-!89 = !DILocation(line: 242, scope: !78)
-!90 = !DILocation(line: 244, column: 9, scope: !78)
-!91 = !DILocation(line: 247, column: 5, scope: !78)
-!92 = !DILocation(line: 247, scope: !78)
-!93 = !DILocation(line: 249, column: 33, scope: !78)
-!94 = !DILocation(line: 253, column: 5, scope: !78)
-!95 = !DILocation(line: 253, scope: !78)
-!96 = !DILocation(line: 254, column: 5, scope: !78)
-!97 = !DILocation(line: 254, scope: !78)
-!98 = !DILocation(line: 255, column: 5, scope: !78)
-!99 = !DILocation(line: 255, scope: !78)
-!100 = !DILocation(line: 256, column: 5, scope: !78)
-!101 = !DILocation(line: 272, column: 15, scope: !78)
-!102 = !DILocation(line: 273, column: 5, scope: !78)
-!103 = !DILocation(line: 258, column: 13, scope: !78)
-!104 = !DILocation(line: 258, scope: !78)
-!105 = !DILocation(line: 259, column: 13, scope: !78)
-!106 = !DILocation(line: 259, scope: !78)
-!107 = !DILocation(line: 270, column: 11, scope: !78)
-!108 = distinct !DISubprogram(name: "tls_registry_destroy_slot", linkageName: "tls_registry_destroy_slot", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !109)
-!109 = !{!110, !111, !112, !113, !114, !115}
-!110 = !DILocalVariable(name: "idx", scope: !108, file: !1, line: 283, type: !29)
-!111 = !DILocalVariable(name: "new_slots", scope: !108, file: !1, line: 288, type: !29)
-!112 = !DILocalVariable(name: "i", scope: !108, file: !1, line: 289, type: !29)
-!113 = !DILocalVariable(name: "len", scope: !108, file: !1, line: 290, type: !29)
-!114 = !DILocalVariable(name: "src", scope: !108, file: !1, line: 293, type: !29)
-!115 = !DILocalVariable(name: "destroyed", scope: !108, file: !1, line: 294, type: !29)
-!116 = !DILocation(line: 281, column: 9, scope: !108)
-!117 = !DILocation(line: 283, column: 5, scope: !108)
-!118 = !DILocation(line: 283, scope: !108)
-!119 = !DILocation(line: 285, column: 9, scope: !108)
-!120 = !DILocation(line: 288, column: 5, scope: !108)
-!121 = !DILocation(line: 288, scope: !108)
-!122 = !DILocation(line: 289, column: 5, scope: !108)
-!123 = !DILocation(line: 289, scope: !108)
-!124 = !DILocation(line: 290, column: 5, scope: !108)
-!125 = !DILocation(line: 290, scope: !108)
-!126 = !DILocation(line: 291, column: 5, scope: !108)
-!127 = !DILocation(line: 307, column: 15, scope: !108)
-!128 = !DILocation(line: 308, column: 5, scope: !108)
-!129 = !DILocation(line: 293, column: 13, scope: !108)
-!130 = !DILocation(line: 293, scope: !108)
-!131 = !DILocation(line: 294, column: 13, scope: !108)
-!132 = !DILocation(line: 294, scope: !108)
-!133 = !DILocation(line: 305, column: 11, scope: !108)
-!134 = distinct !DISubprogram(name: "tls_registry_cleanup", linkageName: "tls_registry_cleanup", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !135)
-!135 = !{!136, !137, !138, !139, !140}
-!136 = !DILocalVariable(name: "len", scope: !134, file: !1, line: 316, type: !29)
-!137 = !DILocalVariable(name: "new_slots", scope: !134, file: !1, line: 320, type: !29)
-!138 = !DILocalVariable(name: "ri", scope: !134, file: !1, line: 321, type: !29)
-!139 = !DILocalVariable(name: "src", scope: !134, file: !1, line: 323, type: !29)
-!140 = !DILocalVariable(name: "destroyed", scope: !134, file: !1, line: 324, type: !29)
-!141 = !DILocation(line: 316, column: 5, scope: !134)
-!142 = !DILocation(line: 316, scope: !134)
-!143 = !DILocation(line: 320, column: 5, scope: !134)
-!144 = !DILocation(line: 320, scope: !134)
-!145 = !DILocation(line: 321, column: 5, scope: !134)
-!146 = !DILocation(line: 321, scope: !134)
-!147 = !DILocation(line: 322, column: 5, scope: !134)
-!148 = !DILocation(line: 323, column: 9, scope: !134)
-!149 = !DILocation(line: 323, scope: !134)
-!150 = !DILocation(line: 324, column: 9, scope: !134)
-!151 = !DILocation(line: 324, scope: !134)
-!152 = !DILocation(line: 332, column: 12, scope: !134)
-!153 = !DILocation(line: 334, column: 15, scope: !134)
-!154 = !DILocation(line: 335, column: 19, scope: !134)
-!155 = distinct !DISubprogram(name: "tls_registry_slot_count", linkageName: "tls_registry_slot_count", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !156)
-!156 = !{!157, !158, !159}
-!157 = !DILocalVariable(name: "count", scope: !155, file: !1, line: 340, type: !29)
-!158 = !DILocalVariable(name: "i", scope: !155, file: !1, line: 341, type: !29)
-!159 = !DILocalVariable(name: "len", scope: !155, file: !1, line: 342, type: !29)
-!160 = !DILocation(line: 340, column: 5, scope: !155)
-!161 = !DILocation(line: 340, scope: !155)
-!162 = !DILocation(line: 341, column: 5, scope: !155)
-!163 = !DILocation(line: 341, scope: !155)
-!164 = !DILocation(line: 342, column: 5, scope: !155)
-!165 = !DILocation(line: 342, scope: !155)
-!166 = !DILocation(line: 343, column: 5, scope: !155)
-!167 = !DILocation(line: 344, column: 15, scope: !155)
-!168 = !DILocation(line: 345, column: 11, scope: !155)
-!169 = !DILocation(line: 347, column: 5, scope: !155)
-!170 = distinct !DISubprogram(name: "tls_registry_is_active", linkageName: "tls_registry_is_active", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!171 = !DILocation(line: 353, column: 5, scope: !170)
-!172 = distinct !DISubprogram(name: "tls_registry_summary", linkageName: "tls_registry_summary", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !173)
-!173 = !{!174, !175}
-!174 = !DILocalVariable(name: "count", scope: !172, file: !1, line: 358, type: !29)
-!175 = !DILocalVariable(name: "active_str", scope: !172, file: !1, line: 359, type: !29)
-!176 = !DILocation(line: 358, column: 5, scope: !172)
-!177 = !DILocation(line: 358, scope: !172)
-!178 = !DILocation(line: 359, column: 5, scope: !172)
-!179 = !DILocation(line: 359, scope: !172)
-!180 = !DILocation(line: 361, column: 20, scope: !172)
-!181 = !DILocation(line: 363, column: 5, scope: !172)
-!182 = distinct !DISubprogram(name: "new_tls_arena", linkageName: "new_tls_arena", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!183 = !DILocation(line: 373, column: 5, scope: !182)
-!184 = distinct !DISubprogram(name: "tls_arena_track_alloc", linkageName: "tls_arena_track_alloc", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!185 = !DILocation(line: 387, column: 9, scope: !184)
-!186 = !DILocation(line: 389, column: 27, scope: !184)
-!187 = distinct !DISubprogram(name: "tls_arena_reset", linkageName: "tls_arena_reset", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!188 = !DILocation(line: 397, column: 9, scope: !187)
-!189 = !DILocation(line: 399, column: 27, scope: !187)
-!190 = !DILocation(line: 400, column: 23, scope: !187)
-!191 = distinct !DISubprogram(name: "tls_arena_invalidate", linkageName: "tls_arena_invalidate", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!192 = !DILocation(line: 406, column: 20, scope: !191)
-!193 = distinct !DISubprogram(name: "tls_arena_is_valid", linkageName: "tls_arena_is_valid", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
-!194 = !DILocation(line: 412, column: 5, scope: !193)
-!195 = distinct !DISubprogram(name: "tls_arena_summary", linkageName: "tls_arena_summary", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !196)
-!196 = !{!197}
-!197 = !DILocalVariable(name: "valid_str", scope: !195, file: !1, line: 417, type: !29)
-!198 = !DILocation(line: 417, column: 5, scope: !195)
-!199 = !DILocation(line: 417, scope: !195)
-!200 = !DILocation(line: 419, column: 19, scope: !195)
-!201 = !DILocation(line: 421, column: 5, scope: !195)
+!5 = !{!6, !6, i64 0}
+!6 = !{!"vela_i64", !7, i64 0}
+!7 = !{!"omnipotent_char", !8, i64 0}
+!8 = !{!"Vela TBAA"}
+!9 = !DILocation(line: 98, column: 33, scope: !2)
+!10 = !DILocation(line: 96, column: 37, scope: !2)
+!11 = !DILocation(line: 97, column: 35, scope: !2)
+!12 = distinct !DISubprogram(name: "tls_state_is_accessible", linkageName: "tls_state_is_accessible", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!13 = !DILocation(line: 108, column: 16, scope: !12)
+!14 = !DILocation(line: 107, column: 35, scope: !12)
+!15 = distinct !DISubprogram(name: "new_tls_slot", linkageName: "new_tls_slot", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!16 = !DILocation(line: 118, column: 5, scope: !15)
+!17 = distinct !DISubprogram(name: "tls_slot_get", linkageName: "tls_slot_get", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!18 = !DILocation(line: 131, column: 9, scope: !17)
+!19 = !DILocation(line: 133, column: 5, scope: !17)
+!20 = distinct !DISubprogram(name: "tls_slot_set", linkageName: "tls_slot_set", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!21 = !DILocation(line: 141, column: 33, scope: !20)
+!22 = !DILocation(line: 144, column: 16, scope: !20)
+!23 = !DILocation(line: 145, column: 16, scope: !20)
+!24 = !DILocation(line: 146, column: 5, scope: !20)
+!25 = distinct !DISubprogram(name: "tls_slot_is_initialized", linkageName: "tls_slot_is_initialized", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!26 = !DILocation(line: 151, column: 5, scope: !25)
+!27 = distinct !DISubprogram(name: "tls_slot_destroy", linkageName: "tls_slot_destroy", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!28 = !DILocation(line: 158, column: 16, scope: !27)
+!29 = !DILocation(line: 159, column: 16, scope: !27)
+!30 = distinct !DISubprogram(name: "tls_slot_summary", linkageName: "tls_slot_summary", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !31)
+!31 = !{!32}
+!32 = !DILocalVariable(name: "sname", scope: !30, file: !1, line: 164, type: !33)
+!33 = !DIBasicType(name: "i64", size: 64, encoding: DW_ATE_signed)
+!34 = !DILocation(line: 164, column: 5, scope: !30)
+!35 = !DILocation(line: 164, scope: !30)
+!36 = !DILocation(line: 165, column: 5, scope: !30)
+!37 = distinct !DISubprogram(name: "new_tls_registry", linkageName: "new_tls_registry", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!38 = !DILocation(line: 176, column: 5, scope: !37)
+!39 = distinct !DISubprogram(name: "tls_find_slot_index", linkageName: "tls_find_slot_index", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !40)
+!40 = !{!41, !42}
+!41 = !DILocalVariable(name: "i", scope: !39, file: !1, line: 188, type: !33)
+!42 = !DILocalVariable(name: "len", scope: !39, file: !1, line: 189, type: !33)
+!43 = !DILocation(line: 188, column: 5, scope: !39)
+!44 = !DILocation(line: 188, scope: !39)
+!45 = !DILocation(line: 189, column: 5, scope: !39)
+!46 = !DILocation(line: 189, scope: !39)
+!47 = !DILocation(line: 190, column: 5, scope: !39)
+!48 = !DILocation(line: 196, column: 5, scope: !39)
+!49 = !DILocation(line: 192, column: 13, scope: !39)
+!50 = !DILocation(line: 194, column: 11, scope: !39)
+!51 = distinct !DISubprogram(name: "tls_registry_create_slot", linkageName: "tls_registry_create_slot", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !52)
+!52 = !{!53, !54, !55, !56, !57}
+!53 = !DILocalVariable(name: "count", scope: !51, file: !1, line: 207, type: !33)
+!54 = !DILocalVariable(name: "ci", scope: !51, file: !1, line: 208, type: !33)
+!55 = !DILocalVariable(name: "len", scope: !51, file: !1, line: 209, type: !33)
+!56 = !DILocalVariable(name: "id", scope: !51, file: !1, line: 217, type: !33)
+!57 = !DILocalVariable(name: "slot", scope: !51, file: !1, line: 218, type: !33)
+!58 = !DILocation(line: 204, column: 9, scope: !51)
+!59 = !DILocation(line: 207, column: 5, scope: !51)
+!60 = !DILocation(line: 207, scope: !51)
+!61 = !DILocation(line: 208, column: 5, scope: !51)
+!62 = !DILocation(line: 208, scope: !51)
+!63 = !DILocation(line: 209, column: 5, scope: !51)
+!64 = !DILocation(line: 209, scope: !51)
+!65 = !DILocation(line: 210, column: 5, scope: !51)
+!66 = !DILocation(line: 211, column: 15, scope: !51)
+!67 = !DILocation(line: 212, column: 12, scope: !51)
+!68 = !DILocation(line: 215, column: 9, scope: !51)
+!69 = !DILocation(line: 217, column: 5, scope: !51)
+!70 = !DILocation(line: 217, scope: !51)
+!71 = !DILocation(line: 218, column: 5, scope: !51)
+!72 = !DILocation(line: 218, scope: !51)
+!73 = !DILocation(line: 220, column: 22, scope: !51)
+!74 = !DILocation(line: 221, column: 5, scope: !51)
+!75 = distinct !DISubprogram(name: "tls_registry_get", linkageName: "tls_registry_get", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !76)
+!76 = !{!77}
+!77 = !DILocalVariable(name: "idx", scope: !75, file: !1, line: 227, type: !33)
+!78 = !DILocation(line: 227, column: 5, scope: !75)
+!79 = !DILocation(line: 227, scope: !75)
+!80 = !DILocation(line: 229, column: 9, scope: !75)
+!81 = !DILocation(line: 231, column: 5, scope: !75)
+!82 = distinct !DISubprogram(name: "tls_registry_set", linkageName: "tls_registry_set", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !83)
+!83 = !{!84, !85, !86, !87, !88, !89, !90}
+!84 = !DILocalVariable(name: "idx", scope: !82, file: !1, line: 242, type: !33)
+!85 = !DILocalVariable(name: "target", scope: !82, file: !1, line: 247, type: !33)
+!86 = !DILocalVariable(name: "new_slots", scope: !82, file: !1, line: 253, type: !33)
+!87 = !DILocalVariable(name: "i", scope: !82, file: !1, line: 254, type: !33)
+!88 = !DILocalVariable(name: "len", scope: !82, file: !1, line: 255, type: !33)
+!89 = !DILocalVariable(name: "src", scope: !82, file: !1, line: 258, type: !33)
+!90 = !DILocalVariable(name: "updated", scope: !82, file: !1, line: 259, type: !33)
+!91 = !DILocation(line: 240, column: 9, scope: !82)
+!92 = !DILocation(line: 242, column: 5, scope: !82)
+!93 = !DILocation(line: 242, scope: !82)
+!94 = !DILocation(line: 244, column: 9, scope: !82)
+!95 = !DILocation(line: 247, column: 5, scope: !82)
+!96 = !DILocation(line: 247, scope: !82)
+!97 = !DILocation(line: 249, column: 33, scope: !82)
+!98 = !DILocation(line: 253, column: 5, scope: !82)
+!99 = !DILocation(line: 253, scope: !82)
+!100 = !DILocation(line: 254, column: 5, scope: !82)
+!101 = !DILocation(line: 254, scope: !82)
+!102 = !DILocation(line: 255, column: 5, scope: !82)
+!103 = !DILocation(line: 255, scope: !82)
+!104 = !DILocation(line: 256, column: 5, scope: !82)
+!105 = !DILocation(line: 272, column: 15, scope: !82)
+!106 = !DILocation(line: 273, column: 5, scope: !82)
+!107 = !DILocation(line: 258, column: 13, scope: !82)
+!108 = !DILocation(line: 258, scope: !82)
+!109 = !DILocation(line: 259, column: 13, scope: !82)
+!110 = !DILocation(line: 259, scope: !82)
+!111 = !DILocation(line: 270, column: 11, scope: !82)
+!112 = distinct !DISubprogram(name: "tls_registry_destroy_slot", linkageName: "tls_registry_destroy_slot", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !113)
+!113 = !{!114, !115, !116, !117, !118, !119}
+!114 = !DILocalVariable(name: "idx", scope: !112, file: !1, line: 283, type: !33)
+!115 = !DILocalVariable(name: "new_slots", scope: !112, file: !1, line: 288, type: !33)
+!116 = !DILocalVariable(name: "i", scope: !112, file: !1, line: 289, type: !33)
+!117 = !DILocalVariable(name: "len", scope: !112, file: !1, line: 290, type: !33)
+!118 = !DILocalVariable(name: "src", scope: !112, file: !1, line: 293, type: !33)
+!119 = !DILocalVariable(name: "destroyed", scope: !112, file: !1, line: 294, type: !33)
+!120 = !DILocation(line: 281, column: 9, scope: !112)
+!121 = !DILocation(line: 283, column: 5, scope: !112)
+!122 = !DILocation(line: 283, scope: !112)
+!123 = !DILocation(line: 285, column: 9, scope: !112)
+!124 = !DILocation(line: 288, column: 5, scope: !112)
+!125 = !DILocation(line: 288, scope: !112)
+!126 = !DILocation(line: 289, column: 5, scope: !112)
+!127 = !DILocation(line: 289, scope: !112)
+!128 = !DILocation(line: 290, column: 5, scope: !112)
+!129 = !DILocation(line: 290, scope: !112)
+!130 = !DILocation(line: 291, column: 5, scope: !112)
+!131 = !DILocation(line: 307, column: 15, scope: !112)
+!132 = !DILocation(line: 308, column: 5, scope: !112)
+!133 = !DILocation(line: 293, column: 13, scope: !112)
+!134 = !DILocation(line: 293, scope: !112)
+!135 = !DILocation(line: 294, column: 13, scope: !112)
+!136 = !DILocation(line: 294, scope: !112)
+!137 = !DILocation(line: 305, column: 11, scope: !112)
+!138 = distinct !DISubprogram(name: "tls_registry_cleanup", linkageName: "tls_registry_cleanup", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !139)
+!139 = !{!140, !141, !142, !143, !144}
+!140 = !DILocalVariable(name: "len", scope: !138, file: !1, line: 316, type: !33)
+!141 = !DILocalVariable(name: "new_slots", scope: !138, file: !1, line: 320, type: !33)
+!142 = !DILocalVariable(name: "ri", scope: !138, file: !1, line: 321, type: !33)
+!143 = !DILocalVariable(name: "src", scope: !138, file: !1, line: 323, type: !33)
+!144 = !DILocalVariable(name: "destroyed", scope: !138, file: !1, line: 324, type: !33)
+!145 = !DILocation(line: 316, column: 5, scope: !138)
+!146 = !DILocation(line: 316, scope: !138)
+!147 = !DILocation(line: 320, column: 5, scope: !138)
+!148 = !DILocation(line: 320, scope: !138)
+!149 = !DILocation(line: 321, column: 5, scope: !138)
+!150 = !DILocation(line: 321, scope: !138)
+!151 = !DILocation(line: 322, column: 5, scope: !138)
+!152 = !DILocation(line: 323, column: 9, scope: !138)
+!153 = !DILocation(line: 323, scope: !138)
+!154 = !DILocation(line: 324, column: 9, scope: !138)
+!155 = !DILocation(line: 324, scope: !138)
+!156 = !DILocation(line: 332, column: 12, scope: !138)
+!157 = !DILocation(line: 334, column: 15, scope: !138)
+!158 = !DILocation(line: 335, column: 19, scope: !138)
+!159 = distinct !DISubprogram(name: "tls_registry_slot_count", linkageName: "tls_registry_slot_count", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !160)
+!160 = !{!161, !162, !163}
+!161 = !DILocalVariable(name: "count", scope: !159, file: !1, line: 340, type: !33)
+!162 = !DILocalVariable(name: "i", scope: !159, file: !1, line: 341, type: !33)
+!163 = !DILocalVariable(name: "len", scope: !159, file: !1, line: 342, type: !33)
+!164 = !DILocation(line: 340, column: 5, scope: !159)
+!165 = !DILocation(line: 340, scope: !159)
+!166 = !DILocation(line: 341, column: 5, scope: !159)
+!167 = !DILocation(line: 341, scope: !159)
+!168 = !DILocation(line: 342, column: 5, scope: !159)
+!169 = !DILocation(line: 342, scope: !159)
+!170 = !DILocation(line: 343, column: 5, scope: !159)
+!171 = !DILocation(line: 344, column: 15, scope: !159)
+!172 = !DILocation(line: 345, column: 11, scope: !159)
+!173 = !DILocation(line: 347, column: 5, scope: !159)
+!174 = distinct !DISubprogram(name: "tls_registry_is_active", linkageName: "tls_registry_is_active", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!175 = !DILocation(line: 353, column: 5, scope: !174)
+!176 = distinct !DISubprogram(name: "tls_registry_summary", linkageName: "tls_registry_summary", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !177)
+!177 = !{!178, !179}
+!178 = !DILocalVariable(name: "count", scope: !176, file: !1, line: 358, type: !33)
+!179 = !DILocalVariable(name: "active_str", scope: !176, file: !1, line: 359, type: !33)
+!180 = !DILocation(line: 358, column: 5, scope: !176)
+!181 = !DILocation(line: 358, scope: !176)
+!182 = !DILocation(line: 359, column: 5, scope: !176)
+!183 = !DILocation(line: 359, scope: !176)
+!184 = !DILocation(line: 361, column: 20, scope: !176)
+!185 = !DILocation(line: 363, column: 5, scope: !176)
+!186 = distinct !DISubprogram(name: "new_tls_arena", linkageName: "new_tls_arena", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!187 = !DILocation(line: 373, column: 5, scope: !186)
+!188 = distinct !DISubprogram(name: "tls_arena_track_alloc", linkageName: "tls_arena_track_alloc", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!189 = !DILocation(line: 387, column: 9, scope: !188)
+!190 = !DILocation(line: 389, column: 27, scope: !188)
+!191 = distinct !DISubprogram(name: "tls_arena_reset", linkageName: "tls_arena_reset", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!192 = !DILocation(line: 397, column: 9, scope: !191)
+!193 = !DILocation(line: 399, column: 27, scope: !191)
+!194 = !DILocation(line: 400, column: 23, scope: !191)
+!195 = distinct !DISubprogram(name: "tls_arena_invalidate", linkageName: "tls_arena_invalidate", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!196 = !DILocation(line: 406, column: 20, scope: !195)
+!197 = distinct !DISubprogram(name: "tls_arena_is_valid", linkageName: "tls_arena_is_valid", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0)
+!198 = !DILocation(line: 412, column: 5, scope: !197)
+!199 = distinct !DISubprogram(name: "tls_arena_summary", linkageName: "tls_arena_summary", scope: !1, file: !1, type: !3, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !200)
+!200 = !{!201}
+!201 = !DILocalVariable(name: "valid_str", scope: !199, file: !1, line: 417, type: !33)
+!202 = !DILocation(line: 417, column: 5, scope: !199)
+!203 = !DILocation(line: 417, scope: !199)
+!204 = !DILocation(line: 419, column: 19, scope: !199)
+!205 = !DILocation(line: 421, column: 5, scope: !199)
