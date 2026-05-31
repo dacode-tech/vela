@@ -1,0 +1,115 @@
+// t977_io_traits.vl — Writer/Reader traits with dynamic dispatch.
+//
+// Demonstrates stdlib-style I/O traits: multiple types implementing
+// Writer/Reader, and polymorphic functions accepting &dyn Writer.
+
+fn println(s: string) void
+fn __vela_i64_to_string(v: i64) string
+
+fn print_i64(v: i64) void {
+    println(__vela_i64_to_string(v))
+}
+
+// --- I/O Traits ---
+
+trait Writer {
+    fn write_byte(self, b: i64) i64
+    fn bytes_written(self) i64
+}
+
+trait Reader {
+    fn read_byte(self) i64
+    fn bytes_remaining(self) i64
+}
+
+// --- StringBuffer: implements both Writer and Reader ---
+
+struct StringBuffer {
+    len: i64
+    cap: i64
+}
+
+impl Writer for StringBuffer {
+    fn write_byte(self, b: i64) i64 {
+        if self.len >= self.cap {
+            return 0
+        }
+        // Simulate write (just track length)
+        return 1
+    }
+    fn bytes_written(self) i64 {
+        return self.len
+    }
+}
+
+impl Reader for StringBuffer {
+    fn read_byte(self) i64 {
+        if self.len == 0 {
+            return 0 - 1
+        }
+        return 65
+    }
+    fn bytes_remaining(self) i64 {
+        return self.len
+    }
+}
+
+// --- CountingWriter: decorates with a byte counter ---
+
+struct CountingWriter {
+    count: i64
+}
+
+impl Writer for CountingWriter {
+    fn write_byte(self, b: i64) i64 {
+        return 1
+    }
+    fn bytes_written(self) i64 {
+        return self.count
+    }
+}
+
+// --- Polymorphic function using &dyn Writer ---
+
+fn write_hello(w: &dyn Writer) i64 {
+    // Write 5 bytes: H, e, l, l, o
+    var total: i64 = 0
+    total = total + w.write_byte(72)
+    total = total + w.write_byte(101)
+    total = total + w.write_byte(108)
+    total = total + w.write_byte(108)
+    total = total + w.write_byte(111)
+    return total
+}
+
+fn report_writer(w: &dyn Writer) void {
+    print_i64(w.bytes_written())
+}
+
+fn main() void {
+    // Test 1: write_hello to StringBuffer
+    const buf = StringBuffer { len: 3, cap: 100 }
+    const n1 = write_hello(&buf)
+    print_i64(n1)
+
+    // Test 2: write_hello to CountingWriter
+    const cw = CountingWriter { count: 42 }
+    const n2 = write_hello(&cw)
+    print_i64(n2)
+
+    // Test 3: polymorphic report on StringBuffer
+    report_writer(&buf)
+
+    // Test 4: polymorphic report on CountingWriter
+    report_writer(&cw)
+
+    // Test 5: Reader trait on StringBuffer
+    const reader_buf = StringBuffer { len: 10, cap: 20 }
+    print_i64(reader_buf.bytes_remaining())
+}
+
+// EXPECT: 5
+// EXPECT: 5
+// EXPECT: 3
+// EXPECT: 42
+// EXPECT: 10
