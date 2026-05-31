@@ -1,0 +1,91 @@
+// t978_json_serde_trait.vl — JSON serialization via trait dispatch.
+//
+// Demonstrates how the Serialize trait enables custom JSON output for
+// user-defined types via dynamic dispatch. Each type implements its own
+// serialization logic, and a generic json_serialize function dispatches
+// through &dyn Serialize.
+
+fn println(s: string) void
+fn __vela_i64_to_string(v: i64) string
+fn __vela_string_concat(a: string, b: string) string
+
+// --- Serialize trait ---
+
+trait Serialize {
+    fn to_json(self) string
+}
+
+// --- Point struct ---
+
+struct Point {
+    x: i64
+    y: i64
+}
+
+impl Serialize for Point {
+    fn to_json(self) string {
+        const xs = __vela_i64_to_string(self.x)
+        const ys = __vela_i64_to_string(self.y)
+        var out = "\{\"x\":"
+        out = __vela_string_concat(out, xs)
+        out = __vela_string_concat(out, ",\"y\":")
+        out = __vela_string_concat(out, ys)
+        out = __vela_string_concat(out, "\}")
+        return out
+    }
+}
+
+// --- Color struct ---
+
+struct Color {
+    r: i64
+    g: i64
+    b: i64
+}
+
+impl Serialize for Color {
+    fn to_json(self) string {
+        const rs = __vela_i64_to_string(self.r)
+        const gs = __vela_i64_to_string(self.g)
+        const bs = __vela_i64_to_string(self.b)
+        var out = "\{\"r\":"
+        out = __vela_string_concat(out, rs)
+        out = __vela_string_concat(out, ",\"g\":")
+        out = __vela_string_concat(out, gs)
+        out = __vela_string_concat(out, ",\"b\":")
+        out = __vela_string_concat(out, bs)
+        out = __vela_string_concat(out, "\}")
+        return out
+    }
+}
+
+// --- Generic serialization function using dyn dispatch ---
+
+fn json_serialize(obj: &dyn Serialize) string {
+    return obj.to_json()
+}
+
+fn json_print(obj: &dyn Serialize) void {
+    println(obj.to_json())
+}
+
+fn main() void {
+    const p = Point { x: 10, y: 20 }
+    const c = Color { r: 255, g: 128, b: 0 }
+
+    // Direct method call (static dispatch)
+    println(p.to_json())
+
+    // Through dyn dispatch
+    json_print(&p)
+    json_print(&c)
+
+    // Through dyn function call and print
+    const json_str = json_serialize(&c)
+    println(json_str)
+}
+
+// EXPECT: {"x":10,"y":20}
+// EXPECT: {"x":10,"y":20}
+// EXPECT: {"r":255,"g":128,"b":0}
+// EXPECT: {"r":255,"g":128,"b":0}
