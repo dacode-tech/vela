@@ -1,0 +1,99 @@
+// t982_core_traits_hash.vl — DEC-112: Hash trait for collection usage.
+//
+// Demonstrates: trait Hash with a hash() method that produces a deterministic
+// integer hash value. Uses simple hash combining for demonstration.
+
+fn println(s: string) void
+fn __vela_i64_to_string(v: i64) string
+
+fn print_i64(v: i64) void {
+    println(__vela_i64_to_string(v))
+}
+
+// --- Hash trait ---
+trait Hash {
+    fn hash(self) i64
+}
+
+// --- Coord struct (x, y pair) ---
+struct Coord {
+    x: i64
+    y: i64
+}
+
+fn make_coord(x: i64, y: i64) Coord {
+    return Coord { x: x, y: y }
+}
+
+impl Hash for Coord {
+    fn hash(self) i64 {
+        // Simple hash combining: x * 31 + y
+        return self.x * 31 + self.y
+    }
+}
+
+// --- UserId struct ---
+struct UserId {
+    id: i64
+}
+
+fn make_userid(id: i64) UserId {
+    return UserId { id: id }
+}
+
+impl Hash for UserId {
+    fn hash(self) i64 {
+        // Identity hash for integer IDs
+        return self.id
+    }
+}
+
+// Generic hash function via dyn dispatch
+fn get_hash(obj: &dyn Hash) i64 {
+    return obj.hash()
+}
+
+fn main() void {
+    // Coord hashing — deterministic
+    const c1 = make_coord(3, 4)
+    const c2 = make_coord(3, 4)
+    const c3 = make_coord(5, 6)
+
+    const h1 = get_hash(&c1)
+    const h2 = get_hash(&c2)
+    const h3 = get_hash(&c3)
+
+    print_i64(h1)
+    print_i64(h2)
+    print_i64(h3)
+
+    // Same coords produce same hash
+    if h1 == h2 {
+        println("c1 and c2 hash equal: true")
+    }
+
+    // Different coords produce different hash
+    if h1 == h3 {
+        println("c1 and c3 hash equal: true")
+    } else {
+        println("c1 and c3 hash equal: false")
+    }
+
+    // UserId hashing
+    const u1 = make_userid(42)
+    const u2 = make_userid(99)
+
+    print_i64(get_hash(&u1))
+    print_i64(get_hash(&u2))
+
+    println("done")
+}
+
+// EXPECT: 97
+// EXPECT: 97
+// EXPECT: 161
+// EXPECT: c1 and c2 hash equal: true
+// EXPECT: c1 and c3 hash equal: false
+// EXPECT: 42
+// EXPECT: 99
+// EXPECT: done

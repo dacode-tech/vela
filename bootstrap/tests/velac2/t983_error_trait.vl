@@ -1,0 +1,102 @@
+// t983_error_trait.vl — DEC-128: Error trait with message and dynamic dispatch.
+//
+// Demonstrates: Error trait with message() method, multiple error types,
+// and polymorphic error handling via &dyn Error.
+
+fn println(s: string) void
+fn __vela_i64_to_string(v: i64) string
+fn string_concat(a: string, b: string) string
+
+fn print_i64(v: i64) void {
+    println(__vela_i64_to_string(v))
+}
+
+// --- Error trait ---
+trait Error {
+    fn message(self) string
+    fn code(self) i64
+}
+
+// --- IOError ---
+struct IOError {
+    msg: string
+    errno: i64
+}
+
+fn make_io_error(msg: string, errno: i64) IOError {
+    return IOError { msg: msg, errno: errno }
+}
+
+impl Error for IOError {
+    fn message(self) string {
+        return self.msg
+    }
+    fn code(self) i64 {
+        return self.errno
+    }
+}
+
+// --- ParseError ---
+struct ParseError {
+    msg: string
+    line: i64
+}
+
+fn make_parse_error(msg: string, line: i64) ParseError {
+    return ParseError { msg: msg, line: line }
+}
+
+impl Error for ParseError {
+    fn message(self) string {
+        return self.msg
+    }
+    fn code(self) i64 {
+        return self.line
+    }
+}
+
+// --- ValidationError ---
+struct ValidationError {
+    field: string
+    reason: string
+}
+
+fn make_validation_error(field: string, reason: string) ValidationError {
+    return ValidationError { field: field, reason: reason }
+}
+
+impl Error for ValidationError {
+    fn message(self) string {
+        return self.reason
+    }
+    fn code(self) i64 {
+        return -1
+    }
+}
+
+// --- Polymorphic error handling ---
+fn print_error(e: &dyn Error) void {
+    println(e.message())
+    print_i64(e.code())
+}
+
+fn main() void {
+    const io_err = make_io_error("file not found", 2)
+    const parse_err = make_parse_error("unexpected token", 42)
+    const val_err = make_validation_error("email", "invalid format")
+
+    // Polymorphic dispatch — same function handles all error types
+    print_error(&io_err)
+    print_error(&parse_err)
+    print_error(&val_err)
+
+    println("done")
+}
+
+// EXPECT: file not found
+// EXPECT: 2
+// EXPECT: unexpected token
+// EXPECT: 42
+// EXPECT: invalid format
+// EXPECT: -1
+// EXPECT: done
