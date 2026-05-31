@@ -445,36 +445,43 @@ fn codegen_field_store_at(ctx: &mut CodegenCtx, recv_val: u64, struct_type: stri
     const fcount = ctx.lookup_struct_field_count(struct_type)
     if fcount > 0 {
         const fidx = ctx.lookup_struct_field_index(struct_type, field)
-        if fidx == (0 - 1) {
+        if fidx != (0 - 1) {
+            const use_typed = abi_is_typed() != 0
+            var ptr_val: u64 = 0
+            var struct_ty: u64 = 0
+            if use_typed {
+                ptr_val = LLVMBuildIntToPtr(ctx.builder, recv_val, ctx.ty_ptr, "s.ptr")
+                struct_ty = ctx.lookup_struct_llvm_type(struct_type)
+                if struct_ty == 0 {
+                    struct_ty = vela_make_struct_type_i64(ctx.llvm_ctx, fcount)
+                }
+            } else {
+                struct_ty = vela_make_struct_type_i64(ctx.llvm_ctx, fcount)
+                ptr_val = LLVMBuildIntToPtr(ctx.builder, recv_val, ctx.ty_ptr, "s.ptr")
+            }
+            const gep = vela_build_struct_gep(ctx.builder, struct_ty, ptr_val, fidx, "field")
+            var store_val = rhs
+            if is_compound_assign(op) != 0 {
+                const cur_raw = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), gep, "fcur")
+                const cur = endian_swap_on_load(ctx, cur_raw, struct_type, codegen_target_ty_size(ctx))
+                store_val = apply_compound_op(ctx, op, cur, rhs)
+            }
+            if store_val != 0 {
+                const swapped = endian_swap_on_store(ctx, store_val, struct_type, codegen_target_ty_size(ctx))
+                LLVMBuildStore(ctx.builder, swapped, gep)
+            }
+            return 1
+        }
+        // DEC-094: Field not found directly — fall through to setter function
+        // path. This handles forwarded embed fields (e.g., p.x = 1 where x is
+        // forwarded from an embedded struct via Particle.__field_set_x).
+        // Only fall through if the setter exists (forwarding was emitted).
+        const maybe_setter = vela_str_concat3(struct_type, ".__field_set_", field)
+        if LLVMGetNamedFunction(ctx.module, maybe_setter) == 0 {
             return 0
         }
-        const use_typed = abi_is_typed() != 0
-        var ptr_val: u64 = 0
-        var struct_ty: u64 = 0
-        if use_typed {
-            ptr_val = LLVMBuildIntToPtr(ctx.builder, recv_val, ctx.ty_ptr, "s.ptr")
-            struct_ty = ctx.lookup_struct_llvm_type(struct_type)
-            if struct_ty == 0 {
-                struct_ty = vela_make_struct_type_i64(ctx.llvm_ctx, fcount)
-            }
-        } else {
-            struct_ty = vela_make_struct_type_i64(ctx.llvm_ctx, fcount)
-            ptr_val = LLVMBuildIntToPtr(ctx.builder, recv_val, ctx.ty_ptr, "s.ptr")
-        }
-        const gep = vela_build_struct_gep(ctx.builder, struct_ty, ptr_val, fidx, "field")
-        var store_val = rhs
-        if is_compound_assign(op) != 0 {
-            const cur_raw = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), gep, "fcur")
-            const cur = endian_swap_on_load(ctx, cur_raw, struct_type, codegen_target_ty_size(ctx))
-            store_val = apply_compound_op(ctx, op, cur, rhs)
-        }
-        if store_val != 0 {
-            const swapped = endian_swap_on_store(ctx, store_val, struct_type, codegen_target_ty_size(ctx))
-            LLVMBuildStore(ctx.builder, swapped, gep)
-        }
-        return 1
     }
-    // Cross-module struct: call @Type.__field_set_<field>(obj, val)
+    // Cross-module or forwarded-embed struct: call @Type.__field_set_<field>(obj, val)
     // (compound assignment is intentionally unsupported on this path; the
     //  setter contract is set-only and a get/RMW/set sequence would
     //  silently race the caller's view of the struct.)

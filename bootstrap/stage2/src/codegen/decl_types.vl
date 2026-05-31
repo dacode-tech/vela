@@ -40,12 +40,14 @@ fn LLVMSetInitializer(global: u64, val: u64) void
 fn LLVMSetGlobalConstant(global: u64, is_constant: i32) void
 fn LLVMBuildIntToPtr(b: u64, val: u64, ty: u64, name: string) u64
 fn LLVMBuildPtrToInt(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMTypeOf(val: u64) u64
 fn LLVMBuildLoad2(b: u64, ty: u64, ptr: u64, name: string) u64
 fn LLVMBuildStore(b: u64, val: u64, ptr: u64) u64
 fn LLVMBuildMalloc(b: u64, ty: u64, name: string) u64
 fn vela_make_struct_type_i64(llvm_ctx: u64, count: u64) u64
 fn vela_make_struct_type_typed(llvm_ctx: u64, types_list: u64, packed: u64) u64
 fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string) u64
+fn vela_build_call(builder: u64, fn_ty: u64, callee: u64, args_list: u64, name: string) u64
 
 // Width conversion (for typed struct field getters/setters)
 fn LLVMBuildZExt(b: u64, val: u64, ty: u64, name: string) u64
@@ -140,9 +142,13 @@ fn is_field_ptr_type(ctx: &CodegenCtx, llvm_ty: u64) bool {
 // Struct declarations
 // ============================================================
 
-pub fn codegen_struct_decl(ctx: &mut CodegenCtx, d: &StructDecl) void {
-    // Register struct field layout for field access codegen.
+// DEC-094: Pre-register struct field metadata (name, index, type, count)
+// without emitting LLVM IR. Called in pass 1g so embed forwarding in pass 2
+// can resolve embedded types regardless of declaration order.
+pub fn pre_register_struct_fields(ctx: &mut CodegenCtx, d: &StructDecl) void {
     const field_count = List.len(d.fields)
+    // Skip if already registered (idempotent)
+    if ctx.lookup_struct_field_count(d.name) > 0 { return }
     ctx.register_struct_count(d.name, field_count)
 
     // DEC-042: Register layout annotations
@@ -161,11 +167,18 @@ pub fn codegen_struct_decl(ctx: &mut CodegenCtx, d: &StructDecl) void {
         const fte = FieldDecl.__field_get_type_expr(d.fields[fi])
         const ftype_name = resolve_param_type_name(&fte)
         ctx.register_struct_field(d.name, fname, fi, ftype_name)
-        // P-LIVE-050 Phase 4: record List<T> elem type for cross-fn lookups.
         const fld_elem_t = extract_list_elem_type_from_te(&fte)
         if fld_elem_t != "" {
             set_struct_field_list_elem_type(ctx, d.name, fname, fld_elem_t)
         }
+    }
+}
+
+pub fn codegen_struct_decl(ctx: &mut CodegenCtx, d: &StructDecl) void {
+    // Register struct field layout (idempotent — may have been done in pass 1g).
+    const field_count = List.len(d.fields)
+    if ctx.lookup_struct_field_count(d.name) == 0 {
+        pre_register_struct_fields(ctx, d)
     }
 
     // Generate field accessor functions for cross-module linking.
@@ -198,6 +211,20 @@ pub fn codegen_struct_decl(ctx: &mut CodegenCtx, d: &StructDecl) void {
                 const fname = FieldDecl.__field_get_name(d.fields[fi])
                 emit_field_getter(ctx, d.name, fname, fi, struct_ty)
                 emit_field_setter(ctx, d.name, fname, fi, struct_ty)
+            }
+        }
+    }
+
+    // DEC-094: Emit forwarding getters/setters for embed fields.
+    // For `embed pos: Position`, if Position has fields {x, y}, emit:
+    //   Particle.__field_get_x(self) → Position.__field_get_x(Particle.__field_get_pos(self))
+    const embed_count = List.len(d.embeds)
+    if embed_count > 0 {
+        for ei in 0..embed_count {
+            const embed_name = d.embeds[ei]
+            const embed_type = ctx.lookup_struct_field_type(d.name, embed_name)
+            if embed_type != "" {
+                emit_embed_forwarding(ctx, d.name, embed_name, embed_type)
             }
         }
     }
@@ -360,6 +387,266 @@ fn native_to_field_store(ctx: &CodegenCtx, val: u64, field_ty: u64, type_name: s
     }
     // Fallback: return as-is
     return val
+}
+
+// ============================================================
+// DEC-094: Struct embed forwarding
+// ============================================================
+
+// Emit forwarding getters/setters for all fields of the embedded type.
+// For `struct Parent { embed child: ChildType }` where ChildType has field `x`,
+// emits Parent.__field_get_x(self) that calls:
+//   ChildType.__field_get_x(Parent.__field_get_child(self))
+// DEC-094: If two embeds expose the same field name, emit an error (ambiguous).
+fn emit_embed_forwarding(ctx: &mut CodegenCtx, parent_name: string, embed_name: string, embed_type: string) void {
+    const embed_field_count = ctx.lookup_struct_field_count(embed_type)
+    if embed_field_count == 0 { return }
+
+    for fi in 0..embed_field_count {
+        const fname = ctx.lookup_struct_field_name_at(embed_type, fi)
+        if fname == "" { continue }
+
+        // Skip if parent already has a direct field with the same name
+        const existing_idx = ctx.lookup_struct_field_index(parent_name, fname)
+        if existing_idx != (0 - 1) { continue }
+
+        // DEC-094: Check for ambiguous field from a prior embed.
+        // If a forwarding getter already exists WITH A BODY, another embed provides this field.
+        // (Stubs without bodies may exist from forward-referenced call sites.)
+        const getter_name = vela_str_concat3(parent_name, ".__field_get_", fname)
+        const existing_fn = LLVMGetNamedFunction(ctx.module, getter_name)
+        if existing_fn != 0 and LLVMCountBasicBlocks(existing_fn) != 0 {
+            ctx.error(vela_str_concat3(
+                "ambiguous embed field '", fname,
+                "' — provided by multiple embeds (DEC-094)"))
+            continue
+        }
+
+        // Emit forwarding getter
+        emit_embed_forwarding_getter(ctx, parent_name, embed_name, embed_type, fname)
+        // Emit forwarding setter
+        emit_embed_forwarding_setter(ctx, parent_name, embed_name, embed_type, fname)
+    }
+}
+
+// Emit: Parent.__field_get_X(self) → EmbedType.__field_get_X(Parent.__field_get_embed(self))
+fn emit_embed_forwarding_getter(ctx: &mut CodegenCtx, parent_name: string, embed_name: string, embed_type: string, field_name: string) void {
+    const getter_name = vela_str_concat3(parent_name, ".__field_get_", field_name)
+    const existing = LLVMGetNamedFunction(ctx.module, getter_name)
+    if existing != 0 {
+        // If the existing function already has a body, skip (not a stub).
+        if LLVMCountBasicBlocks(existing) != 0 { return }
+    }
+
+    const native_ty = codegen_target_ty_size(ctx)
+
+    if abi_is_typed() != 0 {
+        // Typed ABI: takes ptr %self, returns i64
+        var fn_val = existing
+        if fn_val == 0 {
+            var param_types = List<u64>.new()
+            param_types.push(ctx.ty_ptr)
+            const fn_ty = vela_make_fn_type_typed(native_ty, param_types, 0)
+            fn_val = LLVMAddFunction(ctx.module, getter_name, fn_ty)
+            LLVMSetLinkage(fn_val, 10)
+        }
+        const bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "entry")
+        const prev_bb = LLVMGetInsertBlock(ctx.builder)
+        LLVMPositionBuilderAtEnd(ctx.builder, bb)
+        const param0 = LLVMGetParam(fn_val, 0)
+        // If reusing an i64-typed stub, convert param to ptr for typed calls.
+        var self_ptr = param0
+        if LLVMTypeOf(param0) != ctx.ty_ptr {
+            self_ptr = LLVMBuildIntToPtr(ctx.builder, param0, ctx.ty_ptr, "s.ptr")
+        }
+
+        // Call Parent.__field_get_<embed>(ptr self) → i64 (embed ptr as int)
+        const embed_getter_name = vela_str_concat3(parent_name, ".__field_get_", embed_name)
+        var embed_getter = LLVMGetNamedFunction(ctx.module, embed_getter_name)
+        if embed_getter == 0 {
+            var eg_params = List<u64>.new()
+            eg_params.push(ctx.ty_ptr)
+            const eg_ty = vela_make_fn_type_typed(native_ty, eg_params, 0)
+            embed_getter = LLVMAddFunction(ctx.module, embed_getter_name, eg_ty)
+        }
+        var eg_call_params = List<u64>.new()
+        eg_call_params.push(ctx.ty_ptr)
+        const eg_call_ty = vela_make_fn_type_typed(native_ty, eg_call_params, 0)
+        var args1 = List<u64>.new()
+        args1.push(self_ptr)
+        const embed_i64 = vela_build_call(ctx.builder, eg_call_ty, embed_getter, args1, "embed")
+        // Convert i64 → ptr for inner getter call
+        const embed_ptr = LLVMBuildIntToPtr(ctx.builder, embed_i64, ctx.ty_ptr, "e.ptr")
+
+        // Call EmbedType.__field_get_<field>(ptr embed) → i64
+        const inner_getter_name = vela_str_concat3(embed_type, ".__field_get_", field_name)
+        var inner_getter = LLVMGetNamedFunction(ctx.module, inner_getter_name)
+        if inner_getter == 0 {
+            var ig_params = List<u64>.new()
+            ig_params.push(ctx.ty_ptr)
+            const ig_ty = vela_make_fn_type_typed(native_ty, ig_params, 0)
+            inner_getter = LLVMAddFunction(ctx.module, inner_getter_name, ig_ty)
+        }
+        var ig_call_params = List<u64>.new()
+        ig_call_params.push(ctx.ty_ptr)
+        const ig_call_ty = vela_make_fn_type_typed(native_ty, ig_call_params, 0)
+        var args2 = List<u64>.new()
+        args2.push(embed_ptr)
+        const result = vela_build_call(ctx.builder, ig_call_ty, inner_getter, args2, field_name)
+        LLVMBuildRet(ctx.builder, result)
+        if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }
+        return
+    }
+
+    // i64 ABI: takes i64 %self, returns i64
+    var fn_val2 = existing
+    if fn_val2 == 0 {
+        const fn_ty = vela_make_fn_type_i64(native_ty, native_ty, 1, 0)
+        fn_val2 = LLVMAddFunction(ctx.module, getter_name, fn_ty)
+        LLVMSetLinkage(fn_val2, 10)
+    }
+    const fn_ty = vela_make_fn_type_i64(native_ty, native_ty, 1, 0)
+    const bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val2, "entry")
+    const prev_bb = LLVMGetInsertBlock(ctx.builder)
+    LLVMPositionBuilderAtEnd(ctx.builder, bb)
+    const self_val = LLVMGetParam(fn_val2, 0)
+
+    // Call Parent.__field_get_<embed>(self)
+    const embed_getter_name = vela_str_concat3(parent_name, ".__field_get_", embed_name)
+    var embed_getter = LLVMGetNamedFunction(ctx.module, embed_getter_name)
+    if embed_getter == 0 {
+        const eg_ty = vela_make_fn_type_i64(native_ty, native_ty, 1, 0)
+        embed_getter = LLVMAddFunction(ctx.module, embed_getter_name, eg_ty)
+    }
+    var args1 = List<u64>.new()
+    args1.push(self_val)
+    const embed_val = vela_build_call(ctx.builder, fn_ty, embed_getter, args1, "embed")
+
+    // Call EmbedType.__field_get_<field>(embed_ptr)
+    const inner_getter_name = vela_str_concat3(embed_type, ".__field_get_", field_name)
+    var inner_getter = LLVMGetNamedFunction(ctx.module, inner_getter_name)
+    if inner_getter == 0 {
+        const ig_ty = vela_make_fn_type_i64(native_ty, native_ty, 1, 0)
+        inner_getter = LLVMAddFunction(ctx.module, inner_getter_name, ig_ty)
+    }
+    var args2 = List<u64>.new()
+    args2.push(embed_val)
+    const result = vela_build_call(ctx.builder, fn_ty, inner_getter, args2, field_name)
+    LLVMBuildRet(ctx.builder, result)
+    if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }
+}
+
+// Emit: Parent.__field_set_X(self, val) → EmbedType.__field_set_X(Parent.__field_get_embed(self), val)
+fn emit_embed_forwarding_setter(ctx: &mut CodegenCtx, parent_name: string, embed_name: string, embed_type: string, field_name: string) void {
+    const setter_name = vela_str_concat3(parent_name, ".__field_set_", field_name)
+    const existing = LLVMGetNamedFunction(ctx.module, setter_name)
+    if existing != 0 {
+        if LLVMCountBasicBlocks(existing) != 0 { return }
+    }
+
+    const native_ty = codegen_target_ty_size(ctx)
+
+    if abi_is_typed() != 0 {
+        // Typed ABI: takes (ptr %self, i64 %val), returns i64
+        var fn_val = existing
+        if fn_val == 0 {
+            var param_types = List<u64>.new()
+            param_types.push(ctx.ty_ptr)
+            param_types.push(native_ty)
+            const fn_ty = vela_make_fn_type_typed(native_ty, param_types, 0)
+            fn_val = LLVMAddFunction(ctx.module, setter_name, fn_ty)
+            LLVMSetLinkage(fn_val, 10)
+        }
+        const bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "entry")
+        const prev_bb = LLVMGetInsertBlock(ctx.builder)
+        LLVMPositionBuilderAtEnd(ctx.builder, bb)
+        const param0 = LLVMGetParam(fn_val, 0)
+        const new_val = LLVMGetParam(fn_val, 1)
+        // If reusing an i64-typed stub, convert param to ptr for typed calls.
+        var self_ptr = param0
+        if LLVMTypeOf(param0) != ctx.ty_ptr {
+            self_ptr = LLVMBuildIntToPtr(ctx.builder, param0, ctx.ty_ptr, "s.ptr")
+        }
+
+        // Call Parent.__field_get_<embed>(ptr self) → i64
+        const embed_getter_name = vela_str_concat3(parent_name, ".__field_get_", embed_name)
+        var embed_getter = LLVMGetNamedFunction(ctx.module, embed_getter_name)
+        if embed_getter == 0 {
+            var eg_params = List<u64>.new()
+            eg_params.push(ctx.ty_ptr)
+            const eg_ty = vela_make_fn_type_typed(native_ty, eg_params, 0)
+            embed_getter = LLVMAddFunction(ctx.module, embed_getter_name, eg_ty)
+        }
+        var eg_call_params = List<u64>.new()
+        eg_call_params.push(ctx.ty_ptr)
+        const eg_call_ty = vela_make_fn_type_typed(native_ty, eg_call_params, 0)
+        var args1 = List<u64>.new()
+        args1.push(self_ptr)
+        const embed_i64 = vela_build_call(ctx.builder, eg_call_ty, embed_getter, args1, "embed")
+        const embed_ptr = LLVMBuildIntToPtr(ctx.builder, embed_i64, ctx.ty_ptr, "e.ptr")
+
+        // Call EmbedType.__field_set_<field>(ptr embed, i64 val)
+        const inner_setter_name = vela_str_concat3(embed_type, ".__field_set_", field_name)
+        var inner_setter = LLVMGetNamedFunction(ctx.module, inner_setter_name)
+        if inner_setter == 0 {
+            var is_params = List<u64>.new()
+            is_params.push(ctx.ty_ptr)
+            is_params.push(native_ty)
+            const is_ty = vela_make_fn_type_typed(native_ty, is_params, 0)
+            inner_setter = LLVMAddFunction(ctx.module, inner_setter_name, is_ty)
+        }
+        var is_call_params = List<u64>.new()
+        is_call_params.push(ctx.ty_ptr)
+        is_call_params.push(native_ty)
+        const is_call_ty = vela_make_fn_type_typed(native_ty, is_call_params, 0)
+        var args2 = List<u64>.new()
+        args2.push(embed_ptr)
+        args2.push(new_val)
+        const result = vela_build_call(ctx.builder, is_call_ty, inner_setter, args2, "set")
+        LLVMBuildRet(ctx.builder, result)
+        if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }
+        return
+    }
+
+    // i64 ABI: takes (i64 %self, i64 %val), returns i64
+    var fn_val2 = existing
+    if fn_val2 == 0 {
+        const fn_ty = vela_make_fn_type_i64(native_ty, native_ty, 2, 0)
+        fn_val2 = LLVMAddFunction(ctx.module, setter_name, fn_ty)
+        LLVMSetLinkage(fn_val2, 10)
+    }
+    const fn_ty = vela_make_fn_type_i64(native_ty, native_ty, 2, 0)
+    const bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val2, "entry")
+    const prev_bb = LLVMGetInsertBlock(ctx.builder)
+    LLVMPositionBuilderAtEnd(ctx.builder, bb)
+    const self_val = LLVMGetParam(fn_val2, 0)
+    const new_val = LLVMGetParam(fn_val2, 1)
+
+    // Call Parent.__field_get_<embed>(self)
+    const embed_getter_name = vela_str_concat3(parent_name, ".__field_get_", embed_name)
+    var embed_getter = LLVMGetNamedFunction(ctx.module, embed_getter_name)
+    if embed_getter == 0 {
+        const getter_fn_ty = vela_make_fn_type_i64(native_ty, native_ty, 1, 0)
+        embed_getter = LLVMAddFunction(ctx.module, embed_getter_name, getter_fn_ty)
+    }
+    const getter_call_ty = vela_make_fn_type_i64(native_ty, native_ty, 1, 0)
+    var args1 = List<u64>.new()
+    args1.push(self_val)
+    const embed_val = vela_build_call(ctx.builder, getter_call_ty, embed_getter, args1, "embed")
+
+    // Call EmbedType.__field_set_<field>(embed_ptr, val)
+    const inner_setter_name = vela_str_concat3(embed_type, ".__field_set_", field_name)
+    var inner_setter = LLVMGetNamedFunction(ctx.module, inner_setter_name)
+    if inner_setter == 0 {
+        const is_ty = vela_make_fn_type_i64(native_ty, native_ty, 2, 0)
+        inner_setter = LLVMAddFunction(ctx.module, inner_setter_name, is_ty)
+    }
+    var args2 = List<u64>.new()
+    args2.push(embed_val)
+    args2.push(new_val)
+    const result = vela_build_call(ctx.builder, fn_ty, inner_setter, args2, "set")
+    LLVMBuildRet(ctx.builder, result)
+    if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }
 }
 
 // ============================================================

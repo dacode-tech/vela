@@ -10,11 +10,12 @@
 //
 // Compiled by velac1; all LLVM handles are u64.
 
-use ast { Decl, File }
+use ast { Decl, File, StructDecl }
 
 // Forward decls (defined in codegen.vl alongside the CodegenCtx struct).
 fn pre_register_enum(ctx: &mut CodegenCtx, d: &EnumDecl) void
 fn pre_register_trait(ctx: &mut CodegenCtx, d: &TraitDecl) void
+fn pre_register_struct_fields(ctx: &mut CodegenCtx, d: &StructDecl) void
 fn pre_register_fn_types(ctx: &mut CodegenCtx, decls: &List<Decl>) void
 fn register_runtime_typed_fns(ctx: &mut CodegenCtx) void
 fn pre_register_isolated_foreign_blocks(ctx: &mut CodegenCtx, decls: &List<Decl>) void
@@ -93,6 +94,16 @@ pub fn codegen_file(file: &File, triple: string) CodegenCtx {
     pre_register_isolated_foreign_blocks(&mut ctx, &decls)
     // Pass 1f: pre-register capabilities(trap) foreign blocks (DEC-038 sw-5d).
     pre_register_capabilities_foreign_blocks(&mut ctx, &decls)
+    // Pass 1g: pre-register struct field metadata for DEC-094 embed forwarding.
+    // This ensures embedded types have their field registry populated before
+    // codegen_struct_decl runs emit_embed_forwarding on the embedder.
+    for i in 0..n {
+        const decl = decls[i]
+        match decl {
+            Decl.Struct(d) => { pre_register_struct_fields(&mut ctx, &d) }
+            _ => {}
+        }
+    }
     // Pass 2: full codegen for all declarations.
     for i in 0..n {
         const decl = decls[i]
@@ -130,6 +141,14 @@ pub fn codegen_decls(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
     pre_register_isolated_foreign_blocks(ctx, decls)
     // Pass 1f: pre-register capabilities(trap) foreign blocks (DEC-038 sw-5d).
     pre_register_capabilities_foreign_blocks(ctx, decls)
+    // Pass 1g: pre-register struct field metadata for DEC-094 embed forwarding.
+    for i in 0..n {
+        const decl = decls[i]
+        match decl {
+            Decl.Struct(d) => { pre_register_struct_fields(ctx, &d) }
+            _ => {}
+        }
+    }
     // Pass 2: full codegen for all declarations.
     for i in 0..n {
         const decl = decls[i]

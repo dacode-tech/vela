@@ -158,7 +158,7 @@ pub struct StructDecl {
     type_params: List<TypeParam>
     fields: List<FieldDecl>
     methods: List<FnDecl>
-    embeds: List<TypeExpr>
+    embeds: List<string>
     packed: bool
     endianness: i64
     alignment: i64

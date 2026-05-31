@@ -1,0 +1,98 @@
+// t974_embed_fields.vl — DEC-094: Struct embedding with field forwarding.
+//
+// Tests that `embed name: Type` in a struct:
+// 1. Includes embedded struct as a named field
+// 2. Auto-forwards field access through the embed
+// 3. Multiple embeds work
+// 4. Direct access via embed name still works
+
+fn println(s: string) void
+fn __vela_i64_to_string(v: i64) string
+
+fn print_i64(v: i64) void {
+    println(__vela_i64_to_string(v))
+}
+
+struct Position {
+    x: i64
+    y: i64
+}
+
+struct Velocity {
+    dx: i64
+    dy: i64
+}
+
+struct Particle {
+    embed pos: Position
+    embed vel: Velocity
+    mass: i64
+}
+
+fn make_position(x: i64, y: i64) Position {
+    return Position { x: x, y: y }
+}
+
+fn make_velocity(dx: i64, dy: i64) Velocity {
+    return Velocity { dx: dx, dy: dy }
+}
+
+fn make_particle(x: i64, y: i64, dx: i64, dy: i64, mass: i64) Particle {
+    return Particle {
+        pos: make_position(x, y),
+        vel: make_velocity(dx, dy),
+        mass: mass,
+    }
+}
+
+fn main() void {
+    const p = make_particle(10, 20, 3, 4, 5)
+
+    // Direct field access (own field)
+    print_i64(p.mass)
+
+    // Forwarded field access through embed
+    print_i64(p.x)
+    print_i64(p.y)
+    print_i64(p.dx)
+    print_i64(p.dy)
+
+    // Explicit access via embed name still works
+    print_i64(p.pos.x)
+    print_i64(p.vel.dy)
+
+    // Forwarded field assignment through embed
+    p.x = 99
+    print_i64(p.x)
+
+    // Order-independent embed: Widget embeds Style, but Style declared AFTER Widget
+    const w = make_widget(42, 255)
+    print_i64(w.id)
+    print_i64(w.color)
+}
+
+// Widget declared BEFORE Style — tests pass 1g pre-registration
+struct Widget {
+    embed style: Style
+    id: i64
+}
+
+struct Style {
+    color: i64
+    size: i64
+}
+
+fn make_widget(id: i64, color: i64) Widget {
+    return Widget { style: Style { color: color, size: 16 }, id: id }
+}
+
+// EXPECT: 5
+// EXPECT: 10
+// EXPECT: 20
+// EXPECT: 3
+// EXPECT: 4
+// EXPECT: 10
+// EXPECT: 4
+// EXPECT: 99
+// EXPECT: 42
+// EXPECT: 255

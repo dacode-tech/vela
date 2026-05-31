@@ -792,6 +792,17 @@ pub struct CodegenCtx {
         return 0
     }
 
+    // DEC-094: Look up field name by type + index. Returns "" if not found.
+    pub fn lookup_struct_field_name_at(self: &CodegenCtx, type_name: string, index: u64) string {
+        const count = self.struct_field_indices.len()
+        for i in 0..count {
+            if self.struct_type_names[i] == type_name and self.struct_field_indices[i] == index {
+                return self.struct_field_names[i]
+            }
+        }
+        return ""
+    }
+
     // Cache and retrieve LLVM struct types for typed ABI.
     pub fn register_struct_llvm_type(self: &mut CodegenCtx, name: string, ty: u64) void {
         self.struct_llvm_names.push(name)

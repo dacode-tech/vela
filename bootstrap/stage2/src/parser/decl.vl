@@ -323,7 +323,7 @@ impl Parser {
 
         var fields = List<FieldDecl>.new()
         var methods = List<FnDecl>.new()
-        var embeds = List<TypeExpr>.new()
+        var embeds = List<string>.new()
         const rb = r"}"
         var steps: u64 = 0
         for not self.at_end() {
@@ -357,6 +357,18 @@ impl Parser {
             } else if self.check(TokenKind.Ident) {
                 const field_pos = self.cur_pos()
                 const field_name = self.advance_lexeme()
+
+                // DEC-094: embed name: Type — contextual keyword
+                var is_embed = false
+                if field_name == "embed" and self.check(TokenKind.Ident) {
+                    is_embed = true
+                }
+
+                var actual_name = field_name
+                if is_embed {
+                    actual_name = self.advance_lexeme()
+                }
+
                 var field_type = TypeExpr.Named(NamedTypeExpr{ name: "<error>", pos: field_pos })
                 if self.check(TokenKind.Colon) {
                     self.advance()
@@ -377,11 +389,14 @@ impl Parser {
                     default_value = Option<Expr>.Some(self.parse_expr())
                 }
                 fields.push(FieldDecl{
-                    name: field_name,
+                    name: actual_name,
                     pos: field_pos,
                     type_expr: field_type,
                     default_value: default_value,
                 })
+                if is_embed {
+                    embeds.push(actual_name)
+                }
                 // Accept optional trailing comma (e.g. `x: i64,`)
                 if self.check(TokenKind.Comma) {
                     self.advance()
