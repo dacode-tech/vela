@@ -1659,7 +1659,7 @@ then47:                                           ; preds = %match.end23
   %s.ptr51 = inttoptr i64 %payload14 to ptr, !dbg !225
   %field52 = getelementptr inbounds nuw { i64, i64 }, ptr %s.ptr51, i32 0, i32 0, !dbg !225
   %name53 = load i64, ptr %field52, align 8, !dbg !225
-  %mget = call i64 @__typed_map_get_8(i64 %emap50, i64 %name53), !dbg !225
+  %mget = call i64 @Map.get(i64 %emap50, i64 %name53), !dbg !225
   %lfound = alloca i64, align 8, !dbg !225
   store i64 %mget, ptr %lfound, align 8, !dbg !225
     #dbg_declare(ptr %lfound, !201, !DIExpression(), !226)
@@ -1760,7 +1760,6 @@ declare i64 @Map.get(i64, i64)
 
 declare i64 @FuncTypeInfo.__field_get_effects(i64)
 
-declare i64 @__typed_map_get_8(i64, i64)
 
 declare i64 @__vela_string_concat(i64, i64)
 

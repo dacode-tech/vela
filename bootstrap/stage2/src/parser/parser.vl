@@ -426,7 +426,7 @@ pub struct Parser {
 
     pub fn parse_file(self: &mut Parser, filename: string, decls: &mut List<Decl>) void {
         // Track @feature defaults for evaluating when blocks at parse time.
-        var features = Map<string, bool>.new()
+        var features: Map<string, bool> = Map.new()
         // Seed features from CLI flags (--enable/--disable) and --config file.
         // CLI overrides win over @feature source defaults.
         load_cli_features(&features)

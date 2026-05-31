@@ -2589,7 +2589,7 @@ then11:                                           ; preds = %then
   store i64 %call15, ptr %name, align 8, !dbg !322
     #dbg_declare(ptr %name, !294, !DIExpression(), !324)
   %features16 = load i64, ptr %features, align 8, !dbg !322, !tbaa !10
-  %1 = call i64 @__typed_map_set_1(i64 %features16, i64 %call15, i64 1), !dbg !322
+  %1 = call i64 @Map.set(i64 %features16, i64 %call15, i64 1), !dbg !322
   br label %merge13, !dbg !322
 
 else12:                                           ; preds = %then
@@ -2627,7 +2627,7 @@ then30:                                           ; preds = %then21
   store i64 %call34, ptr %name35, align 8, !dbg !326
     #dbg_declare(ptr %name35, !295, !DIExpression(), !327)
   %features36 = load i64, ptr %features, align 8, !dbg !326, !tbaa !10
-  %2 = call i64 @__typed_map_set_1(i64 %features36, i64 %call34, i64 0), !dbg !326
+  %2 = call i64 @Map.set(i64 %features36, i64 %call34, i64 0), !dbg !326
   br label %merge32, !dbg !326
 
 else31:                                           ; preds = %then21
@@ -2804,7 +2804,7 @@ then16:                                           ; preds = %then10
   store i64 %call20, ptr %feat_name, align 8, !dbg !354
     #dbg_declare(ptr %feat_name, !343, !DIExpression(), !355)
   %features21 = load i64, ptr %features, align 8, !dbg !356, !tbaa !10
-  %mget = call i64 @__typed_map_get_1(i64 %features21, i64 %call20), !dbg !356
+  %mget = call i64 @Map.get(i64 %features21, i64 %call20), !dbg !356
   %val = alloca i64, align 8, !dbg !356
   store i64 %mget, ptr %val, align 8, !dbg !356
     #dbg_declare(ptr %val, !344, !DIExpression(), !357)
@@ -3057,7 +3057,6 @@ declare i64 @Map.set(i64, i64, i64)
 
 declare i64 @__typed_list_push_8(i64, i64)
 
-declare i64 @__typed_map_get_1(i64, i64)
 
 define i64 @Parser.parse_block(i64 %0) !dbg !370 {
 entry:
@@ -3868,7 +3867,7 @@ merge294:                                         ; preds = %else293, %merge301
 
 then299:                                          ; preds = %then292
   %features302 = load i64, ptr %features, align 8, !dbg !447, !tbaa !10
-  %2 = call i64 @__typed_map_set_1(i64 %features302, i64 %call169, i64 1), !dbg !447
+  %2 = call i64 @Map.set(i64 %features302, i64 %call169, i64 1), !dbg !447
   br label %merge301, !dbg !447
 
 else300:                                          ; preds = %then292
@@ -3884,7 +3883,7 @@ merge301:                                         ; preds = %merge309, %then299
 
 then307:                                          ; preds = %else300
   %features310 = load i64, ptr %features, align 8, !dbg !447, !tbaa !10
-  %3 = call i64 @__typed_map_set_1(i64 %features310, i64 %call169, i64 0), !dbg !447
+  %3 = call i64 @Map.set(i64 %features310, i64 %call169, i64 0), !dbg !447
   br label %merge309, !dbg !447
 
 else308:                                          ; preds = %else300
@@ -3927,7 +3926,6 @@ and.merge323:                                     ; preds = %and.rhs322, %while.
 
 declare i64 @slice(i64, i64, i64)
 
-declare i64 @__typed_map_set_1(i64, i64, i64)
 
 !llvm.dbg.cu = !{!0}
 

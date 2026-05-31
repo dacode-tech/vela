@@ -406,7 +406,8 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
         if param_elem_t != "" {
             set_sym_list_elem_type(ctx, param_name, param_elem_t)
         }
-        // Also record Map<string, V> value type for params declared as Map<K,V>.
+        // Register Map<string, V> value type for parameters with type annotation.
+        // Safe because callers must create typed maps when passing to typed params.
         const param_map_vt = extract_map_val_type_from_te(&pte)
         if param_map_vt != "" {
             set_sym_map_val_type(ctx, param_name, param_map_vt)

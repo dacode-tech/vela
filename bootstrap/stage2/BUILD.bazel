@@ -437,6 +437,8 @@ filegroup(
         "runtime/f64_format.ll",
         "runtime/typed_list.ll",
         "runtime/typed_map.ll",
+        "runtime/simd_intrinsics.ll",
+        "runtime/json_pool_write.ll",
     ] + select({
         ":linux_aarch64": ["runtime/security_shims_linux_aarch64.ll"],
         ":linux_x86_64":  ["runtime/security_shims_linux_x86_64.ll"],
@@ -586,7 +588,7 @@ filegroup(
 
 vela_ll_binary(
     name = "velac2",
-    srcs = [":injected_ll", ":simd_intrinsics_ll", ":json_pool_write_ll"],
+    srcs = [":injected_ll"],
     linker_flags = [
         "-lc",
     ],

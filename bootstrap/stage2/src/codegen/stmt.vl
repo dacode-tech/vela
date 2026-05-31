@@ -261,12 +261,14 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
     // DEC-133 Phase 2: extract elem type before codegen so array lit can use typed path
     const var_pre_elem_t = extract_list_elem_type_annotation(&s.type_expr)
     const var_pre_map_vt = extract_map_val_type_annotation(&s.type_expr)
+    var used_typed_map_new: u64 = 0
     match s.value {
         Option.Some(init_expr) => {
             var init_val: u64 = 0
             if var_pre_map_vt != "" and is_map_new_call(&init_expr) {
                 // Map<string, V> with Map.new() init: use typed map runtime
                 init_val = codegen_typed_map_new(ctx, var_pre_map_vt)
+                used_typed_map_new = 1
             } else if var_pre_elem_t != "" {
                 match init_expr {
                     Expr.ArrayLiteral(arr) => {
@@ -325,10 +327,10 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
         set_sym_list_elem_type(ctx, s.name, var_pre_elem_t)
     }
 
-    // Record Map<string, V> value type.
-    const var_map_vt = extract_map_val_type_annotation(&s.type_expr)
-    if var_map_vt != "" {
-        set_sym_map_val_type(ctx, s.name, var_map_vt)
+    // Record Map<string, V> value type ONLY when map was created with __typed_map_new.
+    // If creation used stage1 Map.new(), accesses must also use stage1 Map.get/set.
+    if used_typed_map_new != 0 and var_pre_map_vt != "" {
+        set_sym_map_val_type(ctx, s.name, var_pre_map_vt)
     }
 
     // Emit DWARF debug variable info (DILocalVariable + InsertDeclare)
@@ -344,9 +346,11 @@ fn codegen_const_decl(ctx: &mut CodegenCtx, s: &ConstDeclStmt) u64 {
     const cst_pre_elem_t = extract_list_elem_type_annotation(&s.type_expr)
     const cst_pre_map_vt = extract_map_val_type_annotation(&s.type_expr)
     var val: u64 = 0
+    var cst_used_typed_map: u64 = 0
     if cst_pre_map_vt != "" and is_map_new_call(&s.value) {
         // Map<string, V> with Map.new() init: use typed map runtime
         val = codegen_typed_map_new(ctx, cst_pre_map_vt)
+        cst_used_typed_map = 1
     } else if cst_pre_elem_t != "" {
         match s.value {
             Expr.ArrayLiteral(arr) => {
@@ -376,10 +380,9 @@ fn codegen_const_decl(ctx: &mut CodegenCtx, s: &ConstDeclStmt) u64 {
         set_sym_list_elem_type(ctx, s.name, cst_pre_elem_t)
     }
 
-    // Record Map<string, V> value type.
-    const cst_map_vt = extract_map_val_type_annotation(&s.type_expr)
-    if cst_map_vt != "" {
-        set_sym_map_val_type(ctx, s.name, cst_map_vt)
+    // Record Map<string, V> value type ONLY when typed creation was used.
+    if cst_used_typed_map != 0 and cst_pre_map_vt != "" {
+        set_sym_map_val_type(ctx, s.name, cst_pre_map_vt)
     }
 
     // Emit DWARF debug info: create a debug-only alloca for the const value
