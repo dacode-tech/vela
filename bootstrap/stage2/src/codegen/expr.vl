@@ -353,6 +353,9 @@ pub fn infer_field_expr_type(ctx: &CodegenCtx, expr: &Expr) string {
             // P-LIVE-050 Phase 4: list[i].field → element type T of List<T>.
             return infer_index_elem_type(ctx, &ie)
         }
+        Expr.StructLiteral(sl) => {
+            return sl.type_name
+        }
         _ => {}
     }
     return ""
@@ -517,6 +520,20 @@ fn codegen_binary(ctx: &mut CodegenCtx, e: &BinaryExpr) u64 {
     if lhs == 0 { return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
     if rhs == 0 { return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
 
+    // DEC-094: Operator overloading — check if LHS is a struct type with
+    // a trait method for this operator (e.g., Vec2.add for +, Vec2.eq for ==).
+    const lhs_type = infer_field_expr_type(ctx, &e.left)
+    if not __expr_str_eq(lhs_type, "") {
+        const op_method = __op_to_method_name(e.op)
+        if not __expr_str_eq(op_method, "") {
+            const mangled = vela_str_concat3(lhs_type, ".", op_method)
+            const op_fn = LLVMGetNamedFunction(ctx.module, mangled)
+            if op_fn != 0 {
+                return __emit_operator_call(ctx, op_fn, lhs, rhs, op_method)
+            }
+        }
+    }
+
     match e.op {
         TokenKind.Plus => {
             if expr_is_string(ctx, &e.left) or expr_is_string(ctx, &e.right) {
@@ -678,6 +695,54 @@ fn codegen_binary(ctx: &mut CodegenCtx, e: &BinaryExpr) u64 {
         }
     }
     return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
+}
+
+// ============================================================
+// Operator overloading helpers
+// ============================================================
+
+// Map a binary operator token to the corresponding trait method name.
+// Returns "" if no operator trait mapping exists for this operator.
+fn __op_to_method_name(op: TokenKind) string {
+    match op {
+        TokenKind.Plus => { return "add" }
+        TokenKind.Minus => { return "sub" }
+        TokenKind.Star => { return "mul" }
+        TokenKind.Slash => { return "div" }
+        TokenKind.Percent => { return "rem" }
+        TokenKind.Eq => { return "eq" }
+        TokenKind.NotEq => { return "ne" }
+        TokenKind.Lt => { return "lt" }
+        TokenKind.LtEq => { return "le" }
+        TokenKind.Gt => { return "gt" }
+        TokenKind.GtEq => { return "ge" }
+        _ => { return "" }
+    }
+    return ""
+}
+
+// Emit a call to an operator trait method: Type.op(lhs, rhs).
+// Both args are ptr (struct values). Return type is ptr for arithmetic,
+// i64 for comparison operators.
+fn __emit_operator_call(ctx: &mut CodegenCtx, op_fn: u64, lhs: u64, rhs: u64, method: string) u64 {
+    const b = ctx.builder
+    var args = List<u64>.new()
+    args.push(lhs)
+    args.push(rhs)
+    if abi_is_typed() != 0 {
+        var ptypes = List<u64>.new()
+        ptypes.push(ctx.ty_ptr)
+        ptypes.push(ctx.ty_ptr)
+        // Comparison ops return i64 (0/1), arithmetic ops return ptr (struct)
+        var ret_ty = ctx.ty_ptr
+        if __expr_str_eq(method, "eq") or __expr_str_eq(method, "ne") or __expr_str_eq(method, "lt") or __expr_str_eq(method, "le") or __expr_str_eq(method, "gt") or __expr_str_eq(method, "ge") {
+            ret_ty = codegen_target_ty_size(ctx)
+        }
+        const fn_ty = vela_make_fn_type_typed(ret_ty, ptypes, 0)
+        return vela_build_call(b, fn_ty, op_fn, args, "op")
+    }
+    const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
+    return vela_build_call(b, fn_ty, op_fn, args, "op")
 }
 
 // ============================================================

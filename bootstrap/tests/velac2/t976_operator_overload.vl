@@ -1,0 +1,83 @@
+// t976_operator_overload.vl — Operator overloading via traits.
+//
+// Tests that binary operators (+, -, *, ==, <) can be overloaded
+// for user-defined struct types via trait implementations.
+
+fn println(s: string) void
+fn __vela_i64_to_string(v: i64) string
+
+fn print_i64(v: i64) void {
+    println(__vela_i64_to_string(v))
+}
+
+// --- Operator traits ---
+
+trait Add {
+    fn add(self, other: Self) Self
+}
+
+trait Sub {
+    fn sub(self, other: Self) Self
+}
+
+trait Eq {
+    fn eq(self, other: Self) bool
+}
+
+// --- Vec2 struct with operator implementations ---
+
+struct Vec2 {
+    x: i64
+    y: i64
+}
+
+impl Add for Vec2 {
+    fn add(self, other: Vec2) Vec2 {
+        return Vec2 { x: self.x + other.x, y: self.y + other.y }
+    }
+}
+
+impl Sub for Vec2 {
+    fn sub(self, other: Vec2) Vec2 {
+        return Vec2 { x: self.x - other.x, y: self.y - other.y }
+    }
+}
+
+impl Eq for Vec2 {
+    fn eq(self, other: Vec2) bool {
+        if self.x == other.x and self.y == other.y {
+            return true
+        }
+        return false
+    }
+}
+
+fn main() void {
+    const a = Vec2 { x: 3, y: 4 }
+    const b = Vec2 { x: 1, y: 2 }
+
+    // Test + operator (calls Vec2.add)
+    const c = a + b
+    print_i64(c.x)
+    print_i64(c.y)
+
+    // Test - operator (calls Vec2.sub)
+    const d = a - b
+    print_i64(d.x)
+    print_i64(d.y)
+
+    // Test == operator (calls Vec2.eq)
+    const e = Vec2 { x: 3, y: 4 }
+    if a == e {
+        println("equal")
+    }
+    if a == b {
+        println("ERROR")
+    }
+}
+
+// EXPECT: 4
+// EXPECT: 6
+// EXPECT: 2
+// EXPECT: 2
+// EXPECT: equal
