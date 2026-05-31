@@ -660,6 +660,7 @@ llc_object(
     "crypto_intrinsics.ll",
     "typed_list.ll",
     "typed_map.ll",
+    "math_helpers.ll",
 ]]
 
 # Platform-specific fs_helpers (struct stat / dirent layout, errno location)
@@ -1053,6 +1054,7 @@ filegroup(
         ":s2rt_isolated_worker_main_shim",
         ":s2rt_typed_list",
         ":s2rt_typed_map",
+        ":s2rt_math_helpers",
     ],
     visibility = ["//bootstrap:__subpackages__"],
 )

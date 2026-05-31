@@ -1,0 +1,86 @@
+// t979_dec029_arithmetic.vl — DEC-029: Wrapping and saturating arithmetic.
+//
+// Tests the +%, -%, *% (wrapping) and +|, -|, *| (saturating) operators.
+// Wrapping: two's complement wrap on overflow.
+// Saturating: clamp to INT_MAX/INT_MIN on overflow.
+
+fn println(s: string) void
+fn __vela_i64_to_string(v: i64) string
+
+fn print_i64(v: i64) void {
+    println(__vela_i64_to_string(v))
+}
+
+fn main() void {
+    // --- Wrapping arithmetic (+%, -%, *%) ---
+
+    // Normal case (no overflow): same as regular +
+    const a = 10 +% 20
+    print_i64(a)
+
+    // Wrapping subtraction
+    const b = 5 -% 3
+    print_i64(b)
+
+    // Wrapping multiplication
+    const c = 7 *% 6
+    print_i64(c)
+
+    // --- Saturating arithmetic (+|, -|, *|) ---
+
+    // Normal case (no overflow): same as regular +
+    const d = 10 +| 20
+    print_i64(d)
+
+    // Saturating subtraction, no overflow
+    const e = 100 -| 30
+    print_i64(e)
+
+    // Saturating multiplication, no overflow
+    const f = 8 *| 7
+    print_i64(f)
+
+    // Saturating add with large values (near overflow)
+    const g = 1000000 +| 2000000
+    print_i64(g)
+
+    // --- Overflow cases ---
+
+    // Wrapping add overflow: INT_MAX + 1 wraps to INT_MIN
+    const h = 9223372036854775807 +% 1
+    print_i64(h)
+
+    // Wrapping sub underflow: INT_MIN - 1 wraps to INT_MAX
+    const i = -9223372036854775807 -% 2
+    print_i64(i)
+
+    // Saturating add overflow: INT_MAX + 1 clamps to INT_MAX
+    const j = 9223372036854775807 +| 1
+    print_i64(j)
+
+    // Saturating sub underflow: INT_MIN + 1 - 2 clamps to INT_MIN
+    const k = -9223372036854775807 -| 2
+    print_i64(k)
+
+    // Saturating mul overflow: large * 2 clamps to INT_MAX
+    const m = 5000000000000000000 *| 3
+    print_i64(m)
+
+    // Saturating mul negative overflow: large_positive * large_negative clamps to INT_MIN
+    const n = 5000000000000000000 *| -3
+    print_i64(n)
+}
+
+// EXPECT: 30
+// EXPECT: 2
+// EXPECT: 42
+// EXPECT: 30
+// EXPECT: 70
+// EXPECT: 56
+// EXPECT: 3000000
+// EXPECT: -9223372036854775808
+// EXPECT: 9223372036854775807
+// EXPECT: 9223372036854775807
+// EXPECT: -9223372036854775808
+// EXPECT: 9223372036854775807
+// EXPECT: -9223372036854775808

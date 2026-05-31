@@ -563,6 +563,16 @@ fn codegen_binary(ctx: &mut CodegenCtx, e: &BinaryExpr) u64 {
             return LLVMBuildSDiv(b, icmp_ensure_lhs_int(ctx, lhs), icmp_ensure_rhs_int(ctx, rhs), "div")
         }
         TokenKind.Percent => { return LLVMBuildSRem(b, icmp_ensure_lhs_int(ctx, lhs), icmp_ensure_rhs_int(ctx, rhs), "rem") }
+        // DEC-029: Wrapping arithmetic (+%, -%, *%) — two's complement, no trap.
+        // LLVM integer add/sub/mul wraps by default, so these are same IR as
+        // regular ops but semantically guarantee no trap in any build profile.
+        TokenKind.PlusPercent => { return LLVMBuildAdd(b, icmp_ensure_lhs_int(ctx, lhs), icmp_ensure_rhs_int(ctx, rhs), "wrapadd") }
+        TokenKind.MinusPercent => { return LLVMBuildSub(b, icmp_ensure_lhs_int(ctx, lhs), icmp_ensure_rhs_int(ctx, rhs), "wrapsub") }
+        TokenKind.StarPercent => { return LLVMBuildMul(b, icmp_ensure_lhs_int(ctx, lhs), icmp_ensure_rhs_int(ctx, rhs), "wrapmul") }
+        // DEC-029: Saturating arithmetic (+|, -|, *|) — clamp to INT_MIN/INT_MAX.
+        TokenKind.PlusPipe => { return __emit_saturating_add(ctx, icmp_ensure_lhs_int(ctx, lhs), icmp_ensure_rhs_int(ctx, rhs)) }
+        TokenKind.MinusPipe => { return __emit_saturating_sub(ctx, icmp_ensure_lhs_int(ctx, lhs), icmp_ensure_rhs_int(ctx, rhs)) }
+        TokenKind.StarPipe => { return __emit_saturating_mul(ctx, icmp_ensure_lhs_int(ctx, lhs), icmp_ensure_rhs_int(ctx, rhs)) }
         TokenKind.Amp => { return LLVMBuildAnd(b, icmp_ensure_lhs_int(ctx, lhs), icmp_ensure_rhs_int(ctx, rhs), "and") }
         TokenKind.Pipe => { return LLVMBuildOr(b, icmp_ensure_lhs_int(ctx, lhs), icmp_ensure_rhs_int(ctx, rhs), "or") }
         TokenKind.Caret => { return LLVMBuildXor(b, icmp_ensure_lhs_int(ctx, lhs), icmp_ensure_rhs_int(ctx, rhs), "xor") }
@@ -743,6 +753,64 @@ fn __emit_operator_call(ctx: &mut CodegenCtx, op_fn: u64, lhs: u64, rhs: u64, me
     }
     const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
     return vela_build_call(b, fn_ty, op_fn, args, "op")
+}
+
+// ============================================================
+// DEC-029: Saturating arithmetic helpers
+// ============================================================
+
+// Saturating add: call @llvm.sadd.sat.i64(lhs, rhs)
+fn __emit_saturating_add(ctx: &mut CodegenCtx, lhs: u64, rhs: u64) u64 {
+    const b = ctx.builder
+    const intrinsic_name = "llvm.sadd.sat.i64"
+    var fn_val = LLVMGetNamedFunction(ctx.module, intrinsic_name)
+    if fn_val == 0 {
+        const ty = codegen_target_ty_size(ctx)
+        const fn_ty = vela_make_fn_type_i64(ty, ty, 2, 0)
+        fn_val = LLVMAddFunction(ctx.module, intrinsic_name, fn_ty)
+    }
+    var args = List<u64>.new()
+    args.push(lhs)
+    args.push(rhs)
+    const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
+    return vela_build_call(b, fn_ty, fn_val, args, "satadd")
+}
+
+// Saturating sub: call @llvm.ssub.sat.i64(lhs, rhs)
+fn __emit_saturating_sub(ctx: &mut CodegenCtx, lhs: u64, rhs: u64) u64 {
+    const b = ctx.builder
+    const intrinsic_name = "llvm.ssub.sat.i64"
+    var fn_val = LLVMGetNamedFunction(ctx.module, intrinsic_name)
+    if fn_val == 0 {
+        const ty = codegen_target_ty_size(ctx)
+        const fn_ty = vela_make_fn_type_i64(ty, ty, 2, 0)
+        fn_val = LLVMAddFunction(ctx.module, intrinsic_name, fn_ty)
+    }
+    var args = List<u64>.new()
+    args.push(lhs)
+    args.push(rhs)
+    const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
+    return vela_build_call(b, fn_ty, fn_val, args, "satsub")
+}
+
+// Saturating mul: manual overflow check.
+// Compute result = lhs * rhs. If overflow, clamp to INT_MAX or INT_MIN.
+// Uses: multiply, check sign bits, compare against overflow.
+fn __emit_saturating_mul(ctx: &mut CodegenCtx, lhs: u64, rhs: u64) u64 {
+    const b = ctx.builder
+    const ty = codegen_target_ty_size(ctx)
+    // Call runtime helper __vela_saturating_mul_i64(lhs, rhs)
+    const helper_name = "__vela_saturating_mul_i64"
+    var fn_val = LLVMGetNamedFunction(ctx.module, helper_name)
+    if fn_val == 0 {
+        const fn_ty = vela_make_fn_type_i64(ty, ty, 2, 0)
+        fn_val = LLVMAddFunction(ctx.module, helper_name, fn_ty)
+    }
+    var args = List<u64>.new()
+    args.push(lhs)
+    args.push(rhs)
+    const fn_ty = vela_make_fn_type_i64(ty, ty, 2, 0)
+    return vela_build_call(b, fn_ty, fn_val, args, "satmul")
 }
 
 // ============================================================
