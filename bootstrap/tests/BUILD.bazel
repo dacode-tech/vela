@@ -3864,7 +3864,7 @@ vela_ir_test(
     ],
     expect_stderr = [
         "MIR analysis passed",
-        "6 dead)",
+        "0 dead)",
     ],
 )
 

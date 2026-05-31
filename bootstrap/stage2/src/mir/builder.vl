@@ -56,7 +56,7 @@ pub struct MirBuilder {
     // Parallel lists describing blocks under construction
     block_labels: List<string>
     block_terminators: List<MirTerminator>
-    block_terminated: List<bool>
+    block_terminated: List<u64>
     next_block_id: u64
     current_block: u64
     // Flat stmt storage with block-id tags (avoids List<List<>>)
@@ -158,7 +158,7 @@ impl MirBuilder {
         self.next_block_id = self.next_block_id + 1
         self.block_labels.push(label)
         self.block_terminators.push(MirTerminator{ kind: MirTermKind.Unreachable })
-        self.block_terminated.push(false)
+        self.block_terminated.push(0)
         return id
     }
 
@@ -176,11 +176,11 @@ impl MirBuilder {
         // Since we can't do index assignment, rebuild the lists.
         const target = self.current_block
         var new_terms = List<MirTerminator>.new()
-        var new_flags = List<bool>.new()
+        var new_flags = List<u64>.new()
         for i in 0..self.next_block_id {
             if i == target {
                 new_terms.push(MirTerminator{ kind: kind })
-                new_flags.push(true)
+                new_flags.push(1)
             } else {
                 new_terms.push(self.block_terminators[i])
                 new_flags.push(self.block_terminated[i])
@@ -195,7 +195,7 @@ impl MirBuilder {
         if self.current_block >= self.next_block_id {
             return false
         }
-        return self.block_terminated[self.current_block]
+        return self.block_terminated[self.current_block] != 0
     }
 
     // ============================================================
@@ -340,7 +340,8 @@ impl MirBuilder {
     // ============================================================
     /// Build all statements in an HIR block (does not handle block result).
     pub fn build_block_stmts(self: &mut MirBuilder, b: &BlockHirExpr) void {
-        for i in 0..b.stmts.len() {
+        const n = b.stmts.len()
+        for i in 0..n {
             if self.current_block_terminated() {
                 return
             }
@@ -609,7 +610,7 @@ pub fn mir_build(f: &FnHirDecl) void {
         locals: List<MirLocal>.new(), params: List<MirLocal>.new(),
         next_local_id: 0, block_labels: List<string>.new(),
         block_terminators: List<MirTerminator>.new(),
-        block_terminated: List<bool>.new(),
+        block_terminated: List<u64>.new(),
         next_block_id: 0, current_block: 0,
         all_stmts: List<MirStmt>.new(), stmt_block_ids: List<u64>.new(),
         loop_cond_blocks: List<u64>.new(), loop_exit_blocks: List<u64>.new(),
@@ -625,7 +626,7 @@ pub fn mir_build_and_cfg(f: &FnHirDecl) void {
         locals: List<MirLocal>.new(), params: List<MirLocal>.new(),
         next_local_id: 0, block_labels: List<string>.new(),
         block_terminators: List<MirTerminator>.new(),
-        block_terminated: List<bool>.new(),
+        block_terminated: List<u64>.new(),
         next_block_id: 0, current_block: 0,
         all_stmts: List<MirStmt>.new(), stmt_block_ids: List<u64>.new(),
         loop_cond_blocks: List<u64>.new(), loop_exit_blocks: List<u64>.new(),
@@ -667,7 +668,7 @@ pub fn mir_build_and_cfg(f: &FnHirDecl) void {
         succ_counts.push(count)
     }
     // Run CFG analysis + analysis passes with full builder data
-    var reachable = List<bool>.new()
+    var reachable = List<u64>.new()
     var rpo_order = List<u64>.new()
     cfg_analyze_full(&succ_offsets, &succ_counts, &succ_ids, mb.next_block_id,
                       &reachable, &rpo_order)

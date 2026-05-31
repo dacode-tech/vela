@@ -57,5 +57,5 @@ pub fn clear_defers(ctx: &mut CodegenCtx) void {
     ctx.defer_fn_values = List<u64>.new()
     ctx.defer_arg_allocas = List<u64>.new()
     ctx.defer_arg_counts = List<u64>.new()
-    ctx.defer_is_errdefer = List<bool>.new()
+    ctx.defer_is_errdefer = List<u64>.new()
 }

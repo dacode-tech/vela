@@ -70,7 +70,7 @@ pub fn mir_run_passes_with_data(
     succ_offsets: List<u64>,
     succ_counts: List<u64>,
     succ_ids: List<u64>,
-    reachable: List<bool>,
+    reachable: List<u64>,
     rpo_order: List<u64>,
     fn_name: string,
     local_names: List<string>,
@@ -169,7 +169,7 @@ pub fn mir_run_passes_with_data(
     // Phase 3: Dead block counting
     var dead_blocks: i64 = 0
     for bid in 0..num_blocks {
-        if not reachable[bid] {
+        if reachable[bid] == 0 {
             dead_blocks = dead_blocks + 1
         }
     }
@@ -188,7 +188,7 @@ pub fn mir_run_passes_with_data(
         for si in 0..all_stmts.len() {
             const sid = stmt_block_ids[si]
             if sid >= num_blocks { continue }
-            if not reachable[sid] { continue }
+            if reachable[sid] == 0 { continue }
             const bc = flat_stmt_borrow_count(all_stmts[si])
             const mc = flat_stmt_mut_borrow_count(all_stmts[si])
             total_borrows = total_borrows + bc
@@ -246,11 +246,11 @@ pub fn mir_run_passes_with_data(
         for si in 0..all_stmts.len() {
             const sid = stmt_block_ids[si]
             if sid >= num_blocks { continue }
-            if not reachable[sid] { continue }
+            if reachable[sid] == 0 { continue }
             escape_mask = escape_mask | flat_stmt_arg_escapes(all_stmts[si], num_locals)
         }
         for bid in 0..num_blocks {
-            if not reachable[bid] { continue }
+            if reachable[bid] == 0 { continue }
             escape_mask = escape_mask | flat_term_return_escapes(block_terminators[bid], num_locals)
         }
     }
@@ -310,7 +310,7 @@ pub fn mir_run_passes_with_data(
         for si in 0..all_stmts.len() {
             const bid = stmt_block_ids[si]
             if bid >= num_blocks { continue }
-            if not reachable[bid] { continue }
+            if reachable[bid] == 0 { continue }
             const write_mask = flat_stmt_writes(all_stmts[si], num_locals)
             const read_mask = flat_stmt_reads(all_stmts[si], num_locals)
             if write_mask == 0 or read_mask == 0 { continue }
@@ -330,7 +330,7 @@ pub fn mir_run_passes_with_data(
         // MIR builder bug where return assignments resolve to wrong local.
         var has_value_return = false
         for bid in 0..num_blocks {
-            if not reachable[bid] { continue }
+            if reachable[bid] == 0 { continue }
             if is_value_return(block_terminators[bid]) {
                 has_value_return = true
                 break

@@ -156,7 +156,7 @@ pub struct CodegenCtx {
     // Symbol table (parallel lists -- velac1 workaround W-002)
     sym_names: List<string>
     sym_values: List<u64>
-    sym_is_alloca: List<bool>
+    sym_is_alloca: List<u64>
     sym_depth: List<u64>
     sym_types: List<string>
     // P-LIVE-050 Phase 4: parallel to sym_types. For sym `name` declared
@@ -236,7 +236,7 @@ pub struct CodegenCtx {
     defer_fn_values: List<u64>
     defer_arg_allocas: List<u64>
     defer_arg_counts: List<u64>
-    defer_is_errdefer: List<bool>
+    defer_is_errdefer: List<u64>
 
     // Debug info (DWARF via DIBuilder shims)
     // NOTE: global shim state (@.current_di_file, @.current_module) assumes
@@ -328,7 +328,7 @@ pub struct CodegenCtx {
             ty_ptr: LLVMPointerTypeInContext(ctx, 0),
             sym_names: List<string>.new(),
             sym_values: List<u64>.new(),
-            sym_is_alloca: List<bool>.new(),
+            sym_is_alloca: List<u64>.new(),
             sym_depth: List<u64>.new(),
             sym_types: List<string>.new(),
             sym_list_elem_types: List<string>.new(),
@@ -371,7 +371,7 @@ pub struct CodegenCtx {
             defer_fn_values: List<u64>.new(),
             defer_arg_allocas: List<u64>.new(),
             defer_arg_counts: List<u64>.new(),
-            defer_is_errdefer: List<bool>.new(),
+            defer_is_errdefer: List<u64>.new(),
             di_builder: dib,
             di_file: dif,
             di_compile_unit: dicu,

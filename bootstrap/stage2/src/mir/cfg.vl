@@ -14,7 +14,7 @@ use mir {
 // CFG analysis result — all flat parallel lists, no nesting
 // ============================================================
 
-use mir.analysis { set_u64, set_bool }
+use mir.analysis { set_u64, pop_u64 }
 pub struct CfgInfo {
     num_blocks: u64
     // Successor edges: succ_ids[succ_offsets[bid]..+succ_counts[bid]]
@@ -31,8 +31,8 @@ pub struct CfgInfo {
     rpo_order: List<u64>
     // rpo_pos[bid] = position of block in RPO (for intersect algorithm)
     rpo_pos: List<u64>
-    // Reachability from entry
-    reachable: List<bool>
+    // Reachability from entry (0 = unreachable, 1 = reachable)
+    reachable: List<u64>
     // Natural loops
     loop_count: u64
     loop_headers: List<u64>
@@ -121,7 +121,7 @@ fn empty_cfg() CfgInfo {
         idom: List<u64>.new(),
         rpo_order: List<u64>.new(),
         rpo_pos: List<u64>.new(),
-        reachable: List<bool>.new(),
+        reachable: List<u64>.new(),
         loop_count: 0,
         loop_headers: List<u64>.new(),
         loop_offsets: List<u64>.new(),
@@ -198,15 +198,15 @@ fn build_preds(n: u64, s_off: &List<u64>, s_cnt: &List<u64>, s_ids: &List<u64>,
 // ============================================================
 
 fn compute_reachable(n: u64, s_off: &List<u64>, s_cnt: &List<u64>,
-                     s_ids: &List<u64>) List<bool> {
-    var reached = List<bool>.new()
+                     s_ids: &List<u64>) List<u64> {
+    var reached = List<u64>.new()
     for i in 0..n {
-        reached.push(false)
+        reached.push(0)
     }
     if n == 0 {
         return reached
     }
-    reached = set_bool(reached, 0, true, n)
+    reached = set_u64(reached, 0, 1, n)
     // BFS queue as flat list with front pointer
     var queue = List<u64>.new()
     queue.push(0)
@@ -224,8 +224,8 @@ fn compute_reachable(n: u64, s_off: &List<u64>, s_cnt: &List<u64>,
         for j in 0..sc {
             const succ = s_ids[so + j]
             if succ < n {
-                if not reached[succ] {
-                    reached = set_bool(reached, succ, true, n)
+                if reached[succ] == 0 {
+                    reached = set_u64(reached, succ, 1, n)
                     queue.push(succ)
                 }
             }
@@ -242,10 +242,12 @@ fn compute_rpo(n: u64, s_off: &List<u64>, s_cnt: &List<u64>,
                s_ids: &List<u64>,
                rpo_order: &List<u64>, rpo_pos: &List<u64>) void {
     // DFS from entry, record post-order, then reverse
-    var visited = List<bool>.new()
+    // NOTE: Use List<u64> instead of List<bool> to avoid velac1 codegen
+    // mismatch (push uses 8-byte but get uses 1-byte for List<bool>).
+    var visited = List<u64>.new()
     var post_order = List<u64>.new()
     for i in 0..n {
-        visited.push(false)
+        visited.push(0)
         rpo_pos.push(n)
     }
     // Iterative DFS using a stack
@@ -255,7 +257,7 @@ fn compute_rpo(n: u64, s_off: &List<u64>, s_cnt: &List<u64>,
     if n == 0 {
         return
     }
-    visited = set_bool(visited, 0, true, n)
+    visited = set_u64(visited, 0, 1, n)
     stack_bid.push(0)
     stack_idx.push(0)
     var steps: u64 = 0
@@ -279,8 +281,8 @@ fn compute_rpo(n: u64, s_off: &List<u64>, s_cnt: &List<u64>,
             stack_idx = set_u64(stack_idx, top, idx + 1, stack_bid.len())
             const child = s_ids[so + idx]
             if child < n {
-                if not visited[child] {
-                    visited = set_bool(visited, child, true, n)
+                if visited[child] == 0 {
+                    visited = set_u64(visited, child, 1, n)
                     stack_bid.push(child)
                     stack_idx.push(0)
                 }
@@ -424,17 +426,17 @@ fn collect_loop_body(header: u64, tail: u64, n: u64,
                      p_ids: &List<u64>, out: &List<u64>) u64 {
     // The loop body includes header and all blocks that can reach tail
     // without going through header
-    var in_loop = List<bool>.new()
+    var in_loop = List<u64>.new()
     for i in 0..n {
-        in_loop.push(false)
+        in_loop.push(0)
     }
-    in_loop = set_bool(in_loop, header, true, n)
+    in_loop = set_u64(in_loop, header, 1, n)
     out.push(header)
     var count: u64 = 1
     if header == tail {
         return count
     }
-    in_loop = set_bool(in_loop, tail, true, n)
+    in_loop = set_u64(in_loop, tail, 1, n)
     out.push(tail)
     count = count + 1
     // BFS backwards from tail
@@ -454,8 +456,8 @@ fn collect_loop_body(header: u64, tail: u64, n: u64,
         for j in 0..pc {
             const pred = p_ids[po + j]
             if pred < n {
-                if not in_loop[pred] {
-                    in_loop = set_bool(in_loop, pred, true, n)
+                if in_loop[pred] == 0 {
+                    in_loop = set_u64(in_loop, pred, 1, n)
                     out.push(pred)
                     count = count + 1
                     worklist.push(pred)
@@ -631,7 +633,7 @@ pub fn cfg_result_reachable() i64 { return _cfg_reachable_count }
 /// reachable_out and rpo_order_out are filled by this function.
 pub fn cfg_analyze_full(succ_offsets: &List<u64>, succ_counts: &List<u64>,
                          succ_ids: &List<u64>, n: i64,
-                         reachable_out: &List<bool>,
+                         reachable_out: &List<u64>,
                          rpo_order_out: &List<u64>) void {
     _cfg_num_blocks = n
     _cfg_loop_count = 0
@@ -649,7 +651,7 @@ pub fn cfg_analyze_full(succ_offsets: &List<u64>, succ_counts: &List<u64>,
     var reachable = compute_reachable(n, succ_offsets, succ_counts, succ_ids)
     var reach_count: i64 = 0
     for i in 0..n {
-        if reachable[i] {
+        if reachable[i] != 0 {
             reach_count = reach_count + 1
         }
         reachable_out.push(reachable[i])

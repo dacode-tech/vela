@@ -58,11 +58,11 @@ fn all_caps_available(requires: &List<i32>, available: &List<i32>) bool {
     }
     return true
 }
-fn mark_bool_at(list: List<bool>, pos: i32) List<bool> {
-    var result = List<bool>.new()
+fn mark_bool_at(list: List<u64>, pos: i32) List<u64> {
+    var result = List<u64>.new()
     var k: i32 = 0
     for iter in 0..list.len() {
-        if k == pos { result.push(true) } else { result.push(list[iter]) }
+        if k == pos { result.push(1) } else { result.push(list[iter]) }
         k = k + 1
     }
     return result
@@ -200,9 +200,9 @@ pub fn check_unreachable_caps(funcs: &List<BootFunctionDef>) List<i32> {
 
 pub fn compute_boot_order(funcs: &List<BootFunctionDef>) List<i32> {
     var result = List<i32>.new()
-    var visited = List<bool>.new()
+    var visited = List<u64>.new()
     var available = List<i32>.new()
-    for _init in 0..funcs.len() { visited.push(false) }
+    for _init in 0..funcs.len() { visited.push(0) }
     var changed = true
     for changed {
         changed = false
@@ -211,7 +211,7 @@ pub fn compute_boot_order(funcs: &List<BootFunctionDef>) List<i32> {
         var best_prio: i32 = 999999
         var ci: i32 = 0
         for scan in 0..funcs.len() {
-            if not visited[scan] {
+            if visited[scan] == 0 {
                 const func = funcs[scan]
                 if all_caps_available(&func.requires_caps, &available) {
                     if func.startup_priority < best_prio {

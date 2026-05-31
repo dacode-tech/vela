@@ -25,9 +25,9 @@ pub fn list_remove_at_u64(list: List<u64>, idx: u64) List<u64> {
     return result
 }
 
-// Remove element at index from a List<bool>, returning a new list.
-pub fn list_remove_at_bool(list: List<bool>, idx: u64) List<bool> {
-    var result = List<bool>.new()
+// Remove element at index from a List<u64> (bool-like), returning a new list.
+pub fn list_remove_at_bool(list: List<u64>, idx: u64) List<u64> {
+    var result = List<u64>.new()
     for i in 0..list.len() {
         if i != idx {
             result.push(list[i])

@@ -548,7 +548,7 @@ pub fn emit_defer_cleanup(ctx: &mut CodegenCtx, ret_val: u64) void {
     }
     for i > 0 {
         i = i - 1
-        if ctx.defer_is_errdefer[i] {
+        if ctx.defer_is_errdefer[i] != 0 {
             // Check error tag: extract tag and test != 0
             var tag: u64 = 0
             if abi_is_typed() != 0 and fn_ret_is_ptr {

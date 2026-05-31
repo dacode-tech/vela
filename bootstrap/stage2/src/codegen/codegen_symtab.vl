@@ -22,7 +22,7 @@
 // -- Forward declarations from codegen.vl runtime helpers --
 fn list_remove_at_str(list: List<string>, idx: u64) List<string>
 fn list_remove_at_u64(list: List<u64>, idx: u64) List<u64>
-fn list_remove_at_bool(list: List<bool>, idx: u64) List<bool>
+fn list_remove_at_bool(list: List<u64>, idx: u64) List<u64>
 
 pub fn push_scope(ctx: &mut CodegenCtx) void {
     ctx.scope_depth = ctx.scope_depth + 1
@@ -88,7 +88,7 @@ pub fn sym_needs_load(ctx: &CodegenCtx, name: string) bool {
     for i > 0 {
         i = i - 1
         if ctx.sym_names[i] == name {
-            return ctx.sym_is_alloca[i]
+            return ctx.sym_is_alloca[i] != 0
         }
     }
     return false

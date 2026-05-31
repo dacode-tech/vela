@@ -146,7 +146,7 @@ pub fn codegen_decls(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
 // list_remove_at_* are in utils.vl (extracted for LOC limits)
 fn list_remove_at_str(list: List<string>, idx: u64) List<string>
 fn list_remove_at_u64(list: List<u64>, idx: u64) List<u64>
-fn list_remove_at_bool(list: List<bool>, idx: u64) List<bool>
+fn list_remove_at_bool(list: List<u64>, idx: u64) List<u64>
 fn list_set_at_str(list: List<string>, idx: u64, val: string) List<string>
 
 // ============================================================
