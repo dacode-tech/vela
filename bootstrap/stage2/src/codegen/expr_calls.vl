@@ -109,6 +109,14 @@ fn vela_asm_wrap_brace(prefix: string, name: string) string
 // DEC-043: volatile MMIO support (LLVM C API — no .ll shims needed)
 fn LLVMSetVolatile(inst: u64, is_volatile: u64) void
 
+// DEC-017: Closure capture tracking (from expr_strings.vl)
+fn closure_capture_count(fn_val: u64) u64
+fn closure_capture_var(fn_val: u64, n: u64) string
+
+// Symbol table (from codegen_symtab.vl)
+fn lookup_sym(ctx: &CodegenCtx, name: string) u64
+fn sym_needs_load(ctx: &CodegenCtx, name: string) bool
+
 // Closure naming counter
 
 
@@ -563,6 +571,26 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     const args = e.args
     const arg_count = List.len(args)
     var arg_vals = List<u64>.new()
+
+    // DEC-017: If callee is a capturing closure, prepend captured values
+    const cap_count = closure_capture_count(callee)
+    if cap_count > 0 {
+        var cci: u64 = 0
+        for cci < cap_count {
+            const cap_name = closure_capture_var(callee, cci)
+            var cap_val = lookup_sym(ctx, cap_name)
+            if cap_val != 0 {
+                if sym_needs_load(ctx, cap_name) {
+                    cap_val = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), cap_val, cap_name)
+                }
+            } else {
+                cap_val = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
+            }
+            arg_vals.push(cap_val)
+            cci = cci + 1
+        }
+    }
+
     for ai in 0..arg_count {
         var arg_val = codegen_expr(ctx, &args[ai])
         if arg_val == 0 { arg_val = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
@@ -583,10 +611,16 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
             if typed_fn_ty != 0 {
                 // Convert i64 args to typed params using registered param types
                 var typed_args = List<u64>.new()
+                // DEC-017: prepend capture args (already at front of arg_vals)
+                var cap_idx: u64 = 0
+                for cap_idx < cap_count {
+                    typed_args.push(arg_vals[cap_idx])
+                    cap_idx = cap_idx + 1
+                }
                 for ti in 0..arg_count {
                     // digit_str only handles 0-9; skip typed conversion for params 10+
                     if ti >= 10 {
-                        typed_args.push(arg_vals[ti])
+                        typed_args.push(arg_vals[ti + cap_count])
                     } else {
                         const pkey = vela_str_concat3(callee_name, "$p", digit_str(ti))
                         const ptype = ctx.lookup_fn_ret_type(pkey)
@@ -595,14 +629,14 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                             const dyn_trait = __expr_str_after_colon(ptype)
                             const concrete_type = detect_arg_concrete_type(ctx, &args[ti])
                             if not __expr_str_eq(concrete_type, "") {
-                                typed_args.push(build_dyn_fat_ptr(ctx, arg_vals[ti], concrete_type, dyn_trait))
+                                typed_args.push(build_dyn_fat_ptr(ctx, arg_vals[ti + cap_count], concrete_type, dyn_trait))
                             } else {
-                                typed_args.push(arg_vals[ti])
+                                typed_args.push(arg_vals[ti + cap_count])
                             }
                         } else if ptype != "" {
-                            typed_args.push(i64_to_typed_arg(ctx.builder, arg_vals[ti], ptype, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_i64, ctx.ty_f64, ctx.ty_ptr, codegen_target_ptr_bits(ctx)))
+                            typed_args.push(i64_to_typed_arg(ctx.builder, arg_vals[ti + cap_count], ptype, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_i64, ctx.ty_f64, ctx.ty_ptr, codegen_target_ptr_bits(ctx)))
                         } else {
-                            typed_args.push(arg_vals[ti])
+                            typed_args.push(arg_vals[ti + cap_count])
                         }
                     }
                 }
@@ -622,13 +656,13 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
         if callee != 0 {
             const actual_fn_ty = LLVMGlobalGetValueType(callee)
             if actual_fn_ty != 0 {
-                return call_with_actual_fn_type(ctx, callee, actual_fn_ty, &arg_vals, arg_count)
+                return call_with_actual_fn_type(ctx, callee, actual_fn_ty, &arg_vals, arg_count + cap_count)
             }
         }
     }
 
     // Fallback: all-i64 function type
-    const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), arg_count, 0)
+    const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), arg_count + cap_count, 0)
 
     // Use shim for all calls (P-LIVE-014: velac1 can't construct C arrays)
     return vela_build_call(ctx.builder, fn_ty, callee, arg_vals, "call")

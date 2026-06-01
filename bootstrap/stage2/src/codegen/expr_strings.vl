@@ -4,13 +4,14 @@
 // Compiled by velac1; all LLVM handles are u64.
 
 use ast {
-    Expr, Block,
+    Expr, Block, Stmt,
     IdentExpr, IntLitExpr, FloatLitExpr, StringLitExpr, BoolLitExpr,
     InterpStrExpr,
     BinaryExpr, UnaryExpr, CallExpr, FieldExpr, IndexExpr,
     PropagateExpr, FallbackExpr, StructLitExpr, ArrayLitExpr,
     IfExpr, MatchExpr, MatchArm, ClosureExpr, ClosureParam, RangeExpr, SpreadExpr,
     SliceExpr, FieldInit,
+    ExprStmt, ReturnStmt, AssignStmt, VarDeclStmt, ConstDeclStmt, ForStmt,
 }
 use token { TokenKind, pos_line, pos_file }
 use types { str_eq }
@@ -107,10 +108,254 @@ fn codegen_target_ty_size(ctx: &CodegenCtx) u64
 var closure_counter: u64 = 0
 var g_escape_out_len: u64 = 0
 
+// DEC-017: Closure capture tracking (module-level state)
+// Each capturing closure is recorded: its fn_val, how many captures it has,
+// and the captured variable names (flattened into one list).
+var closure_cap_fn_vals = List<u64>.new()
+var closure_cap_counts = List<u64>.new()
+var closure_cap_vars = List<string>.new()
+
+// Module-level scratch list for ident collection (avoids &mut param issues)
+var __capture_idents = List<string>.new()
+var __capture_init_done: u64 = 0
+
+fn capture_ensure_init() void {
+    if __capture_init_done != 0 { return }
+    __capture_init_done = 1
+    closure_cap_fn_vals = List<u64>.new()
+    closure_cap_counts = List<u64>.new()
+    closure_cap_vars = List<string>.new()
+    __capture_idents = List<string>.new()
+}
+
 
 // ============================================================
-// Closures (non-capturing anonymous functions)
+// Closures — DEC-017 variable capture support
 // ============================================================
+//
+// NOTE: Captures are resolved at CALL SITE (not definition site).
+// For const bindings this is equivalent to copy-at-definition.
+// For var bindings this gives late-binding/"reference" semantics.
+// True copy-at-definition requires a closure struct (future work).
+//
+// Coverage: the ident walker handles the common expression/statement
+// forms (Ident, Binary, Unary, Call, If, Index, Field, Block, Match,
+// For, Assign, VarDecl, ConstDecl, Return). Less common forms
+// (StructLit, ArrayLit, Slice, Propagate, InterpStr) use the _ fallback
+// and won't contribute captures — this is conservative (may miss some
+// captures, which would surface as compile errors, not silent miscompiles).
+
+// Free-variable collector: walks an Expr tree and collects Ident names
+// into the module-level __capture_idents list.
+// Does NOT recurse into nested closures (they have their own captures).
+fn collect_idents_expr(expr: &Expr) void {
+    match expr {
+        Expr.Ident(e) => {
+            const name = IdentExpr.__field_get_name(e)
+            __capture_idents.push(name)
+        }
+        Expr.Binary(e) => {
+            const left = BinaryExpr.__field_get_left(e)
+            const right = BinaryExpr.__field_get_right(e)
+            collect_idents_expr(&left)
+            collect_idents_expr(&right)
+        }
+        Expr.Unary(e) => {
+            const x = UnaryExpr.__field_get_x(e)
+            collect_idents_expr(&x)
+        }
+        Expr.Call(e) => {
+            const func = CallExpr.__field_get_func(e)
+            collect_idents_expr(&func)
+            const args = CallExpr.__field_get_args(e)
+            const ac = List.len(args)
+            var ai: u64 = 0
+            for ai < ac {
+                collect_idents_expr(&args[ai])
+                ai = ai + 1
+            }
+        }
+        Expr.If(e) => {
+            const cond = IfExpr.__field_get_cond(e)
+            collect_idents_expr(&cond)
+            const then_b = IfExpr.__field_get_then_block(e)
+            collect_idents_block(&then_b)
+            const else_br = IfExpr.__field_get_else_branch(e)
+            match else_br {
+                Option.Some(eb) => { collect_idents_expr(&eb) }
+                Option.None => {}
+            }
+        }
+        Expr.Index(e) => {
+            const obj = IndexExpr.__field_get_x(e)
+            const idx = IndexExpr.__field_get_index(e)
+            collect_idents_expr(&obj)
+            collect_idents_expr(&idx)
+        }
+        Expr.Field(e) => {
+            const obj = FieldExpr.__field_get_x(e)
+            collect_idents_expr(&obj)
+        }
+        Expr.Block(b) => {
+            collect_idents_block(&b)
+        }
+        Expr.Match(e) => {
+            const subj = MatchExpr.__field_get_subject(e)
+            collect_idents_expr(&subj)
+            const arms = MatchExpr.__field_get_arms(e)
+            const arm_count = List.len(arms)
+            var mi: u64 = 0
+            for mi < arm_count {
+                const arm_body = MatchArm.__field_get_body(arms[mi])
+                collect_idents_expr(&arm_body)
+                mi = mi + 1
+            }
+        }
+        Expr.Closure(_) => {
+            // Nested closures handled separately — don't recurse
+        }
+        _ => {}
+    }
+}
+
+fn collect_idents_block(block: &Block) void {
+    const stmts = Block.__field_get_stmts(block)
+    const sc = List.len(stmts)
+    var si: u64 = 0
+    for si < sc {
+        const stmt = stmts[si]
+        match stmt {
+            Stmt.Expr(es) => {
+                const ex = ExprStmt.__field_get_expr(es)
+                collect_idents_expr(&ex)
+            }
+            Stmt.Return(rs) => {
+                const rv = ReturnStmt.__field_get_value(rs)
+                match rv {
+                    Option.Some(v) => { collect_idents_expr(&v) }
+                    Option.None => {}
+                }
+            }
+            Stmt.Assign(as_stmt) => {
+                const target = AssignStmt.__field_get_target(as_stmt)
+                collect_idents_expr(&target)
+                const val = AssignStmt.__field_get_value(as_stmt)
+                collect_idents_expr(&val)
+            }
+            Stmt.VarDecl(vd) => {
+                const vv = VarDeclStmt.__field_get_value(vd)
+                match vv {
+                    Option.Some(v) => { collect_idents_expr(&v) }
+                    Option.None => {}
+                }
+            }
+            Stmt.ConstDecl(cd) => {
+                const cv = ConstDeclStmt.__field_get_value(cd)
+                collect_idents_expr(&cv)
+            }
+            Stmt.For(fs) => {
+                // Walk condition expression
+                match fs.cond {
+                    Option.Some(c) => { collect_idents_expr(&c) }
+                    Option.None => {}
+                }
+                // Walk body (range bounds use simple literals/idents handled here)
+                collect_idents_block(&fs.body)
+            }
+            _ => {}
+        }
+        si = si + 1
+    }
+}
+
+// Check if name is in a list (linear scan).
+fn list_contains_str(list: &List<string>, name: string) bool {
+    const count = List.len(list)
+    var i: u64 = 0
+    for i < count {
+        if list[i] == name {
+            return true
+        }
+        i = i + 1
+    }
+    return false
+}
+
+// Determine which identifiers in the closure body are captured from outer scope.
+// Returns list of outer variable names that need to be passed as captures.
+fn find_captures(ctx: &CodegenCtx, body: &Expr, params: &List<ClosureParam>) List<string> {
+    // Ensure module-level lists are initialized
+    capture_ensure_init()
+    // Clear and collect all idents referenced in the body (uses module-level list)
+    __capture_idents = List<string>.new()
+    collect_idents_expr(body)
+
+    // Build param name set
+    var param_names = List<string>.new()
+    const pc = List.len(params)
+    var pi: u64 = 0
+    for pi < pc {
+        const pname = ClosureParam.__field_get_name(params[pi])
+        param_names.push(pname)
+        pi = pi + 1
+    }
+
+    // Filter: keep only names that exist in outer scope and aren't params
+    var captures = List<string>.new()
+    const ic = List.len(__capture_idents)
+    var ii: u64 = 0
+    for ii < ic {
+        const name = __capture_idents[ii]
+        // Skip closure params
+        if list_contains_str(&param_names, name) {
+            ii = ii + 1
+            continue
+        }
+        // Skip if already in captures (dedup)
+        if list_contains_str(&captures, name) {
+            ii = ii + 1
+            continue
+        }
+        // Check if it exists in the outer scope
+        const val = lookup_sym(ctx, name)
+        if val != 0 {
+            captures.push(name)
+        }
+        ii = ii + 1
+    }
+    return captures
+}
+
+// Public: check if a fn_val is a capturing closure and return capture count.
+// Returns 0 if not a capturing closure.
+pub fn closure_capture_count(fn_val: u64) u64 {
+    capture_ensure_init()
+    const count = List.len(closure_cap_fn_vals)
+    var i: u64 = 0
+    for i < count {
+        if closure_cap_fn_vals[i] == fn_val {
+            return closure_cap_counts[i]
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+// Public: get the Nth capture variable name for a given closure fn_val.
+pub fn closure_capture_var(fn_val: u64, n: u64) string {
+    capture_ensure_init()
+    const count = List.len(closure_cap_fn_vals)
+    var i: u64 = 0
+    var offset: u64 = 0
+    for i < count {
+        if closure_cap_fn_vals[i] == fn_val {
+            return closure_cap_vars[offset + n]
+        }
+        offset = offset + closure_cap_counts[i]
+        i = i + 1
+    }
+    return ""
+}
 
 fn closure_digit(n: u64) string {
     if n == 0 { return "0" }
@@ -178,23 +423,23 @@ pub fn loc_num_str(n: u64) string {
 }
 
 pub fn codegen_closure(ctx: &mut CodegenCtx, e: &ClosureExpr) u64 {
-    // Non-capturing closures only. If the body references outer variables,
-    // codegen produces IR referencing allocas from the enclosing function,
-    // which LLVM's verifier rejects. Capturing closures need future work
-    // (capture struct + scope barrier).
+    // DEC-017: Capture analysis — find outer variables referenced in the body.
+    const params = e.params
+    const param_count = List.len(params)
+    const captures = find_captures(ctx, &e.body, &params)
+    const cap_count = List.len(captures)
 
     // Generate unique closure function name
     const name = make_closure_name(closure_counter)
     closure_counter = closure_counter + 1
 
-    // Build parameter list
-    const params = e.params
-    const param_count = List.len(params)
+    // Total params = captures (leading) + declared params
+    const total_params = cap_count + param_count
 
     // Create function type (all i64 params, i64 return)
     var fn_ty = LLVMFunctionType(codegen_target_ty_size(ctx), 0, 0, 0)
-    if param_count > 0 {
-        fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), param_count, 0)
+    if total_params > 0 {
+        fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), total_params, 0)
     }
 
     // Create the closure function
@@ -220,9 +465,20 @@ pub fn codegen_closure(ctx: &mut CodegenCtx, e: &ClosureExpr) u64 {
     // Push scope for closure body
     push_scope(ctx)
 
-    // Register parameters as allocas
+    // DEC-017: Register capture parameters (leading positions)
+    var ci: u64 = 0
+    for ci < cap_count {
+        const cap_val = LLVMGetParam(fn_val, ci)
+        const cap_name = captures[ci]
+        const alloca = LLVMBuildAlloca(ctx.builder, codegen_target_ty_size(ctx), cap_name)
+        LLVMBuildStore(ctx.builder, cap_val, alloca)
+        define_sym_typed(ctx, cap_name, alloca, true, "i64")
+        ci = ci + 1
+    }
+
+    // Register declared parameters (after captures)
     for i in 0..param_count {
-        const param_val = LLVMGetParam(fn_val, i)
+        const param_val = LLVMGetParam(fn_val, cap_count + i)
         const param_name = ClosureParam.__field_get_name(params[i])
         const alloca = LLVMBuildAlloca(ctx.builder, codegen_target_ty_size(ctx), param_name)
         LLVMBuildStore(ctx.builder, param_val, alloca)
@@ -254,6 +510,17 @@ pub fn codegen_closure(ctx: &mut CodegenCtx, e: &ClosureExpr) u64 {
     // Restore the typed ABI return type global
     if abi_is_typed() != 0 {
         abi_set_fn_ret(save_ret_name)
+    }
+
+    // DEC-017: Record captures for call-site argument injection
+    if cap_count > 0 {
+        closure_cap_fn_vals.push(fn_val)
+        closure_cap_counts.push(cap_count)
+        var cj: u64 = 0
+        for cj < cap_count {
+            closure_cap_vars.push(captures[cj])
+            cj = cj + 1
+        }
     }
 
     // Return function value directly — for const bindings this is stored

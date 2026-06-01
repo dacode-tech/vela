@@ -1,0 +1,30 @@
+// t989_closure_capture.vl — DEC-017: Variable capture in closures
+//
+// Tests that closures can capture variables from their enclosing scope.
+
+fn println(s: string) void
+fn print_i64(n: i64) void
+
+fn main() void {
+    // Test 1: Single capture
+    const factor = 10
+    const mul = |x: i64| x * factor
+    print_i64(mul(4))
+    println("")
+
+    // Test 2: Multiple captures
+    const a = 3
+    const b = 7
+    const add_mul = |x: i64| x * a + b
+    print_i64(add_mul(5))
+    println("")
+
+    // Test 3: Non-capturing closure still works (regression)
+    const double = |x: i64| x * 2
+    print_i64(double(6))
+    println("")
+}
+
+// EXPECT: 40
+// EXPECT: 22
+// EXPECT: 12
