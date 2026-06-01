@@ -1,0 +1,47 @@
+// t986: DEC-095 — Generic where clause bounds enforced at call site (positive case)
+// Tests that calling a function with where clause works when bound is satisfied.
+
+fn println(s: string) void
+fn __vela_i64_to_string(v: i64) string
+
+fn print_i64(v: i64) void {
+    println(__vela_i64_to_string(v))
+}
+
+trait Serializable {
+    fn encode(self: &Self) string
+}
+
+struct User {
+    name: string
+    age: i64
+}
+
+impl Serializable for User {
+    fn encode(self: &User) string {
+        return self.name
+    }
+}
+
+struct Container<T> {
+    value: T
+}
+
+fn serialize_item<T>(item: &T) string where T: Serializable {
+    return "serialized"
+}
+
+fn process_multi<T>(item: &T) i64 where T: Serializable {
+    return 42
+}
+
+fn main() {
+    const u = User{ name: "Alice", age: 30 }
+    const result = serialize_item<User>(&u)
+    println(result)
+    const n = process_multi<User>(&u)
+    print_i64(n)
+}
+
+// EXPECT: serialized
+// EXPECT: 42

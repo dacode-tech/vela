@@ -1,0 +1,32 @@
+// t988: DEC-095 — Inline type param bound enforced at call site (negative)
+// Using <T: Trait> syntax and calling with non-implementing type → error.
+// CHECK_EXPECT_FAIL: does not implement trait 'Hashable' required by bound
+
+trait Hashable {
+    fn hash_val(self: &Self) i64
+}
+
+struct Key {
+    k: i64
+}
+
+impl Hashable for Key {
+    fn hash_val(self: &Key) i64 {
+        return self.k
+    }
+}
+
+struct Plain {
+    x: i64
+}
+
+// Plain does NOT implement Hashable
+
+fn lookup<T: Hashable>(key: &T) i64 {
+    return 0
+}
+
+fn main() {
+    const p = Plain{ x: 5 }
+    const r = lookup<Plain>(&p)
+}

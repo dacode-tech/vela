@@ -502,6 +502,38 @@ pub struct Checker {
             ti = ti + 1
         }
 
+        // DEC-095: Also record where clause bounds for call-site checking
+        const wclist = FnDecl.__field_get_where_clauses(d)
+        const wccount = List.len(wclist)
+        var wi: i64 = 0
+        for wi < wccount {
+            const wc = wclist[wi]
+            const wc_type = WhereClause.__field_get_type_name(wc)
+            const wc_bounds = WhereClause.__field_get_bounds(wc)
+            // Find type param index matching this where clause type name
+            var wc_idx: i64 = -1
+            var si: i64 = 0
+            for si < tpcount {
+                if str_eq(tparams[si], wc_type) {
+                    wc_idx = si
+                }
+                si = si + 1
+            }
+            if wc_idx >= 0 {
+                const wbcount = List.len(wc_bounds)
+                var wbi: i64 = 0
+                for wbi < wbcount {
+                    const wb = wc_bounds[wbi]
+                    const wbname = self.resolve_bound_name(&wb)
+                    if wbname != "" {
+                        self.func_bounds.push(BoundRecord{ func_name: d.name, param_index: wc_idx, trait_name: wbname })
+                    }
+                    wbi = wbi + 1
+                }
+            }
+            wi = wi + 1
+        }
+
         // Resolve param types (can now reference type params like T)
         var params = List<Type>.new()
         const plist = d.params

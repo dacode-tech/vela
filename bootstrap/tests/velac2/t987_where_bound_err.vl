@@ -1,0 +1,32 @@
+// t987: DEC-095 — Generic where clause bounds enforced at call site (negative case)
+// Calling a function with where clause when bound is NOT satisfied → error.
+// CHECK_EXPECT_FAIL: does not implement trait 'Serializable' required by bound
+
+trait Serializable {
+    fn encode(self: &Self) string
+}
+
+struct User {
+    name: string
+}
+
+impl Serializable for User {
+    fn encode(self: &User) string {
+        return self.name
+    }
+}
+
+struct Widget {
+    id: i64
+}
+
+// Widget does NOT implement Serializable
+
+fn serialize_item<T>(item: &T) string where T: Serializable {
+    return "serialized"
+}
+
+fn main() {
+    const w = Widget{ id: 1 }
+    const result = serialize_item<Widget>(&w)
+}
