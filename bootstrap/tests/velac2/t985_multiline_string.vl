@@ -1,0 +1,39 @@
+// t985_multiline_string.vl — DEC-041: Triple-quoted multi-line strings.
+//
+// Tests that """...""" produces multi-line strings with preserved newlines.
+
+fn println(s: string) void
+fn __vela_i64_to_string(v: i64) string
+
+fn print_i64(v: i64) void {
+    println(__vela_i64_to_string(v))
+}
+
+fn strlen(s: string) i64
+
+fn main() void {
+    // Basic multi-line string
+    const greeting = """hello
+world"""
+    println(greeting)
+
+    // Multi-line with indentation preserved
+    const block = """line one
+  indented
+back"""
+    println(block)
+
+    // Single line in triple quotes (valid)
+    const single = """just one line"""
+    println(single)
+
+    println("done")
+}
+
+// EXPECT: hello
+// EXPECT: world
+// EXPECT: line one
+// EXPECT:   indented
+// EXPECT: back
+// EXPECT: just one line
+// EXPECT: done

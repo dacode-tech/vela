@@ -1,0 +1,36 @@
+// t984_undefined_poison.vl — DEC-007: undefined keyword produces poison fill.
+//
+// Tests that `undefined` produces the debug poison value (0xAAAAAAAAAAAAAAAA)
+// which is the i64 representation of 0xAA repeated 8 times.
+
+fn println(s: string) void
+fn __vela_i64_to_string(v: i64) string
+
+fn print_i64(v: i64) void {
+    println(__vela_i64_to_string(v))
+}
+
+fn main() void {
+    // undefined produces the 0xAA poison pattern
+    // 0xAAAAAAAAAAAAAAAA as signed i64 = -6148914691236517206
+    const x = undefined
+    print_i64(x)
+
+    // Can assign undefined to a var, then overwrite
+    var y = undefined
+    print_i64(y)
+    y = 42
+    print_i64(y)
+
+    // undefined in arithmetic (poison propagates)
+    const z = undefined + 0
+    print_i64(z)
+
+    println("done")
+}
+
+// EXPECT: -6148914691236517206
+// EXPECT: -6148914691236517206
+// EXPECT: 42
+// EXPECT: -6148914691236517206
+// EXPECT: done

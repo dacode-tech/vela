@@ -232,6 +232,10 @@ fn LLVMInt1TypeInContext(ctx: u64) u64
 // ============================================================
 
 pub fn codegen_ident(ctx: &mut CodegenCtx, e: &IdentExpr) u64 {
+    // DEC-007: undefined — explicit uninitialized marker (debug: 0xAA poison fill)
+    if __expr_str_eq(e.name, "undefined") {
+        return LLVMConstInt(codegen_target_ty_size(ctx), 12297829382473034410, 0)
+    }
     const val = lookup_sym(ctx, e.name)
     if val != 0 {
         // If symbol is an alloca (var binding), load the stored value

@@ -408,6 +408,29 @@ pub struct Lexer {
     }
 
     fn scan_string(self: &mut Lexer, start_pos: Pos) Token {
+        // DEC-041: Check for triple-quoted multi-line string """..."""
+        if self.peek() == '"' and self.peek2() == '"' {
+            self.advance() // skip first "
+            self.advance() // skip second "
+            self.advance() // skip third "
+            const start = self.pos
+            for self.ch != -1 {
+                if self.ch == '"' and self.peek() == '"' and self.peek2() == '"' {
+                    const lit = self.source.slice(start, self.pos)
+                    self.advance()
+                    self.advance()
+                    self.advance()
+                    return self.make_token(TokenKind.MultiLineStringLit, lit, start_pos)
+                }
+                if self.ch == '\n' {
+                    self.consume_newline()
+                } else {
+                    self.advance()
+                }
+            }
+            const lit = self.source.slice(start, self.pos)
+            return self.make_token(TokenKind.MultiLineStringLit, lit, start_pos)
+        }
         self.advance() // skip opening "
         const start = self.pos
         for self.ch != '"' and self.ch != -1 and self.ch != '\n' {
