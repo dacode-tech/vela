@@ -1,0 +1,42 @@
+// t990_fn_param_call.vl — DEC-018: Indirect function calls through parameters
+//
+// Tests passing closures/functions as i64 parameters and calling them indirectly.
+
+fn println(s: string) void
+fn print_i64(n: i64) void
+
+fn apply(f: i64, x: i64) i64 {
+    return f(x)
+}
+
+fn apply2(f: i64, a: i64, b: i64) i64 {
+    return f(a) + f(b)
+}
+
+fn main() void {
+    // Test 1: Pass non-capturing closure and call indirectly
+    const double = |x: i64| x * 2
+    print_i64(apply(double, 21))
+    println("")
+
+    // Test 2: Pass a different closure
+    const inc = |x: i64| x + 1
+    print_i64(apply(inc, 41))
+    println("")
+
+    // Test 3: Use same fn parameter multiple times
+    const square = |x: i64| x * x
+    print_i64(apply2(square, 3, 4))
+    println("")
+
+    // Test 4: Capturing closure called directly (captures work for direct calls)
+    const offset = 100
+    const add_offset = |x: i64| x + offset
+    print_i64(add_offset(5))
+    println("")
+}
+
+// EXPECT: 42
+// EXPECT: 42
+// EXPECT: 25
+// EXPECT: 105

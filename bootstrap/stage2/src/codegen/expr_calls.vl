@@ -553,6 +553,20 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
 
     // Regular function call
     var callee = codegen_expr(ctx, &e.func)
+    // DEC-018: Track whether this is an indirect call (fn ptr loaded from variable/param)
+    var is_indirect_call: u64 = 0
+    match e.func {
+        Expr.Ident(id) => {
+            const id_name = IdentExpr.__field_get_name(id)
+            if sym_needs_load(ctx, id_name) {
+                is_indirect_call = 1
+            } else if lookup_sym(ctx, id_name) != 0 and LLVMGetNamedFunction(ctx.module, id_name) == 0 {
+                // SSA-direct param: in sym table but not a global function
+                is_indirect_call = 1
+            }
+        }
+        _ => {}
+    }
     if callee == 0 {
         // Auto-declare: try to extract function name and declare it
         match e.func {
@@ -652,13 +666,21 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 return typed_result_to_i64(ctx.builder, raw, ret_type, codegen_target_ty_size(ctx), ctx.ty_ptr, codegen_target_ptr_bits(ctx))
             }
         }
-        // Fallback: use actual LLVM function type
-        if callee != 0 {
+        // Fallback: use actual LLVM function type (only for direct calls)
+        if callee != 0 and is_indirect_call == 0 {
             const actual_fn_ty = LLVMGlobalGetValueType(callee)
             if actual_fn_ty != 0 {
                 return call_with_actual_fn_type(ctx, callee, actual_fn_ty, &arg_vals, arg_count + cap_count)
             }
         }
+    }
+
+    // DEC-018: For indirect calls, convert i64 to function pointer
+    if is_indirect_call != 0 {
+        const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), arg_count + cap_count, 0)
+        // callee is an i64 — convert to ptr for the indirect call
+        const fn_ptr = LLVMBuildIntToPtr(ctx.builder, callee, ctx.ty_ptr, "fn_ptr")
+        return vela_build_call(ctx.builder, fn_ty, fn_ptr, arg_vals, "call")
     }
 
     // Fallback: all-i64 function type
