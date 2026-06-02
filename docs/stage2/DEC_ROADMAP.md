@@ -244,12 +244,13 @@ references for each feature.
 
 ## Phase 3: Memory Safety Completion (M2)
 
-### 3.1 DEC-030: Secret<T> — Sensitive Data Type
+### 3.1 DEC-030: Secret<T> — Sensitive Data Type ✅
 
 **Priority:** High (M2)
 **Difficulty:** Medium
 **Spec:** `docs/DEC/06.md` (search for DEC-030)
 **Depends on:** DEC-029 (already done), runtime support
+**Status:** Runtime API validated (7f7485e). Checker enforcement in t453-t458.
 
 **What it enables:**
 - Zeroization on drop (volatile write + compiler barrier)
@@ -280,24 +281,23 @@ references for each feature.
 
 ## Phase 4: Future Features (M3+)
 
-### 4.1 DEC-019: Refined defer/errdefer Capture
+### 4.1 DEC-019: Refined defer/errdefer Capture ✅
 
 **Priority:** Required (M1)
 **Difficulty:** Medium
 **Depends on:** DEC-017 (capture model)
 **Spec:** `docs/DEC/02.md` lines 450+
+**Status:** LIFO + errdefer conditional validated (7f7485e). Eager capture (DEC-004).
+TODO: Reference capture per DEC-019 spec (future).
 
-Deferred until DEC-017 capture model is in place.
-
-### 4.2 DEC-097: Method Receivers (`&T`, `&mut T`, `T`)
+### 4.2 DEC-097: Method Receivers (`&T`, `&mut T`, `T`) ✅
 
 **Priority:** Required (M1)
 **Difficulty:** Medium
 **Depends on:** DEC-017 (ownership model)
 **Spec:** `docs/DEC/25.md` (search for DEC-097)
-
-Currently all methods use bare `self` (passed as ptr). Full receiver
-support requires the ownership/borrow system from DEC-017.
+**Status:** All three receiver forms validated at ABI level (7f7485e).
+TODO: Dot-call syntax sugar (future).
 
 ### 4.3 DEC-011: Effect Annotations (Enforcement)
 
@@ -313,8 +313,8 @@ support requires the ownership/borrow system from DEC-017.
 ```
 DEC-017 (Capture Model) ✅
   ├── DEC-018 (Arena Closures) — Phase 1 ✅, Phase 2+ pending
-  ├── DEC-019 (Refined defer)
-  └── DEC-097 (Method Receivers)
+  ├── DEC-019 (Refined defer) ✅
+  └── DEC-097 (Method Receivers) ✅
 
 DEC-112 (Core Traits) ✅
   ├── DEC-113 (Formatting) ✅
@@ -325,7 +325,7 @@ DEC-009 (Generics) ✅
   └── DEC-095 (Generic Trait Bounds) ✅
 
 DEC-029 (Arithmetic) ✅
-  └── DEC-030 (Secret<T>)
+  └── DEC-030 (Secret<T>) ✅
 ```
 
 ---
@@ -336,13 +336,13 @@ DEC-029 (Arithmetic) ✅
 |----------|-----|--------|-----------|
 | ~~1~~ | ~~DEC-095~~ | ✅ Done (9e37015) | Generic trait bounds |
 | ~~2~~ | ~~DEC-113~~ | ✅ Done (f92f445) | Formatting runtime + hex |
-| 3 | DEC-030 | **Next** | Secret<T>; relatively self-contained |
+| ~~3~~ | ~~DEC-030~~ | ✅ Done (7f7485e) | Secret<T> runtime API shape |
 | ~~4~~ | ~~DEC-017~~ | ✅ Done (95900a1) | Capture model |
 | ~~5~~ | ~~DEC-018 P1~~ | ✅ Done (07ddb01) | Indirect calls |
 | ~~6~~ | ~~DEC-127~~ | ✅ Done (f92f445) | String encoding validation |
-| 7 | DEC-097 | Pending | Method receivers; depends on DEC-017 ✅ |
-| 8 | DEC-019 | Pending | Defer capture; depends on DEC-017 ✅ |
-| 9 | DEC-018 P2 | Pending | Closure struct (fat closures); depends on DEC-017 ✅ |
+| ~~7~~ | ~~DEC-097~~ | ✅ Done (7f7485e) | Method receivers ABI |
+| ~~8~~ | ~~DEC-019~~ | ✅ Done (7f7485e) | Defer/errdefer LIFO + errdefer |
+| 9 | DEC-018 P2 | **Next** | Closure struct (fat closures); depends on DEC-017 ✅ |
 
 ### Partially Implemented (need more work)
 
@@ -351,6 +351,9 @@ DEC-029 (Arithmetic) ✅
 | DEC-018 | Phase 1: indirect calls work | Phase 2: closure struct for capturing closures passed indirectly |
 | DEC-127 | Validation API (utf8_validate, etc.) | `from_utf8(&[u8])` / `from_ascii(&[u8])` require slice type codegen |
 | DEC-113 | StringBuilder, FormatMode, hex | sprintf/fprintf, Format trait dispatch for structs |
+| DEC-030 | Checker enforcement + runtime API | Volatile zeroize runtime, mlock integration |
+| DEC-019 | LIFO + errdefer conditional | Reference capture (currently eager/DEC-004 semantics) |
+| DEC-097 | All receiver forms at ABI level | Dot-call syntax sugar (`self.method()`) |
 
 ---
 
