@@ -1,6 +1,7 @@
 # Stage2 DEC Implementation Roadmap
 
 > Created: 2026-06-01
+> Updated: 2026-06-02
 > Status: Active — post-M1 feature completion
 > Previous milestones: M0 ✅, M1 ✅ (core language)
 
@@ -12,27 +13,32 @@ This document tracks the remaining **Required/High-priority DECs** that are not 
 fully implemented in velac2. It provides implementation steps, dependencies, and
 references for each feature.
 
-### Current Test Coverage: 160/202 stage2 tests pass
+### Current Test Coverage: 168/209 stage2 tests pass
 
 ### Already Implemented (confirmed with passing tests)
 
-| DEC | Feature | Test(s) |
-|-----|---------|---------|
-| DEC-001–005 | Core language (const/var, ??, or, defer, methods) | Inherited from stage1 |
-| DEC-007 | `undefined` keyword (0xAA poison) | t984_undefined_poison |
-| DEC-008–010 | Result/Option, Generics, Newline-terminated | Inherited |
-| DEC-028 | Bounds checking | t913_bounds_check |
-| DEC-029 | Wrapping/Saturating arithmetic | t979_dec029_arithmetic |
-| DEC-031 | Definite initialization | t361, t362 |
-| DEC-032 | Mandatory precedence parens | t359, t360 |
-| DEC-033 | Integer narrowing | t363, t364 |
-| DEC-034 | Exhaustive match | t494–t497 |
-| DEC-035 | Unused Result is error | t498, t499, t502 |
-| DEC-041 | Multi-line strings `"""..."""` | t985_multiline_string |
-| DEC-094 | Struct embedding | t974_embed_fields |
-| DEC-096 | Operator overloading | t976_operator_overload |
-| DEC-112 | Core traits (Eq, Ord, Hash) | t980–t982 |
-| DEC-128 | Error trait | t983_error_trait |
+| DEC | Feature | Test(s) | Commit |
+|-----|---------|---------|--------|
+| DEC-001–005 | Core language (const/var, ??, or, defer, methods) | Inherited from stage1 | — |
+| DEC-007 | `undefined` keyword (0xAA poison) | t984_undefined_poison | — |
+| DEC-008–010 | Result/Option, Generics, Newline-terminated | Inherited | — |
+| DEC-017 | Variable capture model (closures) | t989_closure_capture | 95900a1 |
+| DEC-018 | Indirect function calls (Phase 1) | t990_fn_param_call | 07ddb01 |
+| DEC-028 | Bounds checking | t913_bounds_check | — |
+| DEC-029 | Wrapping/Saturating arithmetic | t979_dec029_arithmetic | — |
+| DEC-031 | Definite initialization | t361, t362 | — |
+| DEC-032 | Mandatory precedence parens | t359, t360 | — |
+| DEC-033 | Integer narrowing | t363, t364 | — |
+| DEC-034 | Exhaustive match | t494–t497 | — |
+| DEC-035 | Unused Result is error | t498, t499, t502 | — |
+| DEC-041 | Multi-line strings `"""..."""` | t985_multiline_string | — |
+| DEC-094 | Struct embedding | t974_embed_fields | — |
+| DEC-095 | Generic trait bounds (where/inline) | t986–t988 | 9e37015 |
+| DEC-096 | Operator overloading | t976_operator_overload | — |
+| DEC-112 | Core traits (Eq, Ord, Hash) | t980–t982 | — |
+| DEC-113 | Formatting runtime (std.fmt + hex) | t505, t991_fmt_hex | f92f445 |
+| DEC-127 | String encoding validation | t992_string_encoding | f92f445 |
+| DEC-128 | Error trait | t983_error_trait | — |
 
 ---
 
@@ -305,18 +311,18 @@ support requires the ownership/borrow system from DEC-017.
 ## Dependency Graph
 
 ```
-DEC-017 (Capture Model)
-  ├── DEC-018 (Arena Closures)
+DEC-017 (Capture Model) ✅
+  ├── DEC-018 (Arena Closures) — Phase 1 ✅, Phase 2+ pending
   ├── DEC-019 (Refined defer)
   └── DEC-097 (Method Receivers)
 
 DEC-112 (Core Traits) ✅
-  ├── DEC-113 (Formatting)
-  │     └── DEC-127 (String Encoding)
+  ├── DEC-113 (Formatting) ✅
+  │     └── DEC-127 (String Encoding) ✅
   └── DEC-128 (Error Trait) ✅
 
 DEC-009 (Generics) ✅
-  └── DEC-095 (Generic Trait Bounds)
+  └── DEC-095 (Generic Trait Bounds) ✅
 
 DEC-029 (Arithmetic) ✅
   └── DEC-030 (Secret<T>)
@@ -326,16 +332,52 @@ DEC-029 (Arithmetic) ✅
 
 ## Recommended Execution Order
 
-| Priority | DEC | Rationale |
-|----------|-----|-----------|
-| 1 | DEC-095 | Unblocks generic patterns; parser-only + checker change |
-| 2 | DEC-113 | Formatting runtime; builds on core traits already done |
-| 3 | DEC-030 | Secret<T>; relatively self-contained |
-| 4 | DEC-017 | Capture model; complex but foundational |
-| 5 | DEC-018 | Arena closures; depends on DEC-017 |
-| 6 | DEC-127 | String encoding; depends on DEC-113 |
-| 7 | DEC-097 | Method receivers; depends on DEC-017 |
-| 8 | DEC-019 | Defer capture; depends on DEC-017 |
+| Priority | DEC | Status | Rationale |
+|----------|-----|--------|-----------|
+| ~~1~~ | ~~DEC-095~~ | ✅ Done (9e37015) | Generic trait bounds |
+| ~~2~~ | ~~DEC-113~~ | ✅ Done (f92f445) | Formatting runtime + hex |
+| 3 | DEC-030 | **Next** | Secret<T>; relatively self-contained |
+| ~~4~~ | ~~DEC-017~~ | ✅ Done (95900a1) | Capture model |
+| ~~5~~ | ~~DEC-018 P1~~ | ✅ Done (07ddb01) | Indirect calls |
+| ~~6~~ | ~~DEC-127~~ | ✅ Done (f92f445) | String encoding validation |
+| 7 | DEC-097 | Pending | Method receivers; depends on DEC-017 ✅ |
+| 8 | DEC-019 | Pending | Defer capture; depends on DEC-017 ✅ |
+| 9 | DEC-018 P2 | Pending | Closure struct (fat closures); depends on DEC-017 ✅ |
+
+### Partially Implemented (need more work)
+
+| DEC | What's Done | What Remains |
+|-----|-------------|--------------|
+| DEC-018 | Phase 1: indirect calls work | Phase 2: closure struct for capturing closures passed indirectly |
+| DEC-127 | Validation API (utf8_validate, etc.) | `from_utf8(&[u8])` / `from_ascii(&[u8])` require slice type codegen |
+| DEC-113 | StringBuilder, FormatMode, hex | sprintf/fprintf, Format trait dispatch for structs |
+
+---
+
+## Stdlib Rework Opportunities (using latest DECs)
+
+Now that DEC-017 (closures with captures), DEC-018 (indirect calls), DEC-095
+(generic trait bounds), DEC-113 (hex formatting), and DEC-127 (encoding validation)
+are implemented, the following stdlib modules can benefit from rework:
+
+| Module | Current Pattern | Can Use | Benefit |
+|--------|----------------|---------|---------|
+| `encoding/hex.vl` | Manual byte-to-hex | `fmt_hex`/`fmt_byte_hex` from DEC-113 | Remove redundant conversion code |
+| `json/*.vl` | Manual UTF-8 byte scanning | `utf8_validate`/`utf8_codepoint_at` from DEC-127 | Correct validation, share code |
+| `encoding/toml*.vl` | Manual string building | `StringBuilder` from DEC-113 | Cleaner accumulation |
+| `crypto.vl` | Hex output via custom loops | `fmt_byte_hex` from DEC-113 | Consistent formatting |
+| `collections.vl` | No generic bounds | `where T: Eq` from DEC-095 | Type-safe `contains`, `find` |
+| `hash.vl` | No Hash trait bounds | `where T: Hash` from DEC-095 | Generic hash map constraints |
+| `errors.vl` | Simple string concat errors | `StringBuilder` + `fmt_kv` | Structured error messages |
+| `io.vl` | Callbacks as direct fn names | Indirect calls (DEC-018) | Fn-param event handlers |
+| `net*.vl` | Byte parsing without validation | `ascii_validate` from DEC-127 | Validate HTTP headers/protocols |
+
+### Priority rework items (highest impact):
+
+1. **`encoding/hex.vl`** — directly replaced by `fmt_byte_hex`; simplest rework
+2. **`collections.vl`** — generic bounds make `List<T>.contains()` type-safe
+3. **`json/*.vl`** — use `utf8_validate` before parsing (RFC 8259 requires UTF-8)
+4. **`crypto.vl`** — hex output unification
 
 ---
 
@@ -346,4 +388,6 @@ DEC-029 (Arithmetic) ✅
 - **Dyn dispatch limitation**: 2-arg methods with both args as `&dyn Trait`
   now work (fixed in commit `324c313`), but `string_concat` inside dyn-dispatched
   methods accessing non-first struct fields still crashes (pre-existing issue).
-- **Test numbering**: New tests should use t986+ (t980–t985 allocated this session).
+- **Test numbering**: New tests should use t993+ (t989–t992 allocated this session).
+- **UTF-8 in string literals**: velac2 correctly preserves multi-byte UTF-8 in string
+  constants (verified: `"é"` → `\C3\A9`, `"€"` → `\E2\82\AC`, `"𝄞"` → `\F0\9D\84\9E`).
