@@ -241,6 +241,64 @@ pub fn fmt_pad_left(s: string, min_width: i64) string {
 }
 
 // ---------------------------------------------------------------------------
+// Hex formatting (DEC-113 enhancement)
+// ---------------------------------------------------------------------------
+
+/// Converts a single nibble (0–15) to its hex character.
+fn fmt_nibble(n: i64) string {
+    const hex_chars = "0123456789abcdef"
+    const idx = n & 15
+    return hex_chars.slice(idx, idx + 1)
+}
+
+/// Formats an i64 as a lowercase hex string (no "0x" prefix).
+/// Zero returns "0". Negative values render as unsigned two's-complement
+/// (e.g. -1 → "ffffffffffffffff").
+pub fn fmt_hex(val: i64) string {
+    if val == 0 { return "0" }
+    var n = val
+    var result = ""
+    // Handle up to 16 nibbles (64 bits)
+    // Mask for logical right-shift by 4: clears top 4 bits after arithmetic shift
+    const SHIFT4_MASK = 0x0fffffffffffffff
+    var count: i64 = 0
+    for n != 0 {
+        if count >= 16 { break }
+        const nibble = n & 15
+        result = fmt_scat(fmt_nibble(nibble), result)
+        // Unsigned right shift: arithmetic >> 4, then mask sign-extension bits
+        n = (n >> 4) & SHIFT4_MASK
+        count = count + 1
+    }
+    return result
+}
+
+/// Formats an i64 as hex with zero-padding to reach `width` characters.
+pub fn fmt_hex_pad(val: i64, width: i64) string {
+    const raw = fmt_hex(val)
+    const rawlen = raw.len()
+    if rawlen >= width { return raw }
+    const padding = width - rawlen
+    return fmt_scat(fmt_repeat("0", padding), raw)
+}
+
+/// Formats an i64 as hex with "0x" prefix.
+pub fn fmt_hex_prefix(val: i64) string {
+    return fmt_scat("0x", fmt_hex(val))
+}
+
+/// Formats an i64 as hex with "0x" prefix and zero-padding.
+pub fn fmt_hex_prefix_pad(val: i64, width: i64) string {
+    return fmt_scat("0x", fmt_hex_pad(val, width))
+}
+
+/// Formats an unsigned byte (0–255) as a two-digit hex string.
+/// Only the low 8 bits of `val` are used (higher bits are masked off).
+pub fn fmt_byte_hex(val: i64) string {
+    return fmt_hex_pad(val & 255, 2)
+}
+
+// ---------------------------------------------------------------------------
 // Debug formatting helpers
 // ---------------------------------------------------------------------------
 
@@ -390,4 +448,43 @@ test "fmt_debug_string wraps in quotes" {
 test "fmt_int and fmt_bool convenience" {
     assert(fmt_int(99) == "99")
     assert(fmt_bool(false) == "false")
+}
+
+test "fmt_hex formats integers as hex" {
+    assert(fmt_hex(0) == "0")
+    assert(fmt_hex(1) == "1")
+    assert(fmt_hex(10) == "a")
+    assert(fmt_hex(15) == "f")
+    assert(fmt_hex(16) == "10")
+    assert(fmt_hex(255) == "ff")
+    assert(fmt_hex(256) == "100")
+    assert(fmt_hex(4096) == "1000")
+    assert(fmt_hex(65535) == "ffff")
+    // Negative values render as unsigned two's-complement
+    const neg1 = 0 - 1
+    const neg2 = 0 - 2
+    assert(fmt_hex(neg1) == "ffffffffffffffff")
+    assert(fmt_hex(neg2) == "fffffffffffffffe")
+}
+
+test "fmt_hex_pad zero-pads hex" {
+    assert(fmt_hex_pad(0, 2) == "00")
+    assert(fmt_hex_pad(1, 4) == "0001")
+    assert(fmt_hex_pad(255, 2) == "ff")
+    assert(fmt_hex_pad(255, 4) == "00ff")
+    assert(fmt_hex_pad(65535, 4) == "ffff")
+    assert(fmt_hex_pad(65535, 2) == "ffff")
+}
+
+test "fmt_hex_prefix adds 0x" {
+    assert(fmt_hex_prefix(0) == "0x0")
+    assert(fmt_hex_prefix(255) == "0xff")
+    assert(fmt_hex_prefix(4096) == "0x1000")
+}
+
+test "fmt_byte_hex formats single byte" {
+    assert(fmt_byte_hex(0) == "00")
+    assert(fmt_byte_hex(15) == "0f")
+    assert(fmt_byte_hex(255) == "ff")
+    assert(fmt_byte_hex(256) == "00")
 }

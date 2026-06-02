@@ -1,0 +1,136 @@
+// t991_fmt_hex.vl — Runtime test for DEC-113 hex formatting enhancements
+// Tests fmt_hex, fmt_hex_pad, fmt_hex_prefix, fmt_byte_hex functions.
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+
+fn scat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+// --- fmt_nibble: single hex digit ---
+fn fmt_nibble(n: i64) string {
+    const hex_chars = "0123456789abcdef"
+    const idx = n & 15
+    return hex_chars.slice(idx, idx + 1)
+}
+
+// --- fmt_hex: integer to hex string ---
+// Negative values render as unsigned two's-complement.
+fn fmt_hex(val: i64) string {
+    if val == 0 { return "0" }
+    var n = val
+    var result = ""
+    // Mask for logical right-shift by 4: clears top 4 bits after arithmetic shift
+    const SHIFT4_MASK = 0x0fffffffffffffff
+    var count: i64 = 0
+    for n != 0 {
+        if count >= 16 { break }
+        const nibble = n & 15
+        result = scat(fmt_nibble(nibble), result)
+        n = (n >> 4) & SHIFT4_MASK
+        count = count + 1
+    }
+    return result
+}
+
+// --- fmt_repeat: repeat string n times ---
+fn fmt_repeat(s: string, n: i64) string {
+    if n <= 0 { return "" }
+    var result = ""
+    var i: i64 = 0
+    for i < n {
+        result = scat(result, s)
+        i = i + 1
+    }
+    return result
+}
+
+// --- fmt_hex_pad: zero-padded hex ---
+fn fmt_hex_pad(val: i64, width: i64) string {
+    const raw = fmt_hex(val)
+    const rawlen = raw.len()
+    if rawlen >= width { return raw }
+    const padding = width - rawlen
+    return scat(fmt_repeat("0", padding), raw)
+}
+
+// --- fmt_hex_prefix: hex with 0x ---
+fn fmt_hex_prefix(val: i64) string {
+    return scat("0x", fmt_hex(val))
+}
+
+// --- fmt_hex_prefix_pad: hex with 0x and padding ---
+fn fmt_hex_prefix_pad(val: i64, width: i64) string {
+    return scat("0x", fmt_hex_pad(val, width))
+}
+
+// --- fmt_byte_hex: single byte as 2-digit hex ---
+fn fmt_byte_hex(val: i64) string {
+    return fmt_hex_pad(val & 255, 2)
+}
+
+fn main() i64 {
+    // Test 1: basic hex values
+    if fmt_hex(0) != "0" { return 1 }
+    if fmt_hex(1) != "1" { return 2 }
+    if fmt_hex(10) != "a" { return 3 }
+    if fmt_hex(15) != "f" { return 4 }
+    if fmt_hex(16) != "10" { return 5 }
+    if fmt_hex(255) != "ff" { return 6 }
+    if fmt_hex(256) != "100" { return 7 }
+    if fmt_hex(4096) != "1000" { return 8 }
+    if fmt_hex(65535) != "ffff" { return 9 }
+    println("hex_basic: pass")
+
+    // Test 2: padded hex
+    if fmt_hex_pad(0, 2) != "00" { return 10 }
+    if fmt_hex_pad(1, 4) != "0001" { return 11 }
+    if fmt_hex_pad(255, 2) != "ff" { return 12 }
+    if fmt_hex_pad(255, 4) != "00ff" { return 13 }
+    if fmt_hex_pad(65535, 4) != "ffff" { return 14 }
+    println("hex_pad: pass")
+
+    // Test 3: prefixed hex
+    if fmt_hex_prefix(0) != "0x0" { return 15 }
+    if fmt_hex_prefix(255) != "0xff" { return 16 }
+    if fmt_hex_prefix(4096) != "0x1000" { return 17 }
+    println("hex_prefix: pass")
+
+    // Test 4: prefixed padded hex
+    if fmt_hex_prefix_pad(15, 4) != "0x000f" { return 18 }
+    if fmt_hex_prefix_pad(255, 2) != "0xff" { return 19 }
+    println("hex_prefix_pad: pass")
+
+    // Test 5: byte hex
+    if fmt_byte_hex(0) != "00" { return 20 }
+    if fmt_byte_hex(15) != "0f" { return 21 }
+    if fmt_byte_hex(255) != "ff" { return 22 }
+    if fmt_byte_hex(256) != "00" { return 23 }
+    if fmt_byte_hex(257) != "01" { return 24 }
+    println("byte_hex: pass")
+
+    // Test 6: larger values
+    if fmt_hex(1048576) != "100000" { return 25 }
+    if fmt_hex(16777215) != "ffffff" { return 26 }
+    println("hex_large: pass")
+
+    // Test 7: negative values (two's-complement unsigned representation)
+    const neg1 = 0 - 1
+    const neg2 = 0 - 2
+    if fmt_hex(neg1) != "ffffffffffffffff" { return 27 }
+    if fmt_hex(neg2) != "fffffffffffffffe" { return 28 }
+    println("hex_negative: pass")
+
+    println("all_passed")
+    return 0
+}
+
+// EXPECT: hex_basic: pass
+// EXPECT: hex_pad: pass
+// EXPECT: hex_prefix: pass
+// EXPECT: hex_prefix_pad: pass
+// EXPECT: byte_hex: pass
+// EXPECT: hex_large: pass
+// EXPECT: hex_negative: pass
+// EXPECT: all_passed

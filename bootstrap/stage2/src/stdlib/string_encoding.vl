@@ -1,0 +1,292 @@
+// stdlib/string_encoding.vl — String encoding conversion API (DEC-127)
+//
+// Provides string validation and codepoint extraction:
+//   utf8_validate(s) → bool (validates existing string)
+//   utf8_error_position(s) → position of first invalid byte (-1 if valid)
+//   ascii_validate(s) → bool (validates all bytes < 128)
+//   ascii_error_position(s) → position of first non-ASCII byte (-1 if valid)
+//   utf8_char_count(s) → number of Unicode codepoints
+//   utf8_codepoint_at(s, offset) → codepoint value at byte offset
+//   utf8_sequence_len(s, offset) → byte length of UTF-8 sequence
+//
+// Note: from_utf8(&[u8]) and from_ascii(&[u8]) require slice type support
+// and are deferred until velac2 gains &[u8] type codegen. The validators
+// above operate on existing strings to verify their encoding.
+//
+// DEC-127 encoding profiles control what's available at compile time.
+// This module implements the runtime validators for the "unicode" and
+// "unicode-basic" profiles. "ascii" profile uses only ascii_validate.
+
+fn __vela_string_concat(a: string, b: string) string
+fn byte_at(s: string, idx: i64) i64
+
+// ============================================================
+// UTF-8 validation
+// ============================================================
+
+// UTF-8 encoding structure:
+//   0xxxxxxx                            — 1 byte  (U+0000–U+007F)
+//   110xxxxx 10xxxxxx                   — 2 bytes (U+0080–U+07FF)
+//   1110xxxx 10xxxxxx 10xxxxxx          — 3 bytes (U+0800–U+FFFF)
+//   11110xxx 10xxxxxx 10xxxxxx 10xxxxxx — 4 bytes (U+10000–U+10FFFF)
+
+/// Validates that a string contains only valid UTF-8 sequences.
+/// Returns true if all bytes form valid UTF-8.
+pub fn utf8_validate(s: string) bool {
+    const len = s.len()
+    var i: i64 = 0
+    for i < len {
+        const b = byte_at(s, i)
+        if b < 128 {
+            // ASCII byte — valid
+            i = i + 1
+        } else if (b & 0xe0) == 0xc0 {
+            // 2-byte sequence: 110xxxxx 10xxxxxx
+            if i + 1 >= len { return false }
+            const b1 = byte_at(s, i + 1)
+            if (b1 & 0xc0) != 0x80 { return false }
+            // Overlong check: must encode >= U+0080
+            const cp = ((b & 0x1f) << 6) | (b1 & 0x3f)
+            if cp < 0x80 { return false }
+            i = i + 2
+        } else if (b & 0xf0) == 0xe0 {
+            // 3-byte sequence: 1110xxxx 10xxxxxx 10xxxxxx
+            if i + 2 >= len { return false }
+            const b1 = byte_at(s, i + 1)
+            const b2 = byte_at(s, i + 2)
+            if (b1 & 0xc0) != 0x80 { return false }
+            if (b2 & 0xc0) != 0x80 { return false }
+            // Overlong check: must encode >= U+0800
+            const cp = ((b & 0x0f) << 12) | ((b1 & 0x3f) << 6) | (b2 & 0x3f)
+            if cp < 0x800 { return false }
+            // Surrogate pair check: U+D800–U+DFFF are invalid
+            if cp >= 0xd800 {
+                if cp <= 0xdfff { return false }
+            }
+            i = i + 3
+        } else if (b & 0xf8) == 0xf0 {
+            // 4-byte sequence: 11110xxx 10xxxxxx 10xxxxxx 10xxxxxx
+            if i + 3 >= len { return false }
+            const b1 = byte_at(s, i + 1)
+            const b2 = byte_at(s, i + 2)
+            const b3 = byte_at(s, i + 3)
+            if (b1 & 0xc0) != 0x80 { return false }
+            if (b2 & 0xc0) != 0x80 { return false }
+            if (b3 & 0xc0) != 0x80 { return false }
+            // Overlong check: must encode >= U+10000
+            const cp = ((b & 0x07) << 18) | ((b1 & 0x3f) << 12) | ((b2 & 0x3f) << 6) | (b3 & 0x3f)
+            if cp < 0x10000 { return false }
+            // Maximum codepoint: U+10FFFF
+            if cp > 0x10ffff { return false }
+            i = i + 4
+        } else {
+            // Invalid leading byte (10xxxxxx or 11111xxx)
+            return false
+        }
+    }
+    return true
+}
+
+/// Returns the byte offset of the first invalid UTF-8 sequence.
+/// Returns -1 if the string is valid UTF-8.
+pub fn utf8_error_position(s: string) i64 {
+    const len = s.len()
+    var i: i64 = 0
+    for i < len {
+        const b = byte_at(s, i)
+        if b < 128 {
+            i = i + 1
+        } else if (b & 0xe0) == 0xc0 {
+            if i + 1 >= len { return i }
+            const b1 = byte_at(s, i + 1)
+            if (b1 & 0xc0) != 0x80 { return i }
+            const cp = ((b & 0x1f) << 6) | (b1 & 0x3f)
+            if cp < 0x80 { return i }
+            i = i + 2
+        } else if (b & 0xf0) == 0xe0 {
+            if i + 2 >= len { return i }
+            const b1 = byte_at(s, i + 1)
+            const b2 = byte_at(s, i + 2)
+            if (b1 & 0xc0) != 0x80 { return i }
+            if (b2 & 0xc0) != 0x80 { return i }
+            const cp = ((b & 0x0f) << 12) | ((b1 & 0x3f) << 6) | (b2 & 0x3f)
+            if cp < 0x800 { return i }
+            if cp >= 0xd800 {
+                if cp <= 0xdfff { return i }
+            }
+            i = i + 3
+        } else if (b & 0xf8) == 0xf0 {
+            if i + 3 >= len { return i }
+            const b1 = byte_at(s, i + 1)
+            const b2 = byte_at(s, i + 2)
+            const b3 = byte_at(s, i + 3)
+            if (b1 & 0xc0) != 0x80 { return i }
+            if (b2 & 0xc0) != 0x80 { return i }
+            if (b3 & 0xc0) != 0x80 { return i }
+            const cp = ((b & 0x07) << 18) | ((b1 & 0x3f) << 12) | ((b2 & 0x3f) << 6) | (b3 & 0x3f)
+            if cp < 0x10000 { return i }
+            if cp > 0x10ffff { return i }
+            i = i + 4
+        } else {
+            return i
+        }
+    }
+    return 0 - 1
+}
+
+// ============================================================
+// ASCII validation
+// ============================================================
+
+/// Validates that a string contains only ASCII bytes (< 128).
+pub fn ascii_validate(s: string) bool {
+    const len = s.len()
+    var i: i64 = 0
+    for i < len {
+        if byte_at(s, i) >= 128 { return false }
+        i = i + 1
+    }
+    return true
+}
+
+/// Returns the byte offset of the first non-ASCII byte.
+/// Returns -1 if all bytes are ASCII.
+/// Note: velac2 does not support unary minus on literals; use `0 - 1` for -1.
+pub fn ascii_error_position(s: string) i64 {
+    const len = s.len()
+    var i: i64 = 0
+    for i < len {
+        if byte_at(s, i) >= 128 { return i }
+        i = i + 1
+    }
+    return 0 - 1
+}
+
+// ============================================================
+// UTF-8 codepoint extraction
+// ============================================================
+
+/// Returns the number of Unicode codepoints in a valid UTF-8 string.
+/// Assumes the string is valid UTF-8 (call utf8_validate first).
+pub fn utf8_char_count(s: string) i64 {
+    const len = s.len()
+    var count: i64 = 0
+    var i: i64 = 0
+    for i < len {
+        const b = byte_at(s, i)
+        // Count only leading bytes (not continuation bytes 10xxxxxx)
+        if (b & 0xc0) != 0x80 {
+            count = count + 1
+        }
+        i = i + 1
+    }
+    return count
+}
+
+/// Returns the codepoint at the given byte offset.
+/// Returns -1 if the offset is invalid, points to a continuation byte,
+/// or the sequence at that position is malformed (invalid continuation bytes,
+/// overlong encoding, surrogate codepoint, or codepoint > U+10FFFF).
+pub fn utf8_codepoint_at(s: string, offset: i64) i64 {
+    const len = s.len()
+    if offset >= len { return 0 - 1 }
+    const b = byte_at(s, offset)
+    if b < 128 { return b }
+    if (b & 0xe0) == 0xc0 {
+        if offset + 1 >= len { return 0 - 1 }
+        const b1 = byte_at(s, offset + 1)
+        if (b1 & 0xc0) != 0x80 { return 0 - 1 }
+        const cp = ((b & 0x1f) << 6) | (b1 & 0x3f)
+        // Reject overlong
+        if cp < 0x80 { return 0 - 1 }
+        return cp
+    }
+    if (b & 0xf0) == 0xe0 {
+        if offset + 2 >= len { return 0 - 1 }
+        const b1 = byte_at(s, offset + 1)
+        const b2 = byte_at(s, offset + 2)
+        if (b1 & 0xc0) != 0x80 { return 0 - 1 }
+        if (b2 & 0xc0) != 0x80 { return 0 - 1 }
+        const cp = ((b & 0x0f) << 12) | ((b1 & 0x3f) << 6) | (b2 & 0x3f)
+        // Reject overlong and surrogates
+        if cp < 0x800 { return 0 - 1 }
+        if cp >= 0xd800 {
+            if cp <= 0xdfff { return 0 - 1 }
+        }
+        return cp
+    }
+    if (b & 0xf8) == 0xf0 {
+        if offset + 3 >= len { return 0 - 1 }
+        const b1 = byte_at(s, offset + 1)
+        const b2 = byte_at(s, offset + 2)
+        const b3 = byte_at(s, offset + 3)
+        if (b1 & 0xc0) != 0x80 { return 0 - 1 }
+        if (b2 & 0xc0) != 0x80 { return 0 - 1 }
+        if (b3 & 0xc0) != 0x80 { return 0 - 1 }
+        const cp = ((b & 0x07) << 18) | ((b1 & 0x3f) << 12) | ((b2 & 0x3f) << 6) | (b3 & 0x3f)
+        // Reject overlong and out-of-range
+        if cp < 0x10000 { return 0 - 1 }
+        if cp > 0x10ffff { return 0 - 1 }
+        return cp
+    }
+    // Continuation byte at this position
+    return 0 - 1
+}
+
+/// Returns the byte length of the UTF-8 sequence starting at `offset`.
+/// Returns 0 for invalid leading bytes or continuation bytes.
+pub fn utf8_sequence_len(s: string, offset: i64) i64 {
+    const len = s.len()
+    if offset >= len { return 0 }
+    const b = byte_at(s, offset)
+    if b < 128 { return 1 }
+    if (b & 0xe0) == 0xc0 { return 2 }
+    if (b & 0xf0) == 0xe0 { return 3 }
+    if (b & 0xf8) == 0xf0 { return 4 }
+    return 0
+}
+
+// ============================================================
+// Tests
+// ============================================================
+
+test "utf8_validate on ASCII" {
+    assert(utf8_validate("hello"))
+    assert(utf8_validate(""))
+    assert(utf8_validate("0123456789"))
+}
+
+test "ascii_validate on ASCII" {
+    assert(ascii_validate("hello"))
+    assert(ascii_validate(""))
+    assert(ascii_validate("ABC xyz 123"))
+}
+
+test "utf8_char_count on ASCII" {
+    assert_eq(utf8_char_count("hello"), 5)
+    assert_eq(utf8_char_count(""), 0)
+    assert_eq(utf8_char_count("a"), 1)
+}
+
+test "utf8_codepoint_at returns ASCII values" {
+    assert_eq(utf8_codepoint_at("ABC", 0), 65)
+    assert_eq(utf8_codepoint_at("ABC", 1), 66)
+    assert_eq(utf8_codepoint_at("ABC", 2), 67)
+}
+
+test "utf8_sequence_len for ASCII" {
+    assert_eq(utf8_sequence_len("hello", 0), 1)
+    assert_eq(utf8_sequence_len("hello", 4), 1)
+}
+
+test "utf8_error_position returns -1 for valid" {
+    const neg1 = 0 - 1
+    assert_eq(utf8_error_position("hello"), neg1)
+    assert_eq(utf8_error_position(""), neg1)
+}
+
+test "ascii_error_position returns -1 for valid" {
+    const neg1 = 0 - 1
+    assert_eq(ascii_error_position("hello"), neg1)
+    assert_eq(ascii_error_position(""), neg1)
+}
