@@ -1,0 +1,183 @@
+// t994_method_receivers.vl — Runtime test for DEC-097 Method Receivers
+// Tests three receiver forms: &T (shared), &mut T (exclusive), T (consume/move).
+// Note: velac2 uses explicit Type_method(self, ...) calls — dot-call syntax
+// (self.method()) is future sugar. These calls test the receiver ABI semantics.
+
+fn println(s: string) void
+
+// --- Point struct demonstrating all three receiver forms ---
+struct Point {
+    x: i64
+    y: i64
+}
+
+fn Point_new(x: i64, y: i64) Point {
+    return Point { x: x, y: y }
+}
+
+// Form 1: Immutable borrow — reads only, aliasable
+fn Point_sum(self: &Point) i64 {
+    return self.x + self.y
+}
+
+fn Point_is_origin(self: &Point) bool {
+    return self.x == 0 and self.y == 0
+}
+
+// Form 2: Mutable borrow — exclusive mutation
+fn Point_move_to(self: &mut Point, nx: i64, ny: i64) void {
+    self.x = nx
+    self.y = ny
+}
+
+fn Point_scale(self: &mut Point, factor: i64) void {
+    self.x = self.x * factor
+    self.y = self.y * factor
+}
+
+fn Point_translate(self: &mut Point, dx: i64, dy: i64) void {
+    self.x = self.x + dx
+    self.y = self.y + dy
+}
+
+// Form 3: Move receiver — consumes the value, returns new value
+// In velac2 this is by-value pass; the caller's copy is consumed.
+// Note: post-move use would be a compile error once checker enforces move
+// semantics; that's not runtime-testable — only verifiable at checker level.
+fn Point_into_sum(self: Point) i64 {
+    return self.x + self.y
+}
+
+fn Point_into_distance_sq(self: Point) i64 {
+    return (self.x * self.x) + (self.y * self.y)
+}
+
+// --- Counter struct: mutable method chaining ---
+struct Counter {
+    value: i64
+    increments: i64
+}
+
+fn Counter_new() Counter {
+    return Counter { value: 0, increments: 0 }
+}
+
+fn Counter_get(self: &Counter) i64 {
+    return self.value
+}
+
+fn Counter_inc(self: &mut Counter) void {
+    self.value = self.value + 1
+    self.increments = self.increments + 1
+}
+
+fn Counter_add(self: &mut Counter, n: i64) void {
+    self.value = self.value + n
+    self.increments = self.increments + 1
+}
+
+fn Counter_reset(self: &mut Counter) void {
+    self.value = 0
+}
+
+fn Counter_total_ops(self: &Counter) i64 {
+    return self.increments
+}
+
+// --- Builder pattern: mutable methods ---
+struct StringBuilder {
+    buffer: string
+    count: i64
+}
+
+fn SB_new() StringBuilder {
+    return StringBuilder { buffer: "", count: 0 }
+}
+
+fn __vela_string_concat(a: string, b: string) string
+
+fn SB_write(self: &mut StringBuilder, s: string) void {
+    self.buffer = __vela_string_concat(self.buffer, s)
+    self.count = self.count + 1
+}
+
+fn SB_to_string(self: &StringBuilder) string {
+    return self.buffer
+}
+
+fn SB_write_count(self: &StringBuilder) i64 {
+    return self.count
+}
+
+fn main() i64 {
+    // Test 1: Immutable borrow (&T) — read without mutation
+    const p1 = Point_new(3, 4)
+    if Point_sum(&p1) != 7 { return 1 }
+    if Point_is_origin(&p1) == true { return 2 }
+    const origin = Point_new(0, 0)
+    if Point_is_origin(&origin) == false { return 3 }
+    println("immutable_borrow: pass")
+
+    // Test 2: Mutable borrow (&mut T) — exclusive mutation
+    var p2 = Point_new(1, 2)
+    Point_move_to(&mut p2, 10, 20)
+    if Point_sum(&p2) != 30 { return 4 }
+    Point_scale(&mut p2, 3)
+    if p2.x != 30 { return 5 }
+    if p2.y != 60 { return 6 }
+    Point_translate(&mut p2, 5, 5)
+    if p2.x != 35 { return 7 }
+    if p2.y != 65 { return 8 }
+    println("mutable_borrow: pass")
+
+    // Test 3: Move receiver (T) — consumes value
+    const p3 = Point_new(5, 12)
+    const sum3 = Point_into_sum(p3)
+    if sum3 != 17 { return 9 }
+    const p4 = Point_new(3, 4)
+    const dist_sq = Point_into_distance_sq(p4)
+    if dist_sq != 25 { return 10 }
+    println("move_receiver: pass")
+
+    // Test 4: Counter — sequential mutable operations
+    var c = Counter_new()
+    if Counter_get(&c) != 0 { return 11 }
+    Counter_inc(&mut c)
+    Counter_inc(&mut c)
+    Counter_inc(&mut c)
+    if Counter_get(&c) != 3 { return 12 }
+    Counter_add(&mut c, 10)
+    if Counter_get(&c) != 13 { return 13 }
+    if Counter_total_ops(&c) != 4 { return 14 }
+    Counter_reset(&mut c)
+    if Counter_get(&c) != 0 { return 15 }
+    println("counter_methods: pass")
+
+    // Test 5: StringBuilder — builder pattern with &mut self
+    var sb = SB_new()
+    SB_write(&mut sb, "hello")
+    SB_write(&mut sb, " ")
+    SB_write(&mut sb, "world")
+    if SB_to_string(&sb) != "hello world" { return 16 }
+    if SB_write_count(&sb) != 3 { return 17 }
+    println("builder_pattern: pass")
+
+    // Test 6: Multiple immutable borrows can coexist
+    const p5 = Point_new(7, 8)
+    const s1 = Point_sum(&p5)
+    const s2 = Point_sum(&p5)
+    if s1 != s2 { return 18 }
+    if Point_is_origin(&p5) == true { return 19 }
+    println("multiple_borrows: pass")
+
+    println("all_passed")
+    return 0
+}
+
+// EXPECT: immutable_borrow: pass
+// EXPECT: mutable_borrow: pass
+// EXPECT: move_receiver: pass
+// EXPECT: counter_methods: pass
+// EXPECT: builder_pattern: pass
+// EXPECT: multiple_borrows: pass
+// EXPECT: all_passed
