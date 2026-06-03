@@ -9,9 +9,11 @@
 //   utf8_codepoint_at(s, offset) → codepoint value at byte offset
 //   utf8_sequence_len(s, offset) → byte length of UTF-8 sequence
 //
-// Note: from_utf8(&[u8]) and from_ascii(&[u8]) require slice type support
-// and are deferred until velac2 gains &[u8] type codegen. The validators
-// above operate on existing strings to verify their encoding.
+// Phase 2 (Bytes↔String conversion):
+//   string_from_raw(ptr, len) → string from raw memory bytes
+//   string_from_cstr(ptr) → string from null-terminated C string
+//   string_data_ptr(s) → raw pointer to string byte data
+//   string_byte_at(s, idx) → byte value at index (bounds-checked)
 //
 // DEC-127 encoding profiles control what's available at compile time.
 // This module implements the runtime validators for the "unicode" and
@@ -19,6 +21,9 @@
 
 fn __vela_string_concat(a: string, b: string) string
 fn byte_at(s: string, idx: i64) i64
+fn __vela_string_from_ptr_len(ptr: i64, len: i64) string
+fn __vela_raw_cstr(ptr: i64) string
+fn __vela_string_data_ptr(s: string) i64
 
 // ============================================================
 // UTF-8 validation
@@ -244,6 +249,63 @@ pub fn utf8_sequence_len(s: string, offset: i64) i64 {
     if (b & 0xf0) == 0xe0 { return 3 }
     if (b & 0xf8) == 0xf0 { return 4 }
     return 0
+}
+
+// ============================================================
+// Bytes ↔ String conversion (DEC-127 Phase 2)
+// ============================================================
+
+/// Creates a string from raw memory bytes at the given pointer and length.
+/// The bytes are copied into a new length-prefixed string allocation.
+/// Returns empty string if ptr is 0 (null).
+pub fn string_from_raw(ptr: i64, len: i64) string {
+    if ptr == 0 { return "" }
+    if len <= 0 { return "" }
+    return __vela_string_from_ptr_len(ptr, len)
+}
+
+/// Creates a string from a null-terminated C string pointer.
+/// The bytes are copied into a new length-prefixed string allocation.
+/// Returns empty string if ptr is 0 (null).
+pub fn string_from_cstr(ptr: i64) string {
+    if ptr == 0 { return "" }
+    return __vela_raw_cstr(ptr)
+}
+
+/// Returns a raw pointer to the byte data of a string.
+/// The pointer is valid as long as the string is alive.
+/// Returns 0 for empty strings.
+pub fn string_data_ptr(s: string) i64 {
+    if s.len() == 0 { return 0 }
+    return __vela_string_data_ptr(s)
+}
+
+/// Returns the byte value at index idx (0-based).
+/// Returns -1 if idx is out of bounds.
+pub fn string_byte_at(s: string, idx: i64) i64 {
+    if idx < 0 { return 0 - 1 }
+    if idx >= s.len() { return 0 - 1 }
+    return byte_at(s, idx)
+}
+
+/// Validates that raw bytes at ptr/len form valid UTF-8,
+/// then creates a string. Returns empty string if invalid.
+pub fn string_from_utf8(ptr: i64, len: i64) string {
+    if ptr == 0 { return "" }
+    if len <= 0 { return "" }
+    const s = __vela_string_from_ptr_len(ptr, len)
+    if utf8_validate(s) { return s }
+    return ""
+}
+
+/// Validates that raw bytes at ptr/len are all ASCII (< 128),
+/// then creates a string. Returns empty string if invalid.
+pub fn string_from_ascii(ptr: i64, len: i64) string {
+    if ptr == 0 { return "" }
+    if len <= 0 { return "" }
+    const s = __vela_string_from_ptr_len(ptr, len)
+    if ascii_validate(s) { return s }
+    return ""
 }
 
 // ============================================================
