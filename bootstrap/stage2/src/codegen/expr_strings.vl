@@ -388,6 +388,23 @@ fn make_closure_name(n: u64) string {
     return vela_str_concat3(prefix, closure_digit(ones), "")
 }
 
+fn make_thunk_name(n: u64) string {
+    if n < 10 {
+        return vela_str_concat3("__thunk_", closure_digit(n), "")
+    }
+    if n < 100 {
+        const tens = n / 10
+        const ones = n - tens * 10
+        return vela_str_concat3("__thunk_", closure_digit(tens), closure_digit(ones))
+    }
+    const hundreds = n / 100
+    const rem = n - hundreds * 100
+    const tens = rem / 10
+    const ones = rem - tens * 10
+    const prefix = vela_str_concat3("__thunk_", closure_digit(hundreds), closure_digit(tens))
+    return vela_str_concat3(prefix, closure_digit(ones), "")
+}
+
 // Line number to string for source location display (up to 9999)
 
 // p3-codegen-ctx-decomp wave 3: free fns extracted from CodegenCtx.
@@ -521,11 +538,93 @@ pub fn codegen_closure(ctx: &mut CodegenCtx, e: &ClosureExpr) u64 {
             closure_cap_vars.push(captures[cj])
             cj = cj + 1
         }
+
+        // DEC-018 Phase 2: Generate thunk for indirect passing of capturing closures.
+        // The thunk is a function with user-param-only signature that reads captures
+        // from module-level globals and calls the real closure with caps prepended.
+        // This enables capturing closures to be passed as function parameters.
+        //
+        // LIMITATION (Phase 2): Global env slots are NOT reentrant. Each closure
+        // creation site overwrites the globals for its thunk index. This means:
+        //   - Factory patterns (fn returning closure, called twice) will give BOTH
+        //     returned closures the SECOND set of captures — the first is lost.
+        //   - Closures must be used before the same closure site is re-evaluated.
+        // Phase 3 will fix this with heap-allocated env structs (fat closure pointers).
+        // For velac2's compiler use (non-factory, non-recursive closures) this is safe.
+        const thunk_idx = closure_counter - 1
+        const thunk_name = make_thunk_name(thunk_idx)
+        const user_param_count = param_count
+
+        // Create global env slots for captures
+        var env_globals = List<u64>.new()
+        var ek: u64 = 0
+        for ek < cap_count {
+            const env_name = vela_str_concat3(thunk_name, "_env_", closure_digit(ek))
+            const gv = LLVMAddGlobal(ctx.module, codegen_target_ty_size(ctx), env_name)
+            LLVMSetInitializer(gv, LLVMConstInt(codegen_target_ty_size(ctx), 0, 0))
+            env_globals.push(gv)
+            ek = ek + 1
+        }
+
+        // Generate thunk function: fn(user_params...) -> i64
+        var thunk_fn_ty = LLVMFunctionType(codegen_target_ty_size(ctx), 0, 0, 0)
+        if user_param_count > 0 {
+            thunk_fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), user_param_count, 0)
+        }
+        const thunk_fn = LLVMAddFunction(ctx.module, thunk_name, thunk_fn_ty)
+        LLVMSetLinkage(thunk_fn, 8)
+
+        // Build thunk body: load caps from globals, call closure with caps + params
+        const thunk_entry = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, thunk_fn, "entry")
+        const save_bb2 = LLVMGetInsertBlock(ctx.builder)
+        LLVMPositionBuilderAtEnd(ctx.builder, thunk_entry)
+
+        var thunk_args = List<u64>.new()
+        // Load captures from globals
+        var el: u64 = 0
+        for el < cap_count {
+            const cap_loaded = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), env_globals[el], "cap")
+            thunk_args.push(cap_loaded)
+            el = el + 1
+        }
+        // Forward user params
+        for pi in 0..user_param_count {
+            thunk_args.push(LLVMGetParam(thunk_fn, pi))
+        }
+
+        // Call the real closure
+        const call_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), cap_count + user_param_count, 0)
+        const thunk_result = vela_build_call(ctx.builder, call_ty, fn_val, thunk_args, "call")
+        LLVMBuildRet(ctx.builder, thunk_result)
+
+        // Restore builder position
+        if save_bb2 != 0 {
+            LLVMPositionBuilderAtEnd(ctx.builder, save_bb2)
+        }
+
+        // Emit stores of current capture values to globals (at closure creation site)
+        var em: u64 = 0
+        for em < cap_count {
+            const cap_name_s = captures[em]
+            var cap_val_s = lookup_sym(ctx, cap_name_s)
+            if cap_val_s != 0 {
+                if sym_needs_load(ctx, cap_name_s) {
+                    cap_val_s = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), cap_val_s, cap_name_s)
+                }
+            } else {
+                cap_val_s = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
+            }
+            LLVMBuildStore(ctx.builder, cap_val_s, env_globals[em])
+            em = em + 1
+        }
+
+        // Return thunk as i64 (ptrtoint) so it's consistent with the all-i64 ABI
+        return LLVMBuildPtrToInt(ctx.builder, thunk_fn, codegen_target_ty_size(ctx), "thunk_ptr")
     }
 
-    // Return function value directly — for const bindings this is stored
-    // as the raw LLVMValueRef, which codegen_call passes to vela_build_call.
-    return fn_val
+    // Return function pointer as i64 (ptrtoint) for the all-i64 ABI.
+    // Non-capturing closures are just function pointers.
+    return LLVMBuildPtrToInt(ctx.builder, fn_val, codegen_target_ty_size(ctx), "fn_ptr")
 }
 
 // ============================================================

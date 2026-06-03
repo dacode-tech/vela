@@ -1,0 +1,108 @@
+// t996_closure_indirect_capture.vl — DEC-018 Phase 2: Capturing closures passed indirectly
+//
+// Tests that closures with captured variables can be passed as function
+// parameters and called correctly by the recipient.
+
+fn println(s: string) void
+fn print_i64(n: i64) void
+
+fn apply(f: i64, x: i64) i64 {
+    return f(x)
+}
+
+fn apply2(f: i64, a: i64, b: i64) i64 {
+    return f(a) + f(b)
+}
+
+fn compose(f: i64, g: i64, x: i64) i64 {
+    return f(g(x))
+}
+
+fn main() i64 {
+    // Test 1: Single-capture closure passed to higher-order function
+    const factor = 10
+    const mul = |x: i64| x * factor
+    const r1 = apply(mul, 5)
+    if r1 != 50 { return 1 }
+    println("single_capture: pass")
+
+    // Test 2: Multi-capture closure passed indirectly
+    const base = 100
+    const offset = 7
+    const compute = |x: i64| base + x * offset
+    const r2 = apply(compute, 3)
+    if r2 != 121 { return 2 }
+    println("multi_capture: pass")
+
+    // Test 3: Capturing closure used with apply2 (called multiple times)
+    // apply2(f, a, b) = f(a) + f(b) = (10+5) + (20+5) = 40
+    const shift = 5
+    const add_shift = |x: i64| x + shift
+    const r3 = apply2(add_shift, 10, 20)
+    if r3 != 40 { return 3 }
+    println("multi_call: pass")
+
+    // Test 4: Two different capturing closures in same scope
+    const a = 2
+    const b = 3
+    const mul_a = |x: i64| x * a
+    const add_b = |x: i64| x + b
+    const r4 = compose(mul_a, add_b, 4)
+    if r4 != 14 { return 4 }
+    println("two_closures: pass")
+
+    // Test 5: Non-capturing closure still works (regression check)
+    const double = |x: i64| x * 2
+    const r5 = apply(double, 21)
+    if r5 != 42 { return 5 }
+    println("non_capturing: pass")
+
+    // Test 6: Direct call to capturing closure still works
+    const scale = 7
+    const scaled = |x: i64| x * scale
+    const r6 = scaled(6)
+    if r6 != 42 { return 6 }
+    println("direct_call: pass")
+
+    // Test 7: Sequential use before overwrite — demonstrates that closures
+    // work correctly when used before the same closure template is re-evaluated.
+    // NOTE: Phase 2 uses global env slots. If a closure escapes and a new instance
+    // of the same closure site is created, the globals are overwritten. This test
+    // verifies the safe usage pattern (use immediately, don't escape).
+    const v1 = 10
+    const c1 = |x: i64| x + v1
+    const r7a = apply(c1, 3)
+    if r7a != 13 { return 7 }
+    const v2 = 20
+    const c2 = |x: i64| x + v2
+    const r7b = apply(c2, 3)
+    if r7b != 23 { return 7 }
+    println("sequential_use: pass")
+
+    // Test 8: SAME closure site re-evaluated in a loop (Phase 2 safe pattern).
+    // Each iteration creates and uses the closure immediately before the next
+    // iteration overwrites the global env slot. This is the documented correct
+    // usage for Phase 2's non-reentrant globals. A factory pattern that returns
+    // closures for later use would fail (Phase 3 will fix with heap env structs).
+    var sum: i64 = 0
+    for i in 0..3 {
+        const adder = |x: i64| x + i
+        sum = sum + apply(adder, 10)
+    }
+    // sum = (10+0) + (10+1) + (10+2) = 33
+    if sum != 33 { return 8 }
+    println("loop_same_site: pass")
+
+    println("all_passed")
+    return 0
+}
+
+// EXPECT: single_capture: pass
+// EXPECT: multi_capture: pass
+// EXPECT: multi_call: pass
+// EXPECT: two_closures: pass
+// EXPECT: non_capturing: pass
+// EXPECT: direct_call: pass
+// EXPECT: sequential_use: pass
+// EXPECT: loop_same_site: pass
+// EXPECT: all_passed
