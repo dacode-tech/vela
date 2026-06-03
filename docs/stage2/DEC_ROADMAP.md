@@ -342,14 +342,14 @@ DEC-029 (Arithmetic) ✅
 | ~~6~~ | ~~DEC-127~~ | ✅ Done (f92f445) | String encoding validation |
 | ~~7~~ | ~~DEC-097~~ | ✅ Done (7f7485e) | Method receivers ABI |
 | ~~8~~ | ~~DEC-019~~ | ✅ Done (7f7485e) | Defer/errdefer LIFO + errdefer |
-| 9 | DEC-018 P2 | **Next** | Closure struct (fat closures); depends on DEC-017 ✅ |
+| 9 | DEC-018 P2 | ✅ Done (ce285d2) | Thunk-based indirect closure passing |
 
 ### Partially Implemented (need more work)
 
 | DEC | What's Done | What Remains |
 |-----|-------------|--------------|
 | DEC-018 | Phase 1: indirect calls work | Phase 2: closure struct for capturing closures passed indirectly |
-| DEC-127 | Validation API (utf8_validate, etc.) | `from_utf8(&[u8])` / `from_ascii(&[u8])` require slice type codegen |
+| DEC-127 | Validation API + bytes↔string (Phase 2) | Phase 3: `&[u8]` slice type for zero-copy access |
 | DEC-113 | StringBuilder, FormatMode, hex | sprintf/fprintf, Format trait dispatch for structs |
 | DEC-030 | Checker enforcement + runtime API | Volatile zeroize runtime, mlock integration |
 | DEC-019 | LIFO + errdefer conditional | Reference capture (currently eager/DEC-004 semantics) |
