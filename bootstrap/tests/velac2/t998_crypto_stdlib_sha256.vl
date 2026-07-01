@@ -1,0 +1,70 @@
+// t998_crypto_stdlib_sha256.vl — verifies std.crypto SHA-256 (importable module).
+//
+// Unlike t934 (which re-implements SHA-256 inline), this test calls the
+// PROMOTED stdlib implementation crypto_sha256() from src/stdlib/crypto.vl.
+// All test vectors are NIST/FIPS 180-4 golden values.
+//
+// EXPECT: === stdlib sha256 ===
+// EXPECT: empty=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+// EXPECT: abc=ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+// EXPECT: long=248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1
+// EXPECT: a=ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb
+// EXPECT: ab=fb8e20fc2e4c3f248c60c39bd652f3c1347298bb977b8b4d5903b85055620603
+// EXPECT: alpha=71c480df93d6ae2f1efad1447c66c9525e316218cf51fc8d9ed832f2daf18b73
+// EXPECT: 55b=f34d5a0f80c0cbf84c8c0b90218c22637abd199965249da736a20143c8c9c9d9
+// EXPECT: 56b=83aa034bda83e458a0dc9cbce0d4e354716aa0ff770ed37ac0ed2b292052e4af
+// EXPECT: 64b=9674d9e078535b7cec43284387a6ee39956188e735a85452b0050b55341cda56
+// EXPECT: fox=d7a8fbb307d7809469ca9abcb0082e4f8d5651e46d3cdb762d02d0bf37c9e592
+// EXPECT: PASS
+
+fn println(s: string) void
+
+// Promoted stdlib crypto function under test.
+fn crypto_sha256(data: string) string
+
+fn main() i64 {
+    println("=== stdlib sha256 ===")
+
+    // Test vector 1: empty string (NIST)
+    const h1 = crypto_sha256("")
+    println("empty={h1}")
+
+    // Test vector 2: "abc" (NIST)
+    const h2 = crypto_sha256("abc")
+    println("abc={h2}")
+
+    // Test vector 3: 448-bit (56-byte) message — two-block padding edge
+    const h3 = crypto_sha256("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")
+    println("long={h3}")
+
+    // Test vector 4: single char "a" (Go crypto/sha256 golden)
+    const h4 = crypto_sha256("a")
+    println("a={h4}")
+
+    // Test vector 5: "ab"
+    const h5 = crypto_sha256("ab")
+    println("ab={h5}")
+
+    // Test vector 6: full lowercase alphabet
+    const h6 = crypto_sha256("abcdefghijklmnopqrstuvwxyz")
+    println("alpha={h6}")
+
+    // Padding edge: 55 bytes — fits one block (55+1+8=64)
+    const h7 = crypto_sha256("0123456789012345678901234567890123456789012345678901234")
+    println("55b={h7}")
+
+    // Padding edge: 56 bytes — forces second block (56+1+8=65 > 64)
+    const h8 = crypto_sha256("01234567890123456789012345678901234567890123456789012345")
+    println("56b={h8}")
+
+    // Padding edge: 64 bytes — padding is entire new block
+    const h9 = crypto_sha256("0123456789012345678901234567890123456789012345678901234567890123")
+    println("64b={h9}")
+
+    // Classic pangram
+    const h10 = crypto_sha256("The quick brown fox jumps over the lazy dog")
+    println("fox={h10}")
+
+    println("PASS")
+    return 0
+}

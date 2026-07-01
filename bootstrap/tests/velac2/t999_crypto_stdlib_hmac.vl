@@ -1,0 +1,94 @@
+// t999_crypto_stdlib_hmac.vl — verifies std.crypto HMAC-SHA-256 (importable module).
+//
+// Calls crypto_hmac_sha256() / crypto_hmac_sha256_buf() from
+// src/stdlib/crypto/sha256.vl. RFC 4231 test vectors.
+//
+// EXPECT: === stdlib hmac-sha256 ===
+// EXPECT: tc1=b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7
+// EXPECT: tc2=5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843
+// EXPECT: tc3=773ea91e36800e46854db8ebd09181a72959098b3ef8c122d9635514ced565fe
+// EXPECT: tc4=82558a389a443c0ea4cc819899f2083a85f0faa3e578f8077a2e3ff46729665b
+// EXPECT: PASS
+
+fn println(s: string) void
+fn calloc(n: i64, size: i64) i64
+fn free(p: i64) void
+fn __vela_atomic_load_u64(ptr: i64, ord: i64) i64
+fn __vela_atomic_store_u64(ptr: i64, val: i64, ord: i64) void
+
+// Promoted stdlib HMAC functions under test.
+fn crypto_hmac_sha256(key: string, message: string) string
+fn crypto_hmac_sha256_buf(key_buf: i64, key_len: i64, msg_buf: i64, msg_len: i64) string
+
+fn w_set(buf: i64, idx: i64, val: i64) void {
+    __vela_atomic_store_u64(buf + idx * 8, val, 0)
+}
+
+// Build a byte buffer from a repeated byte value.
+fn rep_buf(byte_val: i64, count: i64) i64 {
+    const buf = calloc(count, 8)
+    var i: i64 = 0
+    for i < count {
+        w_set(buf, i, byte_val & 255)
+        i = i + 1
+    }
+    return buf
+}
+
+// Build a byte buffer with byte values i+start for i in 0..count (sequential).
+fn seq_buf(start: i64, count: i64) i64 {
+    const buf = calloc(count, 8)
+    var i: i64 = 0
+    for i < count {
+        w_set(buf, i, (start + i) & 255)
+        i = i + 1
+    }
+    return buf
+}
+
+// Copy a string's bytes into a freshly-allocated byte buffer.
+fn str_buf(s: string) i64 {
+    const n = s.len()
+    const buf = calloc(n, 8)
+    var i: i64 = 0
+    for i < n {
+        w_set(buf, i, s[i])
+        i = i + 1
+    }
+    return buf
+}
+
+fn main() i64 {
+    println("=== stdlib hmac-sha256 ===")
+
+    // TC1: key = 0x0b*20, data = "Hi There"
+    const k1 = rep_buf(11, 20)
+    const m1 = str_buf("Hi There")
+    const h1 = crypto_hmac_sha256_buf(k1, 20, m1, 8)
+    println("tc1={h1}")
+    free(k1)
+    free(m1)
+
+    // TC2: key = "Jefe", data = "what do ya want for nothing?"  (string API)
+    const h2 = crypto_hmac_sha256("Jefe", "what do ya want for nothing?")
+    println("tc2={h2}")
+
+    // TC3: key = 0xaa*20, data = 0xdd*50
+    const k3 = rep_buf(170, 20)
+    const m3 = rep_buf(221, 50)
+    const h3 = crypto_hmac_sha256_buf(k3, 20, m3, 50)
+    println("tc3={h3}")
+    free(k3)
+    free(m3)
+
+    // TC4: key = 0x01..0x19 (25 bytes), data = 0xcd*50
+    const k4 = seq_buf(1, 25)
+    const m4 = rep_buf(205, 50)
+    const h4 = crypto_hmac_sha256_buf(k4, 25, m4, 50)
+    println("tc4={h4}")
+    free(k4)
+    free(m4)
+
+    println("PASS")
+    return 0
+}
