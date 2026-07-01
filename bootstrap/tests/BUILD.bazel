@@ -2022,6 +2022,19 @@ vela_test(
     ],
 )
 
+# Promoted stdlib SHA-512: calls crypto_sha512() from src/stdlib/crypto/sha512.vl.
+# FIPS 180-4 vectors (verified vs `shasum -a 512`).
+vela_test(
+    name = "t960_crypto_stdlib_sha512",
+    size = "medium",
+    src = "velac2/t960_crypto_stdlib_sha512.vl",
+    compiler = "//bootstrap/stage2:velac2_frozen",
+    runtime = [
+        "//bootstrap/stage2:stdlib_lib",
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+)
+
 vela_test(
     name = "t935_crypto_bigint",
     size = "medium",

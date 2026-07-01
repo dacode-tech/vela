@@ -1,25 +1,25 @@
-// Test: Crypto primitives (stdlib/crypto.vl)
+// Test: Crypto utilities (stdlib/crypto.vl)
+//
+// Tests the constant-time operations and hex encoding/decoding helpers.
+// Real cryptographic algorithms (SHA-256, HMAC, etc.) live in crypto/
+// and are tested by t998/t999/t960 etc.
 //
 // EXPECT: === t219_crypto ===
-// EXPECT: checksum nonzero: yes
-// EXPECT: verify roundtrip: yes
 // EXPECT: ct eq same: yes
 // EXPECT: ct eq diff: no
 // EXPECT: ct select 1: yes
 // EXPECT: ct select 0: yes
-// EXPECT: seed nonzero: yes
-// EXPECT: next differs: yes
-// EXPECT: combine nonzero: yes
+// EXPECT: hex roundtrip: yes
+// EXPECT: hex decode: yes
+// EXPECT: xor zeros: yes
 // EXPECT: PASS
 
 fn println(s: string) void
-fn crypto_checksum(data: string) i64
-fn crypto_verify_checksum(data: string, expected: i64) i64
 fn crypto_constant_time_eq(a: string, b: string) i64
 fn crypto_constant_time_select(cond: i64, a: i64, b: i64) i64
-fn crypto_random_seed(input: i64) i64
-fn crypto_random_next(state: i64) i64
-fn crypto_hash_combine(h1: i64, h2: i64) i64
+fn crypto_hex_encode(value: i64) string
+fn crypto_hex_decode(hex: string) i64
+fn crypto_xor_bytes(a: string, b: string) string
 
 fn yn(val: i64) string {
     if val == 0 {
@@ -30,18 +30,6 @@ fn yn(val: i64) string {
 
 fn main() void {
     println("=== t219_crypto ===")
-
-    // checksum of "abc" = 97+98+99 = 294, must be nonzero
-    const cs = crypto_checksum("abc")
-    if cs == 0 {
-        println("checksum nonzero: no")
-    } else {
-        println("checksum nonzero: yes")
-    }
-
-    // verify_checksum round-trip with known value
-    const vr = crypto_verify_checksum("abc", 294)
-    println("verify roundtrip: {yn(vr)}")
 
     // constant_time_eq on identical strings
     const eq1 = crypto_constant_time_eq("hello", "hello")
@@ -67,28 +55,28 @@ fn main() void {
         println("ct select 0: no")
     }
 
-    // random_seed returns positive nonzero
-    const seed = crypto_random_seed(42)
-    if seed == 0 {
-        println("seed nonzero: no")
+    // hex encode/decode round-trip
+    const enc = crypto_hex_encode(255)
+    const dec = crypto_hex_decode(enc)
+    if dec == 255 {
+        println("hex roundtrip: yes")
     } else {
-        println("seed nonzero: yes")
+        println("hex roundtrip: no")
     }
 
-    // random_next produces a value different from seed
-    const next = crypto_random_next(seed)
-    if next == seed {
-        println("next differs: no")
+    // hex decode known value
+    if crypto_hex_decode("ff") == 255 {
+        println("hex decode: yes")
     } else {
-        println("next differs: yes")
+        println("hex decode: no")
     }
 
-    // hash_combine produces nonzero
-    const hc = crypto_hash_combine(100, 200)
-    if hc == 0 {
-        println("combine nonzero: no")
+    // xor_bytes identical inputs yield zeros
+    const x = crypto_xor_bytes("ff", "ff")
+    if x == "00" {
+        println("xor zeros: yes")
     } else {
-        println("combine nonzero: yes")
+        println("xor zeros: no")
     }
 
     println("PASS")

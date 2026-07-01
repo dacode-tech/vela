@@ -1220,6 +1220,7 @@ _STDLIB_MODULES = [
     "src/stdlib/fs_io.vl",
     "src/stdlib/hash.vl",
     "src/stdlib/crypto/sha256.vl",
+    "src/stdlib/crypto/sha512.vl",
     "src/stdlib/unicode.vl",
     "src/stdlib/time.vl",
     "src/stdlib/json/json.vl",
