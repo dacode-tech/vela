@@ -18,7 +18,7 @@ Legend: ⬜ not started · 🟡 in progress · ✅ done · ⛔ blocked
 
 | # | Task | Category | Effort | Notes |
 |---|------|----------|--------|-------|
-| 1 | **Promote crypto algorithms into `src/stdlib/crypto/`** | stdlib | M | ✅ SHA-256 + HMAC-SHA-256 DONE (`crypto/sha256.vl`, verified t998/t999). Remaining: SHA-512, RSA, Ed25519, X25519, ECDSA, AEAD (code exists in `tests/velac2/`, needs refactor into module). |
+| 1 | **Promote crypto algorithms into `src/stdlib/crypto/`** | stdlib | ✅ DONE | All 14 algorithms promoted (SHA-256/512, HMAC, HKDF, BigInt, AES, ChaCha20, Poly1305, AEAD, fe25519, X25519, Ed25519, P-256, ECDSA verify, RSA). CSPRNG + ECDSA sign remain. |
 | 2 | **Implement CSPRNG** (`getrandom`/`arc4random` or CTR-DRBG/HMAC-DRBG) | stdlib/crypto | M | The only genuinely-not-implemented crypto piece. t938 has only xoshiro256** (non-crypto). Add syscall shim + DRBG. |
 | 3 | **Fix TD-INLINE-01 latent segfaults** (4 files) | tech debt | M | `runtime/security/bpf_filter.vl` (segfault test 1), `runtime/security/process_ffi.vl` (segfault test 2), `tools/build/kconfig.vl` (segfault test 3), `tools/build/rbe.vl` (assert fail line 477). Blocks security wiring for 2 files. Fix-then-wire each. |
 | 4 | **Wire FFI user syntax** (`foreign` blocks) | features | L | Infrastructure 100% ready (trust tiers, safety, capability, C binding gen). Parser + codegen for user-level FFI calls. Prereq (Stage 2.1) DONE. |
@@ -89,7 +89,7 @@ Not actionable now. See `copilot-todo-stage3.md` for Groups A–G:
 These were marked "not done" in the 2026-06-28 todo files but are actually
 **complete in the codebase** — listed here for the record:
 
-- ✅ std.crypto SHA-256 + HMAC-SHA-256 PROMOTED (`crypto/sha256.vl`, verified t998/t999 vs `shasum`/Python `hmac`) — 2026-07-01
+- ✅ std.crypto ALL 14 algorithms PROMOTED (`crypto/*.vl`, ~5400 LOC, 15 tests t998/t999/t960/t1000-t1011 verified vs shasum/openssl/Python) — 2026-07-01. CSPRNG + ECDSA sign remain.
 - ✅ JSON emit (`emit.vl`, `emit_v2.vl`) + tests t817/t818/t872
 - ✅ JSON serde (`serde.vl` + `codegen/json_serialize.vl` `@json` codegen) + tests t825/t830/t873/t978
 - ✅ JSON SIMD backend (`tier2/structural_simd.vl`, branchless + 2x-unrolled) + tests t859/t811/t813/t816

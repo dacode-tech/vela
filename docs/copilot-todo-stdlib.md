@@ -38,38 +38,43 @@ These items have **no blockers** — they can be picked up at any time.
 
 ---
 
-## Crypto (s222) — algorithms DONE in tests, promotion IN PROGRESS
+## Crypto (s222) — ✅ ALL ALGORITHMS PROMOTED into std.crypto
 
-**Critical distinction:** All requested algorithms are **fully implemented
-and NIST/RFC-test-vector verified** in `bootstrap/tests/velac2/t9XX_crypto_*.vl`
-(27 files, ~14k lines). Promotion into the importable `std.crypto` module is
-underway — SHA-256 + HMAC-SHA-256 are now in `src/stdlib/crypto/sha256.vl`.
+All requested algorithms are **fully implemented, NIST/RFC-test-vector
+verified, AND promoted into the importable `std.crypto` module**
+(`src/stdlib/crypto/*.vl`, ~5400 LOC). The non-cryptographic FNV/LCG
+stubs were removed from `crypto.vl` (heavy development, no callers).
 
-| Task ID | Algorithm | Impl status (tests) | `std.crypto` module | Model |
-|---------|-----------|---------------------|---------------------|-------|
-| `s222-sha256` | SHA-256 (FIPS 180-4) | ✅ FULL — t934 | ✅ **PROMOTED** — `crypto/sha256.vl` `crypto_sha256` (verified t998, NIST vectors) | opus |
-| `s222-hmac` | HMAC-SHA-256 (RFC 2104/4231) | ✅ FULL — t936 | ✅ **PROMOTED** — `crypto/sha256.vl` `crypto_hmac_sha256` + `crypto_hmac_sha256_buf` (verified t999, RFC 4231 TC1–TC4) | opus |
-| — (bonus) | SHA-512 | ✅ FULL — t954 | ⬜ not exposed | opus |
-| `s222-random` | CSPRNG (getrandom/arc4random) | ⚠️ t938 is xoshiro256** (non-crypto); CTR-DRBG/HMAC-DRBG deferred | ⬜ LCG stub | opus |
-| — (bonus) | RSA (PKCS#1 v1.5) | ✅ FULL — t958 | ⬜ not exposed | opus |
-| — (bonus) | Ed25519 (RFC 8032) | ✅ FULL — t955 | ⬜ not exposed | opus |
-| — (bonus) | X25519 (RFC 7748) | ✅ FULL — t953 | ⬜ not exposed | opus |
-| — (bonus) | ECDSA P-256 (sign+verify) | ✅ FULL — t950/t951 | ⬜ not exposed | opus |
-| — (bonus) | AEAD (ChaCha20-Poly1305, AES-GCM) | ✅ FULL — t957 (constant-time tag verify) | ⬜ not exposed | opus |
-| `s222-test-crypto` | Tests: NIST vectors | ✅ All wired in `tests/BUILD.bazel` | — | — |
-| `s222-verify` | Passes NIST test vectors | ✅ Verified | — | — |
-| `s222-tag` | Tagged `stage2-s222` | ⬜ Pending (partial promotion — SHA-256/HMAC done, others remain) | — | — |
+| Algorithm | File | Status |
+|-----------|------|--------|
+| SHA-256 (FIPS 180-4) | `crypto/sha256.vl` | ✅ PROMOTED (t998, vs shasum) |
+| HMAC-SHA-256 (RFC 2104/4231) | `crypto/sha256.vl` | ✅ PROMOTED (t999, vs Python hmac) |
+| SHA-512 (FIPS 180-4) | `crypto/sha512.vl` | ✅ PROMOTED (t960, vs shasum) |
+| HKDF-SHA-256 (RFC 5869) | `crypto/hkdf.vl` | ✅ PROMOTED (t1006) |
+| BigInt (32-limb) | `crypto/bigint.vl` | ✅ PROMOTED (t1000) |
+| AES-128/256 | `crypto/aes.vl` | ✅ PROMOTED (t1001) |
+| ChaCha20 (RFC 8439) | `crypto/chacha20.vl` | ✅ PROMOTED (t1002) |
+| Poly1305 (RFC 8439) | `crypto/poly1305.vl` | ✅ PROMOTED (t1003) |
+| AEAD: ChaCha20-Poly1305 + AES-GCM | `crypto/aead.vl` | ✅ PROMOTED (t1007) |
+| fe25519 (Curve25519 field) | `crypto/fe25519.vl` | ✅ PROMOTED (t1004) |
+| X25519 (RFC 7748) | `crypto/x25519.vl` | ✅ PROMOTED (t1008) |
+| Ed25519 (RFC 8032) | `crypto/ed25519.vl` + `ed25519_point.vl` | ✅ PROMOTED (t1009) |
+| P-256 field+point | `crypto/p256_field.vl` + `p256_point.vl` | ✅ PROMOTED (t1005) |
+| ECDSA P-256 verify | (uses p256 + bigint) | ✅ PROMOTED (t1010) |
+| RSA (PKCS#1 v1.5) | `crypto/rsa.vl` | ✅ PROMOTED (t1011) |
 
-**Promotion progress (2026-07-01):** SHA-256 + HMAC-SHA-256 promoted into
-`src/stdlib/crypto/sha256.vl` (added to `_STDLIB_MODULES`). New tests
-`t998_crypto_stdlib_sha256` (NIST vectors, verified vs `shasum`) and
-`t999_crypto_stdlib_hmac` (RFC 4231 TC1–TC4, verified vs Python `hmac`).
-Supporting intrinsics at `runtime/crypto_intrinsics.ll`. Remaining: promote
-SHA-512, RSA, Ed25519, X25519, ECDSA, AEAD; implement CSPRNG.
+**Cross-file pub calls** confirmed working within stdlib_lib: p256_point→
+p256_field, ed25519→ed25519_point→fe25519, aead→aes/chacha20/poly1305,
+rsa→bigint, hkdf→sha256(HMAC), x25519→fe25519, ecdsa→p256+bigint.
 
-**CSPRNG gap:** No `getrandom`/`arc4random` syscall shim exists in Vela
-sources. t938 explicitly defers CTR-DRBG/HMAC-DRBG. This is the only
-genuinely-not-implemented crypto piece.
+**Remaining gaps:**
+- ECDSA **sign** (s = k^-1(z+rd) mod n): requires a mod-n Montgomery domain
+  (separate from the mod-p point-ops domain) — deferred. Verify + Fermat
+  inverse (needed for sign) are proven.
+- **CSPRNG** (`getrandom`/`arc4random` or CTR-DRBG/HMAC-DRBG): still not
+  implemented. t938 has only xoshiro256** (non-crypto). This is the only
+  genuinely-missing crypto piece.
+- `s222-tag`: tag `stage2-s222` not yet created.
 
 ---
 
