@@ -1,0 +1,192 @@
+// t1010_crypto_stdlib_ecdsa.vl — verifies std.crypto ECDSA P-256 verify
+// using promoted primitives (crypto_p256_field_*, crypto_p256_pt_*,
+// crypto_bigint_*). Vectors from t950 (verify) + t951 (mod-n inverse).
+//
+// EXPECT: === stdlib ecdsa ===
+// EXPECT: q_oncurve=1
+// EXPECT: r1_ok=1
+// EXPECT: verify_ok=1
+// EXPECT: inv_n_ok=1
+// EXPECT: PASS
+
+fn println(s: string) void
+fn calloc(n: i64, size: i64) i64
+fn free(p: i64) void
+
+// Promoted P-256 field + point ops (p256_field.vl, p256_point.vl).
+fn crypto_p256_fe_alloc() i64
+fn crypto_p256_fe_set4(fe: i64, v0: i64, v1: i64, v2: i64, v3: i64) void
+fn crypto_p256_fe_eq(a: i64, b: i64) i64
+fn crypto_p256_fe_is_zero(a: i64) i64
+fn crypto_p256_fe_copy(dst: i64, src: i64) void
+fn crypto_p256_field_add(r: i64, a: i64, b: i64) void
+fn crypto_p256_field_sub(r: i64, a: i64, b: i64) void
+fn crypto_p256_field_mul(r: i64, a: i64, b: i64) void
+fn crypto_p256_field_sqr(r: i64, a: i64) void
+fn crypto_p256_field_from_mont(r: i64, a: i64) void
+fn crypto_p256_pt_alloc() i64
+fn crypto_p256_pt_set_affine(pt: i64, x: i64, y: i64) void
+fn crypto_p256_pt_to_affine(ax: i64, ay: i64, pt: i64) void
+fn crypto_p256_pt_scalar_mul(r: i64, k: i64, p: i64) void
+fn crypto_p256_pt_add_full(r: i64, p: i64, q: i64) void
+
+// Promoted BigInt (bigint.vl) for mod-n arithmetic.
+fn crypto_bigint_zero() i64
+fn crypto_bigint_from_i64(val: i64) i64
+fn crypto_bigint_set_limb(a: i64, idx: i64, val: i64) void
+fn crypto_bigint_set_len(a: i64, len: i64) void
+fn crypto_bigint_limb(a: i64, idx: i64) i64
+fn crypto_bigint_compare(a: i64, b: i64) i64
+fn crypto_bigint_mul(c: i64, a: i64, b: i64) void
+fn crypto_bigint_mod(r: i64, a: i64, m: i64) void
+fn crypto_bigint_modexp(result: i64, base_val: i64, exp_val: i64, m: i64) void
+
+// P-256 group order n = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
+// as 8 little-endian 32-bit limbs.
+fn load_n(out: i64) void {
+    crypto_bigint_set_limb(out, 0, 4232435505)   // 0xFC632551
+    crypto_bigint_set_limb(out, 1, 4089140674)   // 0xF3B9CAC2
+    crypto_bigint_set_limb(out, 2, 2804022156)   // 0xA7179E84
+    crypto_bigint_set_limb(out, 3, 3170214957)   // 0xBCE6FAAD
+    crypto_bigint_set_limb(out, 4, 4294967295)   // 0xFFFFFFFF
+    crypto_bigint_set_limb(out, 5, 4294967295)   // 0xFFFFFFFF
+    crypto_bigint_set_limb(out, 6, 0)            // 0x00000000
+    crypto_bigint_set_limb(out, 7, 4294967295)   // 0xFFFFFFFF
+    crypto_bigint_set_len(out, 8)
+}
+
+// n - 2 (for Fermat inverse: a^(n-2) mod n = a^-1 mod n)
+fn load_n_minus_2(out: i64) void {
+    crypto_bigint_set_limb(out, 0, 4232435503)   // 0xFC63254F
+    crypto_bigint_set_limb(out, 1, 4089140674)
+    crypto_bigint_set_limb(out, 2, 2804022156)
+    crypto_bigint_set_limb(out, 3, 3170214957)
+    crypto_bigint_set_limb(out, 4, 4294967295)
+    crypto_bigint_set_limb(out, 5, 4294967295)
+    crypto_bigint_set_limb(out, 6, 0)
+    crypto_bigint_set_limb(out, 7, 4294967295)
+    crypto_bigint_set_len(out, 8)
+}
+
+fn main() i64 {
+    println("=== stdlib ecdsa ===")
+
+    // === ECDSA verify (from t950): R = u1*G + u2*Q, check R.x ===
+
+    // P-256 generator G (Montgomery form)
+    const gx_mont = crypto_p256_fe_alloc()
+    const gy_mont = crypto_p256_fe_alloc()
+    crypto_p256_fe_set4(gx_mont, 8784043285714375740, 8483257759279461889, 8789745728267363600, 1770019616739251654)
+    crypto_p256_fe_set4(gy_mont, -2453807210370345462, -8409706061646666660, -3249199208764148955, -8830996915122840187)
+    const g_pt = crypto_p256_pt_alloc()
+    crypto_p256_pt_set_affine(g_pt, gx_mont, gy_mont)
+
+    // Public key Q = 7*G (Montgomery form)
+    const qx_mont = crypto_p256_fe_alloc()
+    const qy_mont = crypto_p256_fe_alloc()
+    crypto_p256_fe_set4(qx_mont, 524165018444839759, 3157588572894920951, -847051985329603832, 1421537803477597699)
+    crypto_p256_fe_set4(qy_mont, 2902517390503550285, 7440776657136679901, -1183536458979786347, -1518318813288593305)
+    const q_pt = crypto_p256_pt_alloc()
+    crypto_p256_pt_set_affine(q_pt, qx_mont, qy_mont)
+
+    // Test 1: Q on curve (y^2 = x^3 - 3x + b)
+    const lhs = crypto_p256_fe_alloc()
+    const rhs = crypto_p256_fe_alloc()
+    const tmp1 = crypto_p256_fe_alloc()
+    crypto_p256_field_sqr(lhs, qy_mont)
+    crypto_p256_field_sqr(tmp1, qx_mont)
+    crypto_p256_field_mul(rhs, tmp1, qx_mont)
+    crypto_p256_field_add(tmp1, qx_mont, qx_mont)
+    crypto_p256_field_add(tmp1, tmp1, qx_mont)
+    crypto_p256_field_sub(rhs, rhs, tmp1)
+    const b_mont = crypto_p256_fe_alloc()
+    crypto_p256_fe_set4(b_mont, -2838148052449706529, -5985277524727025520, -1899920169839284522, -2580555864783501260)
+    crypto_p256_field_add(rhs, rhs, b_mont)
+    const q_oncurve = crypto_p256_fe_eq(lhs, rhs)
+    println("q_oncurve={q_oncurve}")
+
+    // Test 2: 7*G == Q
+    const k7 = crypto_p256_fe_alloc()
+    crypto_p256_fe_set4(k7, 7, 0, 0, 0)
+    const r1_pt = crypto_p256_pt_alloc()
+    crypto_p256_pt_scalar_mul(r1_pt, k7, g_pt)
+    const r1_ax = crypto_p256_fe_alloc()
+    const r1_ay = crypto_p256_fe_alloc()
+    crypto_p256_pt_to_affine(r1_ax, r1_ay, r1_pt)
+    const r1_ok = crypto_p256_fe_eq(r1_ax, qx_mont)
+    println("r1_ok={r1_ok}")
+
+    // Test 3: ECDSA verify — u1, u2 precomputed; R = u1*G + u2*Q
+    const u1 = crypto_p256_fe_alloc()
+    const u2 = crypto_p256_fe_alloc()
+    crypto_p256_fe_set4(u1, 6853340201527997090, 1646072790809019442, 4633026832268145634, 1712671547117193088)
+    crypto_p256_fe_set4(u2, 8803845516477370274, 3526392896163359704, 4608637330735851085, -2879916520942364068)
+
+    const u1g = crypto_p256_pt_alloc()
+    crypto_p256_pt_scalar_mul(u1g, u1, g_pt)
+    const u2q = crypto_p256_pt_alloc()
+    crypto_p256_pt_scalar_mul(u2q, u2, q_pt)
+    const r_pt = crypto_p256_pt_alloc()
+    crypto_p256_pt_add_full(r_pt, u1g, u2q)
+    const rx = crypto_p256_fe_alloc()
+    const ry = crypto_p256_fe_alloc()
+    crypto_p256_pt_to_affine(rx, ry, r_pt)
+    const rx_plain = crypto_p256_fe_alloc()
+    crypto_p256_field_from_mont(rx_plain, rx)
+    // Expected r = 0x6780C5FC70275E2C7061A0E7877BB174DEADEB9887027F3FA83654158BA7F50C
+    const r_exp = crypto_p256_fe_alloc()
+    crypto_p256_fe_set4(r_exp, -6325776175081196276, -2401003985985962177, 8097930521259782516, 7458178670929600044)
+    const verify_ok = crypto_p256_fe_eq(rx_plain, r_exp)
+    println("verify_ok={verify_ok}")
+
+    // === Mod-n inverse (Fermat): 42 * (42^(n-2) mod n) mod n == 1 ===
+    // Proves the mod-n arithmetic needed for ECDSA sign (s = k^-1(z+rd) mod n).
+    const n = crypto_bigint_zero()
+    const n2 = crypto_bigint_zero()
+    load_n(n)
+    load_n_minus_2(n2)
+    const base = crypto_bigint_from_i64(42)
+    const inv = crypto_bigint_zero()
+    crypto_bigint_modexp(inv, base, n2, n)        // inv = 42^(n-2) mod n
+    const product = crypto_bigint_zero()
+    crypto_bigint_mul(product, base, inv)          // 42 * inv
+    const reduced = crypto_bigint_zero()
+    crypto_bigint_mod(reduced, product, n)         // (42 * inv) mod n
+    const one = crypto_bigint_from_i64(1)
+    const inv_n_ok = crypto_bigint_compare(reduced, one)
+    println("inv_n_ok={inv_n_ok}")
+
+    free(gx_mont)
+    free(gy_mont)
+    free(g_pt)
+    free(qx_mont)
+    free(qy_mont)
+    free(q_pt)
+    free(lhs)
+    free(rhs)
+    free(tmp1)
+    free(b_mont)
+    free(k7)
+    free(r1_pt)
+    free(r1_ax)
+    free(r1_ay)
+    free(u1)
+    free(u2)
+    free(u1g)
+    free(u2q)
+    free(r_pt)
+    free(rx)
+    free(ry)
+    free(rx_plain)
+    free(r_exp)
+    free(n)
+    free(n2)
+    free(base)
+    free(inv)
+    free(product)
+    free(reduced)
+    free(one)
+
+    println("PASS")
+    return 0
+}

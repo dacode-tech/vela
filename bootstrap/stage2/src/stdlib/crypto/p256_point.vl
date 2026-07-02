@@ -335,7 +335,86 @@ pub fn crypto_p256_pt_on_curve(pt: i64) i64 {
     free(t1)
     free(t2)
     free(b_mont)
-    return result
+     return result
+}
+
+// Full Jacobian addition: R = P + Q (both Jacobian). Needed for ECDSA
+// verify (R = u1*G + u2*Q where both summands are Jacobian scalar-mul
+// results). Ported from t950 pt_add_full.
+pub fn crypto_p256_pt_add_full(r: i64, p_pt: i64, q_pt: i64) void {
+    if crypto_p256_pt_is_infinity(p_pt) == 1 {
+        crypto_p256_pt_copy(r, q_pt)
+        return
+    }
+    if crypto_p256_pt_is_infinity(q_pt) == 1 {
+        crypto_p256_pt_copy(r, p_pt)
+        return
+    }
+    const t0 = crypto_p256_fe_alloc()
+    const t1 = crypto_p256_fe_alloc()
+    const t2 = crypto_p256_fe_alloc()
+    const t3 = crypto_p256_fe_alloc()
+    const t4 = crypto_p256_fe_alloc()
+    const t5 = crypto_p256_fe_alloc()
+    const t6 = crypto_p256_fe_alloc()
+    const t7 = crypto_p256_fe_alloc()
+    // U1 = X1*Z2^2, U2 = X2*Z1^2
+    crypto_p256_field_sqr(t0, _p256_pt_z(q_pt))
+    crypto_p256_field_mul(t1, _p256_pt_x(p_pt), t0)
+    crypto_p256_field_sqr(t2, _p256_pt_z(p_pt))
+    crypto_p256_field_mul(t3, _p256_pt_x(q_pt), t2)
+    // S1 = Y1*Z2^3, S2 = Y2*Z1^3
+    crypto_p256_field_mul(t4, t0, _p256_pt_z(q_pt))
+    crypto_p256_field_mul(t4, _p256_pt_y(p_pt), t4)
+    crypto_p256_field_mul(t5, t2, _p256_pt_z(p_pt))
+    crypto_p256_field_mul(t5, _p256_pt_y(q_pt), t5)
+    // H = U2 - U1
+    crypto_p256_field_sub(t6, t3, t1)
+    if crypto_p256_fe_is_zero(t6) == 1 {
+        crypto_p256_field_sub(t7, t5, t4)
+        if crypto_p256_fe_is_zero(t7) == 1 { crypto_p256_pt_double(r, p_pt) }
+        if crypto_p256_fe_is_zero(t7) == 0 { crypto_p256_pt_set_infinity(r) }
+        free(t0)
+        free(t1)
+        free(t2)
+        free(t3)
+        free(t4)
+        free(t5)
+        free(t6)
+        free(t7)
+        return
+    }
+    // R_val = S2 - S1
+    crypto_p256_field_sub(t7, t5, t4)
+    // H^2, H^3
+    crypto_p256_field_sqr(t0, t6)
+    crypto_p256_field_mul(t2, t0, t6)
+    // U1*H^2
+    crypto_p256_field_mul(t3, t1, t0)
+    // X3 = R^2 - H^3 - 2*U1*H^2
+    crypto_p256_field_sqr(t5, t7)
+    crypto_p256_field_sub(t5, t5, t2)
+    crypto_p256_field_sub(t5, t5, t3)
+    crypto_p256_field_sub(t5, t5, t3)
+    crypto_p256_fe_copy(_p256_pt_x(r), t5)
+    // Y3 = R*(U1*H^2 - X3) - S1*H^3
+    crypto_p256_field_sub(t0, t3, t5)
+    crypto_p256_field_mul(t0, t7, t0)
+    crypto_p256_field_mul(t1, t4, t2)
+    crypto_p256_field_sub(t0, t0, t1)
+    crypto_p256_fe_copy(_p256_pt_y(r), t0)
+    // Z3 = H*Z1*Z2
+    crypto_p256_field_mul(t0, t6, _p256_pt_z(p_pt))
+    crypto_p256_field_mul(t0, t0, _p256_pt_z(q_pt))
+    crypto_p256_fe_copy(_p256_pt_z(r), t0)
+    free(t0)
+    free(t1)
+    free(t2)
+    free(t3)
+    free(t4)
+    free(t5)
+    free(t6)
+    free(t7)
 }
 
 // ===========================================================================
