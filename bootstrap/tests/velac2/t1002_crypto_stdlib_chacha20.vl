@@ -1,0 +1,64 @@
+// t1002_crypto_stdlib_chacha20.vl — verifies std.crypto ChaCha20 (importable module).
+//
+// Unlike t941 (which re-implements ChaCha20 inline), this test calls the
+// PROMOTED stdlib implementation crypto_chacha20_block() from
+// src/stdlib/crypto/chacha20.vl. The test vector is the RFC 8439 Section 2.4.2
+// full-block keystream. (The RFC 8439 Section 2.1.1 quarter-round vector is
+// covered by an inline `test` block in the stdlib source file.)
+//
+// EXPECT: === stdlib chacha20 ===
+// EXPECT: block=10f1e7e4d13b5915500fdd1fa32071c4c7d1f4c733c068030422aa9ac3d46c4ed2826446079faa0914c2d705d98b02a2b5129cd1de164eb9cbd083e8a2503c4e
+// EXPECT: PASS
+
+fn println(s: string) void
+fn calloc(n: i64, size: i64) i64
+fn free(p: i64) void
+fn __vela_atomic_store_u64(ptr: i64, val: i64, ord: i64) void
+
+// Promoted stdlib crypto functions under test.
+fn crypto_chacha20_block(key: i64, counter: i64, nonce: i64, output: i64) void
+fn crypto_chacha20_bytes_to_hex(buf: i64, len: i64) string
+
+fn w_set(buf: i64, idx: i64, val: i64) void {
+    __vela_atomic_store_u64(buf + idx * 8, val, 0)
+}
+
+fn main() i64 {
+    println("=== stdlib chacha20 ===")
+
+    // RFC 8439 Section 2.4.2: full block.
+    // Key: 00:01:02:...1f (32 bytes, sequential)
+    // Nonce: 00:00:00:09:00:00:00:4a:00:00:00:00 (12 bytes)
+    // Counter: 1
+    const key = calloc(32, 8)
+    var i: i64 = 0
+    for i < 32 {
+        w_set(key, i, i)
+        i = i + 1
+    }
+    const nonce = calloc(12, 8)
+    w_set(nonce, 0, 0)
+    w_set(nonce, 1, 0)
+    w_set(nonce, 2, 0)
+    w_set(nonce, 3, 9)
+    w_set(nonce, 4, 0)
+    w_set(nonce, 5, 0)
+    w_set(nonce, 6, 0)
+    w_set(nonce, 7, 74)
+    w_set(nonce, 8, 0)
+    w_set(nonce, 9, 0)
+    w_set(nonce, 10, 0)
+    w_set(nonce, 11, 0)
+
+    const output = calloc(64, 8)
+    crypto_chacha20_block(key, 1, nonce, output)
+    const h = crypto_chacha20_bytes_to_hex(output, 64)
+    println("block={h}")
+
+    free(key)
+    free(nonce)
+    free(output)
+
+    println("PASS")
+    return 0
+}

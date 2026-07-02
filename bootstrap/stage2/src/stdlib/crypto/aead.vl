@@ -1,0 +1,541 @@
+// stdlib/crypto/aead.vl -- AEAD encrypt/decrypt (ChaCha20-Poly1305 + AES-GCM)
+// Authenticated encryption with associated data promoted from the t957
+// standalone test into the importable std.crypto module. Delegates the raw
+// block ciphers and MAC to the promoted crypto_chacha20_block,
+// crypto_poly1305_mac, crypto_aes128_encrypt_block, and
+// crypto_aes_key_expansion pub fns (cross-file calls) instead of
+// re-implementing them inline. AEAD-specific logic -- the Poly1305 AEAD
+// framing (AAD padding, length encoding), GHASH (GF(2^128) multiplication
+// for AES-GCM), the GCM counter/J0 construction, and constant-time tag
+// verification -- is byte-for-byte identical to the t957 source.
+
+fn calloc(n: i64, size: i64) i64
+fn free(p: i64) void
+fn __vela_atomic_load_u64(ptr: i64, ord: i64) i64
+fn __vela_atomic_store_u64(ptr: i64, val: i64, ord: i64) void
+fn __vela_crypto_lshr(x: i64, n: i64) i64
+
+// Cross-file promoted crypto primitives (declared as extern).
+fn crypto_chacha20_block(key: i64, counter: i64, nonce: i64, output: i64) void
+fn crypto_poly1305_mac(key_buf: i64, msg_buf: i64, msg_len: i64, tag: i64) void
+fn crypto_aes128_encrypt_block(exp_key: i64, input: i64, output: i64) void
+fn crypto_aes_key_expansion(key_buf: i64, key_len: i64) i64
+
+// ===========================================================================
+// Word-array access over calloc-allocated i64 buffers (relaxed atomic).
+// ===========================================================================
+
+fn _aead_w_get(buf: i64, idx: i64) i64 {
+    return __vela_atomic_load_u64(buf + idx * 8, 0)
+}
+
+fn _aead_w_set(buf: i64, idx: i64, val: i64) void {
+    __vela_atomic_store_u64(buf + idx * 8, val, 0)
+}
+
+// ===========================================================================
+// Constant-time byte buffer comparison. Returns 1 if equal, 0 otherwise.
+// Never short-circuits -- always examines all bytes.
+// ===========================================================================
+
+fn _aead_ct_bytes_eq(a: i64, b: i64, len: i64) i64 {
+    var diff: i64 = 0
+    var i: i64 = 0
+    for i < len {
+        diff = diff | (_aead_w_get(a, i) ^ _aead_w_get(b, i))
+        i = i + 1
+    }
+    const neg_diff = 0 - diff
+    const sign = __vela_crypto_lshr(diff | neg_diff, 63)
+    return 1 - sign
+}
+
+// ===========================================================================
+// ChaCha20-Poly1305 AEAD helpers (RFC 8439)
+// ===========================================================================
+
+// Apply ChaCha20 keystream (CTR mode) by calling the promoted block fn.
+// key/nonce are calloc byte buffers, counter is the starting block counter.
+fn _aead_chacha20_xor(key_buf: i64, nonce_buf: i64, counter: i64, input: i64, output: i64, len: i64) void {
+    const block = calloc(64, 8)
+    var ctr = counter
+    var offset: i64 = 0
+    for offset < len {
+        crypto_chacha20_block(key_buf, ctr, nonce_buf, block)
+        var j: i64 = 0
+        for j < 64 {
+            if (offset + j) < len {
+                _aead_w_set(output, offset + j, (_aead_w_get(input, offset + j) & 255) ^ (_aead_w_get(block, j) & 255))
+            }
+            j = j + 1
+        }
+        ctr = ctr + 1
+        offset = offset + 64
+    }
+    free(block)
+}
+
+// Build the Poly1305 MAC input: AAD || pad || CT || pad || len(AAD) || len(CT)
+fn _aead_build_mac_data(aad: i64, aad_len: i64, ct: i64, ct_len: i64) i64 {
+    var aad_padded = aad_len
+    if (aad_len - (aad_len / 16) * 16) != 0 {
+        aad_padded = ((aad_len / 16) + 1) * 16
+    }
+    var ct_padded = ct_len
+    if (ct_len - (ct_len / 16) * 16) != 0 {
+        ct_padded = ((ct_len / 16) + 1) * 16
+    }
+    const mac_len = aad_padded + ct_padded + 16
+    const mac_data = calloc(mac_len, 8)
+    var i: i64 = 0
+    for i < aad_len {
+        _aead_w_set(mac_data, i, _aead_w_get(aad, i))
+        i = i + 1
+    }
+    i = 0
+    for i < ct_len {
+        _aead_w_set(mac_data, aad_padded + i, _aead_w_get(ct, i))
+        i = i + 1
+    }
+    const lengths_off = aad_padded + ct_padded
+    i = 0
+    for i < 8 {
+        const shift_bits = i * 8
+        _aead_w_set(mac_data, lengths_off + i, (aad_len >> shift_bits) & 255)
+        _aead_w_set(mac_data, lengths_off + 8 + i, (ct_len >> shift_bits) & 255)
+        i = i + 1
+    }
+    return mac_data
+}
+
+fn _aead_compute_mac_len(aad_len: i64, ct_len: i64) i64 {
+    var aad_padded = aad_len
+    if (aad_len - (aad_len / 16) * 16) != 0 {
+        aad_padded = ((aad_len / 16) + 1) * 16
+    }
+    var ct_padded = ct_len
+    if (ct_len - (ct_len / 16) * 16) != 0 {
+        ct_padded = ((ct_len / 16) + 1) * 16
+    }
+    return aad_padded + ct_padded + 16
+}
+
+// ===========================================================================
+// GF(2^128) multiplication for GHASH (bit-by-bit)
+// ===========================================================================
+
+fn _aead_ghash_mul(x: i64, y: i64, out: i64) void {
+    const v = calloc(16, 8)
+    var i: i64 = 0
+    for i < 16 {
+        _aead_w_set(v, i, _aead_w_get(y, i) & 255)
+        _aead_w_set(out, i, 0)
+        i = i + 1
+    }
+    i = 0
+    for i < 128 {
+        const byte_idx = i / 8
+        const bit_idx = 7 - (i - (i / 8) * 8)
+        const xi = __vela_crypto_lshr(_aead_w_get(x, byte_idx), bit_idx) & 1
+        if xi == 1 {
+            var j: i64 = 0
+            for j < 16 {
+                _aead_w_set(out, j, (_aead_w_get(out, j) ^ _aead_w_get(v, j)) & 255)
+                j = j + 1
+            }
+        }
+        const lsb = _aead_w_get(v, 15) & 1
+        var k: i64 = 15
+        for k > 0 {
+            _aead_w_set(v, k, (__vela_crypto_lshr(_aead_w_get(v, k), 1) | ((_aead_w_get(v, k - 1) & 1) << 7)) & 255)
+            k = k - 1
+        }
+        _aead_w_set(v, 0, __vela_crypto_lshr(_aead_w_get(v, 0), 1) & 255)
+        if lsb == 1 {
+            _aead_w_set(v, 0, (_aead_w_get(v, 0) ^ 225) & 255)
+        }
+        i = i + 1
+    }
+    free(v)
+}
+
+fn _aead_ghash(h: i64, aad: i64, aad_len: i64, ct: i64, ct_len: i64, out: i64) void {
+    const x = calloc(16, 8)
+    const tmp = calloc(16, 8)
+    const block = calloc(16, 8)
+    var offset: i64 = 0
+    for offset < aad_len {
+        var j: i64 = 0
+        for j < 16 {
+            if (offset + j) < aad_len {
+                _aead_w_set(block, j, _aead_w_get(aad, offset + j) & 255)
+            }
+            if (offset + j) >= aad_len {
+                _aead_w_set(block, j, 0)
+            }
+            j = j + 1
+        }
+        j = 0
+        for j < 16 {
+            _aead_w_set(x, j, (_aead_w_get(x, j) ^ _aead_w_get(block, j)) & 255)
+            j = j + 1
+        }
+        _aead_ghash_mul(x, h, tmp)
+        j = 0
+        for j < 16 {
+            _aead_w_set(x, j, _aead_w_get(tmp, j))
+            j = j + 1
+        }
+        offset = offset + 16
+    }
+    offset = 0
+    for offset < ct_len {
+        var j: i64 = 0
+        for j < 16 {
+            if (offset + j) < ct_len {
+                _aead_w_set(block, j, _aead_w_get(ct, offset + j) & 255)
+            }
+            if (offset + j) >= ct_len {
+                _aead_w_set(block, j, 0)
+            }
+            j = j + 1
+        }
+        j = 0
+        for j < 16 {
+            _aead_w_set(x, j, (_aead_w_get(x, j) ^ _aead_w_get(block, j)) & 255)
+            j = j + 1
+        }
+        _aead_ghash_mul(x, h, tmp)
+        j = 0
+        for j < 16 {
+            _aead_w_set(x, j, _aead_w_get(tmp, j))
+            j = j + 1
+        }
+        offset = offset + 16
+    }
+    var j: i64 = 0
+    for j < 16 {
+        _aead_w_set(block, j, 0)
+        j = j + 1
+    }
+    const aad_bits = aad_len * 8
+    const ct_bits = ct_len * 8
+    _aead_w_set(block, 3, aad_bits & 255)
+    _aead_w_set(block, 2, __vela_crypto_lshr(aad_bits, 8) & 255)
+    _aead_w_set(block, 1, __vela_crypto_lshr(aad_bits, 16) & 255)
+    _aead_w_set(block, 0, __vela_crypto_lshr(aad_bits, 24) & 255)
+    _aead_w_set(block, 11, ct_bits & 255)
+    _aead_w_set(block, 10, __vela_crypto_lshr(ct_bits, 8) & 255)
+    _aead_w_set(block, 9, __vela_crypto_lshr(ct_bits, 16) & 255)
+    _aead_w_set(block, 8, __vela_crypto_lshr(ct_bits, 24) & 255)
+    j = 0
+    for j < 16 {
+        _aead_w_set(x, j, (_aead_w_get(x, j) ^ _aead_w_get(block, j)) & 255)
+        j = j + 1
+    }
+    _aead_ghash_mul(x, h, tmp)
+    j = 0
+    for j < 16 {
+        _aead_w_set(out, j, _aead_w_get(tmp, j))
+        j = j + 1
+    }
+    free(x)
+    free(tmp)
+    free(block)
+}
+
+// Increment 32-bit BE counter at bytes 12..15 of a 16-byte GCM counter block.
+fn _aead_aes_ctr_inc(ctr: i64) void {
+    var i: i64 = 15
+    for i >= 12 {
+        const v = (_aead_w_get(ctr, i) + 1) & 255
+        _aead_w_set(ctr, i, v)
+        if v != 0 { return }
+        i = i - 1
+    }
+}
+
+// ===========================================================================
+// Public API: ChaCha20-Poly1305 AEAD (RFC 8439)
+// ===========================================================================
+
+pub fn crypto_chacha20_poly1305_encrypt(key: i64, nonce: i64, aad: i64, aad_len: i64, pt: i64, pt_len: i64, ct: i64, tag: i64) void {
+    const poly_block_buf = calloc(64, 8)
+    crypto_chacha20_block(key, 0, nonce, poly_block_buf)
+    const poly_key = calloc(32, 8)
+    var i: i64 = 0
+    for i < 32 {
+        _aead_w_set(poly_key, i, _aead_w_get(poly_block_buf, i))
+        i = i + 1
+    }
+    free(poly_block_buf)
+    _aead_chacha20_xor(key, nonce, 1, pt, ct, pt_len)
+    const mac_data = _aead_build_mac_data(aad, aad_len, ct, pt_len)
+    const mac_len = _aead_compute_mac_len(aad_len, pt_len)
+    crypto_poly1305_mac(poly_key, mac_data, mac_len, tag)
+    free(poly_key)
+    free(mac_data)
+}
+
+// Decrypt with CONSTANT-TIME tag verification.
+// Returns 1 on success (plaintext written to pt), 0 on failure (pt zeroed).
+pub fn crypto_chacha20_poly1305_decrypt(key: i64, nonce: i64, aad: i64, aad_len: i64, ct: i64, ct_len: i64, tag: i64, pt: i64) i64 {
+    const poly_block_buf = calloc(64, 8)
+    crypto_chacha20_block(key, 0, nonce, poly_block_buf)
+    const poly_key = calloc(32, 8)
+    var i: i64 = 0
+    for i < 32 {
+        _aead_w_set(poly_key, i, _aead_w_get(poly_block_buf, i))
+        i = i + 1
+    }
+    free(poly_block_buf)
+    const mac_data = _aead_build_mac_data(aad, aad_len, ct, ct_len)
+    const mac_len = _aead_compute_mac_len(aad_len, ct_len)
+    const computed_tag = calloc(16, 8)
+    crypto_poly1305_mac(poly_key, mac_data, mac_len, computed_tag)
+    free(poly_key)
+    free(mac_data)
+    const tag_ok = _aead_ct_bytes_eq(computed_tag, tag, 16)
+    free(computed_tag)
+    if tag_ok == 0 {
+        i = 0
+        for i < ct_len {
+            _aead_w_set(pt, i, 0)
+            i = i + 1
+        }
+        return 0
+    }
+    _aead_chacha20_xor(key, nonce, 1, ct, pt, ct_len)
+    return 1
+}
+
+// ===========================================================================
+// Public API: AES-128-GCM (NIST SP 800-38D)
+// ===========================================================================
+
+pub fn crypto_aes_gcm_encrypt(exp_key: i64, iv: i64, aad: i64, aad_len: i64, pt: i64, pt_len: i64, ct: i64, tag: i64) void {
+    const zero16 = calloc(16, 8)
+    const h = calloc(16, 8)
+    crypto_aes128_encrypt_block(exp_key, zero16, h)
+    const j0 = calloc(16, 8)
+    var i: i64 = 0
+    for i < 12 {
+        _aead_w_set(j0, i, _aead_w_get(iv, i) & 255)
+        i = i + 1
+    }
+    _aead_w_set(j0, 15, 1)
+    const ctr = calloc(16, 8)
+    i = 0
+    for i < 16 {
+        _aead_w_set(ctr, i, _aead_w_get(j0, i))
+        i = i + 1
+    }
+    _aead_aes_ctr_inc(ctr)
+    const enc_block = calloc(16, 8)
+    var offset: i64 = 0
+    for offset < pt_len {
+        crypto_aes128_encrypt_block(exp_key, ctr, enc_block)
+        var j: i64 = 0
+        for j < 16 {
+            if (offset + j) < pt_len {
+                _aead_w_set(ct, offset + j, (_aead_w_get(pt, offset + j) ^ _aead_w_get(enc_block, j)) & 255)
+            }
+            j = j + 1
+        }
+        _aead_aes_ctr_inc(ctr)
+        offset = offset + 16
+    }
+    const ghash_out = calloc(16, 8)
+    _aead_ghash(h, aad, aad_len, ct, pt_len, ghash_out)
+    const ej0 = calloc(16, 8)
+    crypto_aes128_encrypt_block(exp_key, j0, ej0)
+    i = 0
+    for i < 16 {
+        _aead_w_set(tag, i, (_aead_w_get(ghash_out, i) ^ _aead_w_get(ej0, i)) & 255)
+        i = i + 1
+    }
+    free(zero16)
+    free(h)
+    free(j0)
+    free(ctr)
+    free(enc_block)
+    free(ghash_out)
+    free(ej0)
+}
+
+// Decrypt with CONSTANT-TIME tag verification.
+// Returns 1 on success, 0 on failure (pt zeroed).
+pub fn crypto_aes_gcm_decrypt(exp_key: i64, iv: i64, aad: i64, aad_len: i64, ct: i64, ct_len: i64, tag: i64, pt: i64) i64 {
+    const zero16 = calloc(16, 8)
+    const h = calloc(16, 8)
+    crypto_aes128_encrypt_block(exp_key, zero16, h)
+    const j0 = calloc(16, 8)
+    var i: i64 = 0
+    for i < 12 {
+        _aead_w_set(j0, i, _aead_w_get(iv, i) & 255)
+        i = i + 1
+    }
+    _aead_w_set(j0, 15, 1)
+    const ghash_out = calloc(16, 8)
+    _aead_ghash(h, aad, aad_len, ct, ct_len, ghash_out)
+    const ej0 = calloc(16, 8)
+    crypto_aes128_encrypt_block(exp_key, j0, ej0)
+    const computed_tag = calloc(16, 8)
+    i = 0
+    for i < 16 {
+        _aead_w_set(computed_tag, i, (_aead_w_get(ghash_out, i) ^ _aead_w_get(ej0, i)) & 255)
+        i = i + 1
+    }
+    const tag_ok = _aead_ct_bytes_eq(computed_tag, tag, 16)
+    free(zero16)
+    free(h)
+    free(j0)
+    free(ghash_out)
+    free(ej0)
+    free(computed_tag)
+    if tag_ok == 0 {
+        i = 0
+        for i < ct_len {
+            _aead_w_set(pt, i, 0)
+            i = i + 1
+        }
+        return 0
+    }
+    const ctr = calloc(16, 8)
+    const j0d = calloc(16, 8)
+    i = 0
+    for i < 12 {
+        _aead_w_set(j0d, i, _aead_w_get(iv, i) & 255)
+        i = i + 1
+    }
+    _aead_w_set(j0d, 15, 1)
+    i = 0
+    for i < 16 {
+        _aead_w_set(ctr, i, _aead_w_get(j0d, i))
+        i = i + 1
+    }
+    _aead_aes_ctr_inc(ctr)
+    const enc_block = calloc(16, 8)
+    var offset: i64 = 0
+    for offset < ct_len {
+        crypto_aes128_encrypt_block(exp_key, ctr, enc_block)
+        var j: i64 = 0
+        for j < 16 {
+            if (offset + j) < ct_len {
+                _aead_w_set(pt, offset + j, (_aead_w_get(ct, offset + j) ^ _aead_w_get(enc_block, j)) & 255)
+            }
+            j = j + 1
+        }
+        _aead_aes_ctr_inc(ctr)
+        offset = offset + 16
+    }
+    free(ctr)
+    free(j0d)
+    free(enc_block)
+    return 1
+}
+
+// ===========================================================================
+// Hex helpers (private, used by inline tests)
+// ===========================================================================
+
+fn _aead_hex_val(c: i64) i64 {
+    if c >= 48 {
+        if c <= 57 { return c - 48 }
+    }
+    if c >= 97 {
+        if c <= 102 { return c - 87 }
+    }
+    return 0
+}
+
+fn _aead_hex_to_buf(s: string, buf: i64, len: i64) void {
+    var i: i64 = 0
+    for i < len {
+        const hi = _aead_hex_val(s[i * 2])
+        const lo = _aead_hex_val(s[i * 2 + 1])
+        _aead_w_set(buf, i, (hi << 4) | lo)
+        i = i + 1
+    }
+}
+
+// ===========================================================================
+// Inline tests (RFC 8439 / NIST GCM vectors from t957 main())
+// ===========================================================================
+
+test "crypto_chacha20_poly1305_decrypt RFC 8439 round-trip and tamper" {
+    const key = calloc(32, 8)
+    _aead_hex_to_buf("808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f", key, 32)
+    const nonce = calloc(12, 8)
+    _aead_hex_to_buf("070000004041424344454647", nonce, 12)
+    const aad = calloc(12, 8)
+    _aead_hex_to_buf("50515253c0c1c2c3c4c5c6c7", aad, 12)
+    const pt_str: string = "Hello World12345"
+    const pt = calloc(16, 8)
+    var i: i64 = 0
+    for i < 16 {
+        _aead_w_set(pt, i, pt_str[i])
+        i = i + 1
+    }
+    const ct = calloc(16, 8)
+    const tag = calloc(16, 8)
+    crypto_chacha20_poly1305_encrypt(key, nonce, aad, 12, pt, 16, ct, tag)
+    const dec = calloc(16, 8)
+    const ok = crypto_chacha20_poly1305_decrypt(key, nonce, aad, 12, ct, 16, tag, dec)
+    assert(ok == 1)
+    i = 0
+    for i < 16 {
+        assert(_aead_w_get(dec, i) == _aead_w_get(pt, i))
+        i = i + 1
+    }
+    _aead_w_set(ct, 5, (_aead_w_get(ct, 5) + 1) & 255)
+    const dec2 = calloc(16, 8)
+    assert(crypto_chacha20_poly1305_decrypt(key, nonce, aad, 12, ct, 16, tag, dec2) == 0)
+    _aead_w_set(ct, 5, (_aead_w_get(ct, 5) - 1) & 255)
+    _aead_w_set(tag, 0, (_aead_w_get(tag, 0) + 1) & 255)
+    const dec3 = calloc(16, 8)
+    assert(crypto_chacha20_poly1305_decrypt(key, nonce, aad, 12, ct, 16, tag, dec3) == 0)
+    free(key)
+    free(nonce)
+    free(aad)
+    free(pt)
+    free(ct)
+    free(tag)
+    free(dec)
+    free(dec2)
+    free(dec3)
+}
+
+test "crypto_aes_gcm_decrypt NIST GCM round-trip and tamper" {
+    const key_buf = calloc(16, 8)
+    const exp_key = crypto_aes_key_expansion(key_buf, 16)
+    const iv = calloc(12, 8)
+    const pt = calloc(16, 8)
+    const ct = calloc(16, 8)
+    const tag = calloc(16, 8)
+    crypto_aes_gcm_encrypt(exp_key, iv, key_buf, 0, pt, 16, ct, tag)
+    const dec = calloc(16, 8)
+    const ok = crypto_aes_gcm_decrypt(exp_key, iv, key_buf, 0, ct, 16, tag, dec)
+    assert(ok == 1)
+    var i: i64 = 0
+    for i < 16 {
+        assert(_aead_w_get(dec, i) == _aead_w_get(pt, i))
+        i = i + 1
+    }
+    _aead_w_set(ct, 0, (_aead_w_get(ct, 0) + 1) & 255)
+    const dec2 = calloc(16, 8)
+    assert(crypto_aes_gcm_decrypt(exp_key, iv, key_buf, 0, ct, 16, tag, dec2) == 0)
+    _aead_w_set(ct, 0, (_aead_w_get(ct, 0) - 1) & 255)
+    _aead_w_set(tag, 0, (_aead_w_get(tag, 0) + 1) & 255)
+    const dec3 = calloc(16, 8)
+    assert(crypto_aes_gcm_decrypt(exp_key, iv, key_buf, 0, ct, 16, tag, dec3) == 0)
+    free(key_buf)
+    free(exp_key)
+    free(iv)
+    free(pt)
+    free(ct)
+    free(tag)
+    free(dec)
+    free(dec2)
+    free(dec3)
+}

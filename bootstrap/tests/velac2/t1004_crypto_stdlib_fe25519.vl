@@ -1,0 +1,159 @@
+// t1004_crypto_stdlib_fe25519.vl — verifies std.crypto fe25519 (importable module).
+//
+// Calls the PROMOTED stdlib implementation crypto_fe25519_*() from
+// src/stdlib/crypto/fe25519.vl. All test vectors are the golden outputs from
+// the t952 standalone test (Curve25519 field arithmetic mod 2^255-19).
+//
+// EXPECT: === stdlib fe25519 ===
+// EXPECT: add_ok=1
+// EXPECT: sub_ok=1
+// EXPECT: mul_ok=1
+// EXPECT: sqr_ok=1
+// EXPECT: inv_ok=1
+// EXPECT: mul_38_ok=1
+// EXPECT: PASS
+
+fn println(s: string) void
+fn __vela_i64_to_string(n: i64) string
+fn calloc(n: i64, size: i64) i64
+fn free(p: i64) void
+fn __vela_atomic_load_u64(ptr: i64, ord: i64) i64
+fn __vela_atomic_store_u64(ptr: i64, val: i64, ord: i64) void
+
+// Promoted stdlib crypto fe25519 functions under test.
+fn crypto_fe25519_add(r: i64, a: i64, b: i64) void
+fn crypto_fe25519_sub(r: i64, a: i64, b: i64) void
+fn crypto_fe25519_mul(r: i64, a: i64, b: i64) void
+fn crypto_fe25519_sq(r: i64, a: i64) void
+fn crypto_fe25519_inv(r: i64, a: i64) void
+
+// Local field-element helpers. The stdlib keeps its own alloc/get/set/set4/eq
+// private (Ed25519/X25519 will use the pub field ops directly), so this test
+// rebuilds the tiny shims over calloc + atomics, mirroring the t952 source.
+fn fe_alloc() i64 {
+    return calloc(4, 8)
+}
+
+fn fe_get(fe: i64, idx: i64) i64 {
+    return __vela_atomic_load_u64(fe + idx * 8, 0)
+}
+
+fn fe_set(fe: i64, idx: i64, val: i64) void {
+    __vela_atomic_store_u64(fe + idx * 8, val, 0)
+}
+
+fn fe_set4(fe: i64, v0: i64, v1: i64, v2: i64, v3: i64) void {
+    fe_set(fe, 0, v0)
+    fe_set(fe, 1, v1)
+    fe_set(fe, 2, v2)
+    fe_set(fe, 3, v3)
+}
+
+fn fe_eq(a: i64, b: i64) i64 {
+    const d0 = fe_get(a, 0) ^ fe_get(b, 0)
+    const d1 = fe_get(a, 1) ^ fe_get(b, 1)
+    const d2 = fe_get(a, 2) ^ fe_get(b, 2)
+    const d3 = fe_get(a, 3) ^ fe_get(b, 3)
+    const diff = d0 | d1 | d2 | d3
+    if diff == 0 { return 1 }
+    return 0
+}
+
+fn main() i64 {
+    println("=== stdlib fe25519 ===")
+    var s = __vela_i64_to_string(0)
+
+    // --- Test addition: (p-1) + 1 ≡ 0 mod p ---
+    const a_add = fe_alloc()
+    const b_add = fe_alloc()
+    const r_add = fe_alloc()
+    const zero = fe_alloc()
+    fe_set4(a_add, -20, -1, -1, 9223372036854775807)
+    fe_set4(b_add, 1, 0, 0, 0)
+    crypto_fe25519_add(r_add, a_add, b_add)
+    fe_set4(zero, 0, 0, 0, 0)
+    s = __vela_i64_to_string(fe_eq(r_add, zero))
+    println("add_ok={s}")
+    free(a_add)
+    free(b_add)
+    free(r_add)
+    free(zero)
+
+    // --- Test subtraction: 0 - 1 ≡ p-1 mod p ---
+    const a_sub = fe_alloc()
+    const b_sub = fe_alloc()
+    const r_sub = fe_alloc()
+    const exp_sub = fe_alloc()
+    fe_set4(a_sub, 0, 0, 0, 0)
+    fe_set4(b_sub, 1, 0, 0, 0)
+    crypto_fe25519_sub(r_sub, a_sub, b_sub)
+    fe_set4(exp_sub, -20, -1, -1, 9223372036854775807)
+    s = __vela_i64_to_string(fe_eq(r_sub, exp_sub))
+    println("sub_ok={s}")
+    free(a_sub)
+    free(b_sub)
+    free(r_sub)
+    free(exp_sub)
+
+    // --- Test multiplication: 9 * 9 = 81 mod p ---
+    const a_mul = fe_alloc()
+    const b_mul = fe_alloc()
+    const r_mul = fe_alloc()
+    const exp_mul = fe_alloc()
+    fe_set4(a_mul, 9, 0, 0, 0)
+    fe_set4(b_mul, 9, 0, 0, 0)
+    crypto_fe25519_mul(r_mul, a_mul, b_mul)
+    fe_set4(exp_mul, 81, 0, 0, 0)
+    s = __vela_i64_to_string(fe_eq(r_mul, exp_mul))
+    println("mul_ok={s}")
+    free(a_mul)
+    free(b_mul)
+    free(r_mul)
+    free(exp_mul)
+
+    // --- Test squaring: (p-1)^2 ≡ 1 mod p (since p-1 ≡ -1) ---
+    const a_sqr = fe_alloc()
+    const r_sqr = fe_alloc()
+    const exp_sqr = fe_alloc()
+    fe_set4(a_sqr, -20, -1, -1, 9223372036854775807)
+    crypto_fe25519_sq(r_sqr, a_sqr)
+    fe_set4(exp_sqr, 1, 0, 0, 0)
+    s = __vela_i64_to_string(fe_eq(r_sqr, exp_sqr))
+    println("sqr_ok={s}")
+    free(a_sqr)
+    free(r_sqr)
+    free(exp_sqr)
+
+    // --- Test inversion: 9 * inv(9) ≡ 1 mod p ---
+    const a_inv = fe_alloc()
+    const r_inv = fe_alloc()
+    const r_check = fe_alloc()
+    const exp_one = fe_alloc()
+    fe_set4(a_inv, 9, 0, 0, 0)
+    crypto_fe25519_inv(r_inv, a_inv)
+    crypto_fe25519_mul(r_check, a_inv, r_inv)
+    fe_set4(exp_one, 1, 0, 0, 0)
+    s = __vela_i64_to_string(fe_eq(r_check, exp_one))
+    println("inv_ok={s}")
+    free(a_inv)
+    free(r_inv)
+    free(r_check)
+    free(exp_one)
+
+    // --- Test multiply with reduction: 2^256 ≡ 38 mod p ---
+    // (2^128) * (2^128) = 2^256 ≡ 38 (mod p)
+    const a_big = fe_alloc()
+    const r_big = fe_alloc()
+    const exp_big = fe_alloc()
+    fe_set4(a_big, 0, 0, 1, 0)  // 2^128
+    crypto_fe25519_mul(r_big, a_big, a_big)
+    fe_set4(exp_big, 38, 0, 0, 0)  // 2^256 mod p = 38
+    s = __vela_i64_to_string(fe_eq(r_big, exp_big))
+    println("mul_38_ok={s}")
+    free(a_big)
+    free(r_big)
+    free(exp_big)
+
+    println("PASS")
+    return 0
+}

@@ -1,0 +1,168 @@
+// t1007_crypto_stdlib_aead.vl — verifies std.crypto AEAD (importable module).
+//
+// Unlike t957 (which re-implements ChaCha20/Poly1305/AES inline), this test
+// calls the PROMOTED stdlib implementation crypto_chacha20_poly1305_decrypt
+// and crypto_aes_gcm_decrypt from src/stdlib/crypto/aead.vl. All test vectors
+// are RFC 8439 / NIST GCM golden values copied from the t957 standalone test.
+//
+// EXPECT: === stdlib aead ===
+// EXPECT: chacha_dec_ok=1
+// EXPECT: chacha_tamper_ct=0
+// EXPECT: chacha_tamper_tag=0
+// EXPECT: gcm_dec_ok=1
+// EXPECT: gcm_tamper_ct=0
+// EXPECT: gcm_tamper_tag=0
+// EXPECT: PASS
+
+fn println(s: string) void
+fn calloc(n: i64, size: i64) i64
+fn free(p: i64) void
+fn __vela_atomic_load_u64(ptr: i64, ord: i64) i64
+fn __vela_atomic_store_u64(ptr: i64, val: i64, ord: i64) void
+
+// Promoted stdlib crypto functions under test.
+fn crypto_chacha20_poly1305_encrypt(key: i64, nonce: i64, aad: i64, aad_len: i64, pt: i64, pt_len: i64, ct: i64, tag: i64) void
+fn crypto_chacha20_poly1305_decrypt(key: i64, nonce: i64, aad: i64, aad_len: i64, ct: i64, ct_len: i64, tag: i64, pt: i64) i64
+fn crypto_aes_gcm_encrypt(exp_key: i64, iv: i64, aad: i64, aad_len: i64, pt: i64, pt_len: i64, ct: i64, tag: i64) void
+fn crypto_aes_gcm_decrypt(exp_key: i64, iv: i64, aad: i64, aad_len: i64, ct: i64, ct_len: i64, tag: i64, pt: i64) i64
+fn crypto_aes_key_expansion(key_buf: i64, key_len: i64) i64
+
+// Local word-array helpers for building byte buffers.
+fn w_get(buf: i64, idx: i64) i64 {
+    return __vela_atomic_load_u64(buf + idx * 8, 0)
+}
+
+fn w_set(buf: i64, idx: i64, val: i64) void {
+    __vela_atomic_store_u64(buf + idx * 8, val, 0)
+}
+
+fn hex_val(c: i64) i64 {
+    if c >= 48 {
+        if c <= 57 { return c - 48 }
+    }
+    if c >= 97 {
+        if c <= 102 { return c - 87 }
+    }
+    return 0
+}
+
+fn hex_to_buf(s: string, buf: i64, len: i64) void {
+    var i: i64 = 0
+    for i < len {
+        const hi = hex_val(s[i * 2])
+        const lo = hex_val(s[i * 2 + 1])
+        w_set(buf, i, (hi << 4) | lo)
+        i = i + 1
+    }
+}
+
+fn main() i64 {
+    println("=== stdlib aead ===")
+
+    // === ChaCha20-Poly1305 (RFC 8439) ===
+    // Key: 808182...9f, Nonce: 070000004041424344454647, AAD: 50515253c0c1c2c3c4c5c6c7
+    const key = calloc(32, 8)
+    hex_to_buf("808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f", key, 32)
+    const nonce = calloc(12, 8)
+    hex_to_buf("070000004041424344454647", nonce, 12)
+    const aad = calloc(12, 8)
+    hex_to_buf("50515253c0c1c2c3c4c5c6c7", aad, 12)
+
+    const pt_str: string = "Hello World12345"
+    const pt = calloc(16, 8)
+    var i: i64 = 0
+    for i < 16 {
+        w_set(pt, i, pt_str[i])
+        i = i + 1
+    }
+
+    // Encrypt
+    const ct = calloc(16, 8)
+    const tag = calloc(16, 8)
+    crypto_chacha20_poly1305_encrypt(key, nonce, aad, 12, pt, 16, ct, tag)
+
+    // Decrypt with valid tag
+    const dec = calloc(16, 8)
+    const ok = crypto_chacha20_poly1305_decrypt(key, nonce, aad, 12, ct, 16, tag, dec)
+    var eq: i64 = 1
+    if ok != 1 { eq = 0 }
+    i = 0
+    for i < 16 {
+        if w_get(dec, i) != w_get(pt, i) { eq = 0 }
+        i = i + 1
+    }
+    println("chacha_dec_ok={eq}")
+
+    // Tamper ciphertext — decrypt should fail
+    w_set(ct, 5, (w_get(ct, 5) + 1) & 255)
+    const dec2 = calloc(16, 8)
+    const tamper_ct_result = crypto_chacha20_poly1305_decrypt(key, nonce, aad, 12, ct, 16, tag, dec2)
+    println("chacha_tamper_ct={tamper_ct_result}")
+
+    // Restore ciphertext, tamper tag — decrypt should fail
+    w_set(ct, 5, (w_get(ct, 5) - 1) & 255)
+    w_set(tag, 0, (w_get(tag, 0) + 1) & 255)
+    const dec3 = calloc(16, 8)
+    const tamper_tag_result = crypto_chacha20_poly1305_decrypt(key, nonce, aad, 12, ct, 16, tag, dec3)
+    println("chacha_tamper_tag={tamper_tag_result}")
+
+    free(key)
+    free(nonce)
+    free(aad)
+    free(pt)
+    free(ct)
+    free(tag)
+    free(dec)
+    free(dec2)
+    free(dec3)
+
+    // === AES-128-GCM (NIST) ===
+    // Key: 00000000000000000000000000000000
+    // IV:  000000000000000000000000
+    // PT:  00000000000000000000000000000000 (16 zero bytes)
+    const key_buf = calloc(16, 8)
+    const exp_key = crypto_aes_key_expansion(key_buf, 16)
+    const iv = calloc(12, 8)
+    const gpt = calloc(16, 8)
+    const gct = calloc(16, 8)
+    const gtag = calloc(16, 8)
+
+    crypto_aes_gcm_encrypt(exp_key, iv, key_buf, 0, gpt, 16, gct, gtag)
+
+    const gdec = calloc(16, 8)
+    const gok = crypto_aes_gcm_decrypt(exp_key, iv, key_buf, 0, gct, 16, gtag, gdec)
+    var geq: i64 = 1
+    if gok != 1 { geq = 0 }
+    i = 0
+    for i < 16 {
+        if w_get(gdec, i) != w_get(gpt, i) { geq = 0 }
+        i = i + 1
+    }
+    println("gcm_dec_ok={geq}")
+
+    // Tamper ciphertext
+    w_set(gct, 0, (w_get(gct, 0) + 1) & 255)
+    const gdec2 = calloc(16, 8)
+    const g_tamper_ct = crypto_aes_gcm_decrypt(exp_key, iv, key_buf, 0, gct, 16, gtag, gdec2)
+    println("gcm_tamper_ct={g_tamper_ct}")
+
+    // Restore CT, tamper tag
+    w_set(gct, 0, (w_get(gct, 0) - 1) & 255)
+    w_set(gtag, 0, (w_get(gtag, 0) + 1) & 255)
+    const gdec3 = calloc(16, 8)
+    const g_tamper_tag = crypto_aes_gcm_decrypt(exp_key, iv, key_buf, 0, gct, 16, gtag, gdec3)
+    println("gcm_tamper_tag={g_tamper_tag}")
+
+    free(key_buf)
+    free(exp_key)
+    free(iv)
+    free(gpt)
+    free(gct)
+    free(gtag)
+    free(gdec)
+    free(gdec2)
+    free(gdec3)
+
+    println("PASS")
+    return 0
+}

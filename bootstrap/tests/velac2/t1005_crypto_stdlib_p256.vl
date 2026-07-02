@@ -1,0 +1,259 @@
+// t1005_crypto_stdlib_p256.vl -- verifies std.crypto P-256 (importable module).
+//
+// Calls the PROMOTED stdlib implementation from src/stdlib/crypto/p256_field.vl
+// and p256_point.vl. All test vectors are golden values copied from the
+// t948_crypto_p256_field and t949_crypto_p256_point standalone mains.
+//
+// EXPECT: === stdlib p256 ===
+// EXPECT: === p256 field ===
+// EXPECT: add_ok=1
+// EXPECT: sub_ok=1
+// EXPECT: mul_ok=1
+// EXPECT: sqr_ok=1
+// EXPECT: from_mont_ok=1
+// EXPECT: inv_ok=1
+// EXPECT: sq6_ok=1
+// EXPECT: === p256 point ===
+// EXPECT: oncurve_G=1
+// EXPECT: dbl_ok=1
+// EXPECT: add_ok=1
+// EXPECT: smul_ok=1
+// EXPECT: smul2_ok=1
+// EXPECT: PASS
+
+fn println(s: string) void
+fn free(p: i64) void
+
+// Promoted stdlib P-256 field-element + field-arithmetic API (p256_field.vl).
+fn crypto_p256_fe_alloc() i64
+fn crypto_p256_fe_get(fe: i64, idx: i64) i64
+fn crypto_p256_fe_set4(fe: i64, v0: i64, v1: i64, v2: i64, v3: i64) void
+fn crypto_p256_fe_eq(a: i64, b: i64) i64
+fn crypto_p256_field_add(r: i64, a: i64, b: i64) void
+fn crypto_p256_field_sub(r: i64, a: i64, b: i64) void
+fn crypto_p256_field_mul(r: i64, a: i64, b: i64) void
+fn crypto_p256_field_sqr(r: i64, a: i64) void
+fn crypto_p256_field_from_mont(r: i64, a: i64) void
+fn crypto_p256_field_inv(r: i64, a: i64) void
+
+// Promoted stdlib P-256 point API (p256_point.vl).
+fn crypto_p256_pt_alloc() i64
+fn crypto_p256_pt_set_affine(pt: i64, x: i64, y: i64) void
+fn crypto_p256_pt_double(r: i64, p: i64) void
+fn crypto_p256_pt_add_mixed(r: i64, p: i64, q: i64) void
+fn crypto_p256_pt_scalar_mul(r: i64, k: i64, p: i64) void
+fn crypto_p256_pt_to_affine(ax: i64, ay: i64, pt: i64) void
+fn crypto_p256_pt_on_curve(pt: i64) i64
+
+fn main() i64 {
+    println("=== stdlib p256 ===")
+
+    // =======================================================================
+    // Field arithmetic tests (vectors from t948_crypto_p256_field main)
+    // =======================================================================
+    println("=== p256 field ===")
+
+    // Montgomery form: val_mont = val * R mod p, R = 2^256 mod p.
+    const mont2 = crypto_p256_fe_alloc()
+    crypto_p256_fe_set4(mont2, 2, -8589934592, -1, 8589934589)
+    const mont3 = crypto_p256_fe_alloc()
+    crypto_p256_fe_set4(mont3, 3, -12884901888, -1, 12884901884)
+    const mont5 = crypto_p256_fe_alloc()
+    crypto_p256_fe_set4(mont5, 5, -21474836480, -1, 21474836474)
+    const mont6 = crypto_p256_fe_alloc()
+    crypto_p256_fe_set4(mont6, 6, -25769803776, -1, 25769803769)
+
+    // add(2, 3) = 5
+    const result = crypto_p256_fe_alloc()
+    crypto_p256_field_add(result, mont2, mont3)
+    const add_ok = crypto_p256_fe_eq(result, mont5)
+    println("add_ok={add_ok}")
+
+    // sub(5, 3) = 2
+    crypto_p256_field_sub(result, mont5, mont3)
+    const sub_ok = crypto_p256_fe_eq(result, mont2)
+    println("sub_ok={sub_ok}")
+
+    // mul(2, 3) = 6
+    crypto_p256_field_mul(result, mont2, mont3)
+    const mul_ok = crypto_p256_fe_eq(result, mont6)
+    println("mul_ok={mul_ok}")
+
+    // sqr(2) = 4
+    const mont4 = crypto_p256_fe_alloc()
+    crypto_p256_fe_set4(mont4, 4, -17179869184, -1, 17179869179)
+    crypto_p256_field_sqr(result, mont2)
+    const sqr_ok = crypto_p256_fe_eq(result, mont4)
+    println("sqr_ok={sqr_ok}")
+
+    // from_mont(mont2) should give {2, 0, 0, 0}
+    const plain = crypto_p256_fe_alloc()
+    crypto_p256_field_from_mont(plain, mont2)
+    var from_mont_ok: i64 = 0
+    if crypto_p256_fe_get(plain, 0) == 2 {
+        if crypto_p256_fe_get(plain, 1) == 0 {
+            if crypto_p256_fe_get(plain, 2) == 0 {
+                if crypto_p256_fe_get(plain, 3) == 0 {
+                    from_mont_ok = 1
+                }
+            }
+        }
+    }
+    println("from_mont_ok={from_mont_ok}")
+
+    // inv(3) * 3 = mont(1)
+    const inv3_mont = crypto_p256_fe_alloc()
+    crypto_p256_field_inv(inv3_mont, mont3)
+    const mont_one = crypto_p256_fe_alloc()
+    crypto_p256_fe_set4(mont_one, 1, -4294967296, -1, 4294967294)
+    const check = crypto_p256_fe_alloc()
+    crypto_p256_field_mul(check, inv3_mont, mont3)
+    const inv_ok = crypto_p256_fe_eq(check, mont_one)
+    println("inv_ok={inv_ok}")
+
+    // repeated squaring: mont3^(2^6) = mont(729) -- tests 5-limb conditional sub
+    const sq_test = crypto_p256_fe_alloc()
+    crypto_p256_fe_set4(sq_test, crypto_p256_fe_get(mont3, 0), crypto_p256_fe_get(mont3, 1), crypto_p256_fe_get(mont3, 2), crypto_p256_fe_get(mont3, 3))
+    const sq_tmp = crypto_p256_fe_alloc()
+    var sq_i: i64 = 0
+    for sq_i < 6 {
+        crypto_p256_field_sqr(sq_tmp, sq_test)
+        crypto_p256_fe_set4(sq_test, crypto_p256_fe_get(sq_tmp, 0), crypto_p256_fe_get(sq_tmp, 1), crypto_p256_fe_get(sq_tmp, 2), crypto_p256_fe_get(sq_tmp, 3))
+        sq_i = sq_i + 1
+    }
+    // Python: mont(3^64) limbs = [-3456839148924509086, 959015797212360634, -6256818999213348636, 2497823537852521330]
+    const sq_expected = crypto_p256_fe_alloc()
+    crypto_p256_fe_set4(sq_expected, -3456839148924509086, 959015797212360634, -6256818999213348636, 2497823537852521330)
+    const sq6_ok = crypto_p256_fe_eq(sq_test, sq_expected)
+    println("sq6_ok={sq6_ok}")
+
+    // =======================================================================
+    // Point operation tests (vectors from t949_crypto_p256_point main)
+    // =======================================================================
+    println("=== p256 point ===")
+
+    // P-256 generator G (in Montgomery form)
+    // Gx = 0x6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296
+    // Gy = 0x4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5
+    const gx_mont = crypto_p256_fe_alloc()
+    const gy_mont = crypto_p256_fe_alloc()
+    crypto_p256_fe_set4(gx_mont, 8784043285714375740, 8483257759279461889, 8789745728267363600, 1770019616739251654)
+    crypto_p256_fe_set4(gy_mont, -2453807210370345462, -8409706061646666660, -3249199208764148955, -8830996915122840187)
+
+    const g_pt = crypto_p256_pt_alloc()
+    crypto_p256_pt_set_affine(g_pt, gx_mont, gy_mont)
+
+    // G is on the curve
+    const oncurve = crypto_p256_pt_on_curve(g_pt)
+    println("oncurve_G={oncurve}")
+
+    // 2G via doubling, verify affine x against known 2G.x
+    // 2G.x = 0x7CF27B188D034F7E8A52380304B51AC3C90E0D013EAD37E66AD47E79F4CBD938
+    const dbl_pt = crypto_p256_pt_alloc()
+    crypto_p256_pt_double(dbl_pt, g_pt)
+    const ax = crypto_p256_fe_alloc()
+    const ay = crypto_p256_fe_alloc()
+    crypto_p256_pt_to_affine(ax, ay, dbl_pt)
+    const ax_plain = crypto_p256_fe_alloc()
+    const ay_plain = crypto_p256_fe_alloc()
+    crypto_p256_field_from_mont(ax_plain, ax)
+    crypto_p256_field_from_mont(ay_plain, ay)
+    var dbl_ok: i64 = 0
+    if crypto_p256_fe_get(ax_plain, 0) == -6482006990302832264 {
+        if crypto_p256_fe_get(ax_plain, 1) == -4573007525222147275 {
+            if crypto_p256_fe_get(ax_plain, 2) == -8479653562770187581 {
+                if crypto_p256_fe_get(ax_plain, 3) == 9003393950442278782 {
+                    dbl_ok = 1
+                }
+            }
+        }
+    }
+    println("dbl_ok={dbl_ok}")
+
+    // G + 2G = 3G via addition, verify affine x against known 3G.x
+    // 3G.x = 0x5ECBE4D1A6330A44C8F7EF951D4BF165E6C6B02C7A6745F5C742D3AB7B4717AB
+    const add_pt = crypto_p256_pt_alloc()
+    crypto_p256_pt_add_mixed(add_pt, dbl_pt, g_pt)
+    const ax3 = crypto_p256_fe_alloc()
+    const ay3 = crypto_p256_fe_alloc()
+    crypto_p256_pt_to_affine(ax3, ay3, add_pt)
+    const ax3_plain = crypto_p256_fe_alloc()
+    crypto_p256_field_from_mont(ax3_plain, ax3)
+    var pt_add_ok: i64 = 0
+    if crypto_p256_fe_get(ax3_plain, 0) == -341879827216204436 {
+        if crypto_p256_fe_get(ax3_plain, 1) == -1817564043214476923 {
+            if crypto_p256_fe_get(ax3_plain, 2) == -3965437523155750555 {
+                if crypto_p256_fe_get(ax3_plain, 3) == 6830804848925149764 {
+                    pt_add_ok = 1
+                }
+            }
+        }
+    }
+    println("add_ok={pt_add_ok}")
+
+    // scalar mul: 3*G must equal 3G (from add path above)
+    const k3 = crypto_p256_fe_alloc()
+    crypto_p256_fe_set4(k3, 3, 0, 0, 0)
+    const smul_pt = crypto_p256_pt_alloc()
+    crypto_p256_pt_scalar_mul(smul_pt, k3, g_pt)
+    const smul_ax = crypto_p256_fe_alloc()
+    const smul_ay = crypto_p256_fe_alloc()
+    crypto_p256_pt_to_affine(smul_ax, smul_ay, smul_pt)
+    const smul_ax_plain = crypto_p256_fe_alloc()
+    crypto_p256_field_from_mont(smul_ax_plain, smul_ax)
+    const smul_ok = crypto_p256_fe_eq(smul_ax_plain, ax3_plain)
+    println("smul_ok={smul_ok}")
+
+    // scalar mul: 2*G must equal 2G (from double path above)
+    const k2 = crypto_p256_fe_alloc()
+    crypto_p256_fe_set4(k2, 2, 0, 0, 0)
+    const smul2_pt = crypto_p256_pt_alloc()
+    crypto_p256_pt_scalar_mul(smul2_pt, k2, g_pt)
+    const smul2_ax = crypto_p256_fe_alloc()
+    const smul2_ay = crypto_p256_fe_alloc()
+    crypto_p256_pt_to_affine(smul2_ax, smul2_ay, smul2_pt)
+    const smul2_ax_plain = crypto_p256_fe_alloc()
+    crypto_p256_field_from_mont(smul2_ax_plain, smul2_ax)
+    const smul2_ok = crypto_p256_fe_eq(smul2_ax_plain, ax_plain)
+    println("smul2_ok={smul2_ok}")
+
+    // Cleanup
+    free(mont2)
+    free(mont3)
+    free(mont4)
+    free(mont5)
+    free(mont6)
+    free(result)
+    free(plain)
+    free(inv3_mont)
+    free(mont_one)
+    free(check)
+    free(sq_test)
+    free(sq_tmp)
+    free(sq_expected)
+    free(gx_mont)
+    free(gy_mont)
+    free(g_pt)
+    free(dbl_pt)
+    free(ax)
+    free(ay)
+    free(ax_plain)
+    free(ay_plain)
+    free(add_pt)
+    free(ax3)
+    free(ay3)
+    free(ax3_plain)
+    free(k3)
+    free(smul_pt)
+    free(smul_ax)
+    free(smul_ay)
+    free(smul_ax_plain)
+    free(k2)
+    free(smul2_pt)
+    free(smul2_ax)
+    free(smul2_ay)
+    free(smul2_ax_plain)
+
+    println("PASS")
+    return 0
+}

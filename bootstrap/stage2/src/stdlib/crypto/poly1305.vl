@@ -1,0 +1,454 @@
+// stdlib/crypto/poly1305.vl -- Poly1305 one-time MAC (RFC 8439)
+// One-time authenticator promoted from the t942 standalone test into the
+// importable std.crypto module. Radix-2^26 multi-limb arithmetic over
+// GF(2^130 - 5). Tag is 16 bytes; caller provides a 32-byte one-time key.
+
+fn calloc(n: i64, size: i64) i64
+fn free(p: i64) void
+fn __vela_atomic_load_u64(ptr: i64, ord: i64) i64
+fn __vela_atomic_store_u64(ptr: i64, val: i64, ord: i64) void
+
+// ===========================================================================
+// Memory helpers (1 i64 per slot)
+// ===========================================================================
+
+fn _poly1305_w_get(buf: i64, idx: i64) i64 {
+    return __vela_atomic_load_u64(buf + idx * 8, 0)
+}
+
+fn _poly1305_w_set(buf: i64, idx: i64, val: i64) void {
+    __vela_atomic_store_u64(buf + idx * 8, val, 0)
+}
+
+// ===========================================================================
+// Hex output
+// ===========================================================================
+
+fn _poly1305_hex_nibble(n: i64) string {
+    if n == 0 { return "0" }
+    if n == 1 { return "1" }
+    if n == 2 { return "2" }
+    if n == 3 { return "3" }
+    if n == 4 { return "4" }
+    if n == 5 { return "5" }
+    if n == 6 { return "6" }
+    if n == 7 { return "7" }
+    if n == 8 { return "8" }
+    if n == 9 { return "9" }
+    if n == 10 { return "a" }
+    if n == 11 { return "b" }
+    if n == 12 { return "c" }
+    if n == 13 { return "d" }
+    if n == 14 { return "e" }
+    if n == 15 { return "f" }
+    return "?"
+}
+
+pub fn crypto_poly1305_bytes_to_hex(buf: i64, len: i64) string {
+    var result = ""
+    var i: i64 = 0
+    for i < len {
+        const b = _poly1305_w_get(buf, i) & 255
+        const hi = _poly1305_hex_nibble((b >> 4) & 15)
+        const lo = _poly1305_hex_nibble(b & 15)
+        result = "{result}{hi}{lo}"
+        i = i + 1
+    }
+    return result
+}
+
+// ===========================================================================
+// Poly1305 constants
+// ===========================================================================
+
+const MASK26: i64 = 67108863
+
+// ===========================================================================
+// Poly1305 core: radix-2^26, 5 limbs for 130-bit values
+//
+// h[0..4] — accumulator (5 limbs)
+// r[0..4] — clamped key r (5 limbs)
+// s[0..3] — key s (4 × u32 words)
+// ===========================================================================
+
+// Read a little-endian u32 from byte buffer at offset
+fn _poly1305_buf_u32_le(buf: i64, off: i64) i64 {
+    const b0 = _poly1305_w_get(buf, off) & 255
+    const b1 = _poly1305_w_get(buf, off + 1) & 255
+    const b2 = _poly1305_w_get(buf, off + 2) & 255
+    const b3 = _poly1305_w_get(buf, off + 3) & 255
+    return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+}
+
+// Initialize r (clamped) and s from 32-byte key buffer
+fn _poly1305_init(key_buf: i64, r: i64, s: i64) void {
+    // Read first 16 bytes as LE u32 words
+    const t0 = _poly1305_buf_u32_le(key_buf, 0)
+    const t1 = _poly1305_buf_u32_le(key_buf, 4)
+    const t2 = _poly1305_buf_u32_le(key_buf, 8)
+    const t3 = _poly1305_buf_u32_le(key_buf, 12)
+
+    // Clamp r: clear top 4 bits of bytes 3,7,11,15 and bottom 2 of 4,8,12
+    // In u32 LE: t0 & 0x0fffffff, t1..t3 & 0x0ffffffc
+    const r0_w = t0 & 268435455
+    const r1_w = t1 & 268435452
+    const r2_w = t2 & 268435452
+    const r3_w = t3 & 268435452
+
+    // Convert to radix-2^26 limbs
+    _poly1305_w_set(r, 0, r0_w & MASK26)
+    _poly1305_w_set(r, 1, ((r0_w >> 26) | (r1_w << 6)) & MASK26)
+    _poly1305_w_set(r, 2, ((r1_w >> 20) | (r2_w << 12)) & MASK26)
+    _poly1305_w_set(r, 3, ((r2_w >> 14) | (r3_w << 18)) & MASK26)
+    _poly1305_w_set(r, 4, r3_w >> 8)
+
+    // Read s (last 16 bytes) as 4 × u32 LE words
+    _poly1305_w_set(s, 0, _poly1305_buf_u32_le(key_buf, 16))
+    _poly1305_w_set(s, 1, _poly1305_buf_u32_le(key_buf, 20))
+    _poly1305_w_set(s, 2, _poly1305_buf_u32_le(key_buf, 24))
+    _poly1305_w_set(s, 3, _poly1305_buf_u32_le(key_buf, 28))
+}
+
+// Process one 16-byte block: h = (h + block) * r mod p
+// msg_buf: byte buffer, offset: start position, nbytes: 1..16
+fn _poly1305_block(h: i64, r: i64, msg_buf: i64, offset: i64, nbytes: i64) void {
+    // Read block bytes into 4 u32 words (zero-padded for partial blocks)
+    var t0: i64 = 0
+    var t1: i64 = 0
+    var t2: i64 = 0
+    var t3: i64 = 0
+
+    // Build t0 (bytes 0-3)
+    var i: i64 = 0
+    for i < 4 {
+        if i < nbytes {
+            t0 = t0 | ((_poly1305_w_get(msg_buf, offset + i) & 255) << (i * 8))
+        }
+        i = i + 1
+    }
+    // Build t1 (bytes 4-7)
+    i = 0
+    for i < 4 {
+        if (i + 4) < nbytes {
+            t1 = t1 | ((_poly1305_w_get(msg_buf, offset + i + 4) & 255) << (i * 8))
+        }
+        i = i + 1
+    }
+    // Build t2 (bytes 8-11)
+    i = 0
+    for i < 4 {
+        if (i + 8) < nbytes {
+            t2 = t2 | ((_poly1305_w_get(msg_buf, offset + i + 8) & 255) << (i * 8))
+        }
+        i = i + 1
+    }
+    // Build t3 (bytes 12-15)
+    i = 0
+    for i < 4 {
+        if (i + 12) < nbytes {
+            t3 = t3 | ((_poly1305_w_get(msg_buf, offset + i + 12) & 255) << (i * 8))
+        }
+        i = i + 1
+    }
+
+    // Convert block to radix-2^26 limbs
+    var m0 = t0 & MASK26
+    var m1 = ((t0 >> 26) | (t1 << 6)) & MASK26
+    var m2 = ((t1 >> 20) | (t2 << 12)) & MASK26
+    var m3 = ((t2 >> 14) | (t3 << 18)) & MASK26
+    var m4 = t3 >> 8
+
+    // Add the "hibit" at bit position 8*nbytes
+    // Limb i covers bits [26*i .. 26*(i+1)-1]
+    const bit_pos = nbytes * 8
+    const limb_idx = bit_pos / 26
+    const bit_offset = bit_pos - (limb_idx * 26)
+    const hibit_val = 1 << bit_offset
+    if limb_idx == 0 { m0 = m0 | hibit_val }
+    if limb_idx == 1 { m1 = m1 | hibit_val }
+    if limb_idx == 2 { m2 = m2 | hibit_val }
+    if limb_idx == 3 { m3 = m3 | hibit_val }
+    if limb_idx == 4 { m4 = m4 | hibit_val }
+
+    // h += msg_block
+    var h0 = _poly1305_w_get(h, 0) + m0
+    var h1 = _poly1305_w_get(h, 1) + m1
+    var h2 = _poly1305_w_get(h, 2) + m2
+    var h3 = _poly1305_w_get(h, 3) + m3
+    var h4 = _poly1305_w_get(h, 4) + m4
+
+    // Load r limbs and precompute 5*r for modular reduction
+    const r0 = _poly1305_w_get(r, 0)
+    const r1 = _poly1305_w_get(r, 1)
+    const r2 = _poly1305_w_get(r, 2)
+    const r3 = _poly1305_w_get(r, 3)
+    const r4 = _poly1305_w_get(r, 4)
+    const s1 = r1 * 5
+    const s2 = r2 * 5
+    const s3 = r3 * 5
+    const s4 = r4 * 5
+
+    // h = h * r mod (2^130 - 5) using schoolbook multiplication
+    // Since 2^130 ≡ 5 mod p, overflow from limb 4 wraps with factor 5
+    var d0 = h0 * r0 + h1 * s4 + h2 * s3 + h3 * s2 + h4 * s1
+    var d1 = h0 * r1 + h1 * r0 + h2 * s4 + h3 * s3 + h4 * s2
+    var d2 = h0 * r2 + h1 * r1 + h2 * r0 + h3 * s4 + h4 * s3
+    var d3 = h0 * r3 + h1 * r2 + h2 * r1 + h3 * r0 + h4 * s4
+    var d4 = h0 * r4 + h1 * r3 + h2 * r2 + h3 * r1 + h4 * r0
+
+    // Carry propagation
+    var c = d0 >> 26
+    h0 = d0 & MASK26
+    d1 = d1 + c
+    c = d1 >> 26
+    h1 = d1 & MASK26
+    d2 = d2 + c
+    c = d2 >> 26
+    h2 = d2 & MASK26
+    d3 = d3 + c
+    c = d3 >> 26
+    h3 = d3 & MASK26
+    d4 = d4 + c
+    c = d4 >> 26
+    h4 = d4 & MASK26
+    // Wrap: 2^130 ≡ 5
+    h0 = h0 + c * 5
+    c = h0 >> 26
+    h0 = h0 & MASK26
+    h1 = h1 + c
+
+    // Store back
+    _poly1305_w_set(h, 0, h0)
+    _poly1305_w_set(h, 1, h1)
+    _poly1305_w_set(h, 2, h2)
+    _poly1305_w_set(h, 3, h3)
+    _poly1305_w_set(h, 4, h4)
+}
+
+// Finalize: full reduction mod p, then add s, output 16-byte tag
+fn _poly1305_finish(h: i64, s: i64, tag: i64) void {
+    var h0 = _poly1305_w_get(h, 0)
+    var h1 = _poly1305_w_get(h, 1)
+    var h2 = _poly1305_w_get(h, 2)
+    var h3 = _poly1305_w_get(h, 3)
+    var h4 = _poly1305_w_get(h, 4)
+
+    // Final carry propagation
+    var c = h1 >> 26
+    h1 = h1 & MASK26
+    h2 = h2 + c
+    c = h2 >> 26
+    h2 = h2 & MASK26
+    h3 = h3 + c
+    c = h3 >> 26
+    h3 = h3 & MASK26
+    h4 = h4 + c
+    c = h4 >> 26
+    h4 = h4 & MASK26
+    h0 = h0 + c * 5
+    c = h0 >> 26
+    h0 = h0 & MASK26
+    h1 = h1 + c
+
+    // Compute h + 5, check if >= 2^130 (i.e., h >= p)
+    var g0 = h0 + 5
+    c = g0 >> 26
+    g0 = g0 & MASK26
+    var g1 = h1 + c
+    c = g1 >> 26
+    g1 = g1 & MASK26
+    var g2 = h2 + c
+    c = g2 >> 26
+    g2 = g2 & MASK26
+    var g3 = h3 + c
+    c = g3 >> 26
+    g3 = g3 & MASK26
+    var g4 = h4 + c - 67108864
+
+    // If g4 >= 0, h >= p → use g; otherwise use h
+    // mask = g4 >> 63 (arithmetic): -1 if h < p, 0 if h >= p
+    const mask = g4 >> 63
+    // notmask: swap selection
+    // When mask=-1: (g0 & ~mask) = (g0 & 0) = 0, (h0 & mask) = h0 → h0 ✓
+    // When mask=0: (g0 & ~mask) = (g0 & -1) = g0, (h0 & mask) = 0 → g0 ✓
+    // ~mask = mask ^ (-1)  — but we can just branch since this runs once
+    if g4 >= 0 {
+        h0 = g0
+        h1 = g1
+        h2 = g2
+        h3 = g3
+        h4 = g4
+    }
+
+    // Reassemble h as 4 × u32 for addition with s
+    // h has 130 bits in radix-2^26: reconstruct 128-bit value
+    const MASK32: i64 = 4294967295
+    var f0 = (h0 | (h1 << 26)) & MASK32
+    var f1 = ((h1 >> 6) | (h2 << 20)) & MASK32
+    var f2 = ((h2 >> 12) | (h3 << 14)) & MASK32
+    var f3 = ((h3 >> 18) | (h4 << 8)) & MASK32
+
+    // Add s (mod 2^128 — just discard carry above 128 bits)
+    const s0 = _poly1305_w_get(s, 0)
+    const s1 = _poly1305_w_get(s, 1)
+    const s2 = _poly1305_w_get(s, 2)
+    const s3 = _poly1305_w_get(s, 3)
+
+    f0 = f0 + s0
+    c = f0 >> 32
+    f0 = f0 & MASK32
+    f1 = f1 + s1 + c
+    c = f1 >> 32
+    f1 = f1 & MASK32
+    f2 = f2 + s2 + c
+    c = f2 >> 32
+    f2 = f2 & MASK32
+    f3 = f3 + s3 + c
+    f3 = f3 & MASK32
+
+    // Write tag as 16 bytes, little-endian
+    _poly1305_w_set(tag, 0, f0 & 255)
+    _poly1305_w_set(tag, 1, (f0 >> 8) & 255)
+    _poly1305_w_set(tag, 2, (f0 >> 16) & 255)
+    _poly1305_w_set(tag, 3, (f0 >> 24) & 255)
+    _poly1305_w_set(tag, 4, f1 & 255)
+    _poly1305_w_set(tag, 5, (f1 >> 8) & 255)
+    _poly1305_w_set(tag, 6, (f1 >> 16) & 255)
+    _poly1305_w_set(tag, 7, (f1 >> 24) & 255)
+    _poly1305_w_set(tag, 8, f2 & 255)
+    _poly1305_w_set(tag, 9, (f2 >> 8) & 255)
+    _poly1305_w_set(tag, 10, (f2 >> 16) & 255)
+    _poly1305_w_set(tag, 11, (f2 >> 24) & 255)
+    _poly1305_w_set(tag, 12, f3 & 255)
+    _poly1305_w_set(tag, 13, (f3 >> 8) & 255)
+    _poly1305_w_set(tag, 14, (f3 >> 16) & 255)
+    _poly1305_w_set(tag, 15, (f3 >> 24) & 255)
+}
+
+// ===========================================================================
+// Top-level: compute Poly1305 tag
+// key_buf: 32 bytes, msg_buf: nbytes bytes, tag: 16 bytes output
+// ===========================================================================
+
+pub fn crypto_poly1305_mac(key_buf: i64, msg_buf: i64, msg_len: i64, tag: i64) void {
+    const r = calloc(5, 8)
+    const s = calloc(4, 8)
+    const h = calloc(5, 8)
+
+    _poly1305_init(key_buf, r, s)
+
+    // Process full 16-byte blocks
+    var offset: i64 = 0
+    for (offset + 16) <= msg_len {
+        _poly1305_block(h, r, msg_buf, offset, 16)
+        offset = offset + 16
+    }
+    // Process final partial block (if any)
+    if offset < msg_len {
+        _poly1305_block(h, r, msg_buf, offset, msg_len - offset)
+    }
+
+    _poly1305_finish(h, s, tag)
+
+    free(r)
+    free(s)
+    free(h)
+}
+
+// ===========================================================================
+// Tests — RFC 8439 Section 2.5.2 vectors
+// ===========================================================================
+
+test "crypto_poly1305 RFC 8439 Section 2.5.2 vectors" {
+    // RFC 8439 Section 2.5.2 one-time key (32 bytes)
+    const key_buf = calloc(32, 8)
+    _poly1305_w_set(key_buf, 0, 133)
+    _poly1305_w_set(key_buf, 1, 214)
+    _poly1305_w_set(key_buf, 2, 190)
+    _poly1305_w_set(key_buf, 3, 120)
+    _poly1305_w_set(key_buf, 4, 87)
+    _poly1305_w_set(key_buf, 5, 85)
+    _poly1305_w_set(key_buf, 6, 109)
+    _poly1305_w_set(key_buf, 7, 51)
+    _poly1305_w_set(key_buf, 8, 127)
+    _poly1305_w_set(key_buf, 9, 68)
+    _poly1305_w_set(key_buf, 10, 82)
+    _poly1305_w_set(key_buf, 11, 254)
+    _poly1305_w_set(key_buf, 12, 66)
+    _poly1305_w_set(key_buf, 13, 213)
+    _poly1305_w_set(key_buf, 14, 6)
+    _poly1305_w_set(key_buf, 15, 168)
+    _poly1305_w_set(key_buf, 16, 1)
+    _poly1305_w_set(key_buf, 17, 3)
+    _poly1305_w_set(key_buf, 18, 128)
+    _poly1305_w_set(key_buf, 19, 138)
+    _poly1305_w_set(key_buf, 20, 251)
+    _poly1305_w_set(key_buf, 21, 13)
+    _poly1305_w_set(key_buf, 22, 178)
+    _poly1305_w_set(key_buf, 23, 253)
+    _poly1305_w_set(key_buf, 24, 74)
+    _poly1305_w_set(key_buf, 25, 191)
+    _poly1305_w_set(key_buf, 26, 246)
+    _poly1305_w_set(key_buf, 27, 175)
+    _poly1305_w_set(key_buf, 28, 65)
+    _poly1305_w_set(key_buf, 29, 73)
+    _poly1305_w_set(key_buf, 30, 245)
+    _poly1305_w_set(key_buf, 31, 27)
+
+    // Vector 1: 34-byte message (full block + partial block)
+    const msg1: string = "Cryptographic Forum Research Group"
+    const ml1 = msg1.len()
+    const mb1 = calloc(ml1, 8)
+    var i: i64 = 0
+    for i < ml1 {
+        _poly1305_w_set(mb1, i, msg1[i])
+        i = i + 1
+    }
+    const tag1 = calloc(16, 8)
+    crypto_poly1305_mac(key_buf, mb1, ml1, tag1)
+    assert(crypto_poly1305_bytes_to_hex(tag1, 16) == "a8061dc1305136c6c22b8baf0c0127a9")
+    free(mb1)
+    free(tag1)
+
+    // Vector 2: 11-byte message (partial block, nbytes=11)
+    const msg2: string = "Hello World"
+    const ml2 = msg2.len()
+    const mb2 = calloc(ml2, 8)
+    i = 0
+    for i < ml2 {
+        _poly1305_w_set(mb2, i, msg2[i])
+        i = i + 1
+    }
+    const tag2 = calloc(16, 8)
+    crypto_poly1305_mac(key_buf, mb2, ml2, tag2)
+    assert(crypto_poly1305_bytes_to_hex(tag2, 16) == "1568644bb68afb886655ccb05ea97ce6")
+    free(mb2)
+    free(tag2)
+
+    free(key_buf)
+}
+
+test "crypto_poly1305 determinism and tag length" {
+    const key_buf = calloc(32, 8)
+    _poly1305_w_set(key_buf, 0, 1)
+    const msg: string = "poly1305 determinism check"
+    const ml = msg.len()
+    const mb = calloc(ml, 8)
+    var i: i64 = 0
+    for i < ml {
+        _poly1305_w_set(mb, i, msg[i])
+        i = i + 1
+    }
+    const tag1 = calloc(16, 8)
+    crypto_poly1305_mac(key_buf, mb, ml, tag1)
+    const h1 = crypto_poly1305_bytes_to_hex(tag1, 16)
+    const tag2 = calloc(16, 8)
+    crypto_poly1305_mac(key_buf, mb, ml, tag2)
+    const h2 = crypto_poly1305_bytes_to_hex(tag2, 16)
+    assert(h1 == h2)
+    assert(h1.len() == 32)
+    free(key_buf)
+    free(mb)
+    free(tag1)
+    free(tag2)
+}

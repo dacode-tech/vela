@@ -1,0 +1,115 @@
+// t1008_crypto_stdlib_x25519.vl — verifies std.crypto X25519 (importable module).
+//
+// Calls the PROMOTED stdlib implementation crypto_x25519() from
+// src/stdlib/crypto/x25519.vl. All test vectors are RFC 7748 golden outputs
+// copied from the t953 standalone test main (§5.2 X25519(9,9) and §6.1
+// Alice/Bob/shared). Field arithmetic is delegated to crypto_fe25519_* in
+// fe25519.vl (cross-file pub calls) -- this test only exercises the public
+// X25519 key agreement.
+//
+// EXPECT: === stdlib x25519 ===
+// EXPECT: ladder_base_ok=1
+// EXPECT: rfc7748_alice_ok=1
+// EXPECT: rfc7748_shared_ok=1
+// EXPECT: PASS
+
+fn println(s: string) void
+fn calloc(n: i64, size: i64) i64
+fn free(p: i64) void
+fn __vela_atomic_load_u64(ptr: i64, ord: i64) i64
+fn __vela_atomic_store_u64(ptr: i64, val: i64, ord: i64) void
+
+// Promoted stdlib X25519 key agreement (x25519.vl).
+fn crypto_x25519(result: i64, scalar: i64, u_point: i64) void
+
+// Local field-element shims over calloc + atomics. The stdlib keeps its own
+// alloc/get/set/set4/eq private, so this test rebuilds the tiny wrappers,
+// mirroring the t1004 fe25519 stdlib test.
+fn fe_alloc() i64 {
+    return calloc(4, 8)
+}
+
+fn fe_get(fe: i64, idx: i64) i64 {
+    return __vela_atomic_load_u64(fe + idx * 8, 0)
+}
+
+fn fe_set(fe: i64, idx: i64, val: i64) void {
+    __vela_atomic_store_u64(fe + idx * 8, val, 0)
+}
+
+fn fe_set4(fe: i64, v0: i64, v1: i64, v2: i64, v3: i64) void {
+    fe_set(fe, 0, v0)
+    fe_set(fe, 1, v1)
+    fe_set(fe, 2, v2)
+    fe_set(fe, 3, v3)
+}
+
+fn fe_eq(a: i64, b: i64) i64 {
+    const d0 = fe_get(a, 0) ^ fe_get(b, 0)
+    const d1 = fe_get(a, 1) ^ fe_get(b, 1)
+    const d2 = fe_get(a, 2) ^ fe_get(b, 2)
+    const d3 = fe_get(a, 3) ^ fe_get(b, 3)
+    const diff = d0 | d1 | d2 | d3
+    if diff == 0 { return 1 }
+    return 0
+}
+
+fn main() i64 {
+    println("=== stdlib x25519 ===")
+
+    // --- X25519(9, 9): RFC 7748 §5.2 "after one iteration" ---
+    // k = u = 9 (32-byte LE). After clamping k: byte[0]&=248, byte[31]&=127|64.
+    // Result: 422c8e7a6227d7bca1350b3e2bb7279f7897b87bb6854b783c60e80311ae3079
+    const scalar_9 = fe_alloc()
+    const u_9 = fe_alloc()
+    const result_9 = fe_alloc()
+    const exp_9 = fe_alloc()
+    fe_set4(scalar_9, 9, 0, 0, 0)
+    fe_set4(u_9, 9, 0, 0, 0)
+    crypto_x25519(result_9, scalar_9, u_9)
+    fe_set4(exp_9, -4839355970669892542, -6978407701234895455, 8668168926610888568, 8732671065574629436)
+    const ladder_base_ok = fe_eq(result_9, exp_9)
+    println("ladder_base_ok={ladder_base_ok}")
+    free(scalar_9)
+    free(u_9)
+    free(result_9)
+    free(exp_9)
+
+    // --- RFC 7748 §6.1: Alice's public key = X25519(alice_priv, 9) ---
+    // Alice priv (32 LE bytes): 77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a
+    // Alice pub: 8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a
+    const alice_scalar = fe_alloc()
+    fe_set4(alice_scalar, 9053669508273473399, 5000880499128866364, 3069696738847575263, 3039007385558153137)
+    const basepoint = fe_alloc()
+    fe_set4(basepoint, 9, 0, 0, 0)
+    const alice_pub = fe_alloc()
+    crypto_x25519(alice_pub, alice_scalar, basepoint)
+    const exp_alice = fe_alloc()
+    fe_set4(exp_alice, 6099897585432010885, 6554776729175296884, -857311042978791667, 7660231173044020459)
+    const rfc7748_alice_ok = fe_eq(alice_pub, exp_alice)
+    println("rfc7748_alice_ok={rfc7748_alice_ok}")
+
+    // --- RFC 7748 §6.1: shared secret = X25519(alice_priv, bob_pub) ---
+    // Bob pub (32 LE bytes): de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f
+    // Shared: 4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742
+    // (alice_scalar already clamped by the call above; clamping is idempotent.)
+    const bob_pub = fe_alloc()
+    fe_set4(bob_pub, -5421914507031372066, 3978337551376276435, 5577558999118873407, 5704803363661479085)
+    const shared = fe_alloc()
+    crypto_x25519(shared, alice_scalar, bob_pub)
+    const exp_shared = fe_alloc()
+    fe_set4(exp_shared, -2220891835916788406, 2670411932023623282, 3719640448501907168, 4762299450089271414)
+    const rfc7748_shared_ok = fe_eq(shared, exp_shared)
+    println("rfc7748_shared_ok={rfc7748_shared_ok}")
+
+    free(alice_scalar)
+    free(basepoint)
+    free(alice_pub)
+    free(exp_alice)
+    free(bob_pub)
+    free(shared)
+    free(exp_shared)
+
+    println("PASS")
+    return 0
+}

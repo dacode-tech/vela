@@ -1,0 +1,131 @@
+// t1009_crypto_stdlib_ed25519.vl — verifies std.crypto Ed25519 (importable module).
+//
+// Calls the PROMOTED stdlib implementation crypto_ed25519_public_key() /
+// crypto_ed25519_sign() / crypto_ed25519_verify() from
+// src/stdlib/crypto/ed25519.vl. All test vectors are RFC 8032 golden outputs
+// copied from the t955 standalone test main (public-key derivation, signing,
+// verification, and tamper-rejection). Field arithmetic is delegated to
+// crypto_fe25519_* in fe25519.vl and SHA-512 to crypto_sha512_buf in
+// sha512.vl (cross-file pub calls) -- this test only exercises the public
+// Ed25519 signature API.
+//
+// EXPECT: === stdlib ed25519 ===
+// EXPECT: pk_ok=1
+// EXPECT: sig_ok=1
+// EXPECT: verify_ok=1
+// EXPECT: verify_bad=0
+// EXPECT: PASS
+
+fn println(s: string) void
+fn calloc(n: i64, size: i64) i64
+fn free(p: i64) void
+fn __vela_atomic_load_u64(ptr: i64, ord: i64) i64
+fn __vela_atomic_store_u64(ptr: i64, val: i64, ord: i64) void
+fn __vela_crypto_lshr(x: i64, n: i64) i64
+
+// Promoted stdlib Ed25519 signature API (ed25519.vl).
+fn crypto_ed25519_public_key(pk: i64, sk: i64) void
+fn crypto_ed25519_sign(sig: i64, msg: string, sk: i64) void
+fn crypto_ed25519_verify(sig: i64, msg: string, pk: i64) i64
+
+// Local byte-buffer shims over calloc + atomics. The stdlib keeps its own
+// alloc/get/set private, so this test rebuilds the tiny wrappers, mirroring
+// the t1008 x25519 stdlib test.
+fn w_get(buf: i64, idx: i64) i64 {
+    return __vela_atomic_load_u64(buf + idx * 8, 0)
+}
+
+fn w_set(buf: i64, idx: i64, val: i64) void {
+    __vela_atomic_store_u64(buf + idx * 8, val, 0)
+}
+
+fn store_le64(buf: i64, off: i64, v: i64) void {
+    w_set(buf, off, v & 255)
+    w_set(buf, off + 1, __vela_crypto_lshr(v, 8) & 255)
+    w_set(buf, off + 2, __vela_crypto_lshr(v, 16) & 255)
+    w_set(buf, off + 3, __vela_crypto_lshr(v, 24) & 255)
+    w_set(buf, off + 4, __vela_crypto_lshr(v, 32) & 255)
+    w_set(buf, off + 5, __vela_crypto_lshr(v, 40) & 255)
+    w_set(buf, off + 6, __vela_crypto_lshr(v, 48) & 255)
+    w_set(buf, off + 7, __vela_crypto_lshr(v, 56) & 255)
+}
+
+fn bytes_eq(a: i64, b: i64, n: i64) i64 {
+    var diff: i64 = 0
+    var i: i64 = 0
+    for i < n {
+        diff = diff | (w_get(a, i) ^ w_get(b, i))
+        i = i + 1
+    }
+    if diff == 0 { return 1 }
+    return 0
+}
+
+fn main() i64 {
+    println("=== stdlib ed25519 ===")
+
+    // RFC 8032 golden vectors (from t955 standalone test main):
+    //   seed (32 LE bytes), expected public key, expected signature over "".
+    const sk = calloc(32, 8)
+    const pk = calloc(32, 8)
+    const pk_exp = calloc(32, 8)
+    const sig = calloc(64, 8)
+    const sig_exp = calloc(64, 8)
+    store_le64(sk, 0, 6943140981129699741)
+    store_le64(sk, 8, -4310810627392502598)
+    store_le64(sk, 16, 1831050229139720516)
+    store_le64(sk, 24, 6953467785027271536)
+    store_le64(pk_exp, 0, -5257194443071005993)
+    store_le64(pk_exp, 8, 4181421597044657109)
+    store_le64(pk_exp, 16, 2676166062905680142)
+    store_le64(pk_exp, 24, 1896305677284541103)
+    store_le64(sig_exp, 0, 8263085806957319909)
+    store_le64(sig_exp, 8, -8466082850030844272)
+    store_le64(sig_exp, 16, 8420013557294270340)
+    store_le64(sig_exp, 24, 6125257380287509464)
+    store_le64(sig_exp, 32, -6036051036328511393)
+    store_le64(sig_exp, 40, 7761101958403399366)
+    store_le64(sig_exp, 48, 2647654072793258962)
+    store_le64(sig_exp, 56, 797271885476876645)
+
+    // 1. Derive public key A = [clamp(SHA-512(sk)[0..32])]B and check it.
+    crypto_ed25519_public_key(pk, sk)
+    const pk_ok = bytes_eq(pk, pk_exp, 32)
+    println("pk_ok={pk_ok}")
+
+    // 2. Sign the empty message and check against the golden signature.
+    crypto_ed25519_sign(sig, "", sk)
+    const sig_ok = bytes_eq(sig, sig_exp, 64)
+    println("sig_ok={sig_ok}")
+
+    // 3. Verify the signature we just produced (should accept).
+    const pk_buf = calloc(32, 8)
+    var j: i64 = 0
+    for j < 32 {
+        w_set(pk_buf, j, w_get(pk, j))
+        j = j + 1
+    }
+    const sig_buf = calloc(64, 8)
+    j = 0
+    for j < 64 {
+        w_set(sig_buf, j, w_get(sig, j))
+        j = j + 1
+    }
+    const verify_ok = crypto_ed25519_verify(sig_buf, "", pk_buf)
+    println("verify_ok={verify_ok}")
+
+    // 4. Tamper with the signature and verify it rejects.
+    w_set(sig_buf, 33, (w_get(sig_buf, 33) + 1) & 255)
+    const verify_bad = crypto_ed25519_verify(sig_buf, "", pk_buf)
+    println("verify_bad={verify_bad}")
+
+    free(pk_buf)
+    free(sig_buf)
+    free(sk)
+    free(pk)
+    free(pk_exp)
+    free(sig)
+    free(sig_exp)
+    println("PASS")
+    return 0
+}

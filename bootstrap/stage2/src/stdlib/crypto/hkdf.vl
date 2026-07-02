@@ -1,0 +1,243 @@
+// stdlib/crypto/hkdf.vl -- HKDF-SHA-256 (RFC 5869) key derivation function
+// HKDF-Extract and HKDF-Expand promoted from the t939 standalone test into
+// the importable std.crypto module. Delegates HMAC-SHA-256 to the promoted
+// crypto_hmac_sha256_buf in sha256.vl (cross-file pub call) instead of
+// re-implementing HMAC inline. Algorithm logic is byte-for-byte identical
+// to the t939 source; only naming, visibility, and externs were adapted.
+
+fn calloc(n: i64, size: i64) i64
+fn free(p: i64) void
+fn __vela_atomic_load_u64(ptr: i64, ord: i64) i64
+fn __vela_atomic_store_u64(ptr: i64, val: i64, ord: i64) void
+fn crypto_hmac_sha256_buf(key_buf: i64, key_len: i64, msg_buf: i64, msg_len: i64) string
+
+// ===========================================================================
+// Constants
+// ===========================================================================
+
+const _hkdf_digest_size: i64 = 32
+
+// ===========================================================================
+// Word-array access over calloc-allocated i64 buffers (relaxed atomic).
+// ===========================================================================
+
+fn _hkdf_w_get(buf: i64, idx: i64) i64 {
+    return __vela_atomic_load_u64(buf + idx * 8, 0)
+}
+
+fn _hkdf_w_set(buf: i64, idx: i64, val: i64) void {
+    __vela_atomic_store_u64(buf + idx * 8, val, 0)
+}
+
+// ===========================================================================
+// Hex helpers (for test-vector verification)
+// ===========================================================================
+
+fn _hkdf_hex_nibble(n: i64) string {
+    if n == 0 { return "0" }
+    if n == 1 { return "1" }
+    if n == 2 { return "2" }
+    if n == 3 { return "3" }
+    if n == 4 { return "4" }
+    if n == 5 { return "5" }
+    if n == 6 { return "6" }
+    if n == 7 { return "7" }
+    if n == 8 { return "8" }
+    if n == 9 { return "9" }
+    if n == 10 { return "a" }
+    if n == 11 { return "b" }
+    if n == 12 { return "c" }
+    if n == 13 { return "d" }
+    if n == 14 { return "e" }
+    if n == 15 { return "f" }
+    return "?"
+}
+
+// Convert an ASCII hex code point (0-9, a-f, A-F) to its nibble value.
+fn _hkdf_hex_val(c: i64) i64 {
+    if c >= 48 {
+        if c <= 57 { return c - 48 }
+    }
+    if c >= 97 {
+        if c <= 102 { return c - 97 + 10 }
+    }
+    if c >= 65 {
+        if c <= 70 { return c - 65 + 10 }
+    }
+    return 0
+}
+
+fn _hkdf_bytes_to_hex(buf: i64, len: i64) string {
+    var result = ""
+    var i: i64 = 0
+    for i < len {
+        const b = _hkdf_w_get(buf, i) & 255
+        const hi = _hkdf_hex_nibble((b >> 4) & 15)
+        const lo = _hkdf_hex_nibble(b & 15)
+        result = "{result}{hi}{lo}"
+        i = i + 1
+    }
+    return result
+}
+
+// ===========================================================================
+// HMAC-SHA-256 adapter
+//
+// The promoted stdlib crypto_hmac_sha256_buf returns a 64-char lowercase hex
+// digest. HKDF works with 32 raw bytes in a calloc buffer. This adapter calls
+// the stdlib HMAC and unpacks the hex result into raw bytes in out_buf,
+// preserving the original t939 hmac_sha256(key,klen,msg,mlen,out_buf) call-site
+// contract so extract/expand logic is unchanged.
+// ===========================================================================
+
+fn _hkdf_hmac_sha256(key_buf: i64, key_len: i64, msg_buf: i64, msg_len: i64, out_buf: i64) void {
+    const hex = crypto_hmac_sha256_buf(key_buf, key_len, msg_buf, msg_len)
+    var i: i64 = 0
+    for i < _hkdf_digest_size {
+        const j = i * 2
+        const hi = _hkdf_hex_val(hex[j])
+        const lo = _hkdf_hex_val(hex[j + 1])
+        _hkdf_w_set(out_buf, i, (hi << 4) | lo)
+        i = i + 1
+    }
+}
+
+// ===========================================================================
+// HKDF (RFC 5869)
+// ===========================================================================
+
+// HKDF-Extract: PRK = HMAC-SHA-256(salt, IKM)
+// If salt is empty (salt_len == 0), uses 32 zero bytes as salt.
+pub fn crypto_hkdf_sha256_extract(salt_buf: i64, salt_len: i64, ikm_buf: i64, ikm_len: i64, prk_out: i64) void {
+    if salt_len == 0 {
+        // Use 32 zero bytes as salt
+        const zero_salt = calloc(_hkdf_digest_size, 8)
+        _hkdf_hmac_sha256(zero_salt, _hkdf_digest_size, ikm_buf, ikm_len, prk_out)
+        free(zero_salt)
+    } else {
+        _hkdf_hmac_sha256(salt_buf, salt_len, ikm_buf, ikm_len, prk_out)
+    }
+}
+
+// HKDF-Expand: OKM = T(1) || T(2) || ... || T(N), truncated to length
+// T(i) = HMAC-SHA-256(PRK, T(i-1) || info || i)
+pub fn crypto_hkdf_sha256_expand(prk_buf: i64, info_buf: i64, info_len: i64, length: i64, okm_out: i64) void {
+    const n = (length + _hkdf_digest_size - 1) / _hkdf_digest_size
+    // T(i-1) is 32 bytes (0 for first iteration)
+    const t_prev = calloc(_hkdf_digest_size, 8)
+    var t_prev_len: i64 = 0
+    var offset: i64 = 0
+    var iter: i64 = 1
+    for iter <= n {
+        // Build input: T(i-1) || info || iter_byte
+        const input_len = t_prev_len + info_len + 1
+        const input_buf = calloc(input_len, 8)
+        // Copy T(i-1)
+        var j: i64 = 0
+        for j < t_prev_len {
+            _hkdf_w_set(input_buf, j, _hkdf_w_get(t_prev, j))
+            j = j + 1
+        }
+        // Copy info
+        j = 0
+        for j < info_len {
+            _hkdf_w_set(input_buf, t_prev_len + j, _hkdf_w_get(info_buf, j))
+            j = j + 1
+        }
+        // Append counter byte
+        _hkdf_w_set(input_buf, t_prev_len + info_len, iter & 255)
+        // T(i) = HMAC(PRK, input)
+        const t_cur = calloc(_hkdf_digest_size, 8)
+        _hkdf_hmac_sha256(prk_buf, _hkdf_digest_size, input_buf, input_len, t_cur)
+        free(input_buf)
+        // Copy to output (may be partial for last block)
+        var remaining = length - offset
+        if remaining > _hkdf_digest_size {
+            remaining = _hkdf_digest_size
+        }
+        j = 0
+        for j < remaining {
+            _hkdf_w_set(okm_out, offset + j, _hkdf_w_get(t_cur, j))
+            j = j + 1
+        }
+        // Save T(i) as T(i-1) for next iteration
+        j = 0
+        for j < _hkdf_digest_size {
+            _hkdf_w_set(t_prev, j, _hkdf_w_get(t_cur, j))
+            j = j + 1
+        }
+        free(t_cur)
+        t_prev_len = _hkdf_digest_size
+        offset = offset + remaining
+        iter = iter + 1
+    }
+    free(t_prev)
+}
+
+// ===========================================================================
+// Inline tests (RFC 5869 Test Cases 1 and 3)
+// ===========================================================================
+
+test "crypto_hkdf_sha256 RFC 5869 TC1" {
+    // IKM = 0x0b * 22, Salt = 0x000102...0c (13 bytes), Info = 0xf0f1...f9, L=42
+    const ikm1_len: i64 = 22
+    const ikm1 = calloc(ikm1_len, 8)
+    var i: i64 = 0
+    for i < ikm1_len {
+        _hkdf_w_set(ikm1, i, 11)
+        i = i + 1
+    }
+    const salt1_len: i64 = 13
+    const salt1 = calloc(salt1_len, 8)
+    i = 0
+    for i < salt1_len {
+        _hkdf_w_set(salt1, i, i)
+        i = i + 1
+    }
+    const info1_len: i64 = 10
+    const info1 = calloc(info1_len, 8)
+    i = 0
+    for i < info1_len {
+        _hkdf_w_set(info1, i, 240 + i)
+        i = i + 1
+    }
+
+    const prk1 = calloc(_hkdf_digest_size, 8)
+    crypto_hkdf_sha256_extract(salt1, salt1_len, ikm1, ikm1_len, prk1)
+    assert(_hkdf_bytes_to_hex(prk1, _hkdf_digest_size) == "077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5")
+
+    const okm1_len: i64 = 42
+    const okm1 = calloc(okm1_len, 8)
+    crypto_hkdf_sha256_expand(prk1, info1, info1_len, okm1_len, okm1)
+    assert(_hkdf_bytes_to_hex(okm1, okm1_len) == "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865")
+    free(ikm1)
+    free(salt1)
+    free(info1)
+    free(prk1)
+    free(okm1)
+}
+
+test "crypto_hkdf_sha256 RFC 5869 TC3 (empty salt/info)" {
+    // IKM = 0x0b * 22, Salt = "", Info = "", L=42
+    const ikm3_len: i64 = 22
+    const ikm3 = calloc(ikm3_len, 8)
+    var i: i64 = 0
+    for i < ikm3_len {
+        _hkdf_w_set(ikm3, i, 11)
+        i = i + 1
+    }
+
+    // Extract with empty salt (uses 32 zero bytes internally)
+    const prk3 = calloc(_hkdf_digest_size, 8)
+    crypto_hkdf_sha256_extract(0, 0, ikm3, ikm3_len, prk3)
+    assert(_hkdf_bytes_to_hex(prk3, _hkdf_digest_size) == "19ef24a32c717b167f33a91d6f648bdf96596776afdb6377ac434c1c293ccb04")
+
+    // Expand with empty info
+    const okm3_len: i64 = 42
+    const okm3 = calloc(okm3_len, 8)
+    crypto_hkdf_sha256_expand(prk3, 0, 0, okm3_len, okm3)
+    assert(_hkdf_bytes_to_hex(okm3, okm3_len) == "8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8")
+    free(ikm3)
+    free(prk3)
+    free(okm3)
+}

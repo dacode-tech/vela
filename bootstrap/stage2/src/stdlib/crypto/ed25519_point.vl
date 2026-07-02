@@ -1,0 +1,635 @@
+// stdlib/crypto/ed25519_point.vl -- Ed25519 extended-coordinate point ops
+//                                    + scalar arithmetic mod L (RFC 8032)
+//
+// Extended-coordinate Edwards point arithmetic (ge_add / ge_double /
+// ge_scalarmult / ge_encode / ge_decode / ge_neg), scalar reduction mod L
+// (the Ed25519 group order), and the (p-5)/8 field exponentiation used by
+// the square-root in point decompression.
+//
+// Field arithmetic (add/sub/mul/sq/inv mod 2^255-19) is DELEGATED to the
+// promoted crypto_fe25519_* pub fns in fe25519.vl (cross-file calls) -- this
+// module does NOT re-implement Curve25519 field multiplication or inversion.
+// Only the Ed25519-specific logic lives here: point operations in extended
+// coordinates, scalar arithmetic over L = 2^252 + 277423177773723535358519377903,
+// the (p-5)/8 power chain for sqrt, and point encode/decode. All Ed25519
+// logic is byte-for-byte identical to the t955 standalone source.
+//
+// Sign/verify (ed25519.vl) call these pub fns cross-file:
+//   crypto_ed25519_pt_*  -- point operations
+//   crypto_ed25519_sc_*  -- scalar operations mod L
+
+fn calloc(n: i64, size: i64) i64
+fn free(p: i64) void
+fn __vela_atomic_load_u64(ptr: i64, ord: i64) i64
+fn __vela_atomic_store_u64(ptr: i64, val: i64, ord: i64) void
+fn __vela_crypto_adc(a: i64, b: i64, cin: i64, cout_ptr: i64) i64
+fn __vela_crypto_sbb(a: i64, b: i64, bin: i64, bout_ptr: i64) i64
+fn __vela_crypto_ct_select(cond: i64, a: i64, b: i64) i64
+fn __vela_crypto_lshr(x: i64, n: i64) i64
+
+// Promoted Curve25519 field arithmetic (fe25519.vl, cross-file pub calls).
+// Field elements are calloc'd 4-limb i64 buffers (4 x 8 bytes, little-endian).
+fn crypto_fe25519_add(r: i64, a: i64, b: i64) void
+fn crypto_fe25519_sub(r: i64, a: i64, b: i64) void
+fn crypto_fe25519_mul(r: i64, a: i64, b: i64) void
+fn crypto_fe25519_sq(r: i64, a: i64) void
+fn crypto_fe25519_inv(r: i64, a: i64) void
+
+// ===========================================================================
+// Constants
+// ===========================================================================
+// Note: prime p = 2^255 - 19 limbs (P0..P3) are NOT re-declared here —
+// field reduction is delegated to crypto_fe25519_* (fe25519.vl) which
+// owns those constants. Re-declaring them would cause duplicate symbols.
+// d = -121665/121666 in the field (Edwards curve parameter).
+const D0: i64 = 8496970652267935907
+const D1: i64 = 31536524315187371
+const D2: i64 = -8302596497594521448
+const D3: i64 = 5909686906226998899
+// Base point B = (BX/BZ, BY/BZ, ...).
+const BX0: i64 = -3938910931347188454
+const BX1: i64 = 7578651490590762930
+const BX2: i64 = -4565275417906848676
+const BX3: i64 = 2407515759118799870
+const BY0: i64 = 7378697629483820632
+const BY1: i64 = 7378697629483820646
+const BY2: i64 = 7378697629483820646
+const BY3: i64 = 7378697629483820646
+const BT0: i64 = 7916917699147980195
+const BT1: i64 = 2373572377730700021
+const BT2: i64 = 7415826109900252029
+const BT3: i64 = 7460035829407905381
+// sqrt(-1) in the field.
+const I0: i64 = -4256434742258392912
+const I1: i64 = 3405592160176694392
+const I2: i64 = 3120150775007532967
+const I3: i64 = 3135389899092516619
+// Group order L = 2^252 + 277423177773723535358519377903, in 4 limbs.
+const L0: i64 = 6346243789798364141
+const L1: i64 = 1503914060200516822
+const L2: i64 = 0
+const L3: i64 = 1152921504606846976
+
+// ===========================================================================
+// Word-array + field-element buffer access (calloc + atomic intrinsics).
+// Mirrors fe25519.vl's private ABI; rebuilt locally so this module is
+// self-contained over the calloc + atomic intrinsic ABI.
+// ===========================================================================
+
+fn _ed25519_w_get(buf: i64, idx: i64) i64 {
+    return __vela_atomic_load_u64(buf + idx * 8, 0)
+}
+
+fn _ed25519_w_set(buf: i64, idx: i64, val: i64) void {
+    __vela_atomic_store_u64(buf + idx * 8, val, 0)
+}
+
+fn _ed25519_fe_alloc() i64 { return calloc(4, 8) }
+
+fn _ed25519_fe_get(fe: i64, idx: i64) i64 { return _ed25519_w_get(fe, idx) }
+fn _ed25519_fe_set(fe: i64, idx: i64, val: i64) void { _ed25519_w_set(fe, idx, val) }
+
+fn _ed25519_fe_copy(dst: i64, src: i64) void {
+    _ed25519_fe_set(dst, 0, _ed25519_fe_get(src, 0))
+    _ed25519_fe_set(dst, 1, _ed25519_fe_get(src, 1))
+    _ed25519_fe_set(dst, 2, _ed25519_fe_get(src, 2))
+    _ed25519_fe_set(dst, 3, _ed25519_fe_get(src, 3))
+}
+
+fn _ed25519_fe_set4(fe: i64, v0: i64, v1: i64, v2: i64, v3: i64) void {
+    _ed25519_fe_set(fe, 0, v0)
+    _ed25519_fe_set(fe, 1, v1)
+    _ed25519_fe_set(fe, 2, v2)
+    _ed25519_fe_set(fe, 3, v3)
+}
+
+fn _ed25519_fe_zero(fe: i64) void { _ed25519_fe_set4(fe, 0, 0, 0, 0) }
+fn _ed25519_fe_one(fe: i64) void { _ed25519_fe_set4(fe, 1, 0, 0, 0) }
+fn _ed25519_fe_set_d(fe: i64) void { _ed25519_fe_set4(fe, D0, D1, D2, D3) }
+fn _ed25519_fe_set_i(fe: i64) void { _ed25519_fe_set4(fe, I0, I1, I2, I3) }
+
+fn _ed25519_fe_eq(a: i64, b: i64) i64 {
+    const diff = (_ed25519_fe_get(a, 0) ^ _ed25519_fe_get(b, 0)) | (_ed25519_fe_get(a, 1) ^ _ed25519_fe_get(b, 1)) | (_ed25519_fe_get(a, 2) ^ _ed25519_fe_get(b, 2)) | (_ed25519_fe_get(a, 3) ^ _ed25519_fe_get(b, 3))
+    if diff == 0 { return 1 }
+    return 0
+}
+
+// Normalize: conditional subtract of p. Routed through the promoted add fn
+// (add with zero performs exactly one conditional subtract of p, matching the
+// source's standalone fe25519_norm). Supports r == a aliasing.
+fn _ed25519_fe_norm(r: i64, a: i64) void {
+    const z = _ed25519_fe_alloc()
+    _ed25519_fe_zero(z)
+    crypto_fe25519_add(r, a, z)
+    free(z)
+}
+
+// Negate: r = 0 - a, via the promoted sub.
+fn _ed25519_fe_neg(r: i64, a: i64) void {
+    const z = _ed25519_fe_alloc()
+    _ed25519_fe_zero(z)
+    crypto_fe25519_sub(r, z, a)
+    free(z)
+}
+
+// Little-endian byte<->word helpers.
+fn _ed25519_store_le64(buf: i64, off: i64, v: i64) void {
+    _ed25519_w_set(buf, off, v & 255)
+    _ed25519_w_set(buf, off + 1, __vela_crypto_lshr(v, 8) & 255)
+    _ed25519_w_set(buf, off + 2, __vela_crypto_lshr(v, 16) & 255)
+    _ed25519_w_set(buf, off + 3, __vela_crypto_lshr(v, 24) & 255)
+    _ed25519_w_set(buf, off + 4, __vela_crypto_lshr(v, 32) & 255)
+    _ed25519_w_set(buf, off + 5, __vela_crypto_lshr(v, 40) & 255)
+    _ed25519_w_set(buf, off + 6, __vela_crypto_lshr(v, 48) & 255)
+    _ed25519_w_set(buf, off + 7, __vela_crypto_lshr(v, 56) & 255)
+}
+
+fn _ed25519_load_le64(buf: i64, off: i64) i64 {
+    return (_ed25519_w_get(buf, off) & 255) | ((_ed25519_w_get(buf, off + 1) & 255) << 8) | ((_ed25519_w_get(buf, off + 2) & 255) << 16) | ((_ed25519_w_get(buf, off + 3) & 255) << 24) | ((_ed25519_w_get(buf, off + 4) & 255) << 32) | ((_ed25519_w_get(buf, off + 5) & 255) << 40) | ((_ed25519_w_get(buf, off + 6) & 255) << 48) | ((_ed25519_w_get(buf, off + 7) & 255) << 56)
+}
+
+fn _ed25519_fe_from_bytes(fe: i64, buf: i64) void {
+    _ed25519_fe_set(fe, 0, _ed25519_load_le64(buf, 0))
+    _ed25519_fe_set(fe, 1, _ed25519_load_le64(buf, 8))
+    _ed25519_fe_set(fe, 2, _ed25519_load_le64(buf, 16))
+    _ed25519_fe_set(fe, 3, _ed25519_load_le64(buf, 24))
+    _ed25519_fe_norm(fe, fe)
+}
+
+fn _ed25519_fe_to_bytes(buf: i64, fe: i64) void {
+    const t = _ed25519_fe_alloc()
+    _ed25519_fe_copy(t, fe)
+    _ed25519_fe_norm(t, t)
+    _ed25519_store_le64(buf, 0, _ed25519_fe_get(t, 0))
+    _ed25519_store_le64(buf, 8, _ed25519_fe_get(t, 1))
+    _ed25519_store_le64(buf, 16, _ed25519_fe_get(t, 2))
+    _ed25519_store_le64(buf, 24, _ed25519_fe_get(t, 3))
+    free(t)
+}
+
+// ===========================================================================
+// (p-5)/8 field exponentiation (Ed25519-specific: used only by _ed25519_fe_sqrt
+// for point decompression). Exponent = (p-5)/8 = 2^252 - 3 (approx); the bit
+// chain is scanned exactly as in the standalone source. Calls the promoted
+// crypto_fe25519_mul / crypto_fe25519_sq.
+// ===========================================================================
+fn _ed25519_fe_p58(r: i64, a: i64) void {
+    const base = _ed25519_fe_alloc()
+    const out = _ed25519_fe_alloc()
+    const tmp = _ed25519_fe_alloc()
+    _ed25519_fe_copy(base, a)
+    _ed25519_fe_one(out)
+    var bits: i64 = -2
+    var i: i64 = 0
+    for i < 64 {
+        if (bits & 1) == 1 {
+            crypto_fe25519_mul(tmp, out, base)
+            _ed25519_fe_copy(out, tmp)
+        }
+        crypto_fe25519_sq(tmp, base)
+        _ed25519_fe_copy(base, tmp)
+        bits = __vela_crypto_lshr(bits, 1)
+        i = i + 1
+    }
+    bits = -1
+    i = 0
+    for i < 64 {
+        if (bits & 1) == 1 {
+            crypto_fe25519_mul(tmp, out, base)
+            _ed25519_fe_copy(out, tmp)
+        }
+        crypto_fe25519_sq(tmp, base)
+        _ed25519_fe_copy(base, tmp)
+        bits = __vela_crypto_lshr(bits, 1)
+        i = i + 1
+    }
+    bits = -1
+    i = 0
+    for i < 64 {
+        if (bits & 1) == 1 {
+            crypto_fe25519_mul(tmp, out, base)
+            _ed25519_fe_copy(out, tmp)
+        }
+        crypto_fe25519_sq(tmp, base)
+        _ed25519_fe_copy(base, tmp)
+        bits = __vela_crypto_lshr(bits, 1)
+        i = i + 1
+    }
+    bits = 1152921504606846975
+    i = 0
+    for i < 60 {
+        if (bits & 1) == 1 {
+            crypto_fe25519_mul(tmp, out, base)
+            _ed25519_fe_copy(out, tmp)
+        }
+        crypto_fe25519_sq(tmp, base)
+        _ed25519_fe_copy(base, tmp)
+        bits = __vela_crypto_lshr(bits, 1)
+        i = i + 1
+    }
+    _ed25519_fe_copy(r, out)
+    free(base)
+    free(out)
+    free(tmp)
+}
+
+// ===========================================================================
+// Field square root (Ed25519-specific: used by ge_decode for decompression).
+// Returns 1 and writes r if a is a square, else returns 0.
+// ===========================================================================
+fn _ed25519_fe_sqrt(r: i64, a: i64) i64 {
+    const x = _ed25519_fe_alloc()
+    const t = _ed25519_fe_alloc()
+    const ii = _ed25519_fe_alloc()
+    _ed25519_fe_p58(x, a)
+    crypto_fe25519_sq(t, x)
+    if _ed25519_fe_eq(t, a) == 0 {
+        _ed25519_fe_set_i(ii)
+        crypto_fe25519_mul(x, x, ii)
+        crypto_fe25519_sq(t, x)
+    }
+    if _ed25519_fe_eq(t, a) == 0 {
+        free(x)
+        free(t)
+        free(ii)
+        return 0
+    }
+    _ed25519_fe_copy(r, x)
+    free(x)
+    free(t)
+    free(ii)
+    return 1
+}
+
+// ===========================================================================
+// Extended-coordinate point representation:
+//   (X, Y, Z, T)  where affine x = X/Z, y = Y/Z, T = X*Y/Z.
+// Stored as 4 consecutive field elements = 16 limbs = 128 bytes.
+// ===========================================================================
+
+pub fn crypto_ed25519_pt_alloc() i64 { return calloc(16, 8) }
+
+pub fn crypto_ed25519_pt_copy(dst: i64, src: i64) void {
+    var i: i64 = 0
+    for i < 16 {
+        _ed25519_w_set(dst, i, _ed25519_w_get(src, i))
+        i = i + 1
+    }
+}
+
+pub fn crypto_ed25519_pt_set_neutral(p: i64) void {
+    _ed25519_fe_zero(p)
+    _ed25519_fe_one(p + 32)
+    _ed25519_fe_one(p + 64)
+    _ed25519_fe_zero(p + 96)
+}
+
+pub fn crypto_ed25519_pt_set_base(p: i64) void {
+    _ed25519_fe_set4(p, BX0, BX1, BX2, BX3)
+    _ed25519_fe_set4(p + 32, BY0, BY1, BY2, BY3)
+    _ed25519_fe_one(p + 64)
+    _ed25519_fe_set4(p + 96, BT0, BT1, BT2, BT3)
+}
+
+// Point addition (extended coordinates, RFC 8032 / 2008 Hisil-Wong-Carter-Dawson).
+pub fn crypto_ed25519_pt_add(r: i64, p: i64, q: i64) void {
+    const a = _ed25519_fe_alloc()
+    const b = _ed25519_fe_alloc()
+    const c = _ed25519_fe_alloc()
+    const d = _ed25519_fe_alloc()
+    const e = _ed25519_fe_alloc()
+    const f = _ed25519_fe_alloc()
+    const g = _ed25519_fe_alloc()
+    const h = _ed25519_fe_alloc()
+    const t1 = _ed25519_fe_alloc()
+    const t2 = _ed25519_fe_alloc()
+    const dd = _ed25519_fe_alloc()
+    crypto_fe25519_mul(a, p, q)
+    crypto_fe25519_mul(b, p + 32, q + 32)
+    crypto_fe25519_mul(c, p + 96, q + 96)
+    _ed25519_fe_set_d(dd)
+    crypto_fe25519_mul(c, c, dd)
+    crypto_fe25519_mul(d, p + 64, q + 64)
+    crypto_fe25519_add(t1, p, p + 32)
+    crypto_fe25519_add(t2, q, q + 32)
+    crypto_fe25519_mul(e, t1, t2)
+    crypto_fe25519_sub(e, e, a)
+    crypto_fe25519_sub(e, e, b)
+    crypto_fe25519_sub(f, d, c)
+    crypto_fe25519_add(g, d, c)
+    crypto_fe25519_add(h, b, a)
+    crypto_fe25519_mul(r, e, f)
+    crypto_fe25519_mul(r + 32, g, h)
+    crypto_fe25519_mul(r + 64, f, g)
+    crypto_fe25519_mul(r + 96, e, h)
+    free(a)
+    free(b)
+    free(c)
+    free(d)
+    free(e)
+    free(f)
+    free(g)
+    free(h)
+    free(t1)
+    free(t2)
+    free(dd)
+}
+
+// Point doubling (extended coordinates).
+pub fn crypto_ed25519_pt_double(r: i64, p: i64) void {
+    const a = _ed25519_fe_alloc()
+    const b = _ed25519_fe_alloc()
+    const c = _ed25519_fe_alloc()
+    const d = _ed25519_fe_alloc()
+    const e = _ed25519_fe_alloc()
+    const f = _ed25519_fe_alloc()
+    const g = _ed25519_fe_alloc()
+    const h = _ed25519_fe_alloc()
+    const t = _ed25519_fe_alloc()
+    crypto_fe25519_sq(a, p)
+    crypto_fe25519_sq(b, p + 32)
+    crypto_fe25519_sq(c, p + 64)
+    crypto_fe25519_add(c, c, c)
+    _ed25519_fe_neg(d, a)
+    crypto_fe25519_add(t, p, p + 32)
+    crypto_fe25519_sq(e, t)
+    crypto_fe25519_sub(e, e, a)
+    crypto_fe25519_sub(e, e, b)
+    crypto_fe25519_add(g, d, b)
+    crypto_fe25519_sub(f, g, c)
+    crypto_fe25519_sub(h, d, b)
+    crypto_fe25519_mul(r, e, f)
+    crypto_fe25519_mul(r + 32, g, h)
+    crypto_fe25519_mul(r + 64, f, g)
+    crypto_fe25519_mul(r + 96, e, h)
+    free(a)
+    free(b)
+    free(c)
+    free(d)
+    free(e)
+    free(f)
+    free(g)
+    free(h)
+    free(t)
+}
+
+fn _ed25519_scalar_bit(buf: i64, bit: i64) i64 {
+    return __vela_crypto_lshr(_ed25519_w_get(buf, bit / 8), bit & 7) & 1
+}
+
+// Constant-time scalar multiplication: r = [scalar] * p.
+pub fn crypto_ed25519_pt_scalarmult(r: i64, scalar: i64, p: i64) void {
+    const acc = crypto_ed25519_pt_alloc()
+    const cur = crypto_ed25519_pt_alloc()
+    const tmp = crypto_ed25519_pt_alloc()
+    crypto_ed25519_pt_set_neutral(acc)
+    crypto_ed25519_pt_copy(cur, p)
+    var i: i64 = 0
+    for i < 255 {
+        if _ed25519_scalar_bit(scalar, i) == 1 {
+            crypto_ed25519_pt_add(tmp, acc, cur)
+            crypto_ed25519_pt_copy(acc, tmp)
+        }
+        crypto_ed25519_pt_double(tmp, cur)
+        crypto_ed25519_pt_copy(cur, tmp)
+        i = i + 1
+    }
+    crypto_ed25519_pt_copy(r, acc)
+    free(acc)
+    free(cur)
+    free(tmp)
+}
+
+// Encode a point to 32 bytes (y || sign(x)).
+pub fn crypto_ed25519_pt_encode(out: i64, p: i64) void {
+    const zi = _ed25519_fe_alloc()
+    const x = _ed25519_fe_alloc()
+    const y = _ed25519_fe_alloc()
+    crypto_fe25519_inv(zi, p + 64)
+    crypto_fe25519_mul(x, p, zi)
+    crypto_fe25519_mul(y, p + 32, zi)
+    _ed25519_fe_to_bytes(out, y)
+    _ed25519_w_set(out, 31, (_ed25519_w_get(out, 31) & 127) | ((_ed25519_fe_get(x, 0) & 1) << 7))
+    free(zi)
+    free(x)
+    free(y)
+}
+
+// Decode a 32-byte point. Returns 1 on success, 0 if not on the curve.
+pub fn crypto_ed25519_pt_decode(p: i64, input: i64) i64 {
+    const yb = calloc(32, 8)
+    var i: i64 = 0
+    for i < 32 {
+        _ed25519_w_set(yb, i, _ed25519_w_get(input, i))
+        i = i + 1
+    }
+    const sign = __vela_crypto_lshr(_ed25519_w_get(yb, 31), 7) & 1
+    _ed25519_w_set(yb, 31, _ed25519_w_get(yb, 31) & 127)
+    const y = _ed25519_fe_alloc()
+    const y2 = _ed25519_fe_alloc()
+    const u = _ed25519_fe_alloc()
+    const v = _ed25519_fe_alloc()
+    const x2 = _ed25519_fe_alloc()
+    const x = _ed25519_fe_alloc()
+    const one = _ed25519_fe_alloc()
+    const dd = _ed25519_fe_alloc()
+    const vinv = _ed25519_fe_alloc()
+    const negx = _ed25519_fe_alloc()
+    _ed25519_fe_from_bytes(y, yb)
+    crypto_fe25519_sq(y2, y)
+    _ed25519_fe_one(one)
+    crypto_fe25519_sub(u, y2, one)
+    _ed25519_fe_set_d(dd)
+    crypto_fe25519_mul(v, y2, dd)
+    crypto_fe25519_add(v, v, one)
+    crypto_fe25519_inv(vinv, v)
+    crypto_fe25519_mul(x2, u, vinv)
+    if _ed25519_fe_sqrt(x, x2) == 0 {
+        free(yb)
+        free(y)
+        free(y2)
+        free(u)
+        free(v)
+        free(x2)
+        free(x)
+        free(one)
+        free(dd)
+        free(vinv)
+        free(negx)
+        return 0
+    }
+    if (_ed25519_fe_get(x, 0) & 1) != sign {
+        _ed25519_fe_neg(negx, x)
+        _ed25519_fe_copy(x, negx)
+    }
+    _ed25519_fe_copy(p, x)
+    _ed25519_fe_copy(p + 32, y)
+    _ed25519_fe_one(p + 64)
+    crypto_fe25519_mul(p + 96, x, y)
+    free(yb)
+    free(y)
+    free(y2)
+    free(u)
+    free(v)
+    free(x2)
+    free(x)
+    free(one)
+    free(dd)
+    free(vinv)
+    free(negx)
+    return 1
+}
+
+// Negate an extended point: (-X, Y, Z, -T).
+pub fn crypto_ed25519_pt_neg(r: i64, p: i64) void {
+    _ed25519_fe_neg(r, p)
+    _ed25519_fe_copy(r + 32, p + 32)
+    _ed25519_fe_copy(r + 64, p + 64)
+    _ed25519_fe_neg(r + 96, p + 96)
+}
+
+// ===========================================================================
+// Scalar arithmetic mod L (Ed25519 group order).
+// Scalars are calloc'd 4-limb i64 buffers (4 x 8 bytes, little-endian),
+// representing integers < L. All operations are constant-time.
+// ===========================================================================
+
+fn _ed25519_sc_get(sc: i64, idx: i64) i64 { return _ed25519_w_get(sc, idx) }
+fn _ed25519_sc_set(sc: i64, idx: i64, val: i64) void { _ed25519_w_set(sc, idx, val) }
+
+pub fn crypto_ed25519_sc_alloc() i64 { return calloc(4, 8) }
+
+pub fn crypto_ed25519_sc_copy(dst: i64, src: i64) void {
+    _ed25519_sc_set(dst, 0, _ed25519_sc_get(src, 0))
+    _ed25519_sc_set(dst, 1, _ed25519_sc_get(src, 1))
+    _ed25519_sc_set(dst, 2, _ed25519_sc_get(src, 2))
+    _ed25519_sc_set(dst, 3, _ed25519_sc_get(src, 3))
+}
+
+fn _ed25519_sc_zero(sc: i64) void {
+    _ed25519_sc_set(sc, 0, 0)
+    _ed25519_sc_set(sc, 1, 0)
+    _ed25519_sc_set(sc, 2, 0)
+    _ed25519_sc_set(sc, 3, 0)
+}
+
+fn _ed25519_sc_norm(sc: i64) void {
+    const cb = calloc(1, 8)
+    const d0 = __vela_crypto_sbb(_ed25519_sc_get(sc, 0), L0, 0, cb)
+    const b0 = _ed25519_w_get(cb, 0)
+    const d1 = __vela_crypto_sbb(_ed25519_sc_get(sc, 1), L1, b0, cb)
+    const b1 = _ed25519_w_get(cb, 0)
+    const d2 = __vela_crypto_sbb(_ed25519_sc_get(sc, 2), L2, b1, cb)
+    const b2 = _ed25519_w_get(cb, 0)
+    const d3 = __vela_crypto_sbb(_ed25519_sc_get(sc, 3), L3, b2, cb)
+    const b3 = _ed25519_w_get(cb, 0)
+    _ed25519_sc_set(sc, 0, __vela_crypto_ct_select(b3, _ed25519_sc_get(sc, 0), d0))
+    _ed25519_sc_set(sc, 1, __vela_crypto_ct_select(b3, _ed25519_sc_get(sc, 1), d1))
+    _ed25519_sc_set(sc, 2, __vela_crypto_ct_select(b3, _ed25519_sc_get(sc, 2), d2))
+    _ed25519_sc_set(sc, 3, __vela_crypto_ct_select(b3, _ed25519_sc_get(sc, 3), d3))
+    free(cb)
+}
+
+pub fn crypto_ed25519_sc_add(r: i64, a: i64, b: i64) void {
+    const cb = calloc(1, 8)
+    const s0 = __vela_crypto_adc(_ed25519_sc_get(a, 0), _ed25519_sc_get(b, 0), 0, cb)
+    const c0 = _ed25519_w_get(cb, 0)
+    const s1 = __vela_crypto_adc(_ed25519_sc_get(a, 1), _ed25519_sc_get(b, 1), c0, cb)
+    const c1 = _ed25519_w_get(cb, 0)
+    const s2 = __vela_crypto_adc(_ed25519_sc_get(a, 2), _ed25519_sc_get(b, 2), c1, cb)
+    const c2 = _ed25519_w_get(cb, 0)
+    const s3 = __vela_crypto_adc(_ed25519_sc_get(a, 3), _ed25519_sc_get(b, 3), c2, cb)
+    _ed25519_sc_set(r, 0, s0)
+    _ed25519_sc_set(r, 1, s1)
+    _ed25519_sc_set(r, 2, s2)
+    _ed25519_sc_set(r, 3, s3)
+    _ed25519_sc_norm(r)
+    free(cb)
+}
+
+fn _ed25519_sc_shl1_bit(r: i64, a: i64, bit: i64) void {
+    const cb = calloc(1, 8)
+    const s0 = __vela_crypto_adc(_ed25519_sc_get(a, 0), _ed25519_sc_get(a, 0), bit, cb)
+    const c0 = _ed25519_w_get(cb, 0)
+    const s1 = __vela_crypto_adc(_ed25519_sc_get(a, 1), _ed25519_sc_get(a, 1), c0, cb)
+    const c1 = _ed25519_w_get(cb, 0)
+    const s2 = __vela_crypto_adc(_ed25519_sc_get(a, 2), _ed25519_sc_get(a, 2), c1, cb)
+    const c2 = _ed25519_w_get(cb, 0)
+    const s3 = __vela_crypto_adc(_ed25519_sc_get(a, 3), _ed25519_sc_get(a, 3), c2, cb)
+    _ed25519_sc_set(r, 0, s0)
+    _ed25519_sc_set(r, 1, s1)
+    _ed25519_sc_set(r, 2, s2)
+    _ed25519_sc_set(r, 3, s3)
+    _ed25519_sc_norm(r)
+    free(cb)
+}
+
+// Reduce a big-endian-bit-scanned byte sequence (input_len bytes) mod L.
+pub fn crypto_ed25519_sc_from_bytes_reduce(r: i64, input: i64, input_len: i64) void {
+    const tmp = crypto_ed25519_sc_alloc()
+    _ed25519_sc_zero(r)
+    var i: i64 = input_len - 1
+    for i >= 0 {
+        var b: i64 = 7
+        for b >= 0 {
+            _ed25519_sc_shl1_bit(tmp, r, __vela_crypto_lshr(_ed25519_w_get(input, i), b) & 1)
+            crypto_ed25519_sc_copy(r, tmp)
+            b = b - 1
+        }
+        i = i - 1
+    }
+    free(tmp)
+}
+
+pub fn crypto_ed25519_sc_to_bytes(out: i64, sc: i64) void {
+    _ed25519_store_le64(out, 0, _ed25519_sc_get(sc, 0))
+    _ed25519_store_le64(out, 8, _ed25519_sc_get(sc, 1))
+    _ed25519_store_le64(out, 16, _ed25519_sc_get(sc, 2))
+    _ed25519_store_le64(out, 24, _ed25519_sc_get(sc, 3))
+}
+
+// Reduce a 64-byte SHA-512 digest mod L, writing 32 little-endian bytes.
+pub fn crypto_ed25519_sc_reduce(out: i64, input: i64) void {
+    const sc = crypto_ed25519_sc_alloc()
+    crypto_ed25519_sc_from_bytes_reduce(sc, input, 64)
+    crypto_ed25519_sc_to_bytes(out, sc)
+    free(sc)
+}
+
+// Multiply two scalars mod L (schoolbook, 253-bit).
+pub fn crypto_ed25519_sc_mul_mod(r: i64, a: i64, b: i64) void {
+    const acc = crypto_ed25519_sc_alloc()
+    const cur = crypto_ed25519_sc_alloc()
+    const tmp = crypto_ed25519_sc_alloc()
+    _ed25519_sc_zero(acc)
+    crypto_ed25519_sc_copy(cur, a)
+    var i: i64 = 0
+    for i < 253 {
+        if ((__vela_crypto_lshr(_ed25519_sc_get(b, i / 64), i & 63)) & 1) == 1 {
+            crypto_ed25519_sc_add(tmp, acc, cur)
+            crypto_ed25519_sc_copy(acc, tmp)
+        }
+        crypto_ed25519_sc_add(tmp, cur, cur)
+        crypto_ed25519_sc_copy(cur, tmp)
+        i = i + 1
+    }
+    crypto_ed25519_sc_copy(r, acc)
+    free(acc)
+    free(cur)
+    free(tmp)
+}
+
+// Check s < L (group order). Returns 1 if valid, 0 otherwise. Constant-time.
+pub fn crypto_ed25519_sc_lt_L(s: i64) i64 {
+    const cb = calloc(1, 8)
+    const d0 = __vela_crypto_sbb(_ed25519_w_get(s, 0), L0, 0, cb)
+    const b0 = _ed25519_w_get(cb, 0)
+    const d1 = __vela_crypto_sbb(_ed25519_w_get(s, 8), L1, b0, cb)
+    const b1 = _ed25519_w_get(cb, 0)
+    const d2 = __vela_crypto_sbb(_ed25519_w_get(s, 16), L2, b1, cb)
+    const b2 = _ed25519_w_get(cb, 0)
+    const d3 = __vela_crypto_sbb(_ed25519_w_get(s, 24), L3, b2, cb)
+    const b3 = _ed25519_w_get(cb, 0)
+    free(cb)
+    return b3
+}

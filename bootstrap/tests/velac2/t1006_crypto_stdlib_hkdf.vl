@@ -1,0 +1,140 @@
+// t1006_crypto_stdlib_hkdf.vl — verifies std.crypto HKDF-SHA-256 (importable module).
+//
+// Unlike t939 (which re-implements HKDF inline), this test calls the
+// PROMOTED stdlib implementation crypto_hkdf_sha256_extract/expand from
+// src/stdlib/crypto/hkdf.vl. All test vectors are RFC 5869 golden values.
+//
+// EXPECT: === stdlib hkdf ===
+// EXPECT: prk1=077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5
+// EXPECT: okm1=3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865
+// EXPECT: prk3=19ef24a32c717b167f33a91d6f648bdf96596776afdb6377ac434c1c293ccb04
+// EXPECT: okm3=8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8
+// EXPECT: PASS
+
+fn println(s: string) void
+fn calloc(n: i64, size: i64) i64
+fn free(p: i64) void
+fn __vela_atomic_load_u64(ptr: i64, ord: i64) i64
+fn __vela_atomic_store_u64(ptr: i64, val: i64, ord: i64) void
+
+// Promoted stdlib HKDF functions under test.
+fn crypto_hkdf_sha256_extract(salt_buf: i64, salt_len: i64, ikm_buf: i64, ikm_len: i64, prk_out: i64) void
+fn crypto_hkdf_sha256_expand(prk_buf: i64, info_buf: i64, info_len: i64, length: i64, okm_out: i64) void
+
+const DIGEST_SIZE: i64 = 32
+
+fn w_get(buf: i64, idx: i64) i64 {
+    return __vela_atomic_load_u64(buf + idx * 8, 0)
+}
+
+fn w_set(buf: i64, idx: i64, val: i64) void {
+    __vela_atomic_store_u64(buf + idx * 8, val, 0)
+}
+
+fn hex_nibble(n: i64) string {
+    if n == 0 { return "0" }
+    if n == 1 { return "1" }
+    if n == 2 { return "2" }
+    if n == 3 { return "3" }
+    if n == 4 { return "4" }
+    if n == 5 { return "5" }
+    if n == 6 { return "6" }
+    if n == 7 { return "7" }
+    if n == 8 { return "8" }
+    if n == 9 { return "9" }
+    if n == 10 { return "a" }
+    if n == 11 { return "b" }
+    if n == 12 { return "c" }
+    if n == 13 { return "d" }
+    if n == 14 { return "e" }
+    if n == 15 { return "f" }
+    return "?"
+}
+
+fn bytes_to_hex(buf: i64, len: i64) string {
+    var result = ""
+    var i: i64 = 0
+    for i < len {
+        const b = w_get(buf, i) & 255
+        const hi = hex_nibble((b >> 4) & 15)
+        const lo = hex_nibble(b & 15)
+        result = "{result}{hi}{lo}"
+        i = i + 1
+    }
+    return result
+}
+
+fn main() i64 {
+    println("=== stdlib hkdf ===")
+
+    // RFC 5869 Test Case 1
+    // IKM = 0x0b * 22, Salt = 0x000102...0c (13 bytes), Info = 0xf0f1...f9 (10 bytes)
+    const ikm1_len: i64 = 22
+    const ikm1 = calloc(ikm1_len, 8)
+    var i: i64 = 0
+    for i < ikm1_len {
+        w_set(ikm1, i, 11)
+        i = i + 1
+    }
+    const salt1_len: i64 = 13
+    const salt1 = calloc(salt1_len, 8)
+    i = 0
+    for i < salt1_len {
+        w_set(salt1, i, i)
+        i = i + 1
+    }
+    const info1_len: i64 = 10
+    const info1 = calloc(info1_len, 8)
+    i = 0
+    for i < info1_len {
+        w_set(info1, i, 240 + i)
+        i = i + 1
+    }
+
+    // Extract
+    const prk1 = calloc(DIGEST_SIZE, 8)
+    crypto_hkdf_sha256_extract(salt1, salt1_len, ikm1, ikm1_len, prk1)
+    const prk1_hex = bytes_to_hex(prk1, DIGEST_SIZE)
+    println("prk1={prk1_hex}")
+
+    // Expand
+    const okm1_len: i64 = 42
+    const okm1 = calloc(okm1_len, 8)
+    crypto_hkdf_sha256_expand(prk1, info1, info1_len, okm1_len, okm1)
+    const okm1_hex = bytes_to_hex(okm1, okm1_len)
+    println("okm1={okm1_hex}")
+    free(ikm1)
+    free(salt1)
+    free(info1)
+    free(prk1)
+    free(okm1)
+
+    // RFC 5869 Test Case 3
+    // IKM = 0x0b * 22, Salt = "" (empty), Info = "" (empty), L = 42
+    const ikm3_len: i64 = 22
+    const ikm3 = calloc(ikm3_len, 8)
+    i = 0
+    for i < ikm3_len {
+        w_set(ikm3, i, 11)
+        i = i + 1
+    }
+
+    // Extract with empty salt (uses 32 zero bytes internally)
+    const prk3 = calloc(DIGEST_SIZE, 8)
+    crypto_hkdf_sha256_extract(0, 0, ikm3, ikm3_len, prk3)
+    const prk3_hex = bytes_to_hex(prk3, DIGEST_SIZE)
+    println("prk3={prk3_hex}")
+
+    // Expand with empty info
+    const okm3_len: i64 = 42
+    const okm3 = calloc(okm3_len, 8)
+    crypto_hkdf_sha256_expand(prk3, 0, 0, okm3_len, okm3)
+    const okm3_hex = bytes_to_hex(okm3, okm3_len)
+    println("okm3={okm3_hex}")
+    free(ikm3)
+    free(prk3)
+    free(okm3)
+
+    println("PASS")
+    return 0
+}

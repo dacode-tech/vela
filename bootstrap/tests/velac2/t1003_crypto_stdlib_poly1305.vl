@@ -1,0 +1,148 @@
+// t1003_crypto_stdlib_poly1305.vl — verifies std.crypto Poly1305 (importable module).
+//
+// Calls the PROMOTED stdlib implementation crypto_poly1305_mac() and
+// crypto_poly1305_bytes_to_hex() from src/stdlib/crypto/poly1305.vl.
+// Test vectors are the RFC 8439 Section 2.5.2 golden values.
+//
+// EXPECT: === stdlib poly1305 ===
+// EXPECT: tag=a8061dc1305136c6c22b8baf0c0127a9
+// EXPECT: tag2=1568644bb68afb886655ccb05ea97ce6
+// EXPECT: PASS
+
+fn println(s: string) void
+fn calloc(n: i64, size: i64) i64
+fn free(p: i64) void
+fn __vela_atomic_load_u64(ptr: i64, ord: i64) i64
+fn __vela_atomic_store_u64(ptr: i64, val: i64, ord: i64) void
+
+// Promoted stdlib crypto functions under test.
+fn crypto_poly1305_mac(key_buf: i64, msg_buf: i64, msg_len: i64, tag: i64) void
+fn crypto_poly1305_bytes_to_hex(buf: i64, len: i64) string
+
+fn w_set(buf: i64, idx: i64, val: i64) void {
+    __vela_atomic_store_u64(buf + idx * 8, val, 0)
+}
+
+fn w_get(buf: i64, idx: i64) i64 {
+    return __vela_atomic_load_u64(buf + idx * 8, 0)
+}
+
+fn main() i64 {
+    println("=== stdlib poly1305 ===")
+
+    // RFC 8439 Section 2.5.2 one-time key (32 bytes)
+    const key_buf = calloc(32, 8)
+    w_set(key_buf, 0, 133)
+    w_set(key_buf, 1, 214)
+    w_set(key_buf, 2, 190)
+    w_set(key_buf, 3, 120)
+    w_set(key_buf, 4, 87)
+    w_set(key_buf, 5, 85)
+    w_set(key_buf, 6, 109)
+    w_set(key_buf, 7, 51)
+    w_set(key_buf, 8, 127)
+    w_set(key_buf, 9, 68)
+    w_set(key_buf, 10, 82)
+    w_set(key_buf, 11, 254)
+    w_set(key_buf, 12, 66)
+    w_set(key_buf, 13, 213)
+    w_set(key_buf, 14, 6)
+    w_set(key_buf, 15, 168)
+    w_set(key_buf, 16, 1)
+    w_set(key_buf, 17, 3)
+    w_set(key_buf, 18, 128)
+    w_set(key_buf, 19, 138)
+    w_set(key_buf, 20, 251)
+    w_set(key_buf, 21, 13)
+    w_set(key_buf, 22, 178)
+    w_set(key_buf, 23, 253)
+    w_set(key_buf, 24, 74)
+    w_set(key_buf, 25, 191)
+    w_set(key_buf, 26, 246)
+    w_set(key_buf, 27, 175)
+    w_set(key_buf, 28, 65)
+    w_set(key_buf, 29, 73)
+    w_set(key_buf, 30, 245)
+    w_set(key_buf, 31, 27)
+
+    // Message: "Cryptographic Forum Research Group" (34 bytes)
+    const msg_str: string = "Cryptographic Forum Research Group"
+    const msg_len: i64 = 34
+    const msg_buf = calloc(34, 8)
+    var i: i64 = 0
+    for i < msg_len {
+        w_set(msg_buf, i, msg_str[i])
+        i = i + 1
+    }
+
+    // Compute tag (expected: a8061dc1305136c6c22b8baf0c0127a9)
+    const tag = calloc(16, 8)
+    crypto_poly1305_mac(key_buf, msg_buf, msg_len, tag)
+    const th = crypto_poly1305_bytes_to_hex(tag, 16)
+    println("tag={th}")
+
+    // Verify tag bytes
+    var pass: i64 = 1
+    if w_get(tag, 0) != 168 { pass = 0 }
+    if w_get(tag, 1) != 6 { pass = 0 }
+    if w_get(tag, 2) != 29 { pass = 0 }
+    if w_get(tag, 3) != 193 { pass = 0 }
+    if w_get(tag, 4) != 48 { pass = 0 }
+    if w_get(tag, 5) != 81 { pass = 0 }
+    if w_get(tag, 6) != 54 { pass = 0 }
+    if w_get(tag, 7) != 198 { pass = 0 }
+    if w_get(tag, 8) != 194 { pass = 0 }
+    if w_get(tag, 9) != 43 { pass = 0 }
+    if w_get(tag, 10) != 139 { pass = 0 }
+    if w_get(tag, 11) != 175 { pass = 0 }
+    if w_get(tag, 12) != 12 { pass = 0 }
+    if w_get(tag, 13) != 1 { pass = 0 }
+    if w_get(tag, 14) != 39 { pass = 0 }
+    if w_get(tag, 15) != 169 { pass = 0 }
+
+    // Test 2: 11-byte message (exercises partial block with nbytes=11)
+    // Same key, message "Hello World"
+    const msg2_str: string = "Hello World"
+    const msg2_len: i64 = 11
+    const msg2_buf = calloc(11, 8)
+    i = 0
+    for i < msg2_len {
+        w_set(msg2_buf, i, msg2_str[i])
+        i = i + 1
+    }
+    const tag2 = calloc(16, 8)
+    crypto_poly1305_mac(key_buf, msg2_buf, msg2_len, tag2)
+    // Expected: 1568644bb68afb886655ccb05ea97ce6
+    const t2h = crypto_poly1305_bytes_to_hex(tag2, 16)
+    println("tag2={t2h}")
+    if w_get(tag2, 0) != 21 { pass = 0 }
+    if w_get(tag2, 1) != 104 { pass = 0 }
+    if w_get(tag2, 2) != 100 { pass = 0 }
+    if w_get(tag2, 3) != 75 { pass = 0 }
+    if w_get(tag2, 4) != 182 { pass = 0 }
+    if w_get(tag2, 5) != 138 { pass = 0 }
+    if w_get(tag2, 6) != 251 { pass = 0 }
+    if w_get(tag2, 7) != 136 { pass = 0 }
+    if w_get(tag2, 8) != 102 { pass = 0 }
+    if w_get(tag2, 9) != 85 { pass = 0 }
+    if w_get(tag2, 10) != 204 { pass = 0 }
+    if w_get(tag2, 11) != 176 { pass = 0 }
+    if w_get(tag2, 12) != 94 { pass = 0 }
+    if w_get(tag2, 13) != 169 { pass = 0 }
+    if w_get(tag2, 14) != 124 { pass = 0 }
+    if w_get(tag2, 15) != 230 { pass = 0 }
+
+    if pass == 1 {
+        println("PASS")
+    }
+    if pass == 0 {
+        println("FAIL")
+    }
+
+    free(key_buf)
+    free(msg_buf)
+    free(tag)
+    free(msg2_buf)
+    free(tag2)
+    return 0
+}

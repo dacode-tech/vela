@@ -1,0 +1,337 @@
+// t1000_crypto_stdlib_bigint.vl — verifies std.crypto BigInt (importable module).
+//
+// Calls the PROMOTED stdlib implementation crypto_bigint_*() from
+// src/stdlib/crypto/bigint.vl. All test vectors are the golden outputs from
+// the t935 standalone test (Go math/big derived).
+//
+// EXPECT: === stdlib bigint ===
+// EXPECT: === bigint_basic ===
+// EXPECT: zero=0
+// EXPECT: one=1
+// EXPECT: max32=ffffffff
+// EXPECT: 2pow32=100000000
+// EXPECT: === bigint_add ===
+// EXPECT: 0+0=0
+// EXPECT: 1+0=1
+// EXPECT: 1+1=2
+// EXPECT: ff+1=100
+// EXPECT: ffffffff+1=100000000
+// EXPECT: large_add=1000000000000000000000000
+// EXPECT: === bigint_sub ===
+// EXPECT: 1-0=1
+// EXPECT: 2-1=1
+// EXPECT: 100-1=ff
+// EXPECT: 100000000-1=ffffffff
+// EXPECT: === bigint_mul ===
+// EXPECT: 0*1=0
+// EXPECT: 1*1=1
+// EXPECT: ff*ff=fe01
+// EXPECT: ffff*ffff=fffe0001
+// EXPECT: ffffffff*ffffffff=fffffffe00000001
+// EXPECT: 12345678*9abcdef0=b00ea4e242d2080
+// EXPECT: === bigint_cmp ===
+// EXPECT: cmp(0,0)=0
+// EXPECT: cmp(1,0)=1
+// EXPECT: cmp(0,1)=-1
+// EXPECT: cmp(ff,ff)=0
+// EXPECT: cmp(100,ff)=1
+// EXPECT: cmp(ff,100)=-1
+// EXPECT: === bigint_shift ===
+// EXPECT: 1<<1=2
+// EXPECT: 1<<32=100000000
+// EXPECT: ff<<8=ff00
+// EXPECT: 100000000>>32=1
+// EXPECT: ff00>>8=ff
+// EXPECT: === bigint_modexp ===
+// EXPECT: 2^10 mod 1000=24
+// EXPECT: 375^249 mod 388=175
+// EXPECT: 5^7 mod 72=5
+// EXPECT: 2^32 mod 65537=1
+// EXPECT: PASS
+
+fn println(s: string) void
+fn __vela_i64_to_string(n: i64) string
+fn free(p: i64) void
+
+// Promoted stdlib crypto bigint functions under test.
+fn crypto_bigint_zero() i64
+fn crypto_bigint_from_i64(val: i64) i64
+fn crypto_bigint_set_len(a: i64, len: i64) void
+fn crypto_bigint_set_limb(a: i64, idx: i64, val: i64) void
+fn crypto_bigint_limb(a: i64, idx: i64) i64
+fn crypto_bigint_add(c: i64, a: i64, b: i64) void
+fn crypto_bigint_sub(c: i64, a: i64, b: i64) void
+fn crypto_bigint_mul(c: i64, a: i64, b: i64) void
+fn crypto_bigint_compare(a: i64, b: i64) i64
+fn crypto_bigint_shl(c: i64, a: i64, n: i64) void
+fn crypto_bigint_shr(c: i64, a: i64, n: i64) void
+fn crypto_bigint_modexp(result: i64, base_val: i64, exp_val: i64, m: i64) void
+fn crypto_bigint_to_hex(a: i64) string
+
+fn main() i64 {
+    println("=== stdlib bigint ===")
+
+    const a = crypto_bigint_zero()
+    const b = crypto_bigint_zero()
+    const c = crypto_bigint_zero()
+
+    println("=== bigint_basic ===")
+    var hx = crypto_bigint_to_hex(a)
+    println("zero={hx}")
+
+    crypto_bigint_set_len(b, 1)
+    crypto_bigint_set_limb(b, 0, 1)
+    hx = crypto_bigint_to_hex(b)
+    println("one={hx}")
+
+    crypto_bigint_set_limb(b, 0, 4294967295)
+    hx = crypto_bigint_to_hex(b)
+    println("max32={hx}")
+
+    crypto_bigint_set_len(b, 2)
+    crypto_bigint_set_limb(b, 0, 0)
+    crypto_bigint_set_limb(b, 1, 1)
+    hx = crypto_bigint_to_hex(b)
+    println("2pow32={hx}")
+
+    println("=== bigint_add ===")
+    // 0 + 0 = 0
+    crypto_bigint_set_len(a, 0)
+    crypto_bigint_set_len(b, 0)
+    crypto_bigint_add(c, a, b)
+    hx = crypto_bigint_to_hex(c)
+    println("0+0={hx}")
+
+    // 1 + 0 = 1
+    crypto_bigint_set_len(a, 1)
+    crypto_bigint_set_limb(a, 0, 1)
+    crypto_bigint_set_len(b, 0)
+    crypto_bigint_add(c, a, b)
+    hx = crypto_bigint_to_hex(c)
+    println("1+0={hx}")
+
+    // 1 + 1 = 2
+    crypto_bigint_set_len(b, 1)
+    crypto_bigint_set_limb(b, 0, 1)
+    crypto_bigint_add(c, a, b)
+    hx = crypto_bigint_to_hex(c)
+    println("1+1={hx}")
+
+    // 0xFF + 1 = 0x100
+    crypto_bigint_set_limb(a, 0, 255)
+    crypto_bigint_set_limb(b, 0, 1)
+    crypto_bigint_add(c, a, b)
+    hx = crypto_bigint_to_hex(c)
+    println("ff+1={hx}")
+
+    // 0xFFFFFFFF + 1 = 0x100000000 (carry into next limb)
+    crypto_bigint_set_limb(a, 0, 4294967295)
+    crypto_bigint_add(c, a, b)
+    hx = crypto_bigint_to_hex(c)
+    println("ffffffff+1={hx}")
+
+    // 0x800000000000000000000000 + 0x800000000000000000000000 = 0x1000000000000000000000000
+    crypto_bigint_set_len(a, 3)
+    crypto_bigint_set_limb(a, 0, 0)
+    crypto_bigint_set_limb(a, 1, 0)
+    crypto_bigint_set_limb(a, 2, 2147483648)
+    crypto_bigint_add(c, a, a)
+    hx = crypto_bigint_to_hex(c)
+    println("large_add={hx}")
+
+    println("=== bigint_sub ===")
+    // 1 - 0 = 1
+    crypto_bigint_set_len(a, 1)
+    crypto_bigint_set_limb(a, 0, 1)
+    crypto_bigint_set_len(b, 0)
+    crypto_bigint_sub(c, a, b)
+    hx = crypto_bigint_to_hex(c)
+    println("1-0={hx}")
+
+    // 2 - 1 = 1
+    crypto_bigint_set_limb(a, 0, 2)
+    crypto_bigint_set_len(b, 1)
+    crypto_bigint_set_limb(b, 0, 1)
+    crypto_bigint_sub(c, a, b)
+    hx = crypto_bigint_to_hex(c)
+    println("2-1={hx}")
+
+    // 0x100 - 1 = 0xFF (borrow)
+    crypto_bigint_set_limb(a, 0, 256)
+    crypto_bigint_sub(c, a, b)
+    hx = crypto_bigint_to_hex(c)
+    println("100-1={hx}")
+
+    // 0x100000000 - 1 = 0xFFFFFFFF (borrow across limb)
+    crypto_bigint_set_len(a, 2)
+    crypto_bigint_set_limb(a, 0, 0)
+    crypto_bigint_set_limb(a, 1, 1)
+    crypto_bigint_set_len(b, 1)
+    crypto_bigint_set_limb(b, 0, 1)
+    crypto_bigint_sub(c, a, b)
+    hx = crypto_bigint_to_hex(c)
+    println("100000000-1={hx}")
+
+    println("=== bigint_mul ===")
+    // 0 * 1 = 0
+    crypto_bigint_set_len(a, 0)
+    crypto_bigint_set_len(b, 1)
+    crypto_bigint_set_limb(b, 0, 1)
+    crypto_bigint_mul(c, a, b)
+    hx = crypto_bigint_to_hex(c)
+    println("0*1={hx}")
+
+    // 1 * 1 = 1
+    crypto_bigint_set_len(a, 1)
+    crypto_bigint_set_limb(a, 0, 1)
+    crypto_bigint_mul(c, a, b)
+    hx = crypto_bigint_to_hex(c)
+    println("1*1={hx}")
+
+    // 0xFF * 0xFF = 0xFE01
+    crypto_bigint_set_limb(a, 0, 255)
+    crypto_bigint_set_limb(b, 0, 255)
+    crypto_bigint_mul(c, a, b)
+    hx = crypto_bigint_to_hex(c)
+    println("ff*ff={hx}")
+
+    // 0xFFFF * 0xFFFF = 0xFFFE0001
+    crypto_bigint_set_limb(a, 0, 65535)
+    crypto_bigint_set_limb(b, 0, 65535)
+    crypto_bigint_mul(c, a, b)
+    hx = crypto_bigint_to_hex(c)
+    println("ffff*ffff={hx}")
+
+    // 0xFFFFFFFF * 0xFFFFFFFF = 0xFFFFFFFE00000001
+    crypto_bigint_set_limb(a, 0, 4294967295)
+    crypto_bigint_set_limb(b, 0, 4294967295)
+    crypto_bigint_mul(c, a, b)
+    hx = crypto_bigint_to_hex(c)
+    println("ffffffff*ffffffff={hx}")
+
+    // 0x12345678 * 0x9ABCDEF0 = 0xB00EA4E242D208
+    crypto_bigint_set_limb(a, 0, 305419896)
+    crypto_bigint_set_limb(b, 0, 2596069104)
+    crypto_bigint_mul(c, a, b)
+    hx = crypto_bigint_to_hex(c)
+    println("12345678*9abcdef0={hx}")
+
+    println("=== bigint_cmp ===")
+    var ds = __vela_i64_to_string(0)
+    crypto_bigint_set_len(a, 0)
+    crypto_bigint_set_len(b, 0)
+    ds = __vela_i64_to_string(crypto_bigint_compare(a, b))
+    println("cmp(0,0)={ds}")
+
+    crypto_bigint_set_len(a, 1)
+    crypto_bigint_set_limb(a, 0, 1)
+    ds = __vela_i64_to_string(crypto_bigint_compare(a, b))
+    println("cmp(1,0)={ds}")
+
+    crypto_bigint_set_len(a, 0)
+    crypto_bigint_set_len(b, 1)
+    crypto_bigint_set_limb(b, 0, 1)
+    ds = __vela_i64_to_string(crypto_bigint_compare(a, b))
+    println("cmp(0,1)={ds}")
+
+    crypto_bigint_set_len(a, 1)
+    crypto_bigint_set_limb(a, 0, 255)
+    crypto_bigint_set_limb(b, 0, 255)
+    ds = __vela_i64_to_string(crypto_bigint_compare(a, b))
+    println("cmp(ff,ff)={ds}")
+
+    crypto_bigint_set_limb(a, 0, 256)
+    ds = __vela_i64_to_string(crypto_bigint_compare(a, b))
+    println("cmp(100,ff)={ds}")
+
+    crypto_bigint_set_limb(a, 0, 255)
+    crypto_bigint_set_limb(b, 0, 256)
+    ds = __vela_i64_to_string(crypto_bigint_compare(a, b))
+    println("cmp(ff,100)={ds}")
+
+    println("=== bigint_shift ===")
+    // 1 << 1 = 2
+    crypto_bigint_set_len(a, 1)
+    crypto_bigint_set_limb(a, 0, 1)
+    crypto_bigint_shl(c, a, 1)
+    hx = crypto_bigint_to_hex(c)
+    println("1<<1={hx}")
+
+    // 1 << 32 = 0x100000000
+    crypto_bigint_shl(c, a, 32)
+    hx = crypto_bigint_to_hex(c)
+    println("1<<32={hx}")
+
+    // 0xFF << 8 = 0xFF00
+    crypto_bigint_set_limb(a, 0, 255)
+    crypto_bigint_shl(c, a, 8)
+    hx = crypto_bigint_to_hex(c)
+    println("ff<<8={hx}")
+
+    // 0x100000000 >> 32 = 1
+    crypto_bigint_set_len(a, 2)
+    crypto_bigint_set_limb(a, 0, 0)
+    crypto_bigint_set_limb(a, 1, 1)
+    crypto_bigint_shr(c, a, 32)
+    hx = crypto_bigint_to_hex(c)
+    println("100000000>>32={hx}")
+
+    // 0xFF00 >> 8 = 0xFF
+    crypto_bigint_set_len(a, 1)
+    crypto_bigint_set_limb(a, 0, 65280)
+    crypto_bigint_shr(c, a, 8)
+    hx = crypto_bigint_to_hex(c)
+    println("ff00>>8={hx}")
+
+    println("=== bigint_modexp ===")
+    // 2^10 mod 1000 = 1024 mod 1000 = 24
+    const base_v = crypto_bigint_from_i64(2)
+    const exp_v = crypto_bigint_from_i64(10)
+    const mod_v = crypto_bigint_from_i64(1000)
+    crypto_bigint_modexp(c, base_v, exp_v, mod_v)
+    ds = __vela_i64_to_string(crypto_bigint_limb(c, 0))
+    println("2^10 mod 1000={ds}")
+
+    // 375^249 mod 388 = 175 (from Go expNNTests)
+    free(base_v)
+    free(exp_v)
+    free(mod_v)
+    const base2 = crypto_bigint_from_i64(375)
+    const exp2 = crypto_bigint_from_i64(249)
+    const mod2 = crypto_bigint_from_i64(388)
+    crypto_bigint_modexp(c, base2, exp2, mod2)
+    ds = __vela_i64_to_string(crypto_bigint_limb(c, 0))
+    println("375^249 mod 388={ds}")
+
+    // 5^7 mod 72 = 78125 mod 72 = 5
+    free(base2)
+    free(exp2)
+    free(mod2)
+    const base3 = crypto_bigint_from_i64(5)
+    const exp3 = crypto_bigint_from_i64(7)
+    const mod3 = crypto_bigint_from_i64(72)
+    crypto_bigint_modexp(c, base3, exp3, mod3)
+    ds = __vela_i64_to_string(crypto_bigint_limb(c, 0))
+    println("5^7 mod 72={ds}")
+
+    // 2^32 mod 65537 = 1 (Fermat prime: 65537 = 2^16 + 1)
+    free(base3)
+    free(exp3)
+    free(mod3)
+    const base4 = crypto_bigint_from_i64(2)
+    const exp4 = crypto_bigint_from_i64(32)
+    const mod4 = crypto_bigint_from_i64(65537)
+    crypto_bigint_modexp(c, base4, exp4, mod4)
+    ds = __vela_i64_to_string(crypto_bigint_limb(c, 0))
+    println("2^32 mod 65537={ds}")
+
+    free(base4)
+    free(exp4)
+    free(mod4)
+    free(a)
+    free(b)
+    free(c)
+
+    println("PASS")
+    return 0
+}

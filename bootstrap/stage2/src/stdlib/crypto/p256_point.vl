@@ -1,0 +1,412 @@
+// stdlib/crypto/p256_point.vl -- P-256 (secp256r1) elliptic curve point ops
+//
+// Point arithmetic on the NIST P-256 curve:
+//   y^2 = x^3 - 3x + b  over GF(p)
+//
+// Uses Jacobian projective coordinates (X:Y:Z) where:
+//   affine x = X/Z^2, affine y = Y/Z^3
+//   Point at infinity represented by Z=0.
+//
+// All field operations are reused from p256_field.vl (called cross-file via
+// the pub crypto_p256_field_* / crypto_p256_fe_* API). Promoted from the
+// t949_crypto_p256_point standalone test into the importable std.crypto module.
+
+fn calloc(n: i64, size: i64) i64
+fn free(p: i64) void
+fn __vela_crypto_lshr(x: i64, n: i64) i64
+
+// ===========================================================================
+// Point representation: Jacobian coordinates (X, Y, Z)
+// Stored as 3 consecutive field elements = 12 limbs = 96 bytes.
+// Point at infinity: Z = 0.
+// Affine (x, y) <-> Jacobian (x, y, 1) or scaled (x*Z^2, y*Z^3, Z).
+// ===========================================================================
+// Field-element ops + arithmetic (crypto_p256_fe_* / crypto_p256_field_*)
+// are defined in p256_point.vl's sibling p256_field.vl and resolved
+// cross-file via the two-pass .vlmeta pipeline (emit_meta=True).
+
+fn _p256_pt_x(pt: i64) i64 { return pt }
+fn _p256_pt_y(pt: i64) i64 { return pt + 32 }
+fn _p256_pt_z(pt: i64) i64 { return pt + 64 }
+
+pub fn crypto_p256_pt_alloc() i64 {
+    return calloc(12, 8)
+}
+
+pub fn crypto_p256_pt_set_affine(pt: i64, x: i64, y: i64) void {
+    crypto_p256_fe_copy(_p256_pt_x(pt), x)
+    crypto_p256_fe_copy(_p256_pt_y(pt), y)
+    // Z = 1 in Montgomery form = R mod p
+    crypto_p256_fe_set4(_p256_pt_z(pt), 1, -4294967296, -1, 4294967294)
+}
+
+pub fn crypto_p256_pt_set_infinity(pt: i64) void {
+    crypto_p256_fe_set4(_p256_pt_x(pt), 0, 0, 0, 0)
+    crypto_p256_fe_set4(_p256_pt_y(pt), 0, 0, 0, 0)
+    crypto_p256_fe_set4(_p256_pt_z(pt), 0, 0, 0, 0)
+}
+
+pub fn crypto_p256_pt_is_infinity(pt: i64) i64 {
+    return crypto_p256_fe_is_zero(_p256_pt_z(pt))
+}
+
+pub fn crypto_p256_pt_copy(dst: i64, src: i64) void {
+    crypto_p256_fe_copy(_p256_pt_x(dst), _p256_pt_x(src))
+    crypto_p256_fe_copy(_p256_pt_y(dst), _p256_pt_y(src))
+    crypto_p256_fe_copy(_p256_pt_z(dst), _p256_pt_z(src))
+}
+
+// ===========================================================================
+// Point doubling: R = 2P (Jacobian)
+// Formula from "Guide to Elliptic Curve Cryptography" (Hankerson et al.)
+// For a = -3 (P-256: a = p-3):
+//   M = 3(X-Z^2)(X+Z^2)
+//   S = 4*X*Y^2
+//   X' = M^2 - 2S
+//   Y' = M(S - X') - 8*Y^4
+//   Z' = 2*Y*Z
+//
+// Cost: 4 mul + 4 sqr + a few add/sub (optimized for a=-3)
+// ===========================================================================
+pub fn crypto_p256_pt_double(r: i64, p_pt: i64) void {
+    const t0 = crypto_p256_fe_alloc()
+    const t1 = crypto_p256_fe_alloc()
+    const t2 = crypto_p256_fe_alloc()
+    const t3 = crypto_p256_fe_alloc()
+    const t4 = crypto_p256_fe_alloc()
+
+    const px = _p256_pt_x(p_pt)
+    const py = _p256_pt_y(p_pt)
+    const pz = _p256_pt_z(p_pt)
+
+    // Z^2
+    crypto_p256_field_sqr(t0, pz)          // t0 = Z^2
+    // M = 3*(X - Z^2)*(X + Z^2) [exploits a = -3]
+    crypto_p256_field_sub(t1, px, t0)      // t1 = X - Z^2
+    crypto_p256_field_add(t2, px, t0)      // t2 = X + Z^2
+    crypto_p256_field_mul(t3, t1, t2)      // t3 = (X-Z^2)(X+Z^2)
+    // t3 = t3 + t3 + t3 (multiply by 3)
+    crypto_p256_field_add(t4, t3, t3)      // t4 = 2 * t3
+    crypto_p256_field_add(t3, t4, t3)      // t3 = 3 * (X-Z^2)(X+Z^2) = M
+
+    // S = 4*X*Y^2
+    crypto_p256_field_sqr(t0, py)           // t0 = Y^2
+    crypto_p256_field_mul(t1, px, t0)       // t1 = X*Y^2
+    crypto_p256_field_add(t1, t1, t1)      // t1 = 2*X*Y^2
+    crypto_p256_field_add(t1, t1, t1)      // t1 = 4*X*Y^2 = S
+
+    // X' = M^2 - 2S
+    crypto_p256_field_sqr(t2, t3)           // t2 = M^2
+    crypto_p256_field_sub(t4, t2, t1)      // t4 = M^2 - S
+    crypto_p256_field_sub(t4, t4, t1)      // t4 = M^2 - 2S = X'
+    crypto_p256_fe_copy(_p256_pt_x(r), t4)
+
+    // Y' = M*(S - X') - 8*Y^4
+    crypto_p256_field_sub(t2, t1, t4)      // t2 = S - X'
+    crypto_p256_field_mul(t2, t3, t2)      // t2 = M*(S - X')
+    crypto_p256_field_sqr(t1, t0)          // t1 = Y^4
+    crypto_p256_field_add(t1, t1, t1)      // t1 = 2*Y^4
+    crypto_p256_field_add(t1, t1, t1)      // t1 = 4*Y^4
+    crypto_p256_field_add(t1, t1, t1)      // t1 = 8*Y^4
+    crypto_p256_field_sub(t2, t2, t1)      // t2 = M*(S-X') - 8*Y^4 = Y'
+    crypto_p256_fe_copy(_p256_pt_y(r), t2)
+
+    // Z' = 2*Y*Z
+    crypto_p256_field_mul(t0, py, pz)      // t0 = Y*Z
+    crypto_p256_field_add(t0, t0, t0)      // t0 = 2*Y*Z = Z'
+    crypto_p256_fe_copy(_p256_pt_z(r), t0)
+
+    free(t0)
+    free(t1)
+    free(t2)
+    free(t3)
+    free(t4)
+}
+
+// ===========================================================================
+// Point addition: R = P + Q (Jacobian, mixed: Q has Z=1 for affine input)
+// Complete formula handles P=O, Q=O, P=Q, P=-Q.
+//
+// Standard addition (P != Q, P != -Q, neither infinity):
+//   U1 = X1*Z2^2,  U2 = X2*Z1^2
+//   S1 = Y1*Z2^3,  S2 = Y2*Z1^3
+//   H = U2 - U1,  R = S2 - S1
+//   X3 = R^2 - H^3 - 2*U1*H^2
+//   Y3 = R*(U1*H^2 - X3) - S1*H^3
+//   Z3 = H*Z1*Z2
+//
+// For mixed addition (Z2=1): U1=X1, S1=Y1, U2=X2*Z1^2, S2=Y2*Z1^3
+// ===========================================================================
+pub fn crypto_p256_pt_add_mixed(r: i64, p_pt: i64, q_pt: i64) void {
+    // Handle infinity cases
+    if crypto_p256_pt_is_infinity(p_pt) == 1 {
+        crypto_p256_pt_copy(r, q_pt)
+        return
+    }
+    if crypto_p256_pt_is_infinity(q_pt) == 1 {
+        crypto_p256_pt_copy(r, p_pt)
+        return
+    }
+
+    const t0 = crypto_p256_fe_alloc()
+    const t1 = crypto_p256_fe_alloc()
+    const t2 = crypto_p256_fe_alloc()
+    const t3 = crypto_p256_fe_alloc()
+    const t4 = crypto_p256_fe_alloc()
+    const t5 = crypto_p256_fe_alloc()
+    const t6 = crypto_p256_fe_alloc()
+
+    const pz = _p256_pt_z(p_pt)
+
+    // Z1^2, Z1^3
+    crypto_p256_field_sqr(t0, pz)                  // t0 = Z1^2
+    crypto_p256_field_mul(t1, t0, pz)             // t1 = Z1^3
+
+    // U2 = X2 * Z1^2
+    crypto_p256_field_mul(t2, _p256_pt_x(q_pt), t0)    // t2 = U2
+    // S2 = Y2 * Z1^3
+    crypto_p256_field_mul(t3, _p256_pt_y(q_pt), t1)    // t3 = S2
+
+    // U1 = X1 (since Z2=1)
+    // S1 = Y1 (since Z2=1)
+    // H = U2 - U1
+    crypto_p256_field_sub(t4, t2, _p256_pt_x(p_pt))   // t4 = H = U2 - X1
+
+    // Check if H == 0 (points have same x-coordinate)
+    if crypto_p256_fe_is_zero(t4) == 1 {
+        // R_val = S2 - S1
+        crypto_p256_field_sub(t5, t3, _p256_pt_y(p_pt))
+        if crypto_p256_fe_is_zero(t5) == 1 {
+            // P == Q: use doubling
+            crypto_p256_pt_double(r, p_pt)
+        }
+        if crypto_p256_fe_is_zero(t5) == 0 {
+            // P == -Q: result is infinity
+            crypto_p256_pt_set_infinity(r)
+        }
+        free(t0)
+        free(t1)
+        free(t2)
+        free(t3)
+        free(t4)
+        free(t5)
+        free(t6)
+        return
+    }
+
+    // R_val = S2 - S1
+    crypto_p256_field_sub(t5, t3, _p256_pt_y(p_pt))   // t5 = R_val = S2 - Y1
+
+    // H^2
+    crypto_p256_field_sqr(t0, t4)                // t0 = H^2
+    // H^3
+    crypto_p256_field_mul(t1, t0, t4)           // t1 = H^3
+    // U1*H^2 = X1*H^2
+    crypto_p256_field_mul(t2, _p256_pt_x(p_pt), t0)  // t2 = U1*H^2
+
+    // X3 = R^2 - H^3 - 2*U1*H^2
+    crypto_p256_field_sqr(t3, t5)               // t3 = R^2
+    crypto_p256_field_sub(t3, t3, t1)          // t3 = R^2 - H^3
+    crypto_p256_field_sub(t6, t3, t2)          // t6 = R^2 - H^3 - U1*H^2
+    crypto_p256_field_sub(t6, t6, t2)          // t6 = R^2 - H^3 - 2*U1*H^2 = X3
+    crypto_p256_fe_copy(_p256_pt_x(r), t6)
+
+    // Y3 = R*(U1*H^2 - X3) - S1*H^3
+    crypto_p256_field_sub(t3, t2, t6)          // t3 = U1*H^2 - X3
+    crypto_p256_field_mul(t3, t5, t3)          // t3 = R*(U1*H^2 - X3)
+    crypto_p256_field_mul(t0, _p256_pt_y(p_pt), t1)  // t0 = S1*H^3 = Y1*H^3
+    crypto_p256_field_sub(t3, t3, t0)          // t3 = Y3
+    crypto_p256_fe_copy(_p256_pt_y(r), t3)
+
+    // Z3 = H*Z1 (since Z2=1)
+    crypto_p256_field_mul(t0, t4, pz)          // t0 = H*Z1 = Z3
+    crypto_p256_fe_copy(_p256_pt_z(r), t0)
+
+    free(t0)
+    free(t1)
+    free(t2)
+    free(t3)
+    free(t4)
+    free(t5)
+    free(t6)
+}
+
+// ===========================================================================
+// Scalar multiplication: R = k * P (double-and-add, left-to-right)
+// k is a 256-bit scalar stored as 4 limbs (little-endian).
+// NOT constant-time (for initial correctness; will add Montgomery ladder later).
+// ===========================================================================
+pub fn crypto_p256_pt_scalar_mul(r: i64, k: i64, p_pt: i64) void {
+    // Find MSB of k
+    // Scan from limb 3 down to limb 0
+    crypto_p256_pt_set_infinity(r)
+    const tmp = crypto_p256_pt_alloc()
+
+    var limb_idx: i64 = 3
+    var found_msb: i64 = 0
+    for limb_idx >= 0 {
+        const limb_val = crypto_p256_fe_get(k, limb_idx)
+        var bit_idx: i64 = 63
+        for bit_idx >= 0 {
+            if found_msb == 1 {
+                // Double
+                crypto_p256_pt_double(tmp, r)
+                crypto_p256_pt_copy(r, tmp)
+                // Check bit
+                const shifted = __vela_crypto_lshr(limb_val, bit_idx)
+                const bit_val: i64 = shifted - __vela_crypto_lshr(shifted, 1) * 2
+                if bit_val == 1 {
+                    crypto_p256_pt_add_mixed(tmp, r, p_pt)
+                    crypto_p256_pt_copy(r, tmp)
+                }
+            }
+            if found_msb == 0 {
+                const shifted2 = __vela_crypto_lshr(limb_val, bit_idx)
+                const bit_val2: i64 = shifted2 - __vela_crypto_lshr(shifted2, 1) * 2
+                if bit_val2 == 1 {
+                    // First 1-bit found: set R = P
+                    crypto_p256_pt_copy(r, p_pt)
+                    found_msb = 1
+                }
+            }
+            bit_idx = bit_idx - 1
+        }
+        limb_idx = limb_idx - 1
+    }
+    free(tmp)
+}
+
+// ===========================================================================
+// Affine conversion: given Jacobian (X:Y:Z), compute (X/Z^2, Y/Z^3)
+// ===========================================================================
+pub fn crypto_p256_pt_to_affine(ax: i64, ay: i64, pt: i64) void {
+    const zinv = crypto_p256_fe_alloc()
+    const z2 = crypto_p256_fe_alloc()
+    const z3 = crypto_p256_fe_alloc()
+    crypto_p256_field_inv(zinv, _p256_pt_z(pt))         // zinv = Z^{-1}
+    crypto_p256_field_sqr(z2, zinv)               // z2 = Z^{-2}
+    crypto_p256_field_mul(z3, z2, zinv)           // z3 = Z^{-3}
+    crypto_p256_field_mul(ax, _p256_pt_x(pt), z2)      // ax = X * Z^{-2}
+    crypto_p256_field_mul(ay, _p256_pt_y(pt), z3)      // ay = Y * Z^{-3}
+    free(zinv)
+    free(z2)
+    free(z3)
+}
+
+// ===========================================================================
+// On-curve check: verify y^2 = x^3 + ax + b (in Montgomery domain)
+// For P-256: a = -3, b = 0x5AC635D8AA3A93E7B3EBBD55769886BC651D06B0CC53B0F63BCE3C3E27D2604B
+// ===========================================================================
+pub fn crypto_p256_pt_on_curve(pt: i64) i64 {
+    const ax = crypto_p256_fe_alloc()
+    const ay = crypto_p256_fe_alloc()
+    crypto_p256_pt_to_affine(ax, ay, pt)
+
+    const lhs = crypto_p256_fe_alloc()
+    const rhs = crypto_p256_fe_alloc()
+    const t1 = crypto_p256_fe_alloc()
+    const t2 = crypto_p256_fe_alloc()
+
+    // LHS = y^2
+    crypto_p256_field_sqr(lhs, ay)
+
+    // RHS = x^3 + a*x + b = x^3 - 3x + b
+    crypto_p256_field_sqr(t1, ax)           // t1 = x^2
+    crypto_p256_field_mul(rhs, t1, ax)      // rhs = x^3
+
+    // a*x = -3*x: compute 3x then subtract
+    crypto_p256_field_add(t1, ax, ax)       // t1 = 2x
+    crypto_p256_field_add(t1, t1, ax)       // t1 = 3x
+    crypto_p256_field_sub(rhs, rhs, t1)    // rhs = x^3 - 3x
+
+    // b in Montgomery form (precomputed via Python):
+    // b = 0x5AC635D8AA3A93E7B3EBBD55769886BC651D06B0CC53B0F63BCE3C3E27D2604B
+    // b_mont = (b * R) mod p
+    const b_mont = crypto_p256_fe_alloc()
+    crypto_p256_fe_set4(b_mont, -2838148052449706529, -5985277524727025520, -1899920169839284522, -2580555864783501260)
+    crypto_p256_field_add(rhs, rhs, b_mont)  // rhs = x^3 - 3x + b
+
+    const result = crypto_p256_fe_eq(lhs, rhs)
+
+    free(ax)
+    free(ay)
+    free(lhs)
+    free(rhs)
+    free(t1)
+    free(t2)
+    free(b_mont)
+    return result
+}
+
+// ===========================================================================
+// Tests (vectors from t949_crypto_p256_point main)
+// ===========================================================================
+
+test "crypto_p256_pt generator on curve and doubling" {
+    // P-256 generator point G (in Montgomery form)
+    // Gx = 0x6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296
+    // Gy = 0x4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5
+    const gx_mont = crypto_p256_fe_alloc()
+    const gy_mont = crypto_p256_fe_alloc()
+    crypto_p256_fe_set4(gx_mont, 8784043285714375740, 8483257759279461889, 8789745728267363600, 1770019616739251654)
+    crypto_p256_fe_set4(gy_mont, -2453807210370345462, -8409706061646666660, -3249199208764148955, -8830996915122840187)
+
+    const g_pt = crypto_p256_pt_alloc()
+    crypto_p256_pt_set_affine(g_pt, gx_mont, gy_mont)
+
+    // G is on the curve
+    assert(crypto_p256_pt_on_curve(g_pt) == 1)
+
+    // 2G is on the curve
+    const dbl_pt = crypto_p256_pt_alloc()
+    crypto_p256_pt_double(dbl_pt, g_pt)
+    assert(crypto_p256_pt_on_curve(dbl_pt) == 1)
+
+    free(gx_mont)
+    free(gy_mont)
+    free(g_pt)
+    free(dbl_pt)
+}
+
+test "crypto_p256_pt scalar mul 3G matches G+2G" {
+    const gx_mont = crypto_p256_fe_alloc()
+    const gy_mont = crypto_p256_fe_alloc()
+    crypto_p256_fe_set4(gx_mont, 8784043285714375740, 8483257759279461889, 8789745728267363600, 1770019616739251654)
+    crypto_p256_fe_set4(gy_mont, -2453807210370345462, -8409706061646666660, -3249199208764148955, -8830996915122840187)
+    const g_pt = crypto_p256_pt_alloc()
+    crypto_p256_pt_set_affine(g_pt, gx_mont, gy_mont)
+
+    // 2G via doubling
+    const dbl_pt = crypto_p256_pt_alloc()
+    crypto_p256_pt_double(dbl_pt, g_pt)
+    // 3G via G + 2G
+    const add_pt = crypto_p256_pt_alloc()
+    crypto_p256_pt_add_mixed(add_pt, dbl_pt, g_pt)
+
+    // 3G via scalar mul (k=3)
+    const k3 = crypto_p256_fe_alloc()
+    crypto_p256_fe_set4(k3, 3, 0, 0, 0)
+    const smul_pt = crypto_p256_pt_alloc()
+    crypto_p256_pt_scalar_mul(smul_pt, k3, g_pt)
+
+    // Compare affine X of 3G: scalar-mul path must equal add path
+    const ax_add = crypto_p256_fe_alloc()
+    const ay_add = crypto_p256_fe_alloc()
+    crypto_p256_pt_to_affine(ax_add, ay_add, add_pt)
+    const ax_smul = crypto_p256_fe_alloc()
+    const ay_smul = crypto_p256_fe_alloc()
+    crypto_p256_pt_to_affine(ax_smul, ay_smul, smul_pt)
+    assert(crypto_p256_fe_eq(ax_add, ax_smul) == 1)
+
+    free(gx_mont)
+    free(gy_mont)
+    free(g_pt)
+    free(dbl_pt)
+    free(add_pt)
+    free(k3)
+    free(smul_pt)
+    free(ax_add)
+    free(ay_add)
+    free(ax_smul)
+    free(ay_smul)
+}

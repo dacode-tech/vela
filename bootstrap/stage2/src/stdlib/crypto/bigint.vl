@@ -1,0 +1,503 @@
+// stdlib/crypto/bigint.vl -- Multi-precision integer arithmetic (BigInt)
+// Big integers as arrays of 32-bit limbs (stored in i64), base 2^32,
+// little-endian limb order (limb 0 = least significant). Essential for
+// RSA and ECC cryptography. Promoted from the t935 standalone test into
+// the importable std.crypto module. Uses __vela_atomic_load_u64 /
+// __vela_atomic_store_u64 over calloc-allocated i64 buffers.
+
+fn calloc(n: i64, size: i64) i64
+fn free(p: i64) void
+fn __vela_atomic_load_u64(ptr: i64, ord: i64) i64
+fn __vela_atomic_store_u64(ptr: i64, val: i64, ord: i64) void
+fn __vela_crypto_lshr(x: i64, n: i64) i64
+
+// ===========================================================================
+// BigInt representation:
+//   - buf: pointer to calloc'd array of i64 values (each holds one 32-bit limb)
+//   - len: number of limbs (in first slot: buf[0] = len, buf[1..len] = limbs)
+//   Header layout: [len, limb0, limb1, ..., limb_{len-1}]
+//   limb0 = least significant
+// ===========================================================================
+
+const MASK32: i64 = 4294967295
+const BASE: i64 = 4294967296
+
+fn _bigint_w_get(buf: i64, idx: i64) i64 {
+    return __vela_atomic_load_u64(buf + idx * 8, 0)
+}
+
+fn _bigint_w_set(buf: i64, idx: i64, val: i64) void {
+    __vela_atomic_store_u64(buf + idx * 8, val, 0)
+}
+
+// Maximum limbs we support (enough for 2048-bit numbers)
+const MAX_LIMBS: i64 = 64
+
+// Create a bigint with value 0
+pub fn crypto_bigint_zero() i64 {
+    const buf = calloc(MAX_LIMBS + 1, 8)
+    _bigint_w_set(buf, 0, 0)
+    return buf
+}
+
+// Create a bigint from a single i64 value (up to 64 bits)
+pub fn crypto_bigint_from_i64(val: i64) i64 {
+    const buf = calloc(MAX_LIMBS + 1, 8)
+    if val == 0 {
+        _bigint_w_set(buf, 0, 0)
+        return buf
+    }
+    const lo = val & MASK32
+    const hi = (val >> 32) & MASK32
+    if hi == 0 {
+        _bigint_w_set(buf, 0, 1)
+        _bigint_w_set(buf, 1, lo)
+    } else {
+        _bigint_w_set(buf, 0, 2)
+        _bigint_w_set(buf, 1, lo)
+        _bigint_w_set(buf, 2, hi)
+    }
+    return buf
+}
+
+// Get length (number of limbs)
+pub fn crypto_bigint_len(a: i64) i64 {
+    return _bigint_w_get(a, 0)
+}
+
+// Get limb at index (0-based, limb 0 = least significant)
+pub fn crypto_bigint_limb(a: i64, idx: i64) i64 {
+    if idx >= crypto_bigint_len(a) { return 0 }
+    return _bigint_w_get(a, idx + 1)
+}
+
+// Set limb at index
+pub fn crypto_bigint_set_limb(a: i64, idx: i64, val: i64) void {
+    _bigint_w_set(a, idx + 1, val)
+}
+
+// Set length
+pub fn crypto_bigint_set_len(a: i64, len: i64) void {
+    _bigint_w_set(a, 0, len)
+}
+
+// Normalize: remove leading zero limbs
+fn _bigint_normalize(a: i64) void {
+    var len = crypto_bigint_len(a)
+    for len > 0 {
+        if crypto_bigint_limb(a, len - 1) != 0 {
+            crypto_bigint_set_len(a, len)
+            return
+        }
+        len = len - 1
+    }
+    crypto_bigint_set_len(a, 0)
+}
+
+// Copy a into dst
+fn _bigint_copy(dst: i64, src: i64) void {
+    const len = crypto_bigint_len(src)
+    crypto_bigint_set_len(dst, len)
+    var i: i64 = 0
+    for i < len {
+        crypto_bigint_set_limb(dst, i, crypto_bigint_limb(src, i))
+        i = i + 1
+    }
+}
+
+// ===========================================================================
+// Comparison
+// ===========================================================================
+
+// Returns 1 if a > b, -1 if a < b, 0 if equal
+pub fn crypto_bigint_compare(a: i64, b: i64) i64 {
+    const la = crypto_bigint_len(a)
+    const lb = crypto_bigint_len(b)
+    if la > lb { return 1 }
+    if la < lb { return 0 - 1 }
+    // Same length — compare from most significant limb
+    var i = la - 1
+    for i >= 0 {
+        const al = crypto_bigint_limb(a, i)
+        const bl = crypto_bigint_limb(b, i)
+        if al > bl { return 1 }
+        if al < bl { return 0 - 1 }
+        i = i - 1
+    }
+    return 0
+}
+
+// ===========================================================================
+// Addition: c = a + b
+// ===========================================================================
+
+pub fn crypto_bigint_add(c: i64, a: i64, b: i64) void {
+    const la = crypto_bigint_len(a)
+    const lb = crypto_bigint_len(b)
+    var max_len = la
+    if lb > max_len { max_len = lb }
+
+    var carry: i64 = 0
+    var i: i64 = 0
+    for i < max_len {
+        const sum = crypto_bigint_limb(a, i) + crypto_bigint_limb(b, i) + carry
+        crypto_bigint_set_limb(c, i, sum & MASK32)
+        carry = sum >> 32
+        i = i + 1
+    }
+    if carry != 0 {
+        crypto_bigint_set_limb(c, max_len, carry)
+        crypto_bigint_set_len(c, max_len + 1)
+    } else {
+        crypto_bigint_set_len(c, max_len)
+    }
+    _bigint_normalize(c)
+}
+
+// ===========================================================================
+// Subtraction: c = a - b (assumes a >= b)
+// ===========================================================================
+
+pub fn crypto_bigint_sub(c: i64, a: i64, b: i64) void {
+    const la = crypto_bigint_len(a)
+    var borrow: i64 = 0
+    var i: i64 = 0
+    for i < la {
+        const diff = crypto_bigint_limb(a, i) - crypto_bigint_limb(b, i) - borrow
+        if diff < 0 {
+            crypto_bigint_set_limb(c, i, (diff + BASE) & MASK32)
+            borrow = 1
+        } else {
+            crypto_bigint_set_limb(c, i, diff & MASK32)
+            borrow = 0
+        }
+        i = i + 1
+    }
+    crypto_bigint_set_len(c, la)
+    _bigint_normalize(c)
+}
+
+// ===========================================================================
+// Multiplication: c = a * b (schoolbook)
+// ===========================================================================
+
+pub fn crypto_bigint_mul(c: i64, a: i64, b: i64) void {
+    const la = crypto_bigint_len(a)
+    const lb = crypto_bigint_len(b)
+    if la == 0 {
+        crypto_bigint_set_len(c, 0)
+        return
+    }
+    if lb == 0 {
+        crypto_bigint_set_len(c, 0)
+        return
+    }
+
+    const result_len = la + lb
+    // Clear result area
+    var k: i64 = 0
+    for k < result_len {
+        crypto_bigint_set_limb(c, k, 0)
+        k = k + 1
+    }
+    crypto_bigint_set_len(c, result_len)
+
+    var i: i64 = 0
+    for i < la {
+        var carry: i64 = 0
+        var j: i64 = 0
+        for j < lb {
+            const cur = crypto_bigint_limb(c, i + j) + crypto_bigint_limb(a, i) * crypto_bigint_limb(b, j) + carry
+            crypto_bigint_set_limb(c, i + j, cur & MASK32)
+            carry = __vela_crypto_lshr(cur, 32)
+            j = j + 1
+        }
+        if carry != 0 {
+            crypto_bigint_set_limb(c, i + lb, crypto_bigint_limb(c, i + lb) + carry)
+        }
+        i = i + 1
+    }
+    _bigint_normalize(c)
+}
+
+// ===========================================================================
+// Left shift: c = a << n (bit shift)
+// ===========================================================================
+
+pub fn crypto_bigint_shl(c: i64, a: i64, n: i64) void {
+    const la = crypto_bigint_len(a)
+    if la == 0 {
+        crypto_bigint_set_len(c, 0)
+        return
+    }
+
+    const word_shift = n / 32
+    const bit_shift = n - (word_shift * 32)
+
+    const new_len = la + word_shift + 1
+    // Clear
+    var k: i64 = 0
+    for k < new_len {
+        crypto_bigint_set_limb(c, k, 0)
+        k = k + 1
+    }
+
+    var i: i64 = 0
+    var carry: i64 = 0
+    for i < la {
+        const val = crypto_bigint_limb(a, i)
+        const shifted = (val << bit_shift) | carry
+        crypto_bigint_set_limb(c, i + word_shift, shifted & MASK32)
+        carry = shifted >> 32
+        i = i + 1
+    }
+    if carry != 0 {
+        crypto_bigint_set_limb(c, la + word_shift, carry & MASK32)
+    }
+    crypto_bigint_set_len(c, new_len)
+    _bigint_normalize(c)
+}
+
+// ===========================================================================
+// Right shift: c = a >> n (bit shift)
+// ===========================================================================
+
+pub fn crypto_bigint_shr(c: i64, a: i64, n: i64) void {
+    const la = crypto_bigint_len(a)
+    const word_shift = n / 32
+    const bit_shift = n - (word_shift * 32)
+
+    if word_shift >= la {
+        crypto_bigint_set_len(c, 0)
+        return
+    }
+
+    const new_len = la - word_shift
+    var i: i64 = 0
+    for i < new_len {
+        const cur = crypto_bigint_limb(a, i + word_shift)
+        const next_val = crypto_bigint_limb(a, i + word_shift + 1)
+        var shifted = cur >> bit_shift
+        if bit_shift > 0 {
+            shifted = shifted | ((next_val << (32 - bit_shift)) & MASK32)
+        }
+        crypto_bigint_set_limb(c, i, shifted & MASK32)
+        i = i + 1
+    }
+    crypto_bigint_set_len(c, new_len)
+    _bigint_normalize(c)
+}
+
+// ===========================================================================
+// Division: q = a / b, r = a mod b (long division, single-limb divisor)
+// For general division, we use repeated subtraction for small values
+// ===========================================================================
+
+// Single-limb division: q = a / d, returns remainder
+fn _bigint_div_limb(q: i64, a: i64, d: i64) i64 {
+    const la = crypto_bigint_len(a)
+    var rem: i64 = 0
+    var i = la - 1
+    for i >= 0 {
+        const cur = rem * BASE + crypto_bigint_limb(a, i)
+        crypto_bigint_set_limb(q, i, cur / d)
+        rem = cur - (cur / d) * d
+        i = i - 1
+    }
+    crypto_bigint_set_len(q, la)
+    _bigint_normalize(q)
+    return rem
+}
+
+// Bit-level length of a: (len-1)*32 + bits-in-top-limb. 0 if a==0.
+fn _bigint_bit_len(a: i64) i64 {
+    const la = crypto_bigint_len(a)
+    if la == 0 { return 0 }
+    var top = crypto_bigint_limb(a, la - 1)
+    var bits: i64 = 0
+    for top > 0 {
+        bits = bits + 1
+        top = __vela_crypto_lshr(top, 1)
+    }
+    return (la - 1) * 32 + bits
+}
+
+// General modulus: r = a mod m (binary long division with BIT-LEVEL
+// alignment + single subtraction per shift level — fast for large operands).
+pub fn crypto_bigint_mod(r: i64, a: i64, m: i64) void {
+    const tmp = crypto_bigint_zero()
+    const shift_m = crypto_bigint_zero()
+    _bigint_copy(r, a)
+    const a_bits = _bigint_bit_len(r)
+    const m_bits = _bigint_bit_len(m)
+    if m_bits == 0 {
+        free(tmp)
+        free(shift_m)
+        return
+    }
+    if a_bits < m_bits {
+        free(tmp)
+        free(shift_m)
+        return
+    }
+    var shift = a_bits - m_bits
+    for shift >= 0 {
+        crypto_bigint_shl(shift_m, m, shift)
+        if crypto_bigint_compare(r, shift_m) >= 0 {
+            crypto_bigint_sub(tmp, r, shift_m)
+            _bigint_copy(r, tmp)
+        }
+        shift = shift - 1
+    }
+    free(tmp)
+    free(shift_m)
+}
+
+// ===========================================================================
+// Modular Exponentiation: result = base^exp mod m (binary method)
+// ===========================================================================
+
+pub fn crypto_bigint_modexp(result: i64, base_val: i64, exp_val: i64, m: i64) void {
+    // result = 1
+    crypto_bigint_set_len(result, 1)
+    crypto_bigint_set_limb(result, 0, 1)
+
+    const cur_base = crypto_bigint_zero()
+    const tmp = crypto_bigint_zero()
+    const tmp2 = crypto_bigint_zero()
+    const exp_copy = crypto_bigint_zero()
+
+    // cur_base = base mod m
+    crypto_bigint_mod(cur_base, base_val, m)
+
+    // Copy exp for shifting
+    _bigint_copy(exp_copy, exp_val)
+
+    // Binary exponentiation: scan bits of exp from LSB
+    for crypto_bigint_len(exp_copy) > 0 {
+        // If lowest bit set: result = (result * cur_base) mod m
+        const low_limb = crypto_bigint_limb(exp_copy, 0)
+        if (low_limb & 1) != 0 {
+            crypto_bigint_mul(tmp, result, cur_base)
+            crypto_bigint_mod(result, tmp, m)
+        }
+
+        // cur_base = (cur_base * cur_base) mod m
+        crypto_bigint_mul(tmp, cur_base, cur_base)
+        crypto_bigint_mod(cur_base, tmp, m)
+
+        // exp >>= 1
+        crypto_bigint_shr(tmp2, exp_copy, 1)
+        _bigint_copy(exp_copy, tmp2)
+    }
+
+    free(cur_base)
+    free(tmp)
+    free(tmp2)
+    free(exp_copy)
+}
+
+// ===========================================================================
+// Hex output for bigints
+// ===========================================================================
+
+fn _bigint_hex_nibble(n: i64) string {
+    if n == 0 { return "0" }
+    if n == 1 { return "1" }
+    if n == 2 { return "2" }
+    if n == 3 { return "3" }
+    if n == 4 { return "4" }
+    if n == 5 { return "5" }
+    if n == 6 { return "6" }
+    if n == 7 { return "7" }
+    if n == 8 { return "8" }
+    if n == 9 { return "9" }
+    if n == 10 { return "a" }
+    if n == 11 { return "b" }
+    if n == 12 { return "c" }
+    if n == 13 { return "d" }
+    if n == 14 { return "e" }
+    if n == 15 { return "f" }
+    return "?"
+}
+
+pub fn crypto_bigint_to_hex(a: i64) string {
+    const len = crypto_bigint_len(a)
+    if len == 0 { return "0" }
+
+    var result: string = ""
+    var started: i64 = 0
+    var i = len - 1
+    for i >= 0 {
+        const limb = crypto_bigint_limb(a, i)
+        // Each limb is 8 hex digits
+        var j: i64 = 7
+        for j >= 0 {
+            const nibble = (limb >> (j * 4)) & 15
+            if nibble != 0 { started = 1 }
+            if started != 0 {
+                const nib = _bigint_hex_nibble(nibble)
+                result = "{result}{nib}"
+            }
+            j = j - 1
+        }
+        i = i - 1
+    }
+    if started == 0 { return "0" }
+    return result
+}
+
+test "crypto_bigint_add carry into next limb" {
+    const a = crypto_bigint_zero()
+    const b = crypto_bigint_zero()
+    const c = crypto_bigint_zero()
+    crypto_bigint_set_len(a, 1)
+    crypto_bigint_set_limb(a, 0, MASK32)
+    crypto_bigint_set_len(b, 1)
+    crypto_bigint_set_limb(b, 0, 1)
+    crypto_bigint_add(c, a, b)
+    assert(crypto_bigint_to_hex(c) == "100000000")
+    free(a)
+    free(b)
+    free(c)
+}
+
+test "crypto_bigint_mul 32x32 carry" {
+    const a = crypto_bigint_zero()
+    const b = crypto_bigint_zero()
+    const c = crypto_bigint_zero()
+    crypto_bigint_set_len(a, 1)
+    crypto_bigint_set_limb(a, 0, MASK32)
+    crypto_bigint_set_len(b, 1)
+    crypto_bigint_set_limb(b, 0, MASK32)
+    crypto_bigint_mul(c, a, b)
+    assert(crypto_bigint_to_hex(c) == "fffffffe00000001")
+    free(a)
+    free(b)
+    free(c)
+}
+
+test "crypto_bigint_compare ordering" {
+    const a = crypto_bigint_zero()
+    const b = crypto_bigint_zero()
+    crypto_bigint_set_len(a, 1)
+    crypto_bigint_set_limb(a, 0, 1)
+    assert(crypto_bigint_compare(a, b) == 1)
+    assert(crypto_bigint_compare(b, a) == 0 - 1)
+    assert(crypto_bigint_compare(a, a) == 0)
+    free(a)
+    free(b)
+}
+
+test "crypto_bigint_modexp Fermat prime" {
+    const base = crypto_bigint_from_i64(2)
+    const exp = crypto_bigint_from_i64(32)
+    const m = crypto_bigint_from_i64(65537)
+    const r = crypto_bigint_zero()
+    crypto_bigint_modexp(r, base, exp, m)
+    assert(crypto_bigint_limb(r, 0) == 1)
+    free(base)
+    free(exp)
+    free(m)
+    free(r)
+}

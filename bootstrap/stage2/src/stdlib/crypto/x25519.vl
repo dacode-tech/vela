@@ -1,0 +1,340 @@
+// stdlib/crypto/x25519.vl -- X25519 Diffie-Hellman key agreement (RFC 7748)
+//
+// Scalar multiplication on Curve25519 (y^2 = x^3 + 486662x^2 + x, mod 2^255-19)
+// using the constant-time Montgomery ladder with x-coordinate-only (projective
+// X:Z) arithmetic. Scalar clamping per RFC 7748 §5.
+//
+// Field arithmetic is DELEGATED to the promoted crypto_fe25519_* pub fns in
+// fe25519.vl (cross-file calls) -- this module does NOT re-implement Curve25519
+// field addition/subtraction/multiplication/squaring/inversion. Only the
+// X25519-specific logic lives here: the Montgomery ladder, the constant-time
+// conditional swap (cswap), scalar clamping, and the multiply-by-small-constant
+// helper (which routes through crypto_fe25519_mul). The ladder and clamping
+// logic are byte-for-byte identical to the t953 standalone source.
+//
+// Promoted from the t953 standalone test into the importable std.crypto module.
+// Test vectors: RFC 7748 §5.2 (X25519(9,9)) and §6.1 (Alice/Bob/shared).
+
+fn calloc(n: i64, size: i64) i64
+fn free(p: i64) void
+fn __vela_atomic_load_u64(ptr: i64, ord: i64) i64
+fn __vela_atomic_store_u64(ptr: i64, val: i64, ord: i64) void
+fn __vela_crypto_ct_select(cond: i64, a: i64, b: i64) i64
+fn __vela_crypto_lshr(x: i64, n: i64) i64
+
+// Promoted Curve25519 field arithmetic (fe25519.vl, cross-file pub calls).
+// Field elements are calloc'd 4-limb i64 buffers (4 × 8 bytes, little-endian).
+fn crypto_fe25519_add(r: i64, a: i64, b: i64) void
+fn crypto_fe25519_sub(r: i64, a: i64, b: i64) void
+fn crypto_fe25519_mul(r: i64, a: i64, b: i64) void
+fn crypto_fe25519_sq(r: i64, a: i64) void
+fn crypto_fe25519_inv(r: i64, a: i64) void
+
+// ===========================================================================
+// a24 = (A-2)/4 = (486662-2)/4 = 121665 for the Montgomery ladder
+// ===========================================================================
+const A24: i64 = 121665
+
+// ===========================================================================
+// Field element buffer access (4 × 64-bit limbs, calloc-allocated).
+// Mirrors fe25519.vl's private _fe25519_w_get/_w_set ABI; rebuilt locally so
+// this module is self-contained over the calloc + atomic intrinsic ABI.
+// ===========================================================================
+
+fn _x25519_w_get(fe: i64, idx: i64) i64 {
+    return __vela_atomic_load_u64(fe + idx * 8, 0)
+}
+
+fn _x25519_w_set(fe: i64, idx: i64, val: i64) void {
+    __vela_atomic_store_u64(fe + idx * 8, val, 0)
+}
+
+fn _x25519_alloc() i64 {
+    return calloc(4, 8)
+}
+
+fn _x25519_copy(dst: i64, src: i64) void {
+    _x25519_w_set(dst, 0, _x25519_w_get(src, 0))
+    _x25519_w_set(dst, 1, _x25519_w_get(src, 1))
+    _x25519_w_set(dst, 2, _x25519_w_get(src, 2))
+    _x25519_w_set(dst, 3, _x25519_w_get(src, 3))
+}
+
+fn _x25519_set4(fe: i64, v0: i64, v1: i64, v2: i64, v3: i64) void {
+    _x25519_w_set(fe, 0, v0)
+    _x25519_w_set(fe, 1, v1)
+    _x25519_w_set(fe, 2, v2)
+    _x25519_w_set(fe, 3, v3)
+}
+
+// Constant-time equality check (XOR + OR accumulate).
+fn _x25519_eq(a: i64, b: i64) i64 {
+    const d0 = _x25519_w_get(a, 0) ^ _x25519_w_get(b, 0)
+    const d1 = _x25519_w_get(a, 1) ^ _x25519_w_get(b, 1)
+    const d2 = _x25519_w_get(a, 2) ^ _x25519_w_get(b, 2)
+    const d3 = _x25519_w_get(a, 3) ^ _x25519_w_get(b, 3)
+    const diff = d0 | d1 | d2 | d3
+    if diff == 0 { return 1 }
+    return 0
+}
+
+// ===========================================================================
+// Constant-time conditional swap: if cond != 0, swap (a, b) limb-by-limb.
+// This is the KEY primitive for the Montgomery ladder's constant-time property.
+// ct_select(cond, x, y) returns x if cond != 0, else y.
+// ===========================================================================
+fn _x25519_cswap(a: i64, b: i64, cond: i64) void {
+    var idx: i64 = 0
+    for idx < 4 {
+        const av = _x25519_w_get(a, idx)
+        const bv = _x25519_w_get(b, idx)
+        _x25519_w_set(a, idx, __vela_crypto_ct_select(cond, bv, av))
+        _x25519_w_set(b, idx, __vela_crypto_ct_select(cond, av, bv))
+        idx = idx + 1
+    }
+}
+
+// ===========================================================================
+// Multiply field element by a small constant, routing through the promoted
+// field multiplier (no local re-implementation of carry/reduction logic).
+// ===========================================================================
+fn _x25519_mul_small(r: i64, a: i64, small: i64) void {
+    const k = _x25519_alloc()
+    _x25519_set4(k, small, 0, 0, 0)
+    crypto_fe25519_mul(r, a, k)
+    free(k)
+}
+
+// ===========================================================================
+// X25519 Montgomery Ladder (RFC 7748 §5)
+//
+// Scalar multiplication using differential addition+doubling. Operates on
+// x-coordinate only in projective form (X:Z). The ladder is inherently
+// constant-time: always performs the same operations regardless of scalar bit
+// value -- uses cswap to swap operands.
+//
+// Algorithm:
+//   x_2 = 1, z_2 = 0  (point at infinity)
+//   x_3 = u, z_3 = 1  (input point)
+//   For each bit of scalar (from MSB to LSB):
+//     swap = bit XOR prev_bit
+//     cswap(x_2, x_3, swap); cswap(z_2, z_3, swap)
+//     A = x_2 + z_2;  AA = A^2
+//     B = x_2 - z_2;  BB = B^2
+//     E = AA - BB
+//     C = x_3 + z_3;  D = x_3 - z_3
+//     DA = D * A;  CB = C * B
+//     x_3 = (DA + CB)^2
+//     z_3 = u * (DA - CB)^2
+//     x_2 = AA * BB
+//     z_2 = E * (AA + a24 * E)
+//   Final cswap for last bit
+//   Return x_2 * z_2^{-1}
+// ===========================================================================
+fn _x25519_scalar_mult(result: i64, scalar: i64, u_point: i64) void {
+    const x_2 = _x25519_alloc()
+    const z_2 = _x25519_alloc()
+    const x_3 = _x25519_alloc()
+    const z_3 = _x25519_alloc()
+    _x25519_set4(x_2, 1, 0, 0, 0)   // x_2 = 1
+    _x25519_set4(z_2, 0, 0, 0, 0)   // z_2 = 0 (point at infinity)
+    _x25519_copy(x_3, u_point)       // x_3 = u
+    _x25519_set4(z_3, 1, 0, 0, 0)   // z_3 = 1
+
+    // Temporaries for ladder step
+    const aa = _x25519_alloc()
+    const bb = _x25519_alloc()
+    const e_val = _x25519_alloc()
+    const c_val = _x25519_alloc()
+    const d_val = _x25519_alloc()
+    const da = _x25519_alloc()
+    const cb_val = _x25519_alloc()
+    const t1 = _x25519_alloc()
+    const t2 = _x25519_alloc()
+    const t3 = _x25519_alloc()
+
+    var prev_bit: i64 = 0
+
+    // Process 255 bits (MSB to LSB). Scalar is 256 bits in 4 limbs; bit 255 is
+    // always 0 after clamping, so we process bits 254 down to 0.
+    var bit_pos: i64 = 254
+    for bit_pos >= 0 {
+        // Extract bit at position bit_pos from scalar
+        const limb_idx = __vela_crypto_lshr(bit_pos, 6)  // bit_pos / 64
+        const bit_in_limb = bit_pos & 63
+        const limb_val = _x25519_w_get(scalar, limb_idx)
+        const cur_bit = __vela_crypto_lshr(limb_val, bit_in_limb) & 1
+
+        // swap = cur_bit XOR prev_bit
+        const swap = cur_bit ^ prev_bit
+        prev_bit = cur_bit
+
+        // Conditional swap
+        _x25519_cswap(x_2, x_3, swap)
+        _x25519_cswap(z_2, z_3, swap)
+
+        // A = x_2 + z_2
+        crypto_fe25519_add(t1, x_2, z_2)
+        // B = x_2 - z_2
+        crypto_fe25519_sub(t2, x_2, z_2)
+        // AA = A^2
+        crypto_fe25519_sq(aa, t1)
+        // BB = B^2
+        crypto_fe25519_sq(bb, t2)
+        // E = AA - BB
+        crypto_fe25519_sub(e_val, aa, bb)
+        // C = x_3 + z_3
+        crypto_fe25519_add(c_val, x_3, z_3)
+        // D = x_3 - z_3
+        crypto_fe25519_sub(d_val, x_3, z_3)
+        // DA = D * A
+        crypto_fe25519_mul(da, d_val, t1)
+        // CB = C * B
+        crypto_fe25519_mul(cb_val, c_val, t2)
+
+        // x_3 = (DA + CB)^2
+        crypto_fe25519_add(t3, da, cb_val)
+        crypto_fe25519_sq(x_3, t3)
+        // z_3 = u * (DA - CB)^2
+        crypto_fe25519_sub(t3, da, cb_val)
+        crypto_fe25519_sq(t3, t3)
+        crypto_fe25519_mul(z_3, u_point, t3)
+
+        // x_2 = AA * BB
+        crypto_fe25519_mul(x_2, aa, bb)
+        // z_2 = E * (AA + a24 * E)
+        _x25519_mul_small(t3, e_val, A24)
+        crypto_fe25519_add(t3, aa, t3)
+        crypto_fe25519_mul(z_2, e_val, t3)
+
+        bit_pos = bit_pos - 1
+    }
+
+    // Final swap for the last bit
+    _x25519_cswap(x_2, x_3, prev_bit)
+    _x25519_cswap(z_2, z_3, prev_bit)
+
+    // result = x_2 * z_2^{-1} mod p
+    crypto_fe25519_inv(t1, z_2)
+    crypto_fe25519_mul(result, x_2, t1)
+
+    free(x_2)
+    free(z_2)
+    free(x_3)
+    free(z_3)
+    free(aa)
+    free(bb)
+    free(e_val)
+    free(c_val)
+    free(d_val)
+    free(da)
+    free(cb_val)
+    free(t1)
+    free(t2)
+    free(t3)
+}
+
+// ===========================================================================
+// X25519 scalar clamping (RFC 7748 §5):
+//   scalar[0]  &= 248   (clear 3 low bits)
+//   scalar[31] &= 127   (clear bit 255)
+//   scalar[31] |= 64    (set bit 254)
+//
+// Ensures the scalar is a multiple of 8 (cofactor) and has a fixed MSB
+// position for constant-time ladder execution. Idempotent.
+// ===========================================================================
+fn _x25519_clamp_scalar(scalar: i64) void {
+    // Byte 0: clear 3 low bits (& 0xF8 = & -8 as i64)
+    const byte0 = _x25519_w_get(scalar, 0)
+    _x25519_w_set(scalar, 0, byte0 & -8)
+    // Byte 31 operations affect limb 3 (bytes 24-31).
+    // Bit 255 is bit 63 of limb3; bit 254 is bit 62 of limb3.
+    const limb3 = _x25519_w_get(scalar, 3)
+    // Clear bit 63: & 0x7FFFFFFFFFFFFFFF = & MAX_I64
+    // Set bit 62:   | 0x4000000000000000 = | 4611686018427387904
+    const new_limb3 = (limb3 & 9223372036854775807) | 4611686018427387904
+    _x25519_w_set(scalar, 3, new_limb3)
+}
+
+// ===========================================================================
+// X25519 key agreement (RFC 7748): result = X25519(scalar, u_point).
+//
+// Clamps the scalar in place (per RFC 7748 §5, clamping is part of X25519 and
+// is idempotent), then runs the constant-time Montgomery ladder.
+//
+// Inputs/outputs are 4-limb i64 calloc buffers (4 × 8 bytes, little-endian).
+// `scalar` is mutated (clamped). `u_point` is read-only. `result` is written.
+// ===========================================================================
+pub fn crypto_x25519(result: i64, scalar: i64, u_point: i64) void {
+    _x25519_clamp_scalar(scalar)
+    _x25519_scalar_mult(result, scalar, u_point)
+}
+
+// ===========================================================================
+// Inline tests (RFC 7748 §5.2 and §6.1 vectors from the t953 source main)
+// ===========================================================================
+
+test "crypto_x25519 conditional swap" {
+    const sw_a = _x25519_alloc()
+    const sw_b = _x25519_alloc()
+    _x25519_set4(sw_a, 1, 2, 3, 4)
+    _x25519_set4(sw_b, 5, 6, 7, 8)
+    _x25519_cswap(sw_a, sw_b, 1)  // swap
+    assert(_x25519_w_get(sw_a, 0) == 5)
+    assert(_x25519_w_get(sw_b, 0) == 1)
+    _x25519_cswap(sw_a, sw_b, 0)  // no swap
+    assert(_x25519_w_get(sw_a, 0) == 5)
+    free(sw_a)
+    free(sw_b)
+}
+
+test "crypto_x25519 RFC 7748 vectors" {
+    // X25519(9, 9) -- RFC 7748 §5.2. After clamping k: byte[0]&=248,
+    // byte[31]&=127|64. Result: 422c8e7a6227d7bca1350b3e2bb7279f7897b87bb6854b783c60e80311ae3079
+    const scalar_9 = _x25519_alloc()
+    const u_9 = _x25519_alloc()
+    const result_9 = _x25519_alloc()
+    const exp_9 = _x25519_alloc()
+    _x25519_set4(scalar_9, 9, 0, 0, 0)
+    _x25519_set4(u_9, 9, 0, 0, 0)
+    crypto_x25519(result_9, scalar_9, u_9)
+    _x25519_set4(exp_9, -4839355970669892542, -6978407701234895455, 8668168926610888568, 8732671065574629436)
+    assert(_x25519_eq(result_9, exp_9) == 1)
+    free(scalar_9)
+    free(u_9)
+    free(result_9)
+    free(exp_9)
+
+    // RFC 7748 §6.1: Alice's public key = X25519(alice_priv, 9).
+    // Alice priv: 77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a
+    // Alice pub:  8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a
+    const alice_scalar = _x25519_alloc()
+    _x25519_set4(alice_scalar, 9053669508273473399, 5000880499128866364, 3069696738847575263, 3039007385558153137)
+    const basepoint = _x25519_alloc()
+    _x25519_set4(basepoint, 9, 0, 0, 0)
+    const alice_pub = _x25519_alloc()
+    crypto_x25519(alice_pub, alice_scalar, basepoint)
+    const exp_alice = _x25519_alloc()
+    _x25519_set4(exp_alice, 6099897585432010885, 6554776729175296884, -857311042978791667, 7660231173044020459)
+    assert(_x25519_eq(alice_pub, exp_alice) == 1)
+
+    // RFC 7748 §6.1: shared secret = X25519(alice_priv, bob_pub).
+    // Bob pub:  de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f
+    // Shared:   4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742
+    // (alice_scalar already clamped by the previous call; clamping is idempotent.)
+    const bob_pub = _x25519_alloc()
+    _x25519_set4(bob_pub, -5421914507031372066, 3978337551376276435, 5577558999118873407, 5704803363661479085)
+    const shared = _x25519_alloc()
+    crypto_x25519(shared, alice_scalar, bob_pub)
+    const exp_shared = _x25519_alloc()
+    _x25519_set4(exp_shared, -2220891835916788406, 2670411932023623282, 3719640448501907168, 4762299450089271414)
+    assert(_x25519_eq(shared, exp_shared) == 1)
+
+    free(alice_scalar)
+    free(basepoint)
+    free(alice_pub)
+    free(exp_alice)
+    free(bob_pub)
+    free(shared)
+    free(exp_shared)
+}

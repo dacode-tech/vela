@@ -1,0 +1,251 @@
+// stdlib/crypto/rsa.vl -- RSA encrypt/decrypt/sign/verify (PKCS#1 v1.5)
+// RSA primitives promoted from the t958 standalone test into the importable
+// std.crypto module. Multi-precision integer arithmetic is delegated to the
+// promoted crypto_bigint_* primitives in bigint.vl (cross-file pub calls)
+// instead of being re-implemented inline. RSA algorithm logic -- raw modular
+// exponentiation for encrypt/decrypt/sign, sig^e mod n == em verification, and
+// the PKCS#1 v1.5 EM construction -- is byte-for-byte identical to the t958
+// source; only the BigInt substrate was swapped (28-bit local limbs -> 32-bit
+// promoted limbs; the test key integers are unchanged).
+//
+// Test key: 509-bit RSA modulus n = p*q, e = 65537, d = e^-1 mod (p-1)(q-1).
+// PKCS#1 v1.5 EM is the SHA-256 DigestInfo of "test":
+//   EM = 0x00 0x01 [FF *] 0x00 [DigestInfo || SHA-256("test")]
+
+fn free(p: i64) void
+
+// Cross-file BigInt pub calls (defined in stdlib/crypto/bigint.vl). BigInt
+// values are calloc-allocated structured buffers laid out as
+// [len, limb0, limb1, ...] with 32-bit little-endian limbs.
+fn crypto_bigint_zero() i64
+fn crypto_bigint_from_i64(val: i64) i64
+fn crypto_bigint_len(a: i64) i64
+fn crypto_bigint_limb(a: i64, idx: i64) i64
+fn crypto_bigint_set_limb(a: i64, idx: i64, val: i64) void
+fn crypto_bigint_set_len(a: i64, len: i64) void
+fn crypto_bigint_compare(a: i64, b: i64) i64
+fn crypto_bigint_modexp(result: i64, base_val: i64, exp_val: i64, m: i64) void
+
+// ===========================================================================
+// RSA raw operation: out = msg^exp mod n
+// (source t958: rsa_raw -- body now delegates to promoted crypto_bigint_modexp)
+// ===========================================================================
+
+fn _rsa_raw(out: i64, msg: i64, exp_val: i64, n_val: i64) void {
+    crypto_bigint_modexp(out, msg, exp_val, n_val)
+}
+
+// ===========================================================================
+// Public API
+// ===========================================================================
+
+// Encrypt: c = m^e mod n
+pub fn crypto_rsa_encrypt(out: i64, msg: i64, e: i64, n: i64) void {
+    _rsa_raw(out, msg, e, n)
+}
+
+// Decrypt: m = c^d mod n
+pub fn crypto_rsa_decrypt(out: i64, ct: i64, d: i64, n: i64) void {
+    _rsa_raw(out, ct, d, n)
+}
+
+// Sign: sig = em^d mod n  (em is the PKCS#1 v1.5 padded message)
+pub fn crypto_rsa_sign(out: i64, em: i64, d: i64, n: i64) void {
+    _rsa_raw(out, em, d, n)
+}
+
+// Verify: returns 1 if sig^e mod n == em, else 0.
+pub fn crypto_rsa_verify(em: i64, sig: i64, e: i64, n: i64) i64 {
+    const tmp = crypto_bigint_zero()
+    _rsa_raw(tmp, sig, e, n)
+    var ok: i64 = 1
+    if crypto_bigint_compare(tmp, em) != 0 { ok = 0 }
+    free(tmp)
+    return ok
+}
+
+// ===========================================================================
+// Test key (509-bit RSA). Same integers as t958; limbs re-encoded from the
+// source's 28-bit limbs to the promoted BigInt's 32-bit limbs.
+// n = p*q, e = 65537, d = e^-1 mod (p-1)(q-1).
+// ===========================================================================
+
+fn _rsa_load_n(out: i64) void {
+    crypto_bigint_set_limb(out, 0, 1898580209)
+    crypto_bigint_set_limb(out, 1, 3618283965)
+    crypto_bigint_set_limb(out, 2, 2331465179)
+    crypto_bigint_set_limb(out, 3, 1132782355)
+    crypto_bigint_set_limb(out, 4, 3083860053)
+    crypto_bigint_set_limb(out, 5, 3650493802)
+    crypto_bigint_set_limb(out, 6, 3939702812)
+    crypto_bigint_set_limb(out, 7, 1665043345)
+    crypto_bigint_set_limb(out, 8, 2706889024)
+    crypto_bigint_set_limb(out, 9, 3223360599)
+    crypto_bigint_set_limb(out, 10, 2672463785)
+    crypto_bigint_set_limb(out, 11, 3871508170)
+    crypto_bigint_set_limb(out, 12, 2710433273)
+    crypto_bigint_set_limb(out, 13, 3271639028)
+    crypto_bigint_set_limb(out, 14, 1322689063)
+    crypto_bigint_set_limb(out, 15, 353888554)
+    crypto_bigint_set_len(out, 16)
+}
+
+fn _rsa_load_e(out: i64) void {
+    crypto_bigint_set_limb(out, 0, 65537)
+    crypto_bigint_set_len(out, 1)
+}
+
+fn _rsa_load_d(out: i64) void {
+    crypto_bigint_set_limb(out, 0, 3531717469)
+    crypto_bigint_set_limb(out, 1, 1113131106)
+    crypto_bigint_set_limb(out, 2, 939246882)
+    crypto_bigint_set_limb(out, 3, 684046706)
+    crypto_bigint_set_limb(out, 4, 257294702)
+    crypto_bigint_set_limb(out, 5, 4264134120)
+    crypto_bigint_set_limb(out, 6, 1599522321)
+    crypto_bigint_set_limb(out, 7, 1165328251)
+    crypto_bigint_set_limb(out, 8, 2584613166)
+    crypto_bigint_set_limb(out, 9, 476244756)
+    crypto_bigint_set_limb(out, 10, 175472017)
+    crypto_bigint_set_limb(out, 11, 1142465626)
+    crypto_bigint_set_limb(out, 12, 3743234779)
+    crypto_bigint_set_limb(out, 13, 3839523993)
+    crypto_bigint_set_limb(out, 14, 270848316)
+    crypto_bigint_set_limb(out, 15, 323465921)
+    crypto_bigint_set_len(out, 16)
+}
+
+// Expected ciphertext of m=42 under this key: c = 42^e mod n
+fn _rsa_load_ct(out: i64) void {
+    crypto_bigint_set_limb(out, 0, 1245548896)
+    crypto_bigint_set_limb(out, 1, 2616184861)
+    crypto_bigint_set_limb(out, 2, 3335371588)
+    crypto_bigint_set_limb(out, 3, 2511552119)
+    crypto_bigint_set_limb(out, 4, 840213737)
+    crypto_bigint_set_limb(out, 5, 418777974)
+    crypto_bigint_set_limb(out, 6, 2081113577)
+    crypto_bigint_set_limb(out, 7, 552510775)
+    crypto_bigint_set_limb(out, 8, 1713992837)
+    crypto_bigint_set_limb(out, 9, 725433331)
+    crypto_bigint_set_limb(out, 10, 2158952469)
+    crypto_bigint_set_limb(out, 11, 1239879600)
+    crypto_bigint_set_limb(out, 12, 2339741551)
+    crypto_bigint_set_limb(out, 13, 2784877053)
+    crypto_bigint_set_limb(out, 14, 1193495369)
+    crypto_bigint_set_limb(out, 15, 121855081)
+    crypto_bigint_set_len(out, 16)
+}
+
+// PKCS#1 v1.5 padded message (SHA-256 of "test"):
+// EM = 0x00 0x01 [FF*] 0x00 [DigestInfo || Hash]
+fn _rsa_load_em(out: i64) void {
+    crypto_bigint_set_limb(out, 0, 2968521224)
+    crypto_bigint_set_limb(out, 1, 3512560661)
+    crypto_bigint_set_limb(out, 2, 722174508)
+    crypto_bigint_set_limb(out, 3, 2747223835)
+    crypto_bigint_set_limb(out, 4, 3311063061)
+    crypto_bigint_set_limb(out, 5, 2586831520)
+    crypto_bigint_set_limb(out, 6, 2286714213)
+    crypto_bigint_set_limb(out, 7, 2676412545)
+    crypto_bigint_set_limb(out, 8, 83887136)
+    crypto_bigint_set_limb(out, 9, 50594305)
+    crypto_bigint_set_limb(out, 10, 2252865893)
+    crypto_bigint_set_limb(out, 11, 218499424)
+    crypto_bigint_set_limb(out, 12, 3158320)
+    crypto_bigint_set_limb(out, 13, 4294967295)
+    crypto_bigint_set_limb(out, 14, 4294967295)
+    crypto_bigint_set_limb(out, 15, 131071)
+    crypto_bigint_set_len(out, 16)
+}
+
+// Expected signature of the PKCS#1 padded message: sig = em^d mod n
+fn _rsa_load_sig(out: i64) void {
+    crypto_bigint_set_limb(out, 0, 3736600151)
+    crypto_bigint_set_limb(out, 1, 996502936)
+    crypto_bigint_set_limb(out, 2, 3088775744)
+    crypto_bigint_set_limb(out, 3, 3210227688)
+    crypto_bigint_set_limb(out, 4, 1183518195)
+    crypto_bigint_set_limb(out, 5, 870403413)
+    crypto_bigint_set_limb(out, 6, 821457452)
+    crypto_bigint_set_limb(out, 7, 2199246903)
+    crypto_bigint_set_limb(out, 8, 353577481)
+    crypto_bigint_set_limb(out, 9, 2669941381)
+    crypto_bigint_set_limb(out, 10, 2281233440)
+    crypto_bigint_set_limb(out, 11, 2257552431)
+    crypto_bigint_set_limb(out, 12, 1841767495)
+    crypto_bigint_set_limb(out, 13, 1700355081)
+    crypto_bigint_set_limb(out, 14, 1224949566)
+    crypto_bigint_set_limb(out, 15, 348433544)
+    crypto_bigint_set_len(out, 16)
+}
+
+// ===========================================================================
+// Inline tests (vectors copied from t958 main)
+// ===========================================================================
+
+test "crypto_rsa raw encrypt/decrypt roundtrip" {
+    const n = crypto_bigint_zero()
+    const e = crypto_bigint_zero()
+    const d = crypto_bigint_zero()
+    _rsa_load_n(n)
+    _rsa_load_e(e)
+    _rsa_load_d(d)
+
+    // Encrypt m=42: c = 42^e mod n (e=65537, only 17 bits)
+    const m = crypto_bigint_from_i64(42)
+    const c = crypto_bigint_zero()
+    crypto_rsa_encrypt(c, m, e, n)
+
+    const expected_c = crypto_bigint_zero()
+    _rsa_load_ct(expected_c)
+    assert(crypto_bigint_compare(c, expected_c) == 0)
+
+    // Decrypt: m2 = c^d mod n (d has 509 bits -- heavier computation)
+    const m2 = crypto_bigint_zero()
+    crypto_rsa_decrypt(m2, c, d, n)
+    assert(crypto_bigint_len(m2) == 1)
+    assert(crypto_bigint_limb(m2, 0) == 42)
+
+    free(n)
+    free(e)
+    free(d)
+    free(m)
+    free(c)
+    free(expected_c)
+    free(m2)
+}
+
+test "crypto_rsa PKCS#1 v1.5 sign/verify" {
+    const n = crypto_bigint_zero()
+    const e = crypto_bigint_zero()
+    const d = crypto_bigint_zero()
+    _rsa_load_n(n)
+    _rsa_load_e(e)
+    _rsa_load_d(d)
+
+    // Load PKCS#1 v1.5 padded message (SHA-256 of "test")
+    const em = crypto_bigint_zero()
+    _rsa_load_em(em)
+
+    // Sign: sig = em^d mod n
+    const sig = crypto_bigint_zero()
+    crypto_rsa_sign(sig, em, d, n)
+
+    const expected_sig = crypto_bigint_zero()
+    _rsa_load_sig(expected_sig)
+    assert(crypto_bigint_compare(sig, expected_sig) == 0)
+
+    // Verify: sig^e mod n should equal em
+    assert(crypto_rsa_verify(em, sig, e, n) == 1)
+
+    // Tamper signature -- verify must reject
+    crypto_bigint_set_limb(sig, 0, crypto_bigint_limb(sig, 0) + 1)
+    assert(crypto_rsa_verify(em, sig, e, n) == 0)
+
+    free(n)
+    free(e)
+    free(d)
+    free(em)
+    free(sig)
+    free(expected_sig)
+}
