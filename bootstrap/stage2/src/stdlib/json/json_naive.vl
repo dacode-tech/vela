@@ -703,3 +703,11 @@ pub fn json_parse(input: string) JsonParseResult {
     }
     return parser_result(&p, parsed.value)
 }
+
+// Convenience wrapper: parse a JSON document and return only the top-level
+// value (errors yield jv_null). Enables serde roundtrips without callers
+// having to declare the full JsonParseResult struct.
+pub fn json_parse_value(input: string) JsonValue {
+    const r = json_parse(input)
+    return r.value
+}

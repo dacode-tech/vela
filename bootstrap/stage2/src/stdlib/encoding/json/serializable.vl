@@ -1,0 +1,183 @@
+// stdlib/encoding/json/serializable.vl -- JsonSerializable trait + impls.
+//
+// Implements: DEC-134 (Generic Trait Implementations) part 1 -- the real
+// `trait JsonSerializable` with non-generic `impl` blocks for primitives and
+// a sample struct. Generic `impl<T> ... for List<T>` is DEFERRED to part 2
+// (depends on a monomorphization-rewrite follow-up beyond Task B's HIR
+// type_params + vtable/mono mangling, which landed in 12ee7fe but does not
+// fix the two codegen gaps below).
+//
+// Coexists with serde.vl's SerdeRegistry (runtime registry pattern kept for
+// backward compatibility with t825_json_serde). This file adds the REAL Vela
+// trait syntax path.
+//
+// --- Known codegen gaps (out of scope for s221; see DEC-134 follow-up) ---
+//  Gap A: `fn json_serialize<T: JsonSerializable>(v: &T) { v.serialize() }`
+//         lowers `v.serialize()` to `@T.serialize` (undefined; mono does not
+//         substitute T). The generic `json_serialize<T>` stub was REMOVED
+//         pre-review; do NOT re-add it. Callers use `&dyn JsonSerializable`
+//         dispatch instead (works).
+//  Gap B: Direct value-receiver `.serialize()` on `string` AND
+//         `string.deserialize(...)` (TypeName.method on the `string` builtin)
+//         both resolve to bare `@serialize` / `@deserialize` instead of
+//         `@string.serialize` / `@string.deserialize`. i64/bool/f64/Foo
+//         direct dispatch WORKS; only `string` is affected. For string,
+//         use `&dyn JsonSerializable` dispatch (serialize) or call
+//         `json_format_string` / `jv_as_string` directly.
+//  Gap C: `Self`-returning trait method via static dispatch
+//         (`TypeName.method()`, e.g. `f64.deserialize(&jv)`) does NOT
+//         substitute `Self -> f64` for the call's RETURN type -- the call
+//         is emitted with `i64` return instead of `double`. The stdlib impl
+//         returns `double` (in d0), but the caller reads x0 (garbage).
+//         i64/bool roundtrips work (integer reg in both ABIs); only f64 is
+//         affected. For f64 deserialize, call `jv_as_float` directly.
+//
+// --- Foo.deserialize status: DEFERRED ---
+//  `Foo.serialize` emits a JSON OBJECT `{"name":"a","age":5,"active":true}`.
+//  A parsed object is a `JsonValue{kind=Object, container_id=N}` where N
+//  indexes into `JsonParseResult.objects` (a per-parse List<JsonObject> owned
+//  by the caller of `json_parse`, see json_naive.vl). The trait signature
+//  `fn deserialize(json: &JsonValue) Self` only receives the bare `&JsonValue`
+//  -- there is no global container_id -> JsonObject registry, so the impl
+//  cannot navigate from a JsonValue to its JsonObject fields. Wiring this
+//  requires either a document/arena handle threaded through the trait
+//  signature or a global object table; both are DEC-134 follow-ups (part 2,
+//  when allocation-requiring impls like List<T> land). Until then,
+//  `Foo.deserialize` returns a placeholder and Foo roundtrip is NOT tested
+//  (t733 tests Foo.serialize only).
+//
+// --- Arena deviation (DEC-134 §4) ---
+//  DEC-134 specifies `fn deserialize(arena: &Arena, json: &JsonValue) -> Self`.
+//  The impl omits `arena`: no impl here allocates (primitives read scalar
+//  slots; Foo is deferred). Arena lands in part 2 once List<T>/nested impls
+//  require allocation.
+
+// --- runtime / sibling-module forward declarations ---
+fn __vela_f64_to_string(val: f64) string
+
+// json/common.vl
+fn json_format_string(val: string) string
+fn json_format_number(val: i64) string
+fn json_format_bool(val: bool) string
+
+// json/emit.vl builder API
+fn json_build_new() string
+fn json_build_object_open(state: string) string
+fn json_build_object_close(state: string) string
+fn json_build_key(state: string, key: string) string
+fn json_build_string(state: string, val: string) string
+fn json_build_number(state: string, val: i64) string
+fn json_build_bool(state: string, val: bool) string
+fn json_build_finish(state: string) string
+
+// stdlib/json/json.vl -- JsonValue accessors. JsonValue itself is defined in
+// json.vl; referenced opaquely here (same pattern serde.vl uses for JsonObject).
+fn jv_as_int(v: &JsonValue) i64
+fn jv_as_string(v: &JsonValue) string
+fn jv_as_bool(v: &JsonValue) bool
+fn jv_as_float(v: &JsonValue) f64
+
+// ---------------------------------------------------------------------------
+// DEC-134 §4 syntax. `Self` is supported per DEC-096. Return-type `Self` and
+// `&Self` receiver both work in velac2 (no-arrow return syntax, Subset 1).
+// ---------------------------------------------------------------------------
+
+pub trait JsonSerializable {
+    fn serialize(self: &Self) string
+    fn deserialize(json: &JsonValue) Self
+}
+
+// ---------------------------------------------------------------------------
+// Primitive impls
+// ---------------------------------------------------------------------------
+
+impl JsonSerializable for i64 {
+    fn serialize(self: &i64) string {
+        return json_format_number(self)
+    }
+    fn deserialize(json: &JsonValue) i64 {
+        return jv_as_int(json)
+    }
+}
+
+impl JsonSerializable for string {
+    fn serialize(self: &string) string {
+        return json_format_string(self)
+    }
+    fn deserialize(json: &JsonValue) string {
+        return jv_as_string(json)
+    }
+}
+
+impl JsonSerializable for bool {
+    fn serialize(self: &bool) string {
+        return json_format_bool(self)
+    }
+    fn deserialize(json: &JsonValue) bool {
+        return jv_as_bool(json)
+    }
+}
+
+impl JsonSerializable for f64 {
+    fn serialize(self: &f64) string {
+        return __vela_f64_to_string(self)
+    }
+    fn deserialize(json: &JsonValue) f64 {
+        return jv_as_float(json)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Sample struct impl. Foo carries one field per primitive kind so the struct
+// path exercises recursive per-field serialize (string/i64/bool) and the
+// json_build_* object emitter.
+// ---------------------------------------------------------------------------
+
+pub struct Foo {
+    name: string
+    age: i64
+    active: bool
+}
+
+// Constructor so tests can build an opaque Foo without re-declaring the struct
+// (re-declaring `struct Foo` in a test would emit duplicate `@Foo.__field_*`
+// definitions and clash with stage2_lib at link time). See t733/t734.
+pub fn json_foo_new(name: string, age: i64, active: bool) Foo {
+    return Foo { name: name, age: age, active: active }
+}
+
+impl JsonSerializable for Foo {
+    fn serialize(self: &Foo) string {
+        var s = json_build_new()
+        s = json_build_object_open(s)
+        s = json_build_key(s, "name")
+        s = json_build_string(s, self.name)
+        s = json_build_key(s, "age")
+        s = json_build_number(s, self.age)
+        s = json_build_key(s, "active")
+        s = json_build_bool(s, self.active)
+        s = json_build_object_close(s)
+        return json_build_finish(s)
+    }
+    // DEFERRED(stage2/s221): requires JsonObject navigation from
+    // JsonValue.container_id -- see file header. Returns a placeholder so the
+    // trait surface is complete; Foo roundtrip is excluded from tests until
+    // the container_id -> JsonObject lookup is wired (DEC-134 part 2).
+    fn deserialize(json: &JsonValue) Foo {
+        return Foo { name: "", age: 0, active: false }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Static generic dispatch (DEC-134 §4) is NOT yet wired: a body of
+// `return v.serialize()` inside `fn json_serialize<T: JsonSerializable>`
+// lowers to a call on the literal type-parameter symbol `T.serialize`, which
+// the monomorphizer does not yet substitute per concrete type-arg (undefined
+// symbol at link time). The bound itself IS checker-validated (s213), but
+// method-call monomorphization for trait-bounded generics is a follow-up
+// tracked in DEC-134 + pitfalls-live. The `json_serialize<T>` stub was
+// REMOVED pre-review; do NOT re-add it. Until static dispatch lands, callers
+// use `&dyn JsonSerializable` dispatch (see t734_json_serde_generic_dispatch)
+// or call the concrete type's `.serialize()` directly (i64/bool/f64/Foo only;
+// string value-receiver is broken -- see Gap B in the file header).
+// ---------------------------------------------------------------------------

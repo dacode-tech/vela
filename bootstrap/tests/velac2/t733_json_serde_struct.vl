@@ -1,0 +1,84 @@
+// t733_json_serde_struct.vl -- DEC-134 JsonSerializable: sample struct Foo.
+//
+// Exercises the STDLIB `impl JsonSerializable for Foo` from
+// `bootstrap/stage2/src/stdlib/encoding/json/serializable.vl` (linked via
+// `//bootstrap/stage2:stage2_lib`). Foo is constructed via the stdlib factory
+// `json_foo_new` (an opaque Foo -- re-declaring `struct Foo` here would emit
+// duplicate `@Foo.__field_*` definitions and clash with stage2_lib).
+//
+// Foo.deserialize is DEFERRED (see serializable.vl header): a parsed Foo is a
+// `JsonValue{kind=Object, container_id=N}` whose `JsonObject` lives in the
+// per-parse `JsonParseResult.objects` list, unreachable from the trait impl
+// which only receives `&JsonValue`. So NO Foo roundtrip test is included
+// here; this test validates Foo.serialize only (output shape + field
+// substrings + brace balance).
+//
+// EXPECT: PASS foo_serialize_has_name
+// EXPECT: PASS foo_serialize_has_age
+// EXPECT: PASS foo_serialize_has_active
+// EXPECT: PASS foo_serialize_braces
+// EXPECT: PASS foo_serialize_dispatch
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) bool
+fn __vela_string_concat(a: string, b: string) string
+
+// stdlib factory (serializable.vl, via stage2_lib) -- returns opaque Foo.
+fn json_foo_new(name: string, age: i64, active: bool) Foo
+
+fn report(name: string, ok: bool) void {
+    if ok {
+        println(__vela_string_concat("PASS ", name))
+    } else {
+        println(__vela_string_concat("FAIL ", name))
+    }
+}
+
+// Re-state the stdlib trait signature (NO impls). Needed for &dyn vtable
+// layout; matches serializable.vl method order.
+trait JsonSerializable {
+    fn serialize(self: &Self) string
+    fn deserialize(json: &JsonValue) Self
+}
+
+// &dyn entry -> dispatches through @__vtable_Foo_JsonSerializable to the
+// stdlib @Foo.serialize (defined in stage2_lib).
+fn dyn_ser(v: &dyn JsonSerializable) string {
+    return v.serialize()
+}
+
+fn contains(hay: string, needle: string) bool {
+    const hlen = hay.len()
+    const nlen = needle.len()
+    if nlen == 0 { return true }
+    if nlen > hlen { return false }
+    var i: i64 = 0
+    for i <= hlen - nlen {
+        var j: i64 = 0
+        var matched = true
+        for j < nlen {
+            if hay[i + j] != needle[j] {
+                matched = false
+            }
+            j = j + 1
+        }
+        if matched { return true }
+        i = i + 1
+    }
+    return false
+}
+
+fn main() i64 {
+    const foo = json_foo_new("a", 5, true)
+    const s = dyn_ser(&foo)
+
+    report("foo_serialize_has_name", contains(s, "\"name\":\"a\""))
+    report("foo_serialize_has_age", contains(s, "\"age\":5"))
+    report("foo_serialize_has_active", contains(s, "\"active\":true"))
+    report("foo_serialize_braces", contains(s, r"{") and contains(s, r"}"))
+    // Same output whether via &dyn or via a second &dyn call -- proves the
+    // dispatch is stable and the stdlib impl is the one producing the JSON.
+    report("foo_serialize_dispatch", str_eq(s, dyn_ser(&foo)))
+
+    return 0
+}

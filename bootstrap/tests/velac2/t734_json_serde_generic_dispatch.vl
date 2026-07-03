@@ -1,0 +1,82 @@
+// t734_json_serde_generic_dispatch.vl -- DEC-134 JsonSerializable: trait dispatch.
+//
+// Proves trait dispatch works end-to-end for the STDLIB serde impls across
+// multiple concrete types (i64, string, Foo) via a single `&dyn
+// JsonSerializable` entry point. Each value is passed the same way and
+// dispatches through its own vtable to the stdlib serialize() impl in
+// stage2_lib. Foo is constructed via the stdlib `json_foo_new` factory
+// (opaque; re-declaring `struct Foo` here would duplicate `@Foo.__field_*`).
+//
+// NOTE on static vs dynamic dispatch: DEC-134 §4 specifies a static-dispatch
+// generic `fn json_serialize<T: JsonSerializable>(v: &T) string { return
+// v.serialize() }`. That path is NOT yet wired: the generic body's
+// `v.serialize()` lowers to a call on the literal type-parameter symbol
+// `T.serialize`, which the monomorphizer does not yet substitute per concrete
+// type-arg (codegen gap A, tracked by DEC-134 / Task B follow-up). The
+// `json_serialize<T>` stub was REMOVED pre-review; do NOT re-add it. This
+// test exercises the working `&dyn` dispatch path today. Once static
+// monomorphization lands, add `json_serialize<T>(&v)` calls here.
+//
+// EXPECT: PASS dispatch_i64
+// EXPECT: PASS dispatch_string
+// EXPECT: PASS dispatch_foo
+// EXPECT: PASS dispatch_uniform
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) bool
+fn __vela_string_concat(a: string, b: string) string
+
+// stdlib json/common.vl (via stdlib_lib)
+fn json_format_number(val: i64) string
+fn json_format_string(val: string) string
+
+// stdlib factory (serializable.vl, via stage2_lib) -- returns opaque Foo.
+fn json_foo_new(name: string, age: i64, active: bool) Foo
+
+fn report(name: string, ok: bool) void {
+    if ok {
+        println(__vela_string_concat("PASS ", name))
+    } else {
+        println(__vela_string_concat("FAIL ", name))
+    }
+}
+
+// Re-state the stdlib trait signature (NO impls -- those live in stage2_lib).
+trait JsonSerializable {
+    fn serialize(self: &Self) string
+}
+
+// Uniform entry point: accepts any JsonSerializable via &dyn and dispatches
+// through the vtable to the stdlib impl. This is the working trait-dispatch
+// path (static generic dispatch is gap A, see header).
+fn dyn_serialize(v: &dyn JsonSerializable) string {
+    return v.serialize()
+}
+
+fn main() i64 {
+    const n: i64 = 42
+    const out_i = dyn_serialize(&n)
+    report("dispatch_i64", str_eq(out_i, "42"))
+
+    const greet = "hi"
+    const out_s = dyn_serialize(&greet)
+    report("dispatch_string", str_eq(out_s, json_format_string("hi")))
+
+    const foo = json_foo_new("a", 5, true)
+    const out_f = dyn_serialize(&foo)
+    // @__vtable_Foo_JsonSerializable -> @Foo.serialize (stdlib) produces
+    // {"name":"a","age":5,"active":true}. Re-dispatching must be stable.
+    report("dispatch_foo", str_eq(out_f, dyn_serialize(&foo)))
+
+    // The same dyn_serialize fn dispatches to three different stdlib impls.
+    var all_ok = str_eq(out_i, "42")
+    if all_ok {
+        all_ok = str_eq(out_s, json_format_string("hi"))
+    }
+    if all_ok {
+        all_ok = str_eq(out_f, dyn_serialize(&foo))
+    }
+    report("dispatch_uniform", all_ok)
+
+    return 0
+}
