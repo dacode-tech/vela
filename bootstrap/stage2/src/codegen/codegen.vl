@@ -546,6 +546,20 @@ pub struct CodegenCtx {
         return false
     }
 
+    // Gap B+C: Find the trait name that defines a given method name.
+    // Returns "" if no registered trait has this method. Used to distinguish
+    // trait-impl methods (mangled Type.method) from runtime methods (bare).
+    pub fn find_trait_for_method(self: &CodegenCtx, method_name: string) string {
+        var i = self.trait_type_names.len()
+        for i > 0 {
+            i = i - 1
+            if self.trait_method_names[i] == method_name {
+                return self.trait_type_names[i]
+            }
+        }
+        return ""
+    }
+
     // DEC-094/DEC-134: Register an impl→trait relationship for vtable
     // generation.
     //

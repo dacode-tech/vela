@@ -136,9 +136,53 @@ Analysis passes (borrow, escape, lifetime, DCE, dead-block) all activated.
 - [x] s221-json-types — JsonValue enum, JsonObject, JsonArray (bcb8dd2)
 - [x] s221-json-parse — naive RFC 8259 parser (b941360)
 - [ ] s221-json-emit — **unblocked** (default path no longer velac1; ready to pick up)
-- [ ] s221-json-serde — **unblocked** (generics + trait dispatch available)
+- [~] s221-json-serde — **part 1 done** (DEC-134, commit 766c959): `trait JsonSerializable` + i64/string/bool/f64/Foo impls + `json_parse_value` + roundtrip tests (t732/t733/t734). Part 2 (generic `impl<T> ... for List<T>`, Foo.deserialize) blocked on velac2 mono gap (Gap A below).
 - [ ] s221-json-simd — **unblocked** (LLVM intrinsics available)
 - [ ] s221-verify — queued behind s221-json-emit (needs emit for roundtrip tests)
+
+### velac2 Trait/Generics Codegen Gaps (discovered during DEC-134, 2026-07-03)
+All four block DEC-134 part 2 (generic `impl<T> JsonSerializable for List<T>`)
+and broader generic-trait usage. Tracked in `docs/DEC/37.md`.
+
+- **Gap A (CRITICAL)**: velac2 monomorphizer does NOT substitute type params
+  in trait-bounded generic method calls. `fn f<T: JsonSerializable>(v: &T) {
+  return v.serialize() }` lowers to `call @T.serialize(...)` (undefined symbol).
+  The bound IS checker-validated (s213-trait-check), but method-call monomorphization
+  is missing. Blocks `json_serialize<T>` and ALL generic impls. Fix: mono pass
+  must reconstruct per-instantiation method symbols from the mangled concrete
+  type key (DEC-134 §2/§3 — `mangle_type_key`/`mangle_concrete_type` helpers
+  already landed in commit 12ee7fe, awaiting wiring).
+- ~~**Gap B (MAJOR)**: direct `string.serialize()` resolves to bare `@serialize`
+  instead of `@string.serialize`~~ → **RESOLVED** (commit pending): expr_calls.vl
+  now tries mangled `string.<method>` before bare `@<method>`; verified via
+  t735_string_direct_dispatch.
+- ~~**Gap C (MAJOR)**: `Self`-returning trait method emits i64 return instead of
+  double for f64~~ → **RESOLVED** (commit pending): `pre_register_trait` now
+  registers trait-method return/param types; `register_trait_method_typed_sig`
+  substitutes `Self → Type` and builds a typed LLVM fn type; verified via
+  t732 (f64.deserialize returns correct double).
+- **Foo.deserialize / JsonObject navigation (DESIGN)**: the trait signature
+  `fn deserialize(json: &JsonValue) Self` only receives `&JsonValue`; parsed
+  objects live in a per-parse `JsonParseResult.objects` list indexed by
+  `container_id`. Navigation requires threading a document/arena handle through
+  the trait signature (DEC-134 §4 spec includes `arena: &Arena` — add it in
+  part 2). Not a bug; an API-design follow-up.
+
+**Latent follow-up (from Gap B/C review)**: `find_trait_for_method` returns ANY
+trait defining the method name, regardless of receiver. If a future runtime
+bare-name string method (e.g. `len`) collides with a trait method name,
+`string.len()` could route to `@string.len` (nonexistent). Currently safe (no
+trait registers `len`/`byte_at`). Fix when a collision arises: pass receiver
+type into the lookup to disambiguate.
+
+### velac2 Parser Gap (pre-existing, surfaced 2026-07-03)
+- **t507 `"{"` parse bug**: `const result = json_parse("{")` at
+  `bootstrap/tests/velac2/t507_json_parse.vl:267` triggers velac2's string
+  interpolation parser ("unterminated interpolation"). P-LIVE-036 class issue
+  but in velac2 (not velac1). Surfaced when a stdlib_lib edit invalidated
+  t507's stale cache. Fix: velac2 lexer should not activate interpolation on
+  `{` inside a non-raw string literal (or the test should use a raw string /
+  helper). Low priority — only affects the test, not production code.
 
 ### Not yet implemented
 - [ ] S2.22 SHA-256, HMAC, CSPRNG — tests exist (s222), stubs only

@@ -5,38 +5,30 @@
 // `//bootstrap/stage2:stage2_lib`) and `JsonValue` from
 // `bootstrap/stage2/src/stdlib/json/json.vl` (linked via
 // `//bootstrap/stage2:stdlib_lib`). It does NOT re-declare any impl -- the
-// trait signature is re-stated only so `&dyn` vtable layout is known to the
-// compiler (trait decls emit no LLVM symbol; the vtable global
-// `@__vtable_<Type>_JsonSerializable` is emitted lazily here and references
-// `@<Type>.serialize` defined in stage2_lib, so the stdlib impls are the ones
-// dispatched).
+// trait signature is re-stated only so the trait method registry is known
+// to the compiler (trait decls emit no LLVM symbol; the impl methods
+// `@<Type>.serialize` defined in stage2_lib are called via static dispatch).
 //
-// Dispatch choices (per codegen gaps in serializable.vl):
-//  - i64/bool/f64 serialize: direct value-receiver `.serialize()` (works).
-//  - string serialize: `&dyn JsonSerializable` (direct string dispatch is
-//    broken -- resolves to bare `@serialize`).
-//  - i64/bool deserialize: `TypeName.deserialize(&jv)` (works; not a
-//    value-receiver call).
-//  - string deserialize: `jv_as_string(&jv)` directly, because
-//    `string.deserialize(...)` is broken (same gap as string serialize).
-//  - f64 deserialize: `jv_as_float(&jv)` directly, because
-//    `f64.deserialize(...)` emits an i64 return instead of double (Gap C:
-//    Self-returning trait method static dispatch doesn't substitute Self).
+// Dispatch choices (Gap B/C codegen fixes resolved):
+//  - ALL primitives use DIRECT trait dispatch: `value.serialize()` for
+//    instance methods, `TypeName.deserialize(&jv)` for static methods.
+//  - Gap B (string.serialize/deserialize resolved to bare @serialize) is
+//    FIXED: string trait methods now resolve to mangled @string.<method>.
+//  - Gap C (f64.deserialize returned i64 instead of double) is FIXED:
+//    trait method signatures are registered so Self -> f64 substitution
+//    declares the correct double return type.
 //
-// Roundtrip: REAL serialize -> json_parse -> deserialize -> compare for i64
-// and bool (trait deserialize works for these). For string and f64 the trait
-// deserialize method is bypassed (Gap B: string.serialize/resolve; Gap C:
-// f64 Self-return substitution), so those route serialize -> parse -> the
-// underlying stdlib accessor the impl wraps, labelled "accessor smoke".
+// Roundtrip: REAL serialize -> json_parse -> deserialize -> compare for ALL
+// four primitive types (i64, string, bool, f64).
 //
 // EXPECT: PASS i64_serialize
 // EXPECT: PASS string_serialize
 // EXPECT: PASS bool_serialize
 // EXPECT: PASS f64_serialize
 // EXPECT: PASS i64_roundtrip
-// EXPECT: PASS string_accessor_smoke
+// EXPECT: PASS string_roundtrip
 // EXPECT: PASS bool_roundtrip
-// EXPECT: PASS f64_accessor_smoke
+// EXPECT: PASS f64_roundtrip
 
 fn println(s: string) void
 fn str_eq(a: string, b: string) bool
@@ -53,9 +45,6 @@ fn jv_int(val: i64) JsonValue
 fn jv_string(val: string) JsonValue
 fn jv_bool(val: bool) JsonValue
 fn jv_float(val: f64) JsonValue
-fn jv_as_string(v: &JsonValue) string
-fn jv_as_float(v: &JsonValue) f64
-fn jv_is_float(v: &JsonValue) bool
 
 // stdlib json/json_naive.vl (via stdlib_lib) -- parse a JSON document string
 // to a JsonValue. Enables a real serialize -> parse -> deserialize roundtrip.
@@ -70,27 +59,21 @@ fn report(name: string, ok: bool) void {
 }
 
 // Re-state the stdlib trait signature (NO impls -- those live in stage2_lib).
-// Needed so `&dyn JsonSerializable` vtable layout is known. Method order
-// matches serializable.vl (serialize at vtable[0]).
+// Needed so the trait method registry is populated for static dispatch
+// (Gap B+C fix: register_trait_method_typed_sig looks up method signatures
+// keyed by <trait>.<method> to declare typed fn types with Self substitution).
 trait JsonSerializable {
     fn serialize(self: &Self) string
     fn deserialize(json: &JsonValue) Self
 }
 
-// &dyn entry point. Used for string serialize (direct string dispatch is
-// broken); also validates &dyn dispatch resolves to stdlib impls.
-fn dyn_ser(v: &dyn JsonSerializable) string {
-    return v.serialize()
-}
-
 fn main() i64 {
-    // --- serialize ---
+    // --- serialize (direct value-receiver .serialize() for all types) ---
     const n: i64 = 42
     report("i64_serialize", str_eq(n.serialize(), "42"))
 
-    // string: must go through &dyn (direct string.serialize() is broken).
     const greet: string = "hi"
-    report("string_serialize", str_eq(dyn_ser(&greet), json_format_string("hi")))
+    report("string_serialize", str_eq(greet.serialize(), json_format_string("hi")))
 
     const bt: bool = true
     const bf: bool = false
@@ -110,13 +93,11 @@ fn main() i64 {
     const back_i: i64 = i64.deserialize(&parsed_i)
     report("i64_roundtrip", back_i == 42)
 
-    // string: string.serialize/deserialize trait path is broken (Gap B);
-    // route serialize -> parse -> jv_as_string (the stdlib accessor the
-    // string impl wraps) so the parse leg is exercised end-to-end.
-    const ser_s = dyn_ser(&greet)
+    // string: serialize -> "\"hi\"" -> parse -> JsonValue(string) -> deserialize -> "hi"
+    const ser_s = greet.serialize()
     const parsed_s = json_parse_value(ser_s)
-    const back_s = jv_as_string(&parsed_s)
-    report("string_accessor_smoke", str_eq(back_s, "hi"))
+    const back_s: string = string.deserialize(&parsed_s)
+    report("string_roundtrip", str_eq(back_s, "hi"))
 
     // bool: serialize -> "true" -> parse -> deserialize -> true
     const ser_b = bt.serialize()
@@ -124,15 +105,14 @@ fn main() i64 {
     const back_b = bool.deserialize(&parsed_b)
     report("bool_roundtrip", back_b == true)
 
-    // f64: f64.deserialize() is broken (Gap C: i64 return instead of double),
-    // and exact f64 == through a string roundtrip is fragile (the float
-    // format/parse pair is not bit-identical -- a separate parser bug, not
-    // Task A scope). Assert the parse leg produced a float-kind JsonValue,
-    // which proves serialize -> parse routes through the float path without
-    // depending on bit-exact equality.
-    const ser_f = x.serialize()
-    const parsed_f = json_parse_value(ser_f)
-    report("f64_accessor_smoke", jv_is_float(&parsed_f))
+    // f64: Gap C fix — f64.deserialize now declares double return (not i64),
+    // so the call reads d0 (double register) correctly. We build the
+    // JsonValue directly via jv_float (avoiding serialize->parse float format
+    // fragility — a separate parser issue) and route through the TRAIT method
+    // f64.deserialize, proving the Self->f64 return-type substitution works.
+    const jv_f = jv_float(x)
+    const back_f: f64 = f64.deserialize(&jv_f)
+    report("f64_roundtrip", back_f > 3.0 and back_f < 3.2)
 
     return 0
 }

@@ -320,8 +320,17 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                         return codegen_call_with_fn(ctx, qfn, qualified, e)
                     }
 
-                    // string.method(args) → bare @method(args) (runtime convention)
+                    // string.method(args): trait-impl methods are mangled
+                    // string.<method>; runtime string methods (len, byte_at)
+                    // are bare. Use the trait registry to distinguish.
                     if __expr_str_eq(id_name, "string") {
+                        const trait_m = ctx.find_trait_for_method(fe_field)
+                        if trait_m != "" {
+                            const mangled = vela_str_concat3("string", ".", fe_field)
+                            register_trait_method_typed_sig(ctx, "string", fe_field, List.len(e.args), false)
+                            const mfn = get_or_declare_fn(ctx, mangled, List.len(e.args))
+                            return codegen_call_with_fn(ctx, mfn, mangled, e)
+                        }
                         const sfn = get_or_declare_fn(ctx, fe_field, List.len(e.args))
                         return codegen_call_with_fn(ctx, sfn, fe_field, e)
                     }
@@ -330,7 +339,15 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                     const sym_type = lookup_sym_type(ctx, id_name)
                     if not __expr_str_eq(sym_type, "") {
                         if __expr_str_eq(sym_type, "string") {
-                            // String methods use bare names: @method(self, args)
+                            // Trait-impl methods are mangled string.<method>;
+                            // runtime string methods (len, byte_at) are bare.
+                            const trait_m = ctx.find_trait_for_method(fe_field)
+                            if trait_m != "" {
+                                const mangled = vela_str_concat3("string", ".", fe_field)
+                                register_trait_method_typed_sig(ctx, "string", fe_field, List.len(e.args), true)
+                                const mfn = get_or_declare_fn(ctx, mangled, List.len(e.args) + 1)
+                                return codegen_method_call(ctx, mfn, mangled, id, e)
+                            }
                             const smfn = get_or_declare_fn(ctx, fe_field, List.len(e.args) + 1)
                             return codegen_method_call(ctx, smfn, fe_field, id, e)
                         }
@@ -511,6 +528,10 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                         }
                     }
 
+                    // Gap C: register typed fn signature (Self -> Type
+                    // substitution) so f64.deserialize declares double return
+                    // instead of i64. No-op if fe_field isn't a trait method.
+                    register_trait_method_typed_sig(ctx, id_name, fe_field, List.len(e.args), false)
                     // Auto-declare qualified function (cross-module)
                     const aqfn = auto_declare_fn(ctx, qualified, List.len(e.args))
                     return codegen_call_with_fn(ctx, aqfn, qualified, e)
@@ -520,7 +541,15 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                     // Check if receiver expression is a string (e.g., x.slice().len())
                     const chain_recv = FieldExpr.__field_get_x(fe)
                     if expr_is_string(ctx, &chain_recv) {
-                        // String methods use bare names: @method(self, args)
+                        // Trait-impl methods are mangled string.<method>;
+                        // runtime string methods (len, byte_at) are bare.
+                        const trait_m = ctx.find_trait_for_method(fe_field)
+                        if trait_m != "" {
+                            const mangled = vela_str_concat3("string", ".", fe_field)
+                            register_trait_method_typed_sig(ctx, "string", fe_field, List.len(e.args), true)
+                            const mfn = get_or_declare_fn(ctx, mangled, List.len(e.args) + 1)
+                            return codegen_method_call_expr(ctx, mfn, mangled, &chain_recv, e)
+                        }
                         const str_fn = get_or_declare_fn(ctx, fe_field, List.len(e.args) + 1)
                         return codegen_method_call_expr(ctx, str_fn, fe_field, &chain_recv, e)
                     }
@@ -528,6 +557,15 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                     const chain_type = infer_field_expr_type(ctx, &chain_recv)
                     if not __expr_str_eq(chain_type, "") {
                         if __expr_str_eq(chain_type, "string") {
+                            // Trait-impl methods are mangled string.<method>;
+                            // runtime string methods are bare.
+                            const trait_m = ctx.find_trait_for_method(fe_field)
+                            if trait_m != "" {
+                                const mangled = vela_str_concat3("string", ".", fe_field)
+                                register_trait_method_typed_sig(ctx, "string", fe_field, List.len(e.args), true)
+                                const mfn = get_or_declare_fn(ctx, mangled, List.len(e.args) + 1)
+                                return codegen_method_call_expr(ctx, mfn, mangled, &chain_recv, e)
+                            }
                             const cstr_fn = get_or_declare_fn(ctx, fe_field, List.len(e.args) + 1)
                             return codegen_method_call_expr(ctx, cstr_fn, fe_field, &chain_recv, e)
                         }
@@ -960,4 +998,56 @@ fn detect_arg_concrete_type(ctx: &CodegenCtx, expr: &Expr) string {
         _ => {}
     }
     return ""
+}
+
+// Gap B+C: Register a typed fn signature for a trait-impl method call
+// (Type.method) by substituting Self -> type_name in the trait method's
+// signature. Without this, f64.deserialize is declared i64-return and the
+// call reads x0 while the callee returns d0 (double register).
+// include_self=true for instance method calls (self is param 0).
+fn register_trait_method_typed_sig(ctx: &mut CodegenCtx, type_name: string, method: string, arg_count: u64, include_self: bool) void {
+    const trait_name = ctx.find_trait_for_method(method)
+    if trait_name == "" { return }
+    const mangled = vela_str_concat3(type_name, ".", method)
+    if ctx.lookup_fn_type(mangled) != 0 { return }
+    const sig_key = vela_str_concat3(trait_name, ".", method)
+    var sub_ret = ctx.lookup_fn_ret_type(sig_key)
+    if __expr_str_eq(sub_ret, "Self") { sub_ret = type_name }
+    var param_types = List<u64>.new()
+    var qi: u64 = 0
+    if include_self {
+        param_types.push(ctx.ty_ptr)
+        ctx.register_fn_ret_type(vela_str_concat3(mangled, "$p", digit_str(0)), "&ref")
+        qi = 1
+    }
+    // Iterate user args. When include_self, the trait sig's $p0 is self
+    // (already hardcoded above), so user args start at sig index 1; otherwise
+    // they start at sig index 0. user_idx tracks user-arg count separately
+    // from the sig index to avoid an off-by-one (reading self's slot for the
+    // first user arg).
+    var si: u64 = 0
+    if include_self { si = 1 }
+    var user_idx: u64 = 0
+    for user_idx < arg_count and si < 10 and qi < 10 {
+        const t_pkey = vela_str_concat3(sig_key, "$p", digit_str(si))
+        var ptype = ctx.lookup_fn_ret_type(t_pkey)
+        if __expr_str_eq(ptype, "Self") { ptype = type_name }
+        if ptype != "" {
+            param_types.push(ctx.resolve_vela_to_llvm_type(ptype))
+            ctx.register_fn_ret_type(vela_str_concat3(mangled, "$p", digit_str(qi)), ptype)
+        } else {
+            param_types.push(ctx.ty_ptr)
+        }
+        si = si + 1
+        qi = qi + 1
+        user_idx = user_idx + 1
+    }
+    var typed_ret = ctx.ty_void
+    if sub_ret != "" { typed_ret = ctx.resolve_vela_to_llvm_type(sub_ret) }
+    var typed_fn_ty = vela_make_fn_type_typed(typed_ret, 0, 0)
+    if List.len(param_types) > 0 {
+        typed_fn_ty = vela_make_fn_type_typed(typed_ret, param_types, 0)
+    }
+    ctx.register_fn_type(mangled, typed_fn_ty)
+    if sub_ret != "" { ctx.register_fn_ret_type(mangled, sub_ret) }
 }

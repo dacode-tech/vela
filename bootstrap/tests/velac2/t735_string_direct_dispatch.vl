@@ -1,0 +1,56 @@
+// t735_string_direct_dispatch.vl -- DEC-134 Gap B: direct string trait dispatch.
+//
+// Exercises `string.serialize()` directly (instance method call on a string
+// variable). Before the Gap B fix, this resolved to bare `@serialize`
+// (undefined) and crashed at link time. The fix checks the trait method
+// registry and resolves to the mangled `@string.serialize` impl in
+// stage2_lib. Also exercises `string.deserialize()` (qualified static call)
+// to verify the same mangled-name resolution works for static dispatch.
+//
+// EXPECT: PASS string_direct_serialize
+// EXPECT: PASS string_direct_deserialize
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) bool
+fn __vela_string_concat(a: string, b: string) string
+
+// stdlib json/common.vl (via stdlib_lib)
+fn json_format_string(val: string) string
+
+// stdlib json/json.vl (via stdlib_lib) -- JsonValue constructor.
+fn jv_string(val: string) JsonValue
+
+// stdlib json/json_naive.vl (via stdlib_lib) -- parse a JSON document string.
+fn json_parse_value(input: string) JsonValue
+
+fn report(name: string, ok: bool) void {
+    if ok {
+        println(__vela_string_concat("PASS ", name))
+    } else {
+        println(__vela_string_concat("FAIL ", name))
+    }
+}
+
+// Re-state the stdlib trait signature (NO impls -- those live in stage2_lib).
+// The trait method registry is used by the Gap B fix to distinguish
+// trait-impl methods (mangled string.<method>) from runtime string methods
+// (bare @len, @byte_at, etc.).
+trait JsonSerializable {
+    fn serialize(self: &Self) string
+    fn deserialize(json: &JsonValue) Self
+}
+
+fn main() i64 {
+    // Direct string.serialize() instance method call (Gap B fix).
+    const s = "hi"
+    const out = s.serialize()
+    report("string_direct_serialize", str_eq(out, json_format_string("hi")))
+
+    // Direct string.deserialize(&jv) qualified static call (Gap B fix).
+    // serialize -> parse -> deserialize roundtrip via trait methods only.
+    const parsed = json_parse_value(s.serialize())
+    const back: string = string.deserialize(&parsed)
+    report("string_direct_deserialize", str_eq(back, "hi"))
+
+    return 0
+}

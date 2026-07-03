@@ -768,6 +768,23 @@ pub fn pre_register_trait(ctx: &mut CodegenCtx, d: &TraitDecl) void {
         const m_name = FnDecl.__field_get_name(m)
         const param_count = List.len(m_params)
         ctx.register_trait_method(d.name, m_name, param_count)
+        // Gap C: register return + param types keyed by <trait>.<method>
+        // so Type.method static dispatch can declare with the correct typed
+        // signature (Self -> Type substitution). Without this, f64.deserialize
+        // is declared i64-return and the call reads x0 while callee returns d0.
+        const sig_key = vela_str_concat3(d.name, ".", m_name)
+        const m_ret = ret_ty_name(&m)
+        if m_ret != "" {
+            ctx.register_fn_ret_type(sig_key, m_ret)
+        }
+        for pi in 0..param_count {
+            const pte = Param.__field_get_type_expr(m_params[pi])
+            const pname = resolve_param_type_for_abi(&pte)
+            if pname != "" {
+                const pkey = vela_str_concat3(sig_key, "$p", digit_str(pi))
+                ctx.register_fn_ret_type(pkey, pname)
+            }
+        }
     }
 }
 
