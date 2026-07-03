@@ -442,6 +442,11 @@ filegroup(
         "runtime/typed_map.ll",
         "runtime/simd_intrinsics.ll",
         "runtime/json_pool_write.ll",
+        # crypto_intrinsics.ll defines __vela_crypto_* (umul_hi, sbb, etc.)
+        # called by std.crypto modules (sha512, ed25519, p256). Required by
+        # the :velac2 link; was wired into s2rt_crypto_intrinsics for tests
+        # but omitted from stage2_runtime_ll when crypto was promoted.
+        "runtime/crypto_intrinsics.ll",
     ] + select({
         ":linux_aarch64": ["runtime/security_shims_linux_aarch64.ll"],
         ":linux_x86_64":  ["runtime/security_shims_linux_x86_64.ll"],

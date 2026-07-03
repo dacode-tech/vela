@@ -546,7 +546,17 @@ pub struct CodegenCtx {
         return false
     }
 
-    // DEC-094: Register an impl→trait relationship for vtable generation.
+    // DEC-094/DEC-134: Register an impl→trait relationship for vtable
+    // generation.
+    //
+    // Contract: `type_name` must be the mangled concrete key per
+    // codegen/decl.vl::mangle_type_key (e.g. `List__i64`). The bare base
+    // name (`List`) is reserved for uninstantiated template impls, which
+    // are skipped at template-emit time and never reach this method. The
+    // vtable global derived from the key is `__vtable_<type_name>_<trait_name>`
+    // (see codegen/dyn_dispatch.vl). Callers (mono_trait_resolve_method,
+    // build_dyn_fat_ptr) must pass the same mangled key so vtable lookup
+    // and method symbol resolution agree.
     pub fn register_impl_vtable(self: &mut CodegenCtx, type_name: string, trait_name: string) void {
         self.impl_vtable_types.push(type_name)
         self.impl_vtable_traits.push(trait_name)

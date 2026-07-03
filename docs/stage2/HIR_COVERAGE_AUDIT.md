@@ -38,8 +38,8 @@ AST `enum Decl` has 15 variants. HIR `enum HirDecl` has 5.
 | `Decl.Bitfield(BitfieldDecl)` | — | ❌ missing | Used by `codegen/decl.vl` (`Decl.Bitfield` arm) and `codegen/mmio.vl` for accessor synthesis. **Complexity:** moderate (1:1 mirror, but needs `BitfieldHirDecl` + `BitfieldFieldHirDecl`, no semantic change). |
 | `Decl.Register(RegisterDecl)` | — | ❌ missing | Used by `decl.vl`, `mmio.vl` for `__reg_*_read/write` lowering. **Complexity:** trivial (3 fields). |
 | `Decl.Periph(PeriphDecl)` | — | ❌ missing | Used by `decl.vl`, `mmio.vl`. **Complexity:** trivial (4 fields + entry list). |
-| `Decl.Impl(ImplDecl)` | `HirDecl.Impl(ImplHirDecl)` | 🟡 partial | `lower.vl:185`. Drops `type_params`, `where_clauses`. Codegen.vl uses `trait_name` + `type_name` to build vtables. OK for now; needed only when we get generic impls. |
-| `Decl.Trait(TraitDecl)` | `HirDecl.Trait(TraitHirDecl)` | 🟡 partial | `lower.vl:188`. Drops `type_params`, `where_clauses`. Default-method bodies survive in `methods` since `FnHirDecl` always has a `body`. |
+| `Decl.Impl(ImplDecl)` | `HirDecl.Impl(ImplHirDecl)` | ✅ RESOLVED (DEC-134) | `lower.vl` now preserves `type_params`/`where_clauses` via `HirTypeParam`/`HirWhereClause`. Codegen skips vtable for template impls; mono keys on mangled concrete type (`List__i64`). Bounds resolve to `Type.Error` pending checker wiring. |
+| `Decl.Trait(TraitDecl)` | `HirDecl.Trait(TraitHirDecl)` | ✅ RESOLVED (DEC-134) | `lower.vl` now preserves `type_params`/`where_clauses`. Default-method bodies survive in `methods` since `FnHirDecl` always has a `body`. |
 | `Decl.Use(UseDecl)` | (stripped) | 🧹 N/A — intentional | `lower.vl:191`. Resolution already happened in name-resolver before codegen sees decls. Codegen `decl.vl:Decl.Use` arm is a no-op. |
 | `Decl.Test(TestDecl)` | — | ❌ missing | `codegen/test_gen.vl` (427 LOC) walks AST `Decl.Test` to synthesise `__test_main`. **Complexity:** trivial (description + body). Without it, `--test` mode breaks. |
 | `Decl.TypeAlias(TypeAliasDecl)` | (stripped) | 🧹 N/A | `lower.vl:193`. Aliases resolved in type-checker. Codegen `decl.vl:Decl.TypeAlias` arm is a no-op. |
@@ -175,7 +175,7 @@ keep those tables populated.
 | `Test` blocks | ❌ no | Add `TestHirDecl { description, body: BlockHirExpr }`. `test_gen.vl` then walks HIR. |
 | `TypeAlias` | 🧹 stripped | Resolved before lowering. Keep stripped. |
 | Annotations on `FnDecl` (`@inline`, `@no_mangle`, etc.) | ❌ no | `FnDecl.annotations: List<string>` not propagated. `decl.vl` and `hardening.vl` consult them. **Add `annotations: List<string>` to `FnHirDecl`.** Trivial. |
-| Trait/Impl edge cases (default methods, where clauses) | 🟡 partial | Default-method bodies survive (FnHirDecl always has body). `where_clauses` and `type_params` dropped — fine for Subset-1 (no generic monomorphisation in stage2 codegen yet) but **must be added before generic codegen lands**. |
+| Trait/Impl edge cases (default methods, where clauses) | ✅ RESOLVED (DEC-134) | Default-method bodies survive (FnHirDecl always has body). `where_clauses` and `type_params` now preserved on `ImplHirDecl`/`TraitHirDecl` as `List<HirTypeParam>`/`List<HirWhereClause>` (bounds as `Type.Error` pending checker resolver). |
 | `pos_pos`/Token positions | ✅ kept | Most HIR variants carry `pos: Pos`. Token-level positions like `op_pos`, `lp_pos`, `dot_pos` are coalesced to `pos`. Acceptable. |
 | `default_value: Option<Expr>` on `Param`/`FieldDecl` | ❌ dropped | Used by struct-lit completion in `expr_compound.vl`. **Either** expand defaults at struct-lit-lowering time **or** add `default_value: Option<HirExpr>` to `HirFieldDecl`/`HirParam`. Recommend expansion (no surface growth). |
 
@@ -247,6 +247,7 @@ orchestrator can sequence design review.
 - **LOC:** +400 across `lower_expr.vl`, `lower_async.vl`, codegen.
 
 #### C4. Generic type-param propagation (Trait/Impl/Struct/Enum/Fn `type_params`, `where_clauses`)
+- **Status:** ✅ DONE for Trait/Impl (DEC-134, task `s2-hir-impl-typeparams`). `ImplHirDecl`/`TraitHirDecl` carry `type_params: List<HirTypeParam>` + `where_clauses: List<HirWhereClause>`. Struct/Enum/Fn still pending (no consumer yet).
 - **What:** add `type_params: List<HirTypeParam>` and `where_clauses: List<HirWhereClause>` to `FnHirDecl`, `StructHirDecl`, `EnumHirDecl`, `TraitHirDecl`, `ImplHirDecl`.
 - **Why hard:** stage2 codegen does monomorphisation eagerly today by reading AST; needs a Type-resolution detour. Out of MVP for arch-emit unless generics tests fail.
 - **Risk:** medium (regression surface but limited tests).
@@ -267,13 +268,13 @@ Notes spotted while auditing — file separately from the gap list.
 6. **`UnaryHirExpr` drops `is_mut: bool`.** Codegen relies on this to distinguish `&x` vs `&mut x`. **Latent bug** for any consumer that already uses HIR.
 7. **`CallHirExpr` drops `type_args`.** Same as above for turbofish.
 8. **`StructLitHirExpr` drops `spread`.** Same.
-9. **Struct/Enum/Trait/Impl/Fn drop `type_params` + `where_clauses`.** Will block HIR-driven generics codegen.
-10. **`ImplHirDecl` drops `type_params` and `where_clauses`** but keeps `methods` — methods reference unresolved generic type names, surfacing as `TYPE_VOID` placeholders in `Type` fields downstream (see `lower_expr.vl:281` `TYPE_VOID` defaulting on synthesised desugar match arms).
+9. ~~**Struct/Enum/Trait/Impl/Fn drop `type_params` + `where_clauses`.**~~ ✅ RESOLVED for Impl/Trait (DEC-134, task `s2-hir-impl-typeparams`): `ImplHirDecl`/`TraitHirDecl` now carry `type_params: List<HirTypeParam>` + `where_clauses: List<HirWhereClause>`; `lower_impl_decl`/`lower_trait_decl`/`desugar_impl_decl`/`desugar_trait_decl` preserve them. Struct/Enum/Fn type_params still dropped — lower priority (no generic-struct codegen consumer yet).
+10. ~~**`ImplHirDecl` drops `type_params` and `where_clauses`**~~ ✅ RESOLVED (DEC-134). Fields added; bounds preserved as `Type.Error` (count survives) pending checker type-expr resolver wiring. Methods still reference generic type names; codegen skips vtable for template impls, mono keys on mangled `List__i64`.
 11. **`TYPE_VOID` is used as "I don't know yet" placeholder** all over `lower_expr.vl` (lines 280-305, 320-341, 346-360 in `build_*_match`). MIR builder will see `TYPE_VOID` for non-void expressions. Should be `Type.Unknown` or a real inferred type via the type checker.
 12. **Field/Param `default_value` totally dropped.** Codegen `expr_compound.vl` synthesises defaults from AST today; HIR consumer would emit malformed struct lits.
 13. **`ModuleConst.int_value: i64` only.** Already a Subset-1 limitation — no string/array consts. HIR mirror should match AST limitation (don't widen).
 14. **`hir.vl` exposes `__field_get_*` accessors for some structs but not all.** `BlockHirExpr.__field_get_result` exists (used by `mir/builder.vl:94`); but no equivalents emitted for, e.g., `HirAwaitPoint` fields. Mostly OK because velac1 quirk only requires accessors when match-binding then chaining; document the rule.
-15. **`HirDecl.Impl` has no `type_params` accessor at all** — combined with absent generics, blocks any future generic vtable emit.
+15. ~~**`HirDecl.Impl` has no `type_params` accessor at all`**~~ ✅ RESOLVED (DEC-134): `ImplHirDecl`/`TraitHirDecl` now have `type_params: List<HirTypeParam>` + `where_clauses: List<HirWhereClause>` fields; `--dump-hir` reports the count via `driver.vl::print_hir_decl_names`. Generic vtable emit enabled via `mangle_type_key` (codegen) + `mangle_concrete_type` (checker) twins.
 16. **No HIR variant carries the `pos` of subordinate tokens** (e.g., `BinaryHirExpr.pos` collapses both `op_pos` and operand bracket positions). Diagnostics from MIR/codegen passes will point at the operator only.
 
 ---

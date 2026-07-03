@@ -11,7 +11,7 @@ use ast {
     FnDecl, StructDecl, EnumDecl, ImplDecl, TraitDecl,
     BitfieldDecl, RegisterDecl, PeriphDecl,
     ModuleConst, ModuleVar, FeatureDecl, TypeAliasDecl,
-    Param, FieldDecl, VariantDecl,
+    Param, FieldDecl, VariantDecl, TypeParam, WhereClause,
     ExprStmt, ReturnStmt, AssignStmt,
     VarDeclStmt, ConstDeclStmt, ForStmt, ForIter, ForRange,
     BreakStmt, ContinueStmt, DeferStmt, ErrdeferStmt,
@@ -24,7 +24,7 @@ use ast {
 use hir {
     HirFile, HirDecl, FnHirDecl, HirParam,
     StructHirDecl, HirFieldDecl, EnumHirDecl, HirVariantDecl,
-    ImplHirDecl, TraitHirDecl,
+    ImplHirDecl, TraitHirDecl, HirTypeParam, HirWhereClause,
     BlockHirExpr, HirStmt, ExprHirStmt,
     VarDeclHirStmt, ConstDeclHirStmt, AssignHirStmt,
     ReturnHirStmt, LoopHirStmt, BreakHirStmt, ContinueHirStmt,
@@ -264,9 +264,12 @@ pub struct Lowerer {
         for m in d.methods {
             methods.push(self.lower_fn_decl(&m))
         }
+        const type_params = lower_type_params(ImplDecl.__field_get_type_params(d))
+        const where_clauses = lower_where_clauses(ImplDecl.__field_get_where_clauses(d))
         return ImplHirDecl{
             pos: d.pos, trait_name: d.trait_name,
-            type_name: d.type_name, methods: methods,
+            type_name: d.type_name, type_params: type_params,
+            where_clauses: where_clauses, methods: methods,
         }
     }
 
@@ -275,8 +278,11 @@ pub struct Lowerer {
         for m in d.methods {
             methods.push(self.lower_fn_decl(&m))
         }
+        const type_params = lower_type_params(TraitDecl.__field_get_type_params(d))
+        const where_clauses = lower_where_clauses(TraitDecl.__field_get_where_clauses(d))
         return TraitHirDecl{
-            name: d.name, pos: d.pos, methods: methods, is_pub: d.is_pub,
+            name: d.name, pos: d.pos, type_params: type_params,
+            where_clauses: where_clauses, methods: methods, is_pub: d.is_pub,
         }
     }
 
@@ -565,6 +571,63 @@ pub struct Lowerer {
         }
         return HirStmt.Errdefer(ErrdeferHirStmt{ pos: s.pos, body: body })
     }
+}
+
+// ============================================================
+// DEC-134: genericity preservation helpers (free functions)
+// ============================================================
+
+// Preserve genericity info from AST TypeParam/WhereClause lists into HIR.
+// Bounds are resolved to Type.Error today because the lowerer has no
+// checker type-expr resolver; the count and param names survive so codegen
+// can detect template impls and --dump-hir can show genericity.
+// TODO(stage2): resolve bounds via checker once HIR↔checker type map lands.
+fn lower_type_params(tps: List<TypeParam>) List<HirTypeParam> {
+    var out = List<HirTypeParam>.new()
+    const n = List.len(tps)
+    var i: i64 = 0
+    for i < n {
+        const tp = tps[i]
+        const tp_name = TypeParam.__field_get_name(tp)
+        const tp_pos = TypeParam.__field_get_pos(tp)
+        const tp_bounds = TypeParam.__field_get_bounds(tp)
+        out.push(HirTypeParam{
+            name: tp_name, pos: tp_pos, bounds: lower_bounds(tp_bounds),
+        })
+        i = i + 1
+    }
+    return out
+}
+
+fn lower_where_clauses(wcs: List<WhereClause>) List<HirWhereClause> {
+    var out = List<HirWhereClause>.new()
+    const n = List.len(wcs)
+    var i: i64 = 0
+    for i < n {
+        const wc = wcs[i]
+        const wc_type = WhereClause.__field_get_type_name(wc)
+        const wc_pos = WhereClause.__field_get_pos(wc)
+        const wc_bounds = WhereClause.__field_get_bounds(wc)
+        out.push(HirWhereClause{
+            type_name: wc_type, pos: wc_pos, bounds: lower_bounds(wc_bounds),
+        })
+        i = i + 1
+    }
+    return out
+}
+
+// Map each AST TypeExpr bound to a Type. Without a checker resolver we
+// emit Type.Error per bound so the list length (and thus bound count)
+// is preserved. Real resolution is the checker's job.
+fn lower_bounds(bounds: List<TypeExpr>) List<Type> {
+    var out = List<Type>.new()
+    const n = List.len(bounds)
+    var i: i64 = 0
+    for i < n {
+        out.push(Type.Error)
+        i = i + 1
+    }
+    return out
 }
 
 // ============================================================

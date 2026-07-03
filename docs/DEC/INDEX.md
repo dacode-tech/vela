@@ -301,6 +301,12 @@
 |-----|-------|--------|
 | DEC-133 | Type Layout Intrinsics (`size_of`, `align_of`, `offset_of`, `stride_of`) & `usize`/`isize` | PROPOSED |
 
+### Generic Trait Implementations — [37.md](37.md)
+
+| DEC | Topic | Status |
+|-----|-------|--------|
+| DEC-134 | Generic Trait Implementations — `impl<T: Bound> Trait for Type<T>` (HIR preservation, vtable/mono mangling) | PROPOSED |
+
 ---
 
 ## Research Documents & Strategic Designs

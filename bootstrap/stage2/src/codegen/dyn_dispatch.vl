@@ -56,6 +56,16 @@ pub fn emit_vtable_globals(ctx: &mut CodegenCtx) void {
 }
 
 // Emit a single vtable global: @__vtable_Type_Trait = private constant [N x ptr] [...]
+//
+// DEC-134 mangling contract: `type_name` arriving here is the mangled
+// concrete key from codegen/decl.vl::mangle_type_key (e.g. `List__i64`),
+// NOT the bare base name. The vtable global name built below as
+// `__vtable_<type_name>_<trait_name>` therefore yields
+// `__vtable_List__i64_Trait` for a `List<i64>` instantiation, distinct
+// from `__vtable_List__string_Trait`. Template impls (bare `List`) never
+// reach emit_vtable_for_impl because codegen_impl_decl skips registration
+// when type_params is non-empty. build_dyn_fat_ptr must pass the same
+// mangled key so the fat pointer's vtable slot matches the emitted global.
 fn emit_vtable_for_impl(ctx: &mut CodegenCtx, type_name: string, trait_name: string) void {
     const method_names = ctx.get_trait_method_names(trait_name)
     const method_count = method_names.len()

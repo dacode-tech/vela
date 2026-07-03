@@ -13,7 +13,7 @@ use builtin { TYPE_I64, TYPE_F64, TYPE_BOOL, TYPE_STRING, TYPE_VOID }
 use hir {
     HirFile, HirDecl, FnHirDecl, HirParam,
     StructHirDecl, HirFieldDecl, EnumHirDecl, HirVariantDecl,
-    ImplHirDecl, TraitHirDecl,
+    ImplHirDecl, TraitHirDecl, HirTypeParam, HirWhereClause,
     BlockHirExpr, HirStmt, ExprHirStmt,
     VarDeclHirStmt, ConstDeclHirStmt, AssignHirStmt,
     ReturnHirStmt, LoopHirStmt, BreakHirStmt, ContinueHirStmt,
@@ -102,9 +102,26 @@ pub struct HirDesugar {
         for m in imp.methods {
             methods.push(self.desugar_fn(&m))
         }
+        // DEC-134: preserve genericity. Bounds are opaque to desugar today
+        // (Type.Error placeholders); copy the lists through unchanged.
+        var type_params = List<HirTypeParam>.new()
+        const tpn = List.len(imp.type_params)
+        var tpi: i64 = 0
+        for tpi < tpn {
+            type_params.push(imp.type_params[tpi])
+            tpi = tpi + 1
+        }
+        var where_clauses = List<HirWhereClause>.new()
+        const wcn = List.len(imp.where_clauses)
+        var wci: i64 = 0
+        for wci < wcn {
+            where_clauses.push(imp.where_clauses[wci])
+            wci = wci + 1
+        }
         return ImplHirDecl{
             pos: imp.pos, trait_name: imp.trait_name,
-            type_name: imp.type_name, methods: methods
+            type_name: imp.type_name, type_params: type_params,
+            where_clauses: where_clauses, methods: methods
         }
     }
 
@@ -113,8 +130,23 @@ pub struct HirDesugar {
         for m in t.methods {
             methods.push(self.desugar_fn(&m))
         }
+        var type_params = List<HirTypeParam>.new()
+        const tpn = List.len(t.type_params)
+        var tpi: i64 = 0
+        for tpi < tpn {
+            type_params.push(t.type_params[tpi])
+            tpi = tpi + 1
+        }
+        var where_clauses = List<HirWhereClause>.new()
+        const wcn = List.len(t.where_clauses)
+        var wci: i64 = 0
+        for wci < wcn {
+            where_clauses.push(t.where_clauses[wci])
+            wci = wci + 1
+        }
         return TraitHirDecl{
-            name: t.name, pos: t.pos,
+            name: t.name, pos: t.pos, type_params: type_params,
+            where_clauses: where_clauses,
             methods: methods, is_pub: t.is_pub
         }
     }

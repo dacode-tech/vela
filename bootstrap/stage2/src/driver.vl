@@ -14,6 +14,7 @@ fn __vela_page_alloc(size: u64) &u8
 
 fn eprintln(s: string) void
 fn eprint(s: string) void
+fn __vela_i64_to_string(n: i64) string
 
 fn LLVMDisposeMessage(msg: u64) void
 fn __vela_raw_cstr(ptr: u64) string
@@ -131,11 +132,15 @@ pub fn print_hir_decl_names(lowerer: &Lowerer) void {
             }
             HirDecl.Impl(im) => {
                 eprint("  impl ")
-                eprintln(im.type_name)
+                eprint(im.type_name)
+                eprint(" type_params=")
+                eprintln(__vela_i64_to_string(List.len(im.type_params)))
             }
             HirDecl.Trait(t) => {
                 eprint("  trait ")
-                eprintln(t.name)
+                eprint(t.name)
+                eprint(" type_params=")
+                eprintln(__vela_i64_to_string(List.len(t.type_params)))
             }
         }
         i = i + 1

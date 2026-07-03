@@ -1,0 +1,108 @@
+// t702_mono_resolve_generic — DEC-134: MonoTraitResolver keys on mangled concrete type.
+//
+// Verifies the DEC-134 §3 contract: callers pass the mangled concrete key
+// (e.g. `List__i64`, NOT bare `List`) and mono_trait_resolve_method returns
+// `<mangled_type>.<method>`. Resolving against the bare uninstantiated base
+// name `List` returns "" (no impl registered for the template key).
+//
+// EXPECT: === t702_mono_resolve_generic ===
+// EXPECT: PASS resolve_mangled_type
+// EXPECT: PASS resolve_mangled_string
+// EXPECT: PASS bare_base_unresolved
+// EXPECT: PASS distinct_instantiations
+// EXPECT: PASS mangle_then_resolve
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) bool
+fn __vela_string_concat(a: string, b: string) string
+
+fn mono_trait_resolver_new() MonoTraitResolver
+fn mono_trait_register_impl(resolver: &mut MonoTraitResolver, type_name: string, trait_name: string) void
+fn mono_trait_register_method(resolver: &mut MonoTraitResolver, type_name: string, trait_name: string, method_name: string) void
+fn mono_trait_resolve_method(resolver: &MonoTraitResolver, concrete_type: string, trait_name: string, method_name: string) string
+fn mangle_concrete_type(base: string, args: &List<string>) string
+
+fn report(name: string, ok: bool) void {
+    if ok {
+        println(__vela_string_concat("PASS ", name))
+    } else {
+        println(__vela_string_concat("FAIL ", name))
+    }
+}
+
+// Register an impl for the mangled key `List__i64`:JsonSerializable and
+// resolve `serialize` -> "List__i64.serialize".
+fn test_resolve_mangled_type() void {
+    var resolver = mono_trait_resolver_new()
+    mono_trait_register_impl(&mut resolver, "List__i64", "JsonSerializable")
+    mono_trait_register_method(&mut resolver, "List__i64", "JsonSerializable", "serialize")
+    const sym = mono_trait_resolve_method(&resolver, "List__i64", "JsonSerializable", "serialize")
+    report("resolve_mangled_type", str_eq(sym, "List__i64.serialize"))
+}
+
+// A different instantiation `List__string` resolves to its own symbol.
+fn test_resolve_mangled_string() void {
+    var resolver = mono_trait_resolver_new()
+    mono_trait_register_impl(&mut resolver, "List__string", "JsonSerializable")
+    mono_trait_register_method(&mut resolver, "List__string", "JsonSerializable", "serialize")
+    const sym = mono_trait_resolve_method(&resolver, "List__string", "JsonSerializable", "serialize")
+    report("resolve_mangled_string", str_eq(sym, "List__string.serialize"))
+}
+
+// Bare base name `List` (uninstantiated template) returns "" — no impl
+// registered for the template key. This is the collision fix: before
+// DEC-134, `List<i64>` and `List<string>` would both resolve against
+// bare `List` and share one (wrong) symbol.
+fn test_bare_base_unresolved() void {
+    var resolver = mono_trait_resolver_new()
+    mono_trait_register_impl(&mut resolver, "List__i64", "JsonSerializable")
+    mono_trait_register_method(&mut resolver, "List__i64", "JsonSerializable", "serialize")
+    const sym = mono_trait_resolve_method(&resolver, "List", "JsonSerializable", "serialize")
+    report("bare_base_unresolved", str_eq(sym, ""))
+}
+
+// Two instantiations of the same generic impl produce DISTINCT symbols.
+fn test_distinct_instantiations() void {
+    var resolver = mono_trait_resolver_new()
+    mono_trait_register_impl(&mut resolver, "List__i64", "JsonSerializable")
+    mono_trait_register_impl(&mut resolver, "List__string", "JsonSerializable")
+    mono_trait_register_method(&mut resolver, "List__i64", "JsonSerializable", "serialize")
+    mono_trait_register_method(&mut resolver, "List__string", "JsonSerializable", "serialize")
+    const s1 = mono_trait_resolve_method(&resolver, "List__i64", "JsonSerializable", "serialize")
+    const s2 = mono_trait_resolve_method(&resolver, "List__string", "JsonSerializable", "serialize")
+    var ok = str_eq(s1, "List__i64.serialize")
+    if ok {
+        ok = str_eq(s2, "List__string.serialize")
+    }
+    if ok {
+        ok = str_eq(s1, s2) == false
+    }
+    report("distinct_instantiations", ok)
+}
+
+// End-to-end: mangle a concrete type, register it, then resolve.
+// Mirrors what the mono pass will do once it instantiates generic impls.
+fn test_mangle_then_resolve() void {
+    var resolver = mono_trait_resolver_new()
+    var args = List<string>.new()
+    args.push("i64")
+    const key = mangle_concrete_type("List", &args)
+    var key_ok = str_eq(key, "List__i64")
+    if key_ok {
+        mono_trait_register_impl(&mut resolver, key, "JsonSerializable")
+        mono_trait_register_method(&mut resolver, key, "JsonSerializable", "serialize")
+        const sym = mono_trait_resolve_method(&resolver, key, "JsonSerializable", "serialize")
+        key_ok = str_eq(sym, "List__i64.serialize")
+    }
+    report("mangle_then_resolve", key_ok)
+}
+
+pub fn main() i64 {
+    println("=== t702_mono_resolve_generic ===")
+    test_resolve_mangled_type()
+    test_resolve_mangled_string()
+    test_bare_base_unresolved()
+    test_distinct_instantiations()
+    test_mangle_then_resolve()
+    return 0
+}

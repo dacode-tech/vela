@@ -81,16 +81,37 @@ pub struct HirVariantDecl {
     types: List<Type>
 }
 
+// DEC-134: generic impl/trait preservation. HIR mirror of ast.TypeParam /
+// ast.WhereClause. `bounds` carry resolved Type values; the lowerer fills
+// them as Type.Error today (no checker type-expr resolver wired into HIR
+// yet) — downstream consumers re-resolve bounds via the checker when they
+// need the real trait names.
+pub struct HirTypeParam {
+    name: string
+    pos: Pos
+    bounds: List<Type>
+}
+
+pub struct HirWhereClause {
+    type_name: string
+    pos: Pos
+    bounds: List<Type>
+}
+
 pub struct ImplHirDecl {
     pos: Pos
     trait_name: Option<string>
     type_name: string
+    type_params: List<HirTypeParam>
+    where_clauses: List<HirWhereClause>
     methods: List<FnHirDecl>
 }
 
 pub struct TraitHirDecl {
     name: string
     pos: Pos
+    type_params: List<HirTypeParam>
+    where_clauses: List<HirWhereClause>
     methods: List<FnHirDecl>
     is_pub: bool
 }

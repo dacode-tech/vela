@@ -2,6 +2,13 @@
 // Given a concrete type, trait name, and method name, resolves the LLVM symbol
 // for the concrete implementation (e.g., T=User, Serializable.serialize → "User.serialize").
 // Uses W-002 parallel-list pattern for impl and method tracking.
+//
+// DEC-134 contract: `type_name`/`concrete_type` parameters taken by these
+// functions are the MANGLED CONCRETE KEY (e.g. `List__i64`), not the bare
+// base name. Callers must build the key via `mangle_concrete_type` (below)
+// or the twin helper `codegen/decl.vl::mangle_type_key`. The bare base
+// name (`List`) is reserved for uninstantiated templates and will not
+// resolve. `mono_trait_resolve_method` returns `<mangled_type>.<method>`.
 
 fn str_eq(a: string, b: string) bool
 fn __vela_string_concat(a: string, b: string) string
@@ -110,6 +117,10 @@ pub fn mono_trait_get_method_count(resolver: &MonoTraitResolver) i64 {
 // Resolve a trait method call to a concrete LLVM symbol.
 // Returns "ConcreteType.method_name" if the type implements the trait and method is registered.
 // Returns "" if not found.
+//
+// DEC-134: `concrete_type` must be the mangled key (e.g. `List__i64`).
+// The returned symbol is `<mangled_type>.<method>` (e.g. `List__i64.serialize`)
+// matching the symbol codegen emits via `current_impl_type` mangling.
 pub fn mono_trait_resolve_method(resolver: &MonoTraitResolver, concrete_type: string, trait_name: string, method_name: string) string {
     // First check that the type implements the trait
     const has: bool = mono_trait_has_impl(resolver, concrete_type, trait_name)
@@ -176,4 +187,27 @@ pub fn mono_trait_get_method_type_at(resolver: &MonoTraitResolver, idx: i64) str
 // Get method trait name at index.
 pub fn mono_trait_get_method_trait_at(resolver: &MonoTraitResolver, idx: i64) string {
     return resolver.method_trait_names[idx]
+}
+
+// DEC-134: mangle a concrete type key from a base name and its type
+// arguments. Mirrors codegen/decl.vl::mangle_type_key so the checker and
+// codegen agree on the same key for a given instantiation. Output:
+// `Foo` + [] -> "Foo"; `List` + ["i64"] -> "List__i64";
+// `Map` + ["string", "i64"] -> "Map__string__i64". The `__` separator is
+// order-stable (no hashing) per Pitfall 7.1. Keep this helper and the
+// codegen twin in sync — they MUST produce identical strings.
+pub fn mangle_concrete_type(base: string, args: &List<string>) string {
+    const n = List.len(args)
+    if n == 0 {
+        return base
+    }
+    var out = __vela_string_concat(base, "__")
+    out = __vela_string_concat(out, args[0])
+    var i: i64 = 1
+    for i < n {
+        out = __vela_string_concat(out, "__")
+        out = __vela_string_concat(out, args[i])
+        i = i + 1
+    }
+    return out
 }

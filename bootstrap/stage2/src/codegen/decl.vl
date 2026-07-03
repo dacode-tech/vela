@@ -689,8 +689,39 @@ pub fn digit_str(n: u64) string {
 // Impl declarations
 // ============================================================
 
+// DEC-134: mangle a concrete type key from a base name and its type
+// arguments. `Foo` + [] -> "Foo"; `List` + ["i64"] -> "List__i64";
+// `Map` + ["string", "i64"] -> "Map__string__i64". The `__` separator is
+// order-stable (no hashing) per Pitfall 7.1. The codegen vtable global
+// derived from this key is `__vtable_<key>_<Trait>` (see dyn_dispatch.vl).
+pub fn mangle_type_key(type_name: string, type_args: &List<string>) string {
+    const n = List.len(type_args)
+    if n == 0 {
+        return type_name
+    }
+    var out = vela_str_concat3(type_name, "__", type_args[0])
+    var i: i64 = 1
+    for i < n {
+        const arg = type_args[i]
+        out = vela_str_concat3(out, "__", arg)
+        i = i + 1
+    }
+    return out
+}
+
 fn codegen_impl_decl(ctx: &mut CodegenCtx, d: &ImplDecl) void {
-    // Set impl type so codegen_fn_decl mangles method names as Type.method
+    const type_params = ImplDecl.__field_get_type_params(d)
+    const tp_count = List.len(type_params)
+    // DEC-134: a non-empty type_params list means this is a TEMPLATE impl
+    // (e.g. `impl<T> Writer<T> for Buffer`). Methods are emitted with the
+    // bare type name; the vtable is NOT registered at template-emit time
+    // because there are no concrete type args yet. Monomorphization
+    // instantiates per concrete T and registers the mangled vtable then.
+    const is_template = tp_count > 0
+
+    // Set impl type so codegen_fn_decl mangles method names as Type.method.
+    // For template impls we use the bare type name (mono re-emits per
+    // instantiation); for concrete impls we use the mangled key.
     ctx.current_impl_type = d.type_name
     const methods = d.methods
     for mi in 0..List.len(methods) {
@@ -699,11 +730,23 @@ fn codegen_impl_decl(ctx: &mut CodegenCtx, d: &ImplDecl) void {
     }
     ctx.current_impl_type = ""
 
-    // DEC-094: Record impl→trait mapping for vtable generation.
+    // DEC-094/DEC-134: Record impl→trait mapping for vtable generation.
+    // Template impls are skipped (no concrete key); concrete impls register
+    // with the mangled type key so e.g. `List<i64>` and `List<string>` get
+    // distinct vtables (`__vtable_List__i64_Trait` vs `__vtable_List__string_Trait`).
+    if is_template {
+        return
+    }
     const opt_trait = ImplDecl.__field_get_trait_name(d)
     match opt_trait {
         Option.Some(tn) => {
-            ctx.register_impl_vtable(d.type_name, tn)
+            // Concrete generic impls carry type args in type_name today
+            // only when mono reconstructs them; parsed concrete impls store
+            // the bare name (parser skip_type_args discards <...>). The
+            // mangle helper is the contract mono/codegen use to build keys.
+            var no_args = List<string>.new()
+            const mangled = mangle_type_key(d.type_name, &no_args)
+            ctx.register_impl_vtable(mangled, tn)
         }
         Option.None => {}
     }

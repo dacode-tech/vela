@@ -1,0 +1,40 @@
+// t700_impl_typeparams_hir — DEC-134: HIR preserves generic impl/trait type_params.
+//
+// Verifies --dump-hir output reports type_params count for both a generic
+// impl (`impl<T> Writer<T> for Buffer where T: Display`, type_params=1)
+// and a non-generic impl (`impl Pair`, type_params=0). The non-generic
+// case is a regression guard: existing behaviour must not change.
+//
+// HIR-DUMP: impl Pair type_params=0
+// HIR-DUMP: impl Buffer type_params=1
+// HIR-DUMP: trait Writer type_params=1
+// HIR-DUMP: trait Display type_params=0
+
+struct Pair {
+    a: i64
+    b: i64
+}
+
+impl Pair {
+    fn sum(self: &Pair) i64 {
+        return self.a + self.b
+    }
+}
+
+trait Display {
+    fn display(self: &Self) string
+}
+
+trait Writer<T> where T: Display {
+    fn write(self: &Self, v: i64) void
+}
+
+impl<T> Writer<T> for Buffer where T: Display {
+    fn write(self: &Buffer, v: i64) void {
+        return
+    }
+}
+
+struct Buffer {
+    data: i64
+}

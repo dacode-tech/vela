@@ -1,0 +1,108 @@
+// t701_vtable_mangle — DEC-134: type-key mangling for generic trait impls.
+//
+// Verifies the mangle_type_key (codegen) and mangle_concrete_type (checker)
+// helpers produce the deterministic `__`-joined key specified by DEC-134 §2:
+//   Foo + []           -> "Foo"
+//   List + [i64]       -> "List__i64"
+//   List + [string]    -> "List__string"
+//   Map + [string,i64] -> "Map__string__i64"
+//   Nested + [List__i64] -> "Nested__List__i64"
+// And that the two twins agree (codegen vs checker produce identical keys).
+//
+// EXPECT: === t701_vtable_mangle ===
+// EXPECT: PASS mangle_no_args
+// EXPECT: PASS mangle_one_arg
+// EXPECT: PASS mangle_two_args
+// EXPECT: PASS mangle_string_arg
+// EXPECT: PASS mangle_nested_arg
+// EXPECT: PASS twins_agree
+// EXPECT: PASS empty_base_no_args
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) bool
+
+// DEC-134 codegen twin (bootstrap/stage2/src/codegen/decl.vl).
+fn mangle_type_key(type_name: string, type_args: &List<string>) string
+
+// DEC-134 checker twin (bootstrap/stage2/src/checker/mono_trait.vl).
+fn mangle_concrete_type(base: string, args: &List<string>) string
+
+fn report(name: string, ok: bool) void {
+    if ok {
+        println(__vela_string_concat("PASS ", name))
+    } else {
+        println(__vela_string_concat("FAIL ", name))
+    }
+}
+
+fn __vela_string_concat(a: string, b: string) string
+
+fn test_mangle_no_args() void {
+    var args = List<string>.new()
+    const got = mangle_type_key("Foo", &args)
+    report("mangle_no_args", str_eq(got, "Foo"))
+}
+
+fn test_mangle_one_arg() void {
+    var args = List<string>.new()
+    args.push("i64")
+    const got = mangle_type_key("List", &args)
+    report("mangle_one_arg", str_eq(got, "List__i64"))
+}
+
+fn test_mangle_two_args() void {
+    var args = List<string>.new()
+    args.push("string")
+    args.push("i64")
+    const got = mangle_type_key("Map", &args)
+    report("mangle_two_args", str_eq(got, "Map__string__i64"))
+}
+
+fn test_mangle_string_arg() void {
+    var args = List<string>.new()
+    args.push("string")
+    const got = mangle_type_key("List", &args)
+    report("mangle_string_arg", str_eq(got, "List__string"))
+}
+
+// Nested generics flatten depth-first: the caller pre-mangles the inner
+// type arg ("List__i64") and passes it as a single string. This matches
+// DEC-134 §2 "Nested generics flatten depth-first: Map__string__i64".
+fn test_mangle_nested_arg() void {
+    var inner = List<string>.new()
+    inner.push("i64")
+    const inner_key = mangle_type_key("List", &inner)
+    var outer = List<string>.new()
+    outer.push(inner_key)
+    const got = mangle_type_key("Nested", &outer)
+    report("mangle_nested_arg", str_eq(got, "Nested__List__i64"))
+}
+
+// The codegen and checker twins MUST produce identical strings for the
+// same inputs (DEC-134 §3 contract).
+fn test_twins_agree() void {
+    var args = List<string>.new()
+    args.push("i64")
+    args.push("string")
+    const a = mangle_type_key("Map", &args)
+    const b = mangle_concrete_type("Map", &args)
+    report("twins_agree", str_eq(a, b))
+}
+
+fn test_empty_base_no_args() void {
+    var args = List<string>.new()
+    const got = mangle_concrete_type("", &args)
+    report("empty_base_no_args", str_eq(got, ""))
+}
+
+pub fn main() i64 {
+    println("=== t701_vtable_mangle ===")
+    test_mangle_no_args()
+    test_mangle_one_arg()
+    test_mangle_two_args()
+    test_mangle_string_arg()
+    test_mangle_nested_arg()
+    test_twins_agree()
+    test_empty_base_no_args()
+    return 0
+}
