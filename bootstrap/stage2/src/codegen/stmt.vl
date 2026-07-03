@@ -216,18 +216,18 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
             Option.None => {}
         }
         if type_name == "" {
-            type_name = extract_type_annotation(&s.type_expr)
+            type_name = ctx.subst_type(extract_type_annotation(&s.type_expr))
         }
         if type_name != "" {
             define_sym_typed(ctx, s.name, val, false, type_name)
         } else {
             define_sym(ctx, s.name, val, false)
         }
-        const stk_elem_t = extract_list_elem_type_annotation(&s.type_expr)
+        const stk_elem_t = ctx.subst_type(extract_list_elem_type_annotation(&s.type_expr))
         if stk_elem_t != "" {
             set_sym_list_elem_type(ctx, s.name, stk_elem_t)
         }
-        const stk_map_vt = extract_map_val_type_annotation(&s.type_expr)
+        const stk_map_vt = ctx.subst_type(extract_map_val_type_annotation(&s.type_expr))
         if stk_map_vt != "" {
             set_sym_map_val_type(ctx, s.name, stk_map_vt)
         }
@@ -243,7 +243,9 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
         Option.None => {}
     }
     if type_name == "" {
-        type_name = extract_type_annotation(&s.type_expr)
+        // MAJOR-4: substitute type-param → concrete (stackless + const paths
+        // already do this; the non-stackless var-decl path was missing it).
+        type_name = ctx.subst_type(extract_type_annotation(&s.type_expr))
     }
 
     // Allocate stack space — ptr for all pointer types in typed ABI, native word otherwise
@@ -259,8 +261,10 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
 
     // If there's an initializer, store it
     // DEC-133 Phase 2: extract elem type before codegen so array lit can use typed path
-    const var_pre_elem_t = extract_list_elem_type_annotation(&s.type_expr)
-    const var_pre_map_vt = extract_map_val_type_annotation(&s.type_expr)
+    // MAJOR-2: substitute type-param elem/val types so typed array/map paths
+    // and the sym-table registry both see the concrete element type.
+    const var_pre_elem_t = ctx.subst_type(extract_list_elem_type_annotation(&s.type_expr))
+    const var_pre_map_vt = ctx.subst_type(extract_map_val_type_annotation(&s.type_expr))
     var used_typed_map_new: u64 = 0
     match s.value {
         Option.Some(init_expr) => {
@@ -343,8 +347,9 @@ fn codegen_const_decl(ctx: &mut CodegenCtx, s: &ConstDeclStmt) u64 {
     // Const bindings: evaluate the initializer, store directly as value.
     // No alloca needed since const can't be reassigned.
     // DEC-133 Phase 2: check for typed array lit before codegen
-    const cst_pre_elem_t = extract_list_elem_type_annotation(&s.type_expr)
-    const cst_pre_map_vt = extract_map_val_type_annotation(&s.type_expr)
+    // MAJOR-2: substitute type-param elem/val types (List<T> → List<i64>).
+    const cst_pre_elem_t = ctx.subst_type(extract_list_elem_type_annotation(&s.type_expr))
+    const cst_pre_map_vt = ctx.subst_type(extract_map_val_type_annotation(&s.type_expr))
     var val: u64 = 0
     var cst_used_typed_map: u64 = 0
     if cst_pre_map_vt != "" and is_map_new_call(&s.value) {
@@ -367,7 +372,7 @@ fn codegen_const_decl(ctx: &mut CodegenCtx, s: &ConstDeclStmt) u64 {
     // Track struct type from initializer or annotation
     var type_name = detect_expr_type(ctx, &s.value)
     if type_name == "" {
-        type_name = extract_type_annotation(&s.type_expr)
+        type_name = ctx.subst_type(extract_type_annotation(&s.type_expr))
     }
     if type_name != "" {
         define_sym_typed(ctx, s.name, val, false, type_name)

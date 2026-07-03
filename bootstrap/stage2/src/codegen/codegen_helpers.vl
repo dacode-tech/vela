@@ -10,7 +10,7 @@
 //
 // Compiled by velac1; all LLVM handles are u64.
 
-use ast { Decl, File, StructDecl }
+use ast { Decl, File, StructDecl, FnDecl }
 
 // Forward decls (defined in codegen.vl alongside the CodegenCtx struct).
 fn pre_register_enum(ctx: &mut CodegenCtx, d: &EnumDecl) void
@@ -21,9 +21,17 @@ fn register_runtime_typed_fns(ctx: &mut CodegenCtx) void
 fn pre_register_isolated_foreign_blocks(ctx: &mut CodegenCtx, decls: &List<Decl>) void
 fn pre_register_capabilities_foreign_blocks(ctx: &mut CodegenCtx, decls: &List<Decl>) void
 fn codegen_decl(ctx: &mut CodegenCtx, d: &Decl) void
+fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void
 fn emit_isolated_worker_mains(ctx: &mut CodegenCtx) void
 fn emit_vtable_globals(ctx: &mut CodegenCtx) void
 fn codegen_test_harness(ctx: &mut CodegenCtx) void
+
+// Gap A: from mono_emit.vl + expr_calls.vl (same module).
+fn mono_emit_get_count(reg: &MonoEmitRegistry) i64
+fn mono_emit_get_base(reg: &MonoEmitRegistry, idx: i64) string
+fn mono_emit_get_mangled(reg: &MonoEmitRegistry, idx: i64) string
+fn mono_emit_get_type_args(reg: &MonoEmitRegistry, idx: i64) string
+fn split_comma(s: string) List<string>
 
 // Target-triple prefix check (defined in codegen.vl, file-private but
 // re-exposed here as a forward decl so the helpers below can call it).
@@ -114,6 +122,8 @@ pub fn codegen_file(file: &File, triple: string) CodegenCtx {
     emit_isolated_worker_mains(&mut ctx)
     // DEC-094: emit vtable globals for all (type, trait) impl pairs.
     emit_vtable_globals(&mut ctx)
+    // Pass 3: monomorphize generic function instantiations (Gap A, DEC-134).
+    mono_emit_pass3(&mut ctx, &decls)
     return ctx
 }
 
@@ -161,9 +171,74 @@ pub fn codegen_decls(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
     emit_isolated_worker_mains(ctx)
     // DEC-094: emit vtable globals for all (type, trait) impl pairs.
     emit_vtable_globals(ctx)
+    // Pass 3: monomorphize generic function instantiations (Gap A, DEC-134).
+    mono_emit_pass3(ctx, decls)
     // Pass 3 (test mode only): generate test harness main
     if ctx.test_mode {
         codegen_test_harness(ctx)
+    }
+}
+
+// ============================================================
+// Gap A Part 1: Pass 3 — monomorphize generic function instantiations
+// ============================================================
+
+// Re-codegen each recorded generic instantiation with the type-param
+// substitution map active. The mangled name (e.g. json_serialize__i64)
+// was already forward-declared at the call site in Pass 2; here we emit
+// the body by calling codegen_fn_decl with current_mono_mangled set so
+// it emits under the mangled name and applies subst_type to params/ret.
+fn mono_emit_pass3(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
+    // CRITICAL-2: WORKLIST — re-check the registry count each iteration so
+    // instantiations discovered during a body's re-codegen (transitive
+    // generic calls like id<T> inside wrapper<T>) are processed. The old
+    // fixed bound (count captured once) only forward-declared them → link
+    // error (undefined symbol). emitted tracks how many we have processed.
+    var emitted: i64 = 0
+    var iterations: i64 = 0
+    const n = decls.len()
+    while emitted < mono_emit_get_count(&ctx.mono_emit) {
+        iterations = iterations + 1
+        // Pitfall 5.2: step budget — guard against a runaway mono cycle.
+        if iterations > 10000 { break }
+        const base = mono_emit_get_base(&ctx.mono_emit, emitted)
+        const mangled = mono_emit_get_mangled(&ctx.mono_emit, emitted)
+        const joined_args = mono_emit_get_type_args(&ctx.mono_emit, emitted)
+        emitted = emitted + 1
+        // CRITICAL-3: recursion guard (push/pop). Skip a mangled name that
+        // is already mid-instantiation deeper on the call stack.
+        if ctx.is_instantiating(mangled) { continue }
+        ctx.push_instantiating(mangled)
+        // Look up the generic fn's stored type-param names.
+        const gi = ctx.lookup_generic_fn(base)
+        if gi >= 0 {
+            const tp_str = ctx.generic_fn_type_params[gi]
+            const tp_names = split_comma(tp_str)
+            const ta_names = split_comma(joined_args)
+            ctx.set_type_subst(&tp_names, &ta_names)
+            ctx.current_mono_mangled = mangled
+            // Find the FnDecl by name in decls and re-codegen it.
+            var di: i64 = 0
+            var found = false
+            for di < n and not found {
+                const decl = decls[di]
+                match decl {
+                    Decl.Fn(d) => {
+                        if d.name == base {
+                            codegen_fn_decl(ctx, &d)
+                            found = true
+                        }
+                    }
+                    _ => {}
+                }
+                di = di + 1
+            }
+            ctx.current_mono_mangled = ""
+            ctx.clear_type_subst()
+        }
+        // CRITICAL-3: pop after body codegen. velac2 has no exceptions, so
+        // this always runs for this iteration's push.
+        ctx.pop_instantiating(mangled)
     }
 }
 

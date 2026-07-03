@@ -68,18 +68,17 @@ fn mono_emit_build_mangled(base_name: string, type_args: &List<string>) string {
     return result
 }
 
-// Register a monomorphized instantiation. Returns the mangled name.
-// Deduplicates: if already registered, returns existing mangled name without adding.
-pub fn mono_emit_register(reg: &mut MonoEmitRegistry, base_name: string, type_args: &List<string>) string {
-    // Guard: empty type_args means no monomorphization needed
+// Register a monomorphized instantiation with a caller-supplied mangled
+// name (DEC-134 mangle_type_key form, e.g. pair__i64__string). Deduplicates
+// by (base_name, joined type_args); stores the provided mangled name. Used
+// by codegen_mono_call so the registry symbol matches Task B's vtable keys.
+pub fn mono_emit_register_named(reg: &mut MonoEmitRegistry, base_name: string, type_args: &List<string>, mangled: string) string {
     const args_len: i64 = type_args.len()
     if args_len == 0 {
         return base_name
     }
     const joined: string = mono_emit_join_args(type_args)
-    const mangled: string = mono_emit_build_mangled(base_name, type_args)
 
-    // Check for existing entry (dedup)
     const cnt: i64 = reg.count
     var i: i64 = 0
     for i < cnt {
@@ -91,12 +90,25 @@ pub fn mono_emit_register(reg: &mut MonoEmitRegistry, base_name: string, type_ar
         i = i + 1
     }
 
-    // New entry
     reg.base_names.push(base_name)
     reg.type_args_joined.push(joined)
     reg.mangled_names.push(mangled)
     reg.count = reg.count + 1
     return mangled
+}
+
+// Register a monomorphized instantiation. Returns the mangled name.
+// Deduplicates: if already registered, returns existing mangled name without adding.
+// Uses mono_emit_build_mangled (single "_" arg separator). Retained for the
+// t820/t822 registry unit tests; codegen_mono_call uses mono_emit_register_named
+// with mangle_type_key so the emitted symbol aligns with DEC-134.
+pub fn mono_emit_register(reg: &mut MonoEmitRegistry, base_name: string, type_args: &List<string>) string {
+    const args_len: i64 = type_args.len()
+    if args_len == 0 {
+        return base_name
+    }
+    const mangled: string = mono_emit_build_mangled(base_name, type_args)
+    return mono_emit_register_named(reg, base_name, type_args, mangled)
 }
 
 // Get number of registered instantiations.
@@ -150,6 +162,12 @@ pub fn mono_emit_clone_fn(module: u64, base_name: string, mangled_name: string) 
 
 // Emit all registered clones into the given LLVM module.
 // Returns count of successfully emitted clones (aliases with non-zero result).
+//
+// Gap A NOTE: This alias-based approach is WRONG for type-substituting bodies.
+// Aliases share one body; the template body still references @T.serialize which
+// is undefined. Pass 3 re-codegen (mono_emit_pass3 in codegen_helpers.vl) is
+// the correct path — it re-codegens the body with the substitution map active.
+// DO NOT call this function; it is retained for the t822 registry unit tests.
 pub fn mono_emit_all_clones(reg: &MonoEmitRegistry, module: u64) i64 {
     const cnt: i64 = reg.count
     var emitted: i64 = 0

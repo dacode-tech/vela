@@ -12,11 +12,9 @@
 // trait syntax path.
 //
 // --- Known codegen gaps (out of scope for s221; see DEC-134 follow-up) ---
-//  Gap A: `fn json_serialize<T: JsonSerializable>(v: &T) { v.serialize() }`
-//         lowers `v.serialize()` to `@T.serialize` (undefined; mono does not
-//         substitute T). The generic `json_serialize<T>` stub was REMOVED
-//         pre-review; do NOT re-add it. Callers use `&dyn JsonSerializable`
-//         dispatch instead (works).
+//  Gap A: RESOLVED — `fn json_serialize<T: JsonSerializable>(v: &T)` now
+//         works via Pass 3 monomorphization (type-param substitution +
+//         re-codegen). See t737_generic_fn_trait_dispatch.
 //  Gap B: Direct value-receiver `.serialize()` on `string` AND
 //         `string.deserialize(...)` (TypeName.method on the `string` builtin)
 //         both resolve to bare `@serialize` / `@deserialize` instead of
@@ -169,15 +167,18 @@ impl JsonSerializable for Foo {
 }
 
 // ---------------------------------------------------------------------------
-// Static generic dispatch (DEC-134 §4) is NOT yet wired: a body of
-// `return v.serialize()` inside `fn json_serialize<T: JsonSerializable>`
-// lowers to a call on the literal type-parameter symbol `T.serialize`, which
-// the monomorphizer does not yet substitute per concrete type-arg (undefined
-// symbol at link time). The bound itself IS checker-validated (s213), but
-// method-call monomorphization for trait-bounded generics is a follow-up
-// tracked in DEC-134 + pitfalls-live. The `json_serialize<T>` stub was
-// REMOVED pre-review; do NOT re-add it. Until static dispatch lands, callers
-// use `&dyn JsonSerializable` dispatch (see t734_json_serde_generic_dispatch)
-// or call the concrete type's `.serialize()` directly (i64/bool/f64/Foo only;
-// string value-receiver is broken -- see Gap B in the file header).
+// Static generic dispatch (DEC-134 §4): the canonical json_serialize<T>
+// generic function. Gap A Part 1 fix: the monomorphization pass (Pass 3 in
+// codegen_helpers.vl) substitutes T→concrete at the call site, so
+// v.serialize() inside the body resolves to @<ConcreteType>.serialize
+// (e.g. @i64.serialize) instead of the undefined @T.serialize.
+//
+// NOTE: json_serialize<T> is defined in the TEST FILE
+// (t737_generic_fn_trait_dispatch.vl), not here, because serializable.vl is
+// compiled by velac2_frozen (which predates the Gap A fix and would emit the
+// template body referencing the undefined @T.serialize). The test file is
+// compiled by velac2 (with the fix), so the template body is correctly
+// skipped and only the mangled instantiation @json_serialize__i64 is emitted.
+// Once velac2_frozen is refreshed to include the Gap A fix, this can be
+// moved back here.
 // ---------------------------------------------------------------------------

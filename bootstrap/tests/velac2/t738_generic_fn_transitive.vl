@@ -1,0 +1,46 @@
+// t738_generic_fn_transitive.vl -- Gap A Part 1: transitive generic instantiation.
+//
+// wrapper<T> calls id<T> in its body. When wrapper<i64> is monomorphized
+// (Pass 3), the nested id<T> call must be discovered and re-codegen'd as
+// id__i64 (NOT id__T — the literal type-arg name). This is the KEY test for
+// CRITICAL-1 (type-arg subst at call site), CRITICAL-2 (worklist Pass 3 that
+// re-checks the registry count), and CRITICAL-4 (subst-map save/restore
+// around nested generic calls). Without these, @id__T is referenced but
+// never defined → link error.
+//
+// EXPECT: PASS transitive_wrapper_i64
+// EXPECT: PASS transitive_wrapper_bool
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn str_eq(a: string, b: string) bool
+
+fn report(name: string, ok: bool) void {
+    if ok {
+        println(__vela_string_concat("PASS ", name))
+    } else {
+        println(__vela_string_concat("FAIL ", name))
+    }
+}
+
+pub fn id<T>(x: T) T {
+    return x
+}
+
+// wrapper's body calls id<T> — a transitive generic call. During Pass 3
+// re-codegen of wrapper__i64 (subst T→i64), id<T> must mangle to id__i64.
+pub fn wrapper<T>(x: T) T {
+    return id<T>(x)
+}
+
+fn main() i64 {
+    const n: i64 = wrapper<i64>(42)
+    report("transitive_wrapper_i64", n == 42)
+
+    // Second instantiation via a different concrete type to confirm the
+    // worklist processes multiple discovered instantiations.
+    const b: bool = wrapper<bool>(true)
+    report("transitive_wrapper_bool", b == true)
+
+    return 0
+}

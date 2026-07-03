@@ -238,9 +238,13 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
     const params = d.params
     const param_count = List.len(params)
 
-    // Mangle method name: Type.method when inside an impl block
+    // Mangle method name: Type.method when inside an impl block.
+    // Gap A: when re-codegening a mono instantiation (Pass 3), override
+    // fn_name with the mangled instantiation name (e.g. json_serialize__i64).
     var fn_name = d.name
-    if ctx.current_impl_type != "" {
+    if ctx.current_mono_mangled != "" {
+        fn_name = ctx.current_mono_mangled
+    } else if ctx.current_impl_type != "" {
         fn_name = vela_str_concat3(ctx.current_impl_type, ".", d.name)
     }
 
@@ -251,7 +255,8 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
     }
 
     // Register function return type for type tracking
-    const fn_ret = ret_ty_name(d)
+    // Gap A: substitute type-param → concrete for monomorphized instantiations.
+    const fn_ret = ctx.subst_type(ret_ty_name(d))
     if fn_ret != "" {
         ctx.register_fn_ret_type(fn_name, fn_ret)
         // P-LIVE-050 Phase 4: also record List<T> element type for return.
@@ -298,6 +303,18 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
 
     // If no body, this is a declaration only
     if not d.has_body { return }
+
+    // Gap A: skip the template body of generic functions during Pass 2.
+    // The body references type-param symbols (e.g. @T.serialize) which are
+    // undefined. The body is re-codegen'd per instantiation in Pass 3 with
+    // the substitution map active (current_mono_mangled != "").
+    if ctx.current_mono_mangled == "" {
+        const tps = FnDecl.__field_get_type_params(d)
+        if List.len(tps) > 0 {
+            LLVMSetLinkage(fn_val, 0)
+            return
+        }
+    }
 
     // DEC-016: @platform conditional compilation — skip body if target mismatch
     if fn_platform_mismatch(ctx, d) {
@@ -373,13 +390,17 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
         const param_name = Param.__field_get_name(params[i])
         const pte = Param.__field_get_type_expr(params[i])
         var param_type_name = resolve_param_type_name(&pte)
+        // Gap A: substitute type-param → concrete for monomorphized instantiations.
+        param_type_name = ctx.subst_type(param_type_name)
         // DEC-094: Inside impl blocks, "self" param must use the concrete type
         // so field access resolves Type.__field_get_X, not Self.__field_get_X.
         if param_name == "self" and ctx.current_impl_type != "" {
             param_type_name = ctx.current_impl_type
         }
-        const param_abi_name = resolve_param_type_for_abi(&pte)
-        const param_elem_t = extract_list_elem_type_from_te(&pte)
+        const param_abi_name = ctx.subst_type(resolve_param_type_for_abi(&pte))
+        // MAJOR-2: substitute type-param elem/val types (List<T> → List<i64>)
+        // so list[i]/map[k] type recovery resolves the concrete element.
+        const param_elem_t = ctx.subst_type(extract_list_elem_type_from_te(&pte))
         // DEC-094: detect &dyn Trait params for dyn dispatch registration
         const is_dyn_param = __decl_str_starts_with(param_type_name, "dyn:")
         if stackless_pre_stack_get() != 0 {
@@ -422,7 +443,7 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
         }
         // Register Map<string, V> value type for parameters with type annotation.
         // Safe because callers must create typed maps when passing to typed params.
-        const param_map_vt = extract_map_val_type_from_te(&pte)
+        const param_map_vt = ctx.subst_type(extract_map_val_type_from_te(&pte))
         if param_map_vt != "" {
             set_sym_map_val_type(ctx, param_name, param_map_vt)
         }
@@ -618,6 +639,8 @@ pub fn pre_register_fn_types(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
                 }
                 build_and_register_typed_fn_type(ctx, fn_name, &d)
                 register_fn_param_types(ctx, fn_name, &d)
+                // Gap A: record generic fns so call sites can build typed sigs.
+                register_generic_fn_if_needed(ctx, fn_name, &d)
             }
             Decl.Impl(imp) => {
                 const methods = imp.methods
@@ -628,6 +651,9 @@ pub fn pre_register_fn_types(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
                     const method_name = vela_str_concat3(imp.type_name, ".", m_name)
                     build_and_register_typed_fn_type(ctx, method_name, &m)
                     register_fn_param_types(ctx, method_name, &m)
+                    // MAJOR-3: register generic methods (Type.method<T>) so
+                    // call sites recognize them as generic.
+                    register_generic_fn_if_needed(ctx, method_name, &m)
                 }
             }
             Decl.Struct(sd) => {
@@ -639,11 +665,57 @@ pub fn pre_register_fn_types(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
                     const smethod_name = vela_str_concat3(sd.name, ".", sm_name)
                     build_and_register_typed_fn_type(ctx, smethod_name, &sm)
                     register_fn_param_types(ctx, smethod_name, &sm)
+                    // MAJOR-3: register generic struct methods too.
+                    register_generic_fn_if_needed(ctx, smethod_name, &sm)
                 }
             }
             _ => {}
         }
     }
+}
+
+// Gap A: if a FnDecl has non-empty type_params, record it in the generic fn
+// registry so call sites (Pass 2) can build a typed sig without re-walking
+// the AST. Stores param count, comma-joined type-param names, comma-joined
+// param ABI types, and the return type name — everything needed to build
+// the typed LLVM signature after substitution.
+fn register_generic_fn_if_needed(ctx: &mut CodegenCtx, fn_name: string, d: &FnDecl) void {
+    const tps = FnDecl.__field_get_type_params(d)
+    const tp_count = List.len(tps)
+    if tp_count == 0 { return }
+    var tp_names = List<string>.new()
+    var ti: i64 = 0
+    for ti < tp_count {
+        const tp = tps[ti]
+        tp_names.push(TypeParam.__field_get_name(tp))
+        ti = ti + 1
+    }
+    const type_params_str = join_comma(&tp_names)
+    const params = d.params
+    const pc = List.len(params)
+    var abi_list = List<string>.new()
+    var pi: i64 = 0
+    for pi < pc {
+        const pte = Param.__field_get_type_expr(params[pi])
+        abi_list.push(resolve_param_type_for_abi(&pte))
+        pi = pi + 1
+    }
+    const param_abis_str = join_comma(&abi_list)
+    const ret_str = ret_ty_name(d)
+    ctx.register_generic_fn(fn_name, pc, type_params_str, param_abis_str, ret_str)
+}
+
+// Join a List<string> with comma separator.
+fn join_comma(items: &List<string>) string {
+    const n = items.len()
+    if n == 0 { return "" }
+    var result = items[0]
+    var i: i64 = 1
+    for i < n {
+        result = vela_str_concat3(result, ",", items[i])
+        i = i + 1
+    }
+    return result
 }
 
 // Register return type and param type names for a function using composite keys.

@@ -10,6 +10,7 @@ use ast {
     PropagateExpr, FallbackExpr, StructLitExpr, ArrayLitExpr,
     IfExpr, MatchExpr, MatchArm, ClosureExpr, ClosureParam, RangeExpr, SpreadExpr,
     SliceExpr, FieldInit,
+    NamedTypeExpr, GenericTypeExpr, TypeParam, TypeExpr,
 }
 use token { TokenKind, pos_line, pos_file }
 use types { str_eq }
@@ -199,6 +200,11 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
             // used (rather than the fallback all-i64 signature).
             if ctx.is_foreign_fn(fn_name) {
                 return codegen_ffi_call(ctx, fn_name, e)
+            }
+            // Gap A: explicit type-arg generic call (foo<i64>(x)). Detect
+            // before regular dispatch so the mangled instantiation is used.
+            if List.len(e.type_args) > 0 and ctx.is_generic_fn(fn_name) {
+                return codegen_mono_call(ctx, fn_name, e)
             }
         }
         _ => {}
@@ -1050,4 +1056,154 @@ fn register_trait_method_typed_sig(ctx: &mut CodegenCtx, type_name: string, meth
     }
     ctx.register_fn_type(mangled, typed_fn_ty)
     if sub_ret != "" { ctx.register_fn_ret_type(mangled, sub_ret) }
+}
+
+// ============================================================
+// Gap A Part 1: monomorphization of generic function calls
+// ============================================================
+
+// Split a comma-separated string into a List<string>.
+pub fn split_comma(s: string) List<string> {
+    var result = List<string>.new()
+    const slen = strlen(s)
+    if slen == 0 { return result }
+    var start: u64 = 0
+    var i: u64 = 0
+    for i < slen {
+        if byte_at(s, i) == 44 {
+            result.push(s.slice(start, i))
+            start = i + 1
+        }
+        i = i + 1
+    }
+    if start <= slen {
+        result.push(s.slice(start, slen))
+    }
+    return result
+}
+
+// Extract type-arg name strings from a CallExpr's type_args list.
+// AST-faithful — no substitution here; codegen_mono_call applies ctx.subst_type
+// at the call site where the active subst map is known. Named → name;
+// Generic → recursively mangled via mangle_type_key (foo<List<i64>> →
+// "List__i64") so nested generic args don't collide or drop inner args.
+fn extract_one_type_arg_name(te: &TypeExpr) string {
+    match te {
+        TypeExpr.Named(ne) => {
+            return ne.name
+        }
+        TypeExpr.Generic(ge) => {
+            var inner = List<string>.new()
+            const inner_args = ge.type_args
+            const m = List.len(inner_args)
+            var j: u64 = 0
+            for j < m {
+                inner.push(extract_one_type_arg_name(&inner_args[j]))
+                j = j + 1
+            }
+            return mangle_type_key(ge.name, &inner)
+        }
+        _ => {
+            return ""
+        }
+    }
+    return ""
+}
+
+pub fn extract_type_arg_names(type_args: &List<TypeExpr>) List<string> {
+    var result = List<string>.new()
+    const n = List.len(type_args)
+    var i: u64 = 0
+    for i < n {
+        result.push(extract_one_type_arg_name(&type_args[i]))
+        i = i + 1
+    }
+    return result
+}
+
+// Build the typed LLVM fn type, register it + param types for the mangled
+// name, forward-declare, and call. This is the call-site (Pass 2) half of
+// Gap A; the body is re-codegen'd in Pass 3 (mono_emit_pass3).
+fn codegen_mono_call(ctx: &mut CodegenCtx, fn_name: string, e: &CallExpr) u64 {
+    // CRITICAL-1: extract raw AST type-arg names, then apply the ACTIVE
+    // substitution map (e.g. T→i64) at the call site — the raw extraction
+    // is AST-faithful, subst happens here where ctx.subst_type is known.
+    // MAJOR-6: "Self" resolves to the enclosing impl type before mangling.
+    const raw_names = extract_type_arg_names(&e.type_args)
+    var type_arg_names = List<string>.new()
+    const rn = List.len(raw_names)
+    var ri: u64 = 0
+    for ri < rn {
+        var name = raw_names[ri]
+        if name == "Self" and ctx.current_impl_type != "" {
+            name = ctx.current_impl_type
+        }
+        name = ctx.subst_type(name)
+        type_arg_names.push(name)
+        ri = ri + 1
+    }
+    // MAJOR-1: use DEC-134 mangle_type_key (joins args with "__") for the
+    // symbol name so it matches Task B's vtable keys. mono_emit_register_named
+    // dedups + stores this name for Pass 3 re-codegen.
+    const mangled = mangle_type_key(fn_name, &type_arg_names)
+    mono_emit_register_named(&mut ctx.mono_emit, fn_name, &type_arg_names, mangled)
+    // Look up the generic fn's stored metadata.
+    const gi = ctx.lookup_generic_fn(fn_name)
+    if gi < 0 {
+        // Not in the registry — fall back to a plain call (shouldn't happen
+        // because the caller checked is_generic_fn, but be safe).
+        const fb = LLVMGetNamedFunction(ctx.module, mangled)
+        if fb != 0 {
+            return codegen_call_with_fn(ctx, fb, mangled, e)
+        }
+        const ad = auto_declare_fn(ctx, mangled, List.len(e.args))
+        return codegen_call_with_fn(ctx, ad, mangled, e)
+    }
+    // CRITICAL-4: save the outer substitution map so a nested generic call
+    // (e.g. id<T> inside wrapper<T>) doesn't clobber the enclosing body's
+    // active map. Restored after the callee's typed signature is built —
+    // the call args belong to the caller's type context.
+    var saved_names = List<string>.new()
+    var saved_types = List<string>.new()
+    const sn = List.len(ctx.active_subst_names)
+    var si: u64 = 0
+    for si < sn {
+        saved_names.push(ctx.active_subst_names[si])
+        saved_types.push(ctx.active_subst_types[si])
+        si = si + 1
+    }
+    // Build the typed sig by substituting type-params → concrete type-args.
+    const tp_names = split_comma(ctx.generic_fn_type_params[gi])
+    ctx.set_type_subst(&tp_names, &type_arg_names)
+    const pc = ctx.generic_fn_param_counts[gi]
+    const param_abis = split_comma(ctx.generic_fn_param_abis[gi])
+    const ret_raw = ctx.generic_fn_ret_types[gi]
+    const ret_sub = ctx.subst_type(ret_raw)
+    var param_types = List<u64>.new()
+    var pi: u64 = 0
+    for pi < pc {
+        const abi = ctx.subst_type(param_abis[pi])
+        param_types.push(ctx.resolve_vela_to_llvm_type(abi))
+        if pi < 10 {
+            const pkey = vela_str_concat3(mangled, "$p", digit_str(pi))
+            ctx.register_fn_ret_type(pkey, abi)
+        }
+        pi = pi + 1
+    }
+    var typed_ret = ctx.ty_void
+    if ret_sub != "" { typed_ret = ctx.resolve_vela_to_llvm_type(ret_sub) }
+    var typed_fn_ty = vela_make_fn_type_typed(typed_ret, 0, 0)
+    if pc > 0 {
+        typed_fn_ty = vela_make_fn_type_typed(typed_ret, param_types, 0)
+    }
+    ctx.register_fn_type(mangled, typed_fn_ty)
+    if ret_sub != "" { ctx.register_fn_ret_type(mangled, ret_sub) }
+    // Forward-declare (or reuse) the mangled function.
+    var mfn = LLVMGetNamedFunction(ctx.module, mangled)
+    if mfn == 0 {
+        mfn = LLVMAddFunction(ctx.module, mangled, typed_fn_ty)
+    }
+    // CRITICAL-4: restore the caller's substitution map.
+    ctx.set_type_subst(&saved_names, &saved_types)
+    return codegen_call_with_fn(ctx, mfn, mangled, e)
 }

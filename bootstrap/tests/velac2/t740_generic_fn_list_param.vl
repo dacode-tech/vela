@@ -1,0 +1,33 @@
+// t740_generic_fn_list_param.vl -- Gap A Part 1: List<T> param substitution.
+//
+// first<T>(items: List<T>) T returns items[0]. Verifies MAJOR-2: the List<T>
+// param's element type is substituted (T→i64) at the call site so list
+// indexing recovers the concrete element type. Without the fix, the elem
+// type is stored as the literal "T" and items[0] falls back to the untyped
+// List.__index path (wrong type recovery).
+//
+// EXPECT: PASS list_param_first
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn str_eq(a: string, b: string) bool
+
+fn report(name: string, ok: bool) void {
+    if ok {
+        println(__vela_string_concat("PASS ", name))
+    } else {
+        println(__vela_string_concat("FAIL ", name))
+    }
+}
+
+pub fn first<T>(items: List<T>) T {
+    return items[0]
+}
+
+fn main() i64 {
+    var nums: List<i64> = [10, 20, 30]
+    const n: i64 = first<i64>(nums)
+    report("list_param_first", n == 10)
+
+    return 0
+}

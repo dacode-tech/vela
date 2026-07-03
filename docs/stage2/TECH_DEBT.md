@@ -145,13 +145,20 @@ All four block DEC-134 part 2 (generic `impl<T> JsonSerializable for List<T>`)
 and broader generic-trait usage. Tracked in `docs/DEC/37.md`.
 
 - **Gap A (CRITICAL)**: velac2 monomorphizer does NOT substitute type params
-  in trait-bounded generic method calls. `fn f<T: JsonSerializable>(v: &T) {
-  return v.serialize() }` lowers to `call @T.serialize(...)` (undefined symbol).
-  The bound IS checker-validated (s213-trait-check), but method-call monomorphization
-  is missing. Blocks `json_serialize<T>` and ALL generic impls. Fix: mono pass
-  must reconstruct per-instantiation method symbols from the mangled concrete
-  type key (DEC-134 §2/§3 — `mangle_type_key`/`mangle_concrete_type` helpers
-  already landed in commit 12ee7fe, awaiting wiring).
+  in trait-bounded generic method calls. ~~`fn f<T: JsonSerializable>(v: &T) {
+  return v.serialize() }` lowers to `call @T.serialize(...)` (undefined symbol).~~
+  → **Part 1 RESOLVED** (commit pending): generic FUNCTION calls with explicit
+  type args (`foo<i64>(x)`) now monomorphize via a Pass 3 re-codegen with a
+  type-param→concrete substitution map. Verified: `json_serialize<i64>(v)`
+  emits `@json_serialize__i64` calling `@i64.serialize`; transitive
+  `wrapper<T>{id<T>(x)}` produces `@id__i64` (not `@id__T`); multi-typearg
+  `pair__i64__string` (DEC-134 `__`); List<T> elem types substituted. Tests
+  t736-t740.
+  **Part 2 DEFERRED**: generic IMPL methods (`impl<T> JsonSerializable for
+  List<T>` called as `list.serialize()`) need call-site detection in the
+  Expr.Field branch + vtable-per-instantiation (builds on Task B mangling +
+  Part 1 substitution). Also: generic method CALL detection (`obj.foo<i64>()`)
+  not yet in Expr.Field branch (registration is wired, routing isn't).
 - ~~**Gap B (MAJOR)**: direct `string.serialize()` resolves to bare `@serialize`
   instead of `@string.serialize`~~ → **RESOLVED** (commit pending): expr_calls.vl
   now tries mangled `string.<method>` before bare `@<method>`; verified via

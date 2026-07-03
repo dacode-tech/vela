@@ -1,0 +1,35 @@
+// t736_generic_fn_mono.vl -- Gap A Part 1: monomorphization of generic fn calls.
+//
+// Exercises the simplest case: a generic function with NO trait bound, just
+// type-param substitution + re-codegen. id<T>(x: T) T { return x } called as
+// id<i64>(42) and id<bool>(true). Proves the mono pass substitutes T→concrete
+// and the re-codegen'd body returns the correct value.
+//
+// EXPECT: PASS id_i64
+// EXPECT: PASS id_bool
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn str_eq(a: string, b: string) bool
+
+fn report(name: string, ok: bool) void {
+    if ok {
+        println(__vela_string_concat("PASS ", name))
+    } else {
+        println(__vela_string_concat("FAIL ", name))
+    }
+}
+
+pub fn id<T>(x: T) T {
+    return x
+}
+
+fn main() i64 {
+    const n: i64 = id<i64>(42)
+    report("id_i64", n == 42)
+
+    const b: bool = id<bool>(true)
+    report("id_bool", b == true)
+
+    return 0
+}

@@ -1,0 +1,32 @@
+// t739_generic_fn_multi_typearg.vl -- Gap A Part 1: multi type-arg mangling.
+//
+// pair<K, V>(a: K, b: V) K called as pair<i64, string>(42, "hi"). Verifies
+// MAJOR-1: the mangled symbol uses DEC-134 mangle_type_key which joins args
+// with "__" (pair__i64__string), consistent with Task B's vtable keys — not
+// the single-underscore form (pair__i64_string) that mono_emit_build_mangled
+// used before. They only agree for single-arg instantiations.
+//
+// EXPECT: PASS multi_typearg_pair
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn str_eq(a: string, b: string) bool
+
+fn report(name: string, ok: bool) void {
+    if ok {
+        println(__vela_string_concat("PASS ", name))
+    } else {
+        println(__vela_string_concat("FAIL ", name))
+    }
+}
+
+pub fn pair<K, V>(a: K, b: V) K {
+    return a
+}
+
+fn main() i64 {
+    const n: i64 = pair<i64, string>(42, "hi")
+    report("multi_typearg_pair", n == 42)
+
+    return 0
+}

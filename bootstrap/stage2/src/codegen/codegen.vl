@@ -278,6 +278,25 @@ pub struct CodegenCtx {
     foreign_fn_names: List<string>
     foreign_fn_vt: List<u64>
 
+    // Gap A Part 1: monomorphization of generic function calls with explicit
+    // type arguments (foo<i64>(x)). active_subst_* is the type-param subst
+    // map (empty during template emission; populated during Pass 3 re-codegen).
+    // mono_emit tracks instantiations discovered at call sites in Pass 2.
+    // current_mono_mangled overrides fn_name during Pass 3 re-codegen.
+    // instantiating_names prevents infinite recursion if a mono body calls
+    // itself generically. generic_fn_* is populated in Pass 1b so call sites
+    // can build typed signatures without re-walking the AST.
+    active_subst_names: List<string>
+    active_subst_types: List<string>
+    current_mono_mangled: string
+    instantiating_names: List<string>
+    mono_emit: MonoEmitRegistry
+    generic_fn_names: List<string>
+    generic_fn_param_counts: List<u64>
+    generic_fn_type_params: List<string>
+    generic_fn_param_abis: List<string>
+    generic_fn_ret_types: List<string>
+
     // Create a new codegen context for the given target triple.
     pub fn new(name: string, triple: string) CodegenCtx {
         const ctx = LLVMContextCreate()
@@ -400,6 +419,16 @@ pub struct CodegenCtx {
             target_flags: tflags,
             foreign_fn_names: List<string>.new(),
             foreign_fn_vt: List<u64>.new(),
+            active_subst_names: List<string>.new(),
+            active_subst_types: List<string>.new(),
+            current_mono_mangled: "",
+            instantiating_names: List<string>.new(),
+            mono_emit: mono_emit_registry_new(),
+            generic_fn_names: List<string>.new(),
+            generic_fn_param_counts: List<u64>.new(),
+            generic_fn_type_params: List<string>.new(),
+            generic_fn_param_abis: List<string>.new(),
+            generic_fn_ret_types: List<string>.new(),
         }
     }
 
@@ -818,25 +847,25 @@ pub struct CodegenCtx {
     // DEC-126's 800 LOC cap. Call sites use free-function form.
 
     // Map Vela type name to LLVM type for typed ABI (string/struct/enum → ptr).
+    // Gap A: applies active type-param substitution so mono instantiations
+    // resolve T→concrete correctly (no-op during Pass 1/2 when map is empty).
     pub fn resolve_vela_to_llvm_type(self: &CodegenCtx, name: string) u64 {
-        if name == "void" { return self.ty_void }
-        if name == "bool" { return self.ty_i1 }
-        if name == "i8" or name == "u8" or name == "byte" { return self.ty_i8 }
-        if name == "i16" or name == "u16" { return self.ty_i16 }
-        if name == "i32" or name == "u32" { return self.ty_i32 }
-        if name == "i64" or name == "u64" { return self.ty_i64 }
-        if name == "f32" { return self.ty_f32 }
-        if name == "f64" { return self.ty_f64 }
-        if name == "string" or name == "Option" or name == "Result" { return self.ty_ptr }
-        if name == "List" or name == "Map" { return self.ty_ptr }
-        // References (&T, &mut T) are always pointers
-        if strlen(name) > 0 {
-            if byte_at(name, 0) == 38 { return self.ty_ptr }
+        const sname = self.subst_type(name)
+        if sname == "void" { return self.ty_void }
+        if sname == "bool" { return self.ty_i1 }
+        if sname == "i8" or sname == "u8" or sname == "byte" { return self.ty_i8 }
+        if sname == "i16" or sname == "u16" { return self.ty_i16 }
+        if sname == "i32" or sname == "u32" { return self.ty_i32 }
+        if sname == "i64" or sname == "u64" { return self.ty_i64 }
+        if sname == "f32" { return self.ty_f32 }
+        if sname == "f64" { return self.ty_f64 }
+        if sname == "string" or sname == "Option" or sname == "Result" { return self.ty_ptr }
+        if sname == "List" or sname == "Map" { return self.ty_ptr }
+        if strlen(sname) > 0 {
+            if byte_at(sname, 0) == 38 { return self.ty_ptr }
         }
-        if self.lookup_struct_field_count(name) > 0 { return self.ty_ptr }
-        if self.lookup_enum_llvm_type(name) != 0 { return self.ty_ptr }
-        // 3b-5/3b-6 migration: unknown user types under typed ABI fall back
-        // to a word-sized native int. Target-aware for AVR/32-bit targets.
+        if self.lookup_struct_field_count(sname) > 0 { return self.ty_ptr }
+        if self.lookup_enum_llvm_type(sname) != 0 { return self.ty_ptr }
         return self.get_ty_size()
     }
     pub fn resolve_fn_ret_llvm_type(self: &CodegenCtx, fn_name: string) u64 {
@@ -972,6 +1001,102 @@ pub struct CodegenCtx {
             if self.foreign_fn_names[i] == name { return true }
         }
         return false
+    }
+
+    // ============================================================
+    // Gap A Part 1: type substitution + generic fn registry
+    // ============================================================
+
+    // Populate the type-param substitution map (clears first, then pushes).
+    pub fn set_type_subst(self: &mut CodegenCtx, names: &List<string>, types: &List<string>) void {
+        self.active_subst_names = List<string>.new()
+        self.active_subst_types = List<string>.new()
+        const n = names.len()
+        var i: u64 = 0
+        for i < n {
+            self.active_subst_names.push(names[i])
+            self.active_subst_types.push(types[i])
+            i = i + 1
+        }
+    }
+
+    // Empty the substitution map.
+    pub fn clear_type_subst(self: &mut CodegenCtx) void {
+        self.active_subst_names = List<string>.new()
+        self.active_subst_types = List<string>.new()
+    }
+
+    // Substitute a type-param name with its concrete type. No-op when the
+    // map is empty (Pass 1/2 template emission).
+    pub fn subst_type(self: &CodegenCtx, type_name: string) string {
+        const n = self.active_subst_names.len()
+        var i: u64 = 0
+        for i < n {
+            if self.active_subst_names[i] == type_name {
+                return self.active_subst_types[i]
+            }
+            i = i + 1
+        }
+        return type_name
+    }
+
+    // Register a generic function (populated in Pass 1b).
+    pub fn register_generic_fn(self: &mut CodegenCtx, name: string, param_count: u64, type_params: string, param_abis: string, ret_type: string) void {
+        self.generic_fn_names.push(name)
+        self.generic_fn_param_counts.push(param_count)
+        self.generic_fn_type_params.push(type_params)
+        self.generic_fn_param_abis.push(param_abis)
+        self.generic_fn_ret_types.push(ret_type)
+    }
+
+    // Check if a function name is a registered generic fn.
+    pub fn is_generic_fn(self: &CodegenCtx, name: string) bool {
+        var i = self.generic_fn_names.len()
+        for i > 0 {
+            i = i - 1
+            if self.generic_fn_names[i] == name { return true }
+        }
+        return false
+    }
+
+    // Look up a generic fn by name. Returns index or -1 (max u64).
+    pub fn lookup_generic_fn(self: &CodegenCtx, name: string) i64 {
+        const n = self.generic_fn_names.len()
+        var i: i64 = 0
+        for i < n {
+            if self.generic_fn_names[i] == name { return i }
+            i = i + 1
+        }
+        return 0 - 1
+    }
+
+    // Recursion guard: check if a mangled name is being instantiated.
+    pub fn is_instantiating(self: &CodegenCtx, mangled: string) bool {
+        var i = self.instantiating_names.len()
+        for i > 0 {
+            i = i - 1
+            if self.instantiating_names[i] == mangled { return true }
+        }
+        return false
+    }
+
+    pub fn push_instantiating(self: &mut CodegenCtx, mangled: string) void {
+        self.instantiating_names.push(mangled)
+    }
+
+    // CRITICAL-3: pop the recursion guard once a mono body's codegen is done.
+    // LIFO discipline: only pops when the top of the stack matches `mangled`.
+    pub fn pop_instantiating(self: &mut CodegenCtx, mangled: string) void {
+        var n = self.instantiating_names.len()
+        if n == 0 { return }
+        if self.instantiating_names[n - 1] != mangled { return }
+        var fresh = List<string>.new()
+        var i = 0
+        for i < n - 1 {
+            fresh.push(self.instantiating_names[i])
+            i = i + 1
+        }
+        self.instantiating_names = fresh
     }
 
     // Pre-register LLVM struct types for ALL payload enums from the enum_registry.
