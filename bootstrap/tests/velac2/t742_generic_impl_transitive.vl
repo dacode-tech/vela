@@ -1,0 +1,68 @@
+// t742_generic_impl_transitive.vl -- Gap A Part 1 + Part 2 composition.
+//
+// wrapper<T: Ser>(v: &T) string { return v.ser() } called as
+// wrapper<List<i64>>(&list). Part 1 instantiates wrapper with T=List__i64
+// (mangled). The body's v.ser() dispatches to @List__i64.ser (Part 2).
+// Proves Part 1 + Part 2 compose: generic fn mono + generic impl method
+// mono. The @List__i64.ser body is shared (deduplicated by
+// register_generic_impl_inst) whether the call site is a direct
+// list.ser() (t741) or a transitive generic wrapper (this test).
+//
+// EXPECT: PASS transitive_wrapper_list
+// EXPECT: PASS transitive_wrapper_i64
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn str_eq(a: string, b: string) bool
+fn __vela_i64_to_string(v: i64) string
+
+fn report(name: string, ok: bool) void {
+    if ok {
+        println(__vela_string_concat("PASS ", name))
+    } else {
+        println(__vela_string_concat("FAIL ", name))
+    }
+}
+
+trait Ser {
+    fn ser(self: &Self) string
+}
+
+impl Ser for i64 {
+    fn ser(self: &i64) string {
+        return __vela_i64_to_string(self)
+    }
+}
+
+impl<T: Ser> Ser for List<T> {
+    fn ser(self: &List<T>) string {
+        var result = "["
+        var first: bool = true
+        for elem in self {
+            if first {
+                first = false
+            } else {
+                result = __vela_string_concat(result, ",")
+            }
+            result = __vela_string_concat(result, elem.ser())
+        }
+        result = __vela_string_concat(result, "]")
+        return result
+    }
+}
+
+pub fn wrapper<T: Ser>(v: &T) string {
+    return v.ser()
+}
+
+fn main() i64 {
+    var nums: List<i64> = [1, 2, 3]
+    const s = wrapper<List<i64> >(&nums)
+    report("transitive_wrapper_list", str_eq(s, "[1,2,3]"))
+
+    const n: i64 = 7
+    const s2 = wrapper<i64>(&n)
+    report("transitive_wrapper_i64", str_eq(s2, "7"))
+
+    return 0
+}

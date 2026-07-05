@@ -147,18 +147,25 @@ and broader generic-trait usage. Tracked in `docs/DEC/37.md`.
 - **Gap A (CRITICAL)**: velac2 monomorphizer does NOT substitute type params
   in trait-bounded generic method calls. ~~`fn f<T: JsonSerializable>(v: &T) {
   return v.serialize() }` lowers to `call @T.serialize(...)` (undefined symbol).~~
-  → **Part 1 RESOLVED** (commit pending): generic FUNCTION calls with explicit
-  type args (`foo<i64>(x)`) now monomorphize via a Pass 3 re-codegen with a
-  type-param→concrete substitution map. Verified: `json_serialize<i64>(v)`
-  emits `@json_serialize__i64` calling `@i64.serialize`; transitive
-  `wrapper<T>{id<T>(x)}` produces `@id__i64` (not `@id__T`); multi-typearg
-  `pair__i64__string` (DEC-134 `__`); List<T> elem types substituted. Tests
-  t736-t740.
-  **Part 2 DEFERRED**: generic IMPL methods (`impl<T> JsonSerializable for
-  List<T>` called as `list.serialize()`) need call-site detection in the
-  Expr.Field branch + vtable-per-instantiation (builds on Task B mangling +
-  Part 1 substitution). Also: generic method CALL detection (`obj.foo<i64>()`)
-  not yet in Expr.Field branch (registration is wired, routing isn't).
+  → **Part 1 RESOLVED** (commit f88e5a6): generic FUNCTION calls with explicit
+  type args (`foo<i64>(x)`) monomorphize via Pass 3 re-codegen with a type-param
+  →concrete substitution map. Verified by t736-t740 (transitive, multi-typearg,
+  List<T> param).
+  → **Part 2 RESOLVED** (commit pending): generic IMPL methods
+  (`impl<T> Trait for List<T>` called as `list.serialize()`) monomorphize via
+  a generic-impl registry + call-site detection (derive type args from the
+  receiver's List elem type) + a second Pass 3 worklist. Verified by t741/t742
+  (`list_of_i64.ser()` → `[1,2,3]`; `wrapper<List<i64>>` composing Part 1+2).
+  The two worklists alternate to a fixed point so cross-registry discoveries
+  (generic-impl body calling a generic fn, and vice versa) are processed.
+  **Remaining Part 2 follow-ups** (latent, not exercised by current tests):
+  - Call-site dispatch is List-only; a user-defined generic struct `Foo<T>`
+    with `impl<T> Trait for Foo<T>` needs a generic type-arg registry (the
+    elem-type mechanism is List-specific). Documented in expr_calls.vl.
+  - Map<K,V> generic-impl dispatch (needs both key + val types).
+  - Chained calls (`obj.field.ser()`) not routed through generic-impl dispatch.
+  - `>>` tokenization: `wrapper<List<i64>>` needs a space (`> >`) because the
+    lexer tokenizes `>>` as Shr (parser limitation, pre-existing).
 - ~~**Gap B (MAJOR)**: direct `string.serialize()` resolves to bare `@serialize`
   instead of `@string.serialize`~~ → **RESOLVED** (commit pending): expr_calls.vl
   now tries mangled `string.<method>` before bare `@<method>`; verified via

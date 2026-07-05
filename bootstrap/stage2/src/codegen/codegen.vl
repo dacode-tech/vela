@@ -118,6 +118,38 @@ fn codegen_str_contains(s: string, sub: string) bool {
     return false
 }
 
+// Exact-match membership in a comma-joined string list (e.g. "serialize,deserialize").
+// Byte-level, no allocation. Unlike codegen_str_contains, this will NOT
+// false-positive "ser" against "serialize" because it compares whole tokens.
+fn str_joined_contains_exact(joined: string, name: string) bool {
+    const jn = strlen(joined)
+    const nn = strlen(name)
+    if nn == 0 { return false }
+    var start: u64 = 0
+    var i: u64 = 0
+    while i <= jn {
+        const at_sep = i == jn or byte_at(joined, i) == 44  // ','
+        if at_sep {
+            if (i - start) == nn {
+                var k: u64 = 0
+                var matched = true
+                while k < nn {
+                    if byte_at(joined, start + k) != byte_at(name, k) {
+                        matched = false
+                        k = nn
+                    } else {
+                        k = k + 1
+                    }
+                }
+                if matched { return true }
+            }
+            start = i + 1
+        }
+        i = i + 1
+    }
+    return false
+}
+
 fn codegen_str_ends_with(s: string, suffix: string) bool {
     const slen = strlen(s)
     const suflen = strlen(suffix)
@@ -297,6 +329,27 @@ pub struct CodegenCtx {
     generic_fn_param_abis: List<string>
     generic_fn_ret_types: List<string>
 
+    // Gap A Part 2: generic-impl template registry. Populated in Pass 1
+    // when codegen_impl_decl sees a non-empty type_params (e.g.
+    // `impl<T> JsonSerializable for List<T>`). The instance-method call
+    // site (expr_calls.vl) uses has_generic_impl_method to detect that
+    // `list_of_i64.serialize()` should dispatch to the mangled
+    // instantiation @List__i64.serialize instead of the undefined
+    // @list.serialize.
+    generic_impl_type_names: List<string>
+    generic_impl_trait_names: List<string>
+    generic_impl_type_params: List<string>
+    generic_impl_methods: List<string>
+
+    // Gap A Part 2: generic-impl method instantiation worklist. Populated
+    // by the call site (expr_calls.vl) when it derives type args from the
+    // receiver. Consumed in Pass 3 (mono_emit_pass3) which re-codegens
+    // each template impl method body with the type-param subst map active
+    // and current_impl_type set to the mangled concrete key.
+    generic_impl_inst_bases: List<string>
+    generic_impl_inst_args: List<string>
+    generic_impl_inst_methods: List<string>
+
     // Create a new codegen context for the given target triple.
     pub fn new(name: string, triple: string) CodegenCtx {
         const ctx = LLVMContextCreate()
@@ -429,6 +482,13 @@ pub struct CodegenCtx {
             generic_fn_type_params: List<string>.new(),
             generic_fn_param_abis: List<string>.new(),
             generic_fn_ret_types: List<string>.new(),
+            generic_impl_type_names: List<string>.new(),
+            generic_impl_trait_names: List<string>.new(),
+            generic_impl_type_params: List<string>.new(),
+            generic_impl_methods: List<string>.new(),
+            generic_impl_inst_bases: List<string>.new(),
+            generic_impl_inst_args: List<string>.new(),
+            generic_impl_inst_methods: List<string>.new(),
         }
     }
 
@@ -861,6 +921,10 @@ pub struct CodegenCtx {
         if sname == "f64" { return self.ty_f64 }
         if sname == "string" or sname == "Option" or sname == "Result" { return self.ty_ptr }
         if sname == "List" or sname == "Map" { return self.ty_ptr }
+        // Gap A Part 2: mangled concrete generic instantiations (List__i64,
+        // Map__string__i64) are heap pointers like their base types.
+        if target_starts_with_prefix(sname, "List__") { return self.ty_ptr }
+        if target_starts_with_prefix(sname, "Map__") { return self.ty_ptr }
         if strlen(sname) > 0 {
             if byte_at(sname, 0) == 38 { return self.ty_ptr }
         }
@@ -1099,6 +1163,67 @@ pub struct CodegenCtx {
         self.instantiating_names = fresh
     }
 
+    // ============================================================
+    // Gap A Part 2: generic-impl template registry
+    // ============================================================
+
+    // Register a template impl (impl<T> Trait for Type<T>). Populated in
+    // Pass 1 by codegen_impl_decl when type_params is non-empty. Stores
+    // the base type name, trait name, comma-joined type-param names, and
+    // comma-joined method names so the call site can detect that
+    // `list.serialize()` should dispatch to @List__i64.serialize.
+    pub fn register_generic_impl(self: &mut CodegenCtx, type_name: string, trait_name: string, type_params_joined: string, methods_joined: string) void {
+        self.generic_impl_type_names.push(type_name)
+        self.generic_impl_trait_names.push(trait_name)
+        self.generic_impl_type_params.push(type_params_joined)
+        self.generic_impl_methods.push(methods_joined)
+    }
+
+    // Look up the type-param names for a template impl that has the given
+    // method on the given base type. Returns "" if no match. Used by the
+    // call site to (a) detect generic-impl method calls and (b) build the
+    // subst map key list for Pass 3.
+    pub fn find_generic_impl_type_params(self: &CodegenCtx, type_name: string, method_name: string) string {
+        var i = self.generic_impl_type_names.len()
+        for i > 0 {
+            i = i - 1
+            if str_eq(self.generic_impl_type_names[i], type_name) {
+                // Exact-match method name against the comma-joined list.
+                // Substring match (codegen_str_contains) would false-positive
+                // "ser" against "serialize" -> undefined @Type__arg.ser.
+                if str_joined_contains_exact(self.generic_impl_methods[i], method_name) {
+                    return self.generic_impl_type_params[i]
+                }
+            }
+        }
+        return ""
+    }
+
+    // ============================================================
+    // Gap A Part 2: generic-impl instantiation worklist
+    // ============================================================
+
+    // Register a generic-impl method instantiation for Pass 3 re-codegen.
+    // Deduplicates by (base, args, method) so multiple call sites of the
+    // same instantiation only emit one body.
+    pub fn register_generic_impl_inst(self: &mut CodegenCtx, base: string, args_joined: string, method: string) void {
+        const n = self.generic_impl_inst_bases.len()
+        var i: u64 = 0
+        for i < n {
+            if str_eq(self.generic_impl_inst_bases[i], base) {
+                if str_eq(self.generic_impl_inst_args[i], args_joined) {
+                    if str_eq(self.generic_impl_inst_methods[i], method) {
+                        return
+                    }
+                }
+            }
+            i = i + 1
+        }
+        self.generic_impl_inst_bases.push(base)
+        self.generic_impl_inst_args.push(args_joined)
+        self.generic_impl_inst_methods.push(method)
+    }
+
     // Pre-register LLVM struct types for ALL payload enums from the enum_registry.
     // Must run before codegen so both constructors and matches use typed ABI consistently.
     pub fn pre_register_payload_enum_types(self: &mut CodegenCtx) void {
@@ -1173,4 +1298,15 @@ test "codegen_str_contains and codegen_str_ends_with" {
     assert_eq(codegen_str_contains("x86_64-linux-gnu", "-none"), false)
     assert_eq(codegen_str_ends_with("riscv64-unknown-elf", "-elf"), true)
     assert_eq(codegen_str_ends_with("arm64-apple-macosx", "-elf"), false)
+}
+
+test "str_joined_contains_exact rejects substring false-positives" {
+    // "ser" must NOT match "serialize,deserialize" (substring would).
+    assert_eq(str_joined_contains_exact("serialize,deserialize", "ser"), false)
+    // Exact token match at the start.
+    assert_eq(str_joined_contains_exact("ser,deserialize", "ser"), true)
+    // Exact token match as the sole token (no comma).
+    assert_eq(str_joined_contains_exact("serialize", "serialize"), true)
+    // Empty name never matches.
+    assert_eq(str_joined_contains_exact("serialize,deserialize", ""), false)
 }

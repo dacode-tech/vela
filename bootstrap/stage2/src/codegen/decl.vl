@@ -785,15 +785,51 @@ fn codegen_impl_decl(ctx: &mut CodegenCtx, d: &ImplDecl) void {
     const type_params = ImplDecl.__field_get_type_params(d)
     const tp_count = List.len(type_params)
     // DEC-134: a non-empty type_params list means this is a TEMPLATE impl
-    // (e.g. `impl<T> Writer<T> for Buffer`). Methods are emitted with the
-    // bare type name; the vtable is NOT registered at template-emit time
-    // because there are no concrete type args yet. Monomorphization
-    // instantiates per concrete T and registers the mangled vtable then.
+    // (e.g. `impl<T> JsonSerializable for List<T>`). The vtable is NOT
+    // registered at template-emit time because there are no concrete type
+    // args yet. Monomorphization instantiates per concrete T and registers
+    // the mangled vtable then.
     const is_template = tp_count > 0
 
+    if is_template {
+        // Gap A Part 2: register the template impl in the generic-impl
+        // registry so the instance-method call site (expr_calls.vl) can
+        // detect that `list.serialize()` should dispatch to the mangled
+        // instantiation @List__i64.serialize. Also compute the joined
+        // type-param names and method names for the registry.
+        var tp_names = List<string>.new()
+        var ti: i64 = 0
+        for ti < tp_count {
+            const tp = type_params[ti]
+            tp_names.push(TypeParam.__field_get_name(tp))
+            ti = ti + 1
+        }
+        const type_params_str = join_comma(&tp_names)
+        const methods = d.methods
+        const m_count = List.len(methods)
+        var m_names = List<string>.new()
+        var mi2: i64 = 0
+        for mi2 < m_count {
+            const m = methods[mi2]
+            m_names.push(FnDecl.__field_get_name(m))
+            mi2 = mi2 + 1
+        }
+        const methods_str = join_comma(&m_names)
+        var trait_name = ""
+        const opt_trait = ImplDecl.__field_get_trait_name(d)
+        match opt_trait {
+            Option.Some(tn) => { trait_name = tn }
+            Option.None => {}
+        }
+        ctx.register_generic_impl(d.type_name, trait_name, type_params_str, methods_str)
+        // template impl methods are emitted as @Type__args.method in Pass 3
+        // (mono_emit_pass3). Skipping the body here avoids emitting the
+        // template body which would reference @T.serialize (undefined).
+        return
+    }
+
     // Set impl type so codegen_fn_decl mangles method names as Type.method.
-    // For template impls we use the bare type name (mono re-emits per
-    // instantiation); for concrete impls we use the mangled key.
+    // For concrete impls we use the mangled key.
     ctx.current_impl_type = d.type_name
     const methods = d.methods
     for mi in 0..List.len(methods) {
@@ -803,12 +839,8 @@ fn codegen_impl_decl(ctx: &mut CodegenCtx, d: &ImplDecl) void {
     ctx.current_impl_type = ""
 
     // DEC-094/DEC-134: Record impl→trait mapping for vtable generation.
-    // Template impls are skipped (no concrete key); concrete impls register
-    // with the mangled type key so e.g. `List<i64>` and `List<string>` get
-    // distinct vtables (`__vtable_List__i64_Trait` vs `__vtable_List__string_Trait`).
-    if is_template {
-        return
-    }
+    // Concrete impls register with the mangled type key so e.g. `Foo` and
+    // `Bar` get distinct vtables.
     const opt_trait = ImplDecl.__field_get_trait_name(d)
     match opt_trait {
         Option.Some(tn) => {

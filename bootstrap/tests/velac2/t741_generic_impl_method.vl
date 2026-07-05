@@ -1,0 +1,70 @@
+// t741_generic_impl_method.vl -- Gap A Part 2: generic impl method monomorphization.
+//
+// The KEY end-to-end test for Part 2: `impl<T: Ser> Ser for List<T>` called
+// as `list_of_i64.ser()`. The call site (expr_calls.vl) must derive type
+// args from the receiver (List elem type = i64), mangle to @List__i64.ser,
+// and Pass 3 (mono_emit_pass3) must re-codegen the template body with
+// T→i64 subst active so `elem.ser()` inside the body resolves to @i64.ser
+// (defined, not @T.ser or @list.ser). Uses a MINIMAL trait (Ser, not
+// JsonSerializable) defined entirely in the test file to avoid cross-module
+// stdlib impl complications.
+//
+// EXPECT: PASS list_ser_i64
+// EXPECT: PASS list_ser_empty
+// EXPECT: PASS list_ser_single
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn str_eq(a: string, b: string) bool
+fn __vela_i64_to_string(v: i64) string
+
+fn report(name: string, ok: bool) void {
+    if ok {
+        println(__vela_string_concat("PASS ", name))
+    } else {
+        println(__vela_string_concat("FAIL ", name))
+    }
+}
+
+trait Ser {
+    fn ser(self: &Self) string
+}
+
+impl Ser for i64 {
+    fn ser(self: &i64) string {
+        return __vela_i64_to_string(self)
+    }
+}
+
+impl<T: Ser> Ser for List<T> {
+    fn ser(self: &List<T>) string {
+        var result = "["
+        var first: bool = true
+        for elem in self {
+            if first {
+                first = false
+            } else {
+                result = __vela_string_concat(result, ",")
+            }
+            result = __vela_string_concat(result, elem.ser())
+        }
+        result = __vela_string_concat(result, "]")
+        return result
+    }
+}
+
+fn main() i64 {
+    var nums: List<i64> = [1, 2, 3]
+    const s = nums.ser()
+    report("list_ser_i64", str_eq(s, "[1,2,3]"))
+
+    var empty: List<i64> = []
+    const se = empty.ser()
+    report("list_ser_empty", str_eq(se, "[]"))
+
+    var one: List<i64> = [42]
+    const so = one.ser()
+    report("list_ser_single", str_eq(so, "[42]"))
+
+    return 0
+}

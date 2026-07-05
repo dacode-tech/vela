@@ -10,7 +10,10 @@
 //
 // Compiled by velac1; all LLVM handles are u64.
 
-use ast { Decl, File, StructDecl, FnDecl }
+use ast { Decl, File, StructDecl, FnDecl, ImplDecl, TypeParam }
+
+fn eprintln(s: string) void
+fn str_eq(a: string, b: string) bool
 
 // Forward decls (defined in codegen.vl alongside the CodegenCtx struct).
 fn pre_register_enum(ctx: &mut CodegenCtx, d: &EnumDecl) void
@@ -26,12 +29,18 @@ fn emit_isolated_worker_mains(ctx: &mut CodegenCtx) void
 fn emit_vtable_globals(ctx: &mut CodegenCtx) void
 fn codegen_test_harness(ctx: &mut CodegenCtx) void
 
-// Gap A: from mono_emit.vl + expr_calls.vl (same module).
+// Gap A: from mono_emit.vl + expr_calls.vl + decl.vl (same module).
 fn mono_emit_get_count(reg: &MonoEmitRegistry) i64
 fn mono_emit_get_base(reg: &MonoEmitRegistry, idx: i64) string
 fn mono_emit_get_mangled(reg: &MonoEmitRegistry, idx: i64) string
 fn mono_emit_get_type_args(reg: &MonoEmitRegistry, idx: i64) string
 fn split_comma(s: string) List<string>
+fn mangle_type_key(type_name: string, type_args: &List<string>) string
+fn join_comma(items: &List<string>) string
+
+// Runtime shims (link-time from llvm_shims.ll).
+fn vela_str_concat3(a: string, b: string, c: string) string
+fn strlen(s: string) u64
 
 // Target-triple prefix check (defined in codegen.vl, file-private but
 // re-exposed here as a forward decl so the helpers below can call it).
@@ -188,58 +197,130 @@ pub fn codegen_decls(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
 // was already forward-declared at the call site in Pass 2; here we emit
 // the body by calling codegen_fn_decl with current_mono_mangled set so
 // it emits under the mangled name and applies subst_type to params/ret.
-fn mono_emit_pass3(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
-    // CRITICAL-2: WORKLIST — re-check the registry count each iteration so
-    // instantiations discovered during a body's re-codegen (transitive
-    // generic calls like id<T> inside wrapper<T>) are processed. The old
-    // fixed bound (count captured once) only forward-declared them → link
-    // error (undefined symbol). emitted tracks how many we have processed.
+fn mono_emit_pass3(ctx: &mut CodegenCtx, decls: &List<Decl>) {
+    // Fixed-point alternation: a generic-impl method body may call a generic
+    // FUNCTION (adds to ctx.mono_emit), and a generic fn body may call a
+    // generic-impl method (adds to ctx.generic_impl_inst_*). Each worklist
+    // processes only its own registry; without alternation, cross-registry
+    // discoveries are forward-declared but never body-emitted -> link error.
+    // Loop until both registries stop growing. 10000-iteration safety cap.
     var emitted: i64 = 0
-    var iterations: i64 = 0
+    var gi_emitted: i64 = 0
+    var fp_iters: i64 = 0
     const n = decls.len()
-    while emitted < mono_emit_get_count(&ctx.mono_emit) {
-        iterations = iterations + 1
-        // Pitfall 5.2: step budget — guard against a runaway mono cycle.
-        if iterations > 10000 { break }
-        const base = mono_emit_get_base(&ctx.mono_emit, emitted)
-        const mangled = mono_emit_get_mangled(&ctx.mono_emit, emitted)
-        const joined_args = mono_emit_get_type_args(&ctx.mono_emit, emitted)
-        emitted = emitted + 1
-        // CRITICAL-3: recursion guard (push/pop). Skip a mangled name that
-        // is already mid-instantiation deeper on the call stack.
-        if ctx.is_instantiating(mangled) { continue }
-        ctx.push_instantiating(mangled)
-        // Look up the generic fn's stored type-param names.
-        const gi = ctx.lookup_generic_fn(base)
-        if gi >= 0 {
-            const tp_str = ctx.generic_fn_type_params[gi]
-            const tp_names = split_comma(tp_str)
-            const ta_names = split_comma(joined_args)
-            ctx.set_type_subst(&tp_names, &ta_names)
-            ctx.current_mono_mangled = mangled
-            // Find the FnDecl by name in decls and re-codegen it.
-            var di: i64 = 0
-            var found = false
-            for di < n and not found {
-                const decl = decls[di]
-                match decl {
-                    Decl.Fn(d) => {
-                        if d.name == base {
-                            codegen_fn_decl(ctx, &d)
-                            found = true
+    while fp_iters < 10000 {
+        fp_iters = fp_iters + 1
+        const fn_before = mono_emit_get_count(&ctx.mono_emit)
+        const gi_before = ctx.generic_impl_inst_bases.len()
+
+        // Worklist 1: generic function instantiations (Part 1).
+        // CRITICAL-2: re-check count each iteration so transitive generic
+        // calls (id<T> inside wrapper<T>) are processed.
+        var iterations: i64 = 0
+        while emitted < mono_emit_get_count(&ctx.mono_emit) {
+            iterations = iterations + 1
+            if iterations > 10000 { break }
+            const base = mono_emit_get_base(&ctx.mono_emit, emitted)
+            const mangled = mono_emit_get_mangled(&ctx.mono_emit, emitted)
+            const joined_args = mono_emit_get_type_args(&ctx.mono_emit, emitted)
+            emitted = emitted + 1
+            // CRITICAL-3: recursion guard. Skip a mangled name mid-instantiation.
+            if ctx.is_instantiating(mangled) { continue }
+            ctx.push_instantiating(mangled)
+            const gi = ctx.lookup_generic_fn(base)
+            if gi >= 0 {
+                const tp_str = ctx.generic_fn_type_params[gi]
+                const tp_names = split_comma(tp_str)
+                const ta_names = split_comma(joined_args)
+                ctx.set_type_subst(&tp_names, &ta_names)
+                ctx.current_mono_mangled = mangled
+                var di: i64 = 0
+                var found = false
+                for di < n and not found {
+                    const decl = decls[di]
+                    match decl {
+                        Decl.Fn(d) => {
+                            if str_eq(d.name, base) {
+                                codegen_fn_decl(ctx, &d)
+                                found = true
+                            }
                         }
+                        _ => {}
                     }
-                    _ => {}
+                    di = di + 1
                 }
-                di = di + 1
+                ctx.current_mono_mangled = ""
+                ctx.clear_type_subst()
             }
-            ctx.current_mono_mangled = ""
-            ctx.clear_type_subst()
+            ctx.pop_instantiating(mangled)
         }
-        // CRITICAL-3: pop after body codegen. velac2 has no exceptions, so
-        // this always runs for this iteration's push.
-        ctx.pop_instantiating(mangled)
+
+        // Worklist 2: generic-impl method instantiations (Part 2).
+        // Each entry is (base_type, type_args, method_name). Find the template
+        // impl's FnDecl, set subst (type_params -> type_args), set
+        // current_impl_type to the mangled concrete key so codegen_fn_decl
+        // mangles the method as @Type__args.method, re-codegen the body.
+        var gi_iterations: i64 = 0
+        while gi_emitted < ctx.generic_impl_inst_bases.len() {
+            gi_iterations = gi_iterations + 1
+            if gi_iterations > 10000 { break }
+            const gi_base = ctx.generic_impl_inst_bases[gi_emitted]
+            const gi_args = ctx.generic_impl_inst_args[gi_emitted]
+            const gi_method = ctx.generic_impl_inst_methods[gi_emitted]
+            gi_emitted = gi_emitted + 1
+            const ta_names = split_comma(gi_args)
+            const mangled_base = mangle_type_key(gi_base, &ta_names)
+            const gi_mangled = vela_str_concat3(mangled_base, ".", gi_method)
+            if ctx.is_instantiating(gi_mangled) { continue }
+            ctx.push_instantiating(gi_mangled)
+            // P-LIVE-030: use str_eq for string comparisons.
+            const gi_tp_params = ctx.find_generic_impl_type_params(gi_base, gi_method)
+            if strlen(gi_tp_params) > 0 {
+                const tp_names = split_comma(gi_tp_params)
+                ctx.set_type_subst(&tp_names, &ta_names)
+                ctx.current_impl_type = mangled_base
+                ctx.current_mono_mangled = gi_mangled
+                var di: i64 = 0
+                var found = false
+                for di < n and not found {
+                    const decl = decls[di]
+                    match decl {
+                        Decl.Impl(imp) => {
+                            if str_eq(imp.type_name, gi_base) {
+                                if List.len(imp.type_params) > 0 {
+                                    const imp_methods = imp.methods
+                                    var mi: i64 = 0
+                                    const m_count = List.len(imp_methods)
+                                    for mi < m_count and not found {
+                                        const m = imp_methods[mi]
+                                        const m_name = FnDecl.__field_get_name(m)
+                                        if str_eq(m_name, gi_method) {
+                                            codegen_fn_decl(ctx, &m)
+                                            found = true
+                                        }
+                                        mi = mi + 1
+                                    }
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                    di = di + 1
+                }
+                ctx.current_mono_mangled = ""
+                ctx.current_impl_type = ""
+                ctx.clear_type_subst()
+            }
+            ctx.pop_instantiating(gi_mangled)
+        }
+
+        const fn_after = mono_emit_get_count(&ctx.mono_emit)
+        const gi_after = ctx.generic_impl_inst_bases.len()
+        if fn_after == fn_before and gi_after == gi_before { break }
     }
+    // TODO(codegen-cleanup): factor the two worklist bodies into a shared
+    // mono_emit_one(ctx, decls, mangled, tp_names, ta_names, set_impl_type) helper;
+    // they share ~50 lines of push/pop + set_subst + scan-decls + codegen_fn_decl.
 }
 
 // list_remove_at_* are in utils.vl (extracted for LOC limits)

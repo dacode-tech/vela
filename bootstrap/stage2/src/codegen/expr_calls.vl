@@ -443,6 +443,50 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                                 return LLVMBuildAdd(ctx.builder, ptr_val, offset_val, "ptr.off")
                             }
                         }
+                        // Gap A Part 2: generic-impl method dispatch.
+                        // `list_of_i64.serialize()` where list_of_i64: List<i64>
+                        // dispatches to @List__i64.serialize (defined in Pass 3
+                        // via mono_emit_pass3). Two receiver shapes:
+                        //  (a) sym_type == "List": derive type args from the
+                        //      receiver's elem type (lookup_sym_list_elem_type).
+                        //  (b) sym_type starts with "List__": the sym_type IS
+                        //      the mangled concrete key (e.g. a param typed
+                        //      `List<i64>` inside a generic fn body where T was
+                        //      substituted to "List__i64").
+                        // LIMITATION: only List<T> receivers are dispatched
+                        // here. A user-defined generic struct `Foo<T>` with
+                        // `impl<T> Trait for Foo<T>` needs a generic type-arg
+                        // registry (the elem-type mechanism is List-specific);
+                        // tracked as a Gap A Part 2 follow-up. Map<K,V> is
+                        // similarly deferred (needs both key + val types).
+                        if __expr_str_eq(sym_type, "List") {
+                            const gi_tps = ctx.find_generic_impl_type_params("List", fe_field)
+                            if not __expr_str_eq(gi_tps, "") {
+                                const recv_elem = lookup_sym_list_elem_type(ctx, id_name)
+                                if not __expr_str_eq(recv_elem, "") {
+                                    var type_args = List<string>.new()
+                                    type_args.push(recv_elem)
+                                    const mangled_base = mangle_type_key("List", &type_args)
+                                    const mangled_method = vela_str_concat3(mangled_base, ".", fe_field)
+                                    ctx.register_generic_impl_inst("List", recv_elem, fe_field)
+                                    register_trait_method_typed_sig(ctx, mangled_base, fe_field, List.len(e.args), true)
+                                    const imfn = get_or_declare_fn(ctx, mangled_method, List.len(e.args) + 1)
+                                    return codegen_method_call(ctx, imfn, mangled_method, id, e)
+                                }
+                            }
+                        }
+                        if __expr_str_starts_with(sym_type, "List__") {
+                            const gi_tps = ctx.find_generic_impl_type_params("List", fe_field)
+                            if not __expr_str_eq(gi_tps, "") {
+                                // sym_type is already the mangled concrete key.
+                                const mangled_method = vela_str_concat3(sym_type, ".", fe_field)
+                                const recv_elem = __expr_str_after_prefix(sym_type, "List__")
+                                ctx.register_generic_impl_inst("List", recv_elem, fe_field)
+                                register_trait_method_typed_sig(ctx, sym_type, fe_field, List.len(e.args), true)
+                                const imfn = get_or_declare_fn(ctx, mangled_method, List.len(e.args) + 1)
+                                return codegen_method_call(ctx, imfn, mangled_method, id, e)
+                            }
+                        }
                         const method_name = vela_str_concat3(sym_type, ".", fe_field)
                         const mfn = LLVMGetNamedFunction(ctx.module, method_name)
                         if mfn != 0 {
@@ -977,6 +1021,20 @@ fn __expr_str_after_colon(s: string) string {
         }
     }
     return ""
+}
+
+// Gap A Part 2: extract substring after a prefix. Returns "" if s doesn't
+// start with prefix. E.g. ("List__i64", "List__") -> "i64".
+fn __expr_str_after_prefix(s: string, prefix: string) string {
+    const slen = strlen(s)
+    const plen = strlen(prefix)
+    if slen < plen { return "" }
+    var i: u64 = 0
+    for i < plen {
+        if byte_at(s, i) != byte_at(prefix, i) { return "" }
+        i = i + 1
+    }
+    return __vela_substr_after(s, plen)
 }
 
 fn __vela_substr_after(s: string, start: u64) string
