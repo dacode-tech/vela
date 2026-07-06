@@ -158,7 +158,9 @@ and broader generic-trait usage. Tracked in `docs/DEC/37.md`.
   (`list_of_i64.ser()` → `[1,2,3]`; `wrapper<List<i64>>` composing Part 1+2).
   The two worklists alternate to a fixed point so cross-registry discoveries
   (generic-impl body calling a generic fn, and vice versa) are processed.
-  **Remaining Part 2 follow-ups** (latent, not exercised by current tests):
+  **Remaining Part 2 follow-ups** (latent, not exercised by current tests;
+  tracked with full task breakdown in `docs/stage2/PLUGGABLE_COMPONENTS_PLAN.md`
+  Phase 0b):
   - Call-site dispatch is List-only; a user-defined generic struct `Foo<T>`
     with `impl<T> Trait for Foo<T>` needs a generic type-arg registry (the
     elem-type mechanism is List-specific). Documented in expr_calls.vl.
@@ -197,6 +199,26 @@ type into the lookup to disambiguate.
   t507's stale cache. Fix: velac2 lexer should not activate interpolation on
   `{` inside a non-raw string literal (or the test should use a raw string /
   helper). Low priority — only affects the test, not production code.
+
+### Bootstrap refresh BLOCKED (pre-existing, surfaced 2026-07-03)
+The frozen-seed refresh protocol (STAGE21_PLAN.md §7) fails at step 1
+(`bazel build //bootstrap/stage2:selfcompile_ll`) on
+`stdlib/encoding/json/json_config.vl:40` — `when feature("json_simd")`
+errors "unknown feature in when condition". The `@feature("json_simd",
+default=false)` declared at json_config.vl:11 is NOT registered as a
+`Decl.Feature` by the time the `when` block at line 40 is parsed
+(`parse_file` at parser.vl:427 threads a per-file `features` map, but the
+`@feature` top-level annotation isn't producing a `Decl.Feature` that the
+map-register arm at parser.vl:447 matches). This is a pre-existing gap in
+the `@feature` conditional-compilation pipeline, independent of the
+DEC-134/Gap A/B/C work. Reproduces with all Gap A/B/C commits stashed.
+**Impact**: blocks moving `json_serialize<T>` + `impl<T> JsonSerializable
+for List<T>` into `serializable.vl` (which is compiled by velac2_frozen,
+which can't self-refresh until this is fixed). Fix path: investigate why
+`@feature(...)` at json_config.vl:11 doesn't produce a `Decl.Feature`
+(likely the top-level annotation parser routes it as an annotation on the
+following decl rather than a standalone FeatureDecl); wire it to populate
+the `features` map before `when` evaluation.
 
 ### Not yet implemented
 - [ ] S2.22 SHA-256, HMAC, CSPRNG — tests exist (s222), stubs only

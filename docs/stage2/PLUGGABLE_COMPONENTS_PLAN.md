@@ -71,6 +71,64 @@ broken and awkward. DEC-075's `choice` primitive (ported from Linux kconfig's
   test-file copies (t737/t742 keep the cross-cutting tests, but the impl
   moves to the stdlib).
 
+### Phase 0b — Mono coverage extensions (Gap A Part 2 follow-ups)
+
+> These extend the generic-impl monomorphization landed in commit `b26206a`
+> (Gap A Part 2) to cover more receiver shapes. They are PREREQUISITES for the
+> full generic-impl serde in P3 (e.g. `impl<T> JsonSerializable for Map<K,T>`,
+> nested/chained generic impls) and for any pluggable backend whose impl
+> methods call other generic-impl methods on non-List receivers.
+>
+> Tracked as the "Minor Part 2 gaps" from the Gap A/B/C work; documented in
+> `docs/stage2/TECH_DEBT.md` under "Remaining Part 2 follow-ups".
+
+- [ ] **P0b.1 Generic type-arg registry for non-List types**. Today the
+  instance-method call-site dispatch (`expr_calls.vl:~456`) is List-only — it
+  derives type args from `lookup_sym_list_elem_type`, which is List-specific.
+  A user-defined `struct Foo<T>` with `impl<T> Trait for Foo<T>` won't trigger
+  generic-impl dispatch. Fix: a generic type-arg registry that records, per
+  variable, the full type-arg list (not just the List elem type). Populate at
+  param/var declaration when the type is `Foo<T>` (extract T from the
+  TypeExpr). The call site derives type args from this registry for ANY
+  generic receiver type, then checks `find_generic_impl_type_params`.
+  - Files: `codegen/codegen.vl` (registry), `codegen/decl.vl` (populate at
+    param/var decl), `codegen/expr_calls.vl` (call-site: replace the List-only
+    check with a general check).
+  - Test: `t7XX_generic_impl_user_struct.vl` — `struct Box<T> { val: T }` +
+    `impl<T: Ser> Ser for Box<T> { fn ser(self: &Box<T>) string { ... } }` +
+    `box_of_i64.ser()` → `@Box__i64.ser`.
+
+- [ ] **P0b.2 Map<K,V> generic-impl dispatch**. Extends P0b.1 for two-type-arg
+  generics. The call site derives type args `[key_type, val_type]` from the
+  receiver (using `lookup_sym_map_key_type` + `lookup_sym_map_val_type`; the
+  val-type registry exists — the key-type registry may need adding). Mangles
+  `Map__string__i64.method`.
+  - Files: `codegen/expr_calls.vl` (Map dispatch branch), `codegen/codegen.vl`
+    (key-type registry if missing).
+  - Test: `t7XX_generic_impl_map.vl` — `impl<V: Ser> Ser for Map<string,V>`
+    (or `impl<K,V> ... for Map<K,V>`).
+
+- [ ] **P0b.3 Chained-call dispatch** (`obj.field.ser()`). Today the generic-
+  impl dispatch is only in the `Expr.Field(fe)` + `Expr.Ident(id)` path (the
+  instance-method receiver is a bare variable). Chained calls where the
+  receiver is a field access (`obj.field.ser()`) go through the `Expr.Field` +
+  non-Ident branch (`expr_calls.vl:~519-544`) which doesn't route through
+  `codegen_mono_call` / generic-impl dispatch. Fix: extend the chained path
+  to detect generic-impl methods on the field's resolved type.
+  - Files: `codegen/expr_calls.vl` (chained-call branch).
+  - Test: `t7XX_generic_impl_chained.vl` — `struct Wrapper { items: List<i64> }`
+    + `wrapper.items.ser()` → `@List__i64.ser`.
+
+- [ ] **P0b.4 Generic method CALL detection (`obj.foo<i64>()`)**. The Part 1
+  generic-FN call detection (`codegen_mono_call`) only matches `Expr.Ident`
+  receivers, not `Expr.Field`. A generic method `impl Foo { fn m<T>(...) }`
+  called as `obj.m<i64>(...)` isn't routed through mono. Registration is wired
+  (P1 of Gap A registered generic methods in Impl/Struct branches), but the
+  call-site routing isn't. Fix: extend `codegen_mono_call` detection to the
+  `Expr.Field` + `Expr.Ident` method-call path.
+  - Files: `codegen/expr_calls.vl`.
+  - Test: `t7XX_generic_method_call.vl` — `obj.m<i64>(...)`.
+
 ### Phase 1 — `choice` config primitive (DEC-075 implementation)
 
 - [ ] **P1.1 Extend `parse_velaconfig`** (`parser/parser.vl:606`) to parse a
@@ -169,9 +227,11 @@ broken and awkward. DEC-075's `choice` primitive (ported from Linux kconfig's
 ```
 P0.1 (@feature fix) ──► P0.2 (bootstrap refresh) ──► P0.3 (serde to stdlib)
                                                             │
-P1.1-P1.6 (choice primitive) ──► P2.1-P2.3 (build wiring) ──┤
-                                                            ▼
-                                            P3.1-P3.6 (JSON migration)
+P0b.1-P0b.4 (mono coverage ext) ──► P3.1-P3.6 (JSON migration, needs full generic-impl coverage) ──┐
+                                                            │                                     │
+P1.1-P1.6 (choice primitive) ──► P2.1-P2.3 (build wiring) ──┤                                     │
+                                                            ▼                                     │
+                                            P3.1-P3.6 (JSON migration) ◄───────────────────────────┘
                                                             │
                                                             ▼
                                             P4.1-P4.4 (runtime reframe)
@@ -183,13 +243,20 @@ P1.1-P1.6 (choice primitive) ──► P2.1-P2.3 (build wiring) ──┤
                                             P6.1-P6.3 (polish)
 ```
 
-P0 (prereqs) and P1 (choice primitive) can proceed in parallel — P0 fixes the
-existing `@feature` system + bootstrap; P1 builds the new `choice` system.
-They converge at P3 (JSON migration needs both).
+P0 (prereqs), P0b (mono coverage), and P1 (choice primitive) can proceed in
+parallel — P0 fixes the existing `@feature` system + bootstrap; P0b extends
+the Gap A Part 2 monomorphization to non-List/chained/Map; P1 builds the new
+`choice` system. P0b and P1 converge at P3 (JSON migration needs both the
+full generic-impl coverage AND the choice-driven source selection). P0.3
+(serde to stdlib) is the non-choice serde move (uses the existing Gap A/B/C
+fixes once the bootstrap is refreshed); P3 is the choice-driven restructure
+(rename tiers → algorithm dirs, `impl JsonBackend`, wire via `choice`).
 
 ## Verification gates
 
 - After P0.2: bootstrap refresh protocol passes; `velac2_frozen` has Gap A/B/C.
+- After P0b: generic-impl dispatch works for user-defined `Foo<T>`, `Map<K,V>`,
+  chained receivers, and generic method calls — `t7XX` tests for each pass.
 - After P1.6: `vela build --choice foo=bar` validates + rejects unknown options
   with a diagnostic listing valid options + contributing packages.
 - After P3.6: JSON builds with any of naive/simdjson/yyjson via `--choice`;
