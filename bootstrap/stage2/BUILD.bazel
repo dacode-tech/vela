@@ -1385,7 +1385,10 @@ vela_archive(
 
 vela_ll_binary(
     name = "velac2_self",
-    srcs = [":selfcompile_injected", ":simd_intrinsics_ll", ":json_pool_write_ll"],
+    # simd_intrinsics.ll + json_pool_write.ll are already in :selfcompile_injected
+    # via :runtime_ll → :stage2_runtime_ll. Listing them separately caused
+    # duplicate symbol errors at link time.
+    srcs = [":selfcompile_injected"],
     linker_flags = [
         "-lc",
     ],

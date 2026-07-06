@@ -426,10 +426,16 @@ pub struct Parser {
 
     pub fn parse_file(self: &mut Parser, filename: string, decls: &mut List<Decl>) void {
         // Track @feature defaults for evaluating when blocks at parse time.
+        // P0.1: Use has()-based checks instead of get()+Option match.
+        // Map.get() with the old codegen returns raw value (0 for false),
+        // which is indistinguishable from "not found" (0) in Option matching.
+        // has() returns 0/1 directly (not an Option), so it's correct regardless.
+        // true_features only holds entries set to true; has() on it checks value.
         var features: Map<string, bool> = Map.new()
+        var true_features: Map<string, bool> = Map.new()
         // Seed features from CLI flags (--enable/--disable) and --config file.
         // CLI overrides win over @feature source defaults.
-        load_cli_features(&features)
+        load_cli_features(&features, &true_features)
         for not self.at_end() and self.steps < self.step_budget {
             self.skip_newlines()
             if self.at_end() { break }
@@ -437,21 +443,20 @@ pub struct Parser {
             // Detect "when ..." as contextual keyword.
             // Note: "pub when" is not yet supported — use pub on inner decls directly.
             if self.is_when_block() {
-                self.parse_when_block(&features, decls)
+                self.parse_when_block(&features, &true_features, decls)
             } else {
                 const prev_pos = self.pos
                 const decl = self.parse_decl()
                 // Register @feature defaults for later when evaluation.
-                // CLI overrides are preserved: only set if not already overridden.
+                // CLI overrides are preserved: only set if not already present.
                 match decl {
                     Decl.Feature(f) => {
                         const fname = FeatureDecl.__field_get_name(&f)
-                        const existing = features.get(fname)
-                        match existing {
-                            Option.Some(_) => {}
-                            Option.None => {
-                                const fval = FeatureDecl.__field_get_default_val(&f)
-                                features.set(fname, fval)
+                        if features.has(fname) == false {
+                            const fval = FeatureDecl.__field_get_default_val(&f)
+                            features.set(fname, fval)
+                            if fval == true {
+                                true_features.set(fname, true)
                             }
                         }
                     }
@@ -481,7 +486,7 @@ pub struct Parser {
     // when feature("name") { ...decls... }
     // Note: nested when blocks are not yet supported (inner parse_decl doesn't handle "when").
     // Note: "pub when" is not supported — use pub on inner declarations directly.
-    fn parse_when_block(self: &mut Parser, features: &mut Map<string, bool>, decls: &mut List<Decl>) void {
+    fn parse_when_block(self: &mut Parser, features: &mut Map<string, bool>, true_features: &mut Map<string, bool>, decls: &mut List<Decl>) void {
         self.advance()  // consume "when" ident
         // Parse condition kind: feature, debug, etc.
         var enabled = false
@@ -491,12 +496,13 @@ pub struct Parser {
             if str_eq(cond_kind, "feature") == 1 {
                 if self.check(TokenKind.StringLit) {
                     const feat_name = self.advance_lexeme()
-                    const val = features.get(feat_name)
-                    match val {
-                        Option.Some(v) => { enabled = v }
-                        Option.None => {
-                            self.error(self.cur_pos(), "unknown feature in when condition")
-                        }
+                    // P0.1: Use has() instead of get()+Option match.
+                    // has() returns 0/1 directly, correctly distinguishing
+                    // present-false from absent. true_features tracks true values.
+                    if features.has(feat_name) {
+                        enabled = true_features.has(feat_name)
+                    } else {
+                        self.error(self.cur_pos(), "unknown feature in when condition")
                     }
                 } else {
                     self.error(self.cur_pos(), "expected feature name string")
@@ -603,7 +609,7 @@ fn read_config_file(path: string) string {
 // Format:   [features]
 //           tls = true
 //           http2 = false
-fn parse_velaconfig(content: string, features: &mut Map<string, bool>) void {
+fn parse_velaconfig(content: string, features: &mut Map<string, bool>, true_features: &mut Map<string, bool>) void {
     const len = strlen(content)
     var in_features = false
     var pos: u64 = 0
@@ -674,6 +680,7 @@ fn parse_velaconfig(content: string, features: &mut Map<string, bool>) void {
             if strlen(key) > 0 {
                 if str_eq(val, "true") == 1 {
                     features.set(key, true)
+                    true_features.set(key, true)
                 } else if str_eq(val, "false") == 1 {
                     features.set(key, false)
                 }
@@ -688,7 +695,7 @@ fn parse_velaconfig(content: string, features: &mut Map<string, bool>) void {
 
 // Load feature overrides from CLI flags (--enable, --disable, --config).
 // Called at the start of parse_file() to seed the features map.
-fn load_cli_features(features: &mut Map<string, bool>) void {
+fn load_cli_features(features: &mut Map<string, bool>, true_features: &mut Map<string, bool>) void {
     const argc = __vela_get_argc()
     var i: i32 = 1
     for i < argc {
@@ -698,6 +705,7 @@ fn load_cli_features(features: &mut Map<string, bool>) void {
             if i < argc {
                 const name = __vela_get_arg_cstr(i)
                 features.set(name, true)
+                true_features.set(name, true)
             }
         } else if str_eq(arg, "--disable") == 1 {
             i = i + 1
@@ -711,7 +719,7 @@ fn load_cli_features(features: &mut Map<string, bool>) void {
                 const path = __vela_get_arg_cstr(i)
                 const content = read_config_file(path)
                 if strlen(content) > 0 {
-                    parse_velaconfig(content, features)
+                    parse_velaconfig(content, features, true_features)
                 }
             }
         }

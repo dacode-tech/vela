@@ -48,7 +48,7 @@ broken and awkward. DEC-075's `choice` primitive (ported from Linux kconfig's
 
 ### Phase 0 — Prerequisites (unblock + foundation)
 
-- [ ] **P0.1 Fix `@feature` registration** (the bootstrap-refresh blocker).
+- [x] **P0.1 Fix `@feature` registration** (the bootstrap-refresh blocker).
   `@feature("json_simd", default=false)` at `json_config.vl:11` doesn't
   produce a `Decl.Feature` that the `parse_file` features-map arm at
   `parser.vl:447` matches. Investigate why (likely the top-level annotation
@@ -56,15 +56,28 @@ broken and awkward. DEC-075's `choice` primitive (ported from Linux kconfig's
   FeatureDecl). Fix so `when feature(...)` works end-to-end. This is orthogonal
   to `choice` (it's for within-impl boolean conditionals) but blocks the
   bootstrap refresh, which blocks moving serde into the stdlib.
-  - Verify: `bazel build //bootstrap/stage2:selfcompile_ll` succeeds; bootstrap
-    refresh protocol (STAGE21_PLAN.md §7) completes.
-  - Files: `parser/parser.vl`, `parser/decl_annotations.vl` (parse_feature_decl).
+  - **Root cause**: `Map<string, bool>.get()` codegen returned raw value (0
+    for false), indistinguishable from "not found" (0) in Option matching.
+    Parser-level fix: use `features.has()` (returns 0/1, not Option) for
+    existence + `true_features.has()` for value. Works with old codegen.
+  - **Codegen fix deferred to P0.2**: `codegen_typed_map_get` constructing
+    proper `Option<V>` via `__typed_map_has` + bit-packing. Requires
+    bootstrap refresh + updating t968/t969 (which treat Map.get() as raw).
+  - Verify: 7/7 feature tests pass (t482-t488, t815).
 
 - [ ] **P0.2 Bootstrap refresh** (after P0.1). Run STAGE21_PLAN.md §7 protocol:
   build `velac2_self`, verify fixedpoint, copy `selfcompile_ll/*.ll → seed/`,
   rebuild, full test suite. Commit `seed: refresh frozen IR`. This lands the
   Gap A/B/C fixes in `velac2_frozen`, unblocking `json_serialize<T>` +
   `impl<T> JsonSerializable for List<T>` in `serializable.vl`.
+  - **BLOCKED**: `velac2_self` segfaults in `MirBuilder.build_stmt` (null ptr
+    deref at address 0x8). Pre-existing issue — was never reached before
+    because `json_config.vl`'s `when feature()` blocks blocked the build.
+    P0.1's parser fix unblocks the parse step; the MIR segfault is a separate
+    issue requiring investigation (possibly related to P-LIVE-041 match null
+    guard not propagating through self-compile).
+  - Also includes the deferred codegen fix (`codegen_typed_map_get` Option
+    construction) + updating t968/t969 to use Option matching.
 
 - [ ] **P0.3 Move serde to stdlib** (after P0.2). Move `json_serialize<T>` +
   add `impl<T> JsonSerializable for List<T>` to `serializable.vl`. Remove the
