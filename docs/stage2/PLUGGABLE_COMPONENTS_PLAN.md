@@ -1,0 +1,218 @@
+# Pluggable Components — Implementation Plan
+
+> **Related DEC:** DEC-075 (`choice` primitive, added 2026-07-03 — `docs/DEC/22.md`
+> §"`choice` — Select-One-of-N Components"), DEC-134 (generic trait impls —
+> the contract mechanism), DEC-122 (runtime model — to reframe as a `choice`).
+>
+> **Goal:** A uniform, config-driven, zero-overhead drop-in mechanism for
+> swappable library/system implementations (JSON, protobuf, IP stack, runtime,
+> allocator, …). One `[choice]` config key per component selects which impl is
+> compiled; a trait enforces the API contract; third-party packages can extend
+> any choice with additional options across the dependency graph.
+>
+> **Status:** Planning. DEC-075 `choice` section written; implementation not
+> started. This doc tracks the task breakdown.
+
+## Why (the problem this solves)
+
+Today, "pick one of N implementations" is encoded as either:
+- Bazel `select()` + tier directories (Bazel-specific, not config-driven, conflates algorithm with level — `tier0/1/2/3/`), OR
+- mutually-exclusive boolean `@feature` flags (brittle — the `json_config.vl`
+  `@feature` registration is currently BROKEN and blocks the bootstrap
+  refresh; boolean matrices don't express "one of N" cleanly).
+
+Neither is seamless: the Bazel path isn't vela-native; the boolean path is
+broken and awkward. DEC-075's `choice` primitive (ported from Linux kconfig's
+`choice` block) is the missing piece.
+
+## Design summary (from DEC-075 §choice)
+
+- **`[component.<name>]` in `vela.mod`**: the owning package (stdlib) declares
+  `trait` + `default` + built-in `options`; any package extends with `options +=`.
+- **`[choice]` in `.velaconfig`** + `--choice k=v` CLI: selects one option per
+  component.
+- **Aggregation** (build-time): merge all `[component.<name>]` across the dep
+  graph → one option set per component; validate the selection; include only
+  the selected option's source dir.
+- **Contract**: each option `impl <trait> for <ImplType>` (DEC-134). Compile-time
+  check, NOT dispatch — zero overhead.
+- **`<component>/mod.vl`**: build-generated re-export of the selected impl's API;
+  callers do `use json { parse }`, never name the impl.
+- **`when choice("k") == "v"`**: optional source-level conditional for rare
+  cross-impl branching (mirrors `when feature(...)` / `when target(...)`).
+- **Collision policy**: duplicate option names across packages → error (DEC-068
+  capability-conflict policy). `trait`/`default` owned by the declaring package
+  only (third-party can't hijack).
+
+## Task breakdown
+
+### Phase 0 — Prerequisites (unblock + foundation)
+
+- [ ] **P0.1 Fix `@feature` registration** (the bootstrap-refresh blocker).
+  `@feature("json_simd", default=false)` at `json_config.vl:11` doesn't
+  produce a `Decl.Feature` that the `parse_file` features-map arm at
+  `parser.vl:447` matches. Investigate why (likely the top-level annotation
+  parser routes it as an annotation on the following decl, not a standalone
+  FeatureDecl). Fix so `when feature(...)` works end-to-end. This is orthogonal
+  to `choice` (it's for within-impl boolean conditionals) but blocks the
+  bootstrap refresh, which blocks moving serde into the stdlib.
+  - Verify: `bazel build //bootstrap/stage2:selfcompile_ll` succeeds; bootstrap
+    refresh protocol (STAGE21_PLAN.md §7) completes.
+  - Files: `parser/parser.vl`, `parser/decl_annotations.vl` (parse_feature_decl).
+
+- [ ] **P0.2 Bootstrap refresh** (after P0.1). Run STAGE21_PLAN.md §7 protocol:
+  build `velac2_self`, verify fixedpoint, copy `selfcompile_ll/*.ll → seed/`,
+  rebuild, full test suite. Commit `seed: refresh frozen IR`. This lands the
+  Gap A/B/C fixes in `velac2_frozen`, unblocking `json_serialize<T>` +
+  `impl<T> JsonSerializable for List<T>` in `serializable.vl`.
+
+- [ ] **P0.3 Move serde to stdlib** (after P0.2). Move `json_serialize<T>` +
+  add `impl<T> JsonSerializable for List<T>` to `serializable.vl`. Remove the
+  test-file copies (t737/t742 keep the cross-cutting tests, but the impl
+  moves to the stdlib).
+
+### Phase 1 — `choice` config primitive (DEC-075 implementation)
+
+- [ ] **P1.1 Extend `parse_velaconfig`** (`parser/parser.vl:606`) to parse a
+  `[choice]` section: `key = "value"` pairs into a `Map<string, string>`
+  (choices), parallel to the existing `features` map. Thread the choices map
+  through `parse_file` alongside `features`.
+- [ ] **P1.2 Add `--choice k=v` CLI flag** (`main.vl` arg parsing) → overrides
+  `.velaconfig [choice]`. Precedence: CLI > `.velaconfig.local` > `.velaconfig`
+  > declaring-package `default`.
+- [ ] **P1.3 `when choice("k") == "v"` parser support**: extend `parse_when_block`
+  (`parser/parser.vl:484`) with a `choice` condition kind (alongside `feature`/
+  `debug`). Evaluate against the choices map. Compile-time include/exclude.
+- [ ] **P1.4 `[component.<name>]` manifest parsing**: extend `vela.mod` parsing
+  (DEC-064) to read `[component.<name>]` blocks: `trait`, `default`, `options`
+  (built-in), `options +=` (extension). Store in a component registry
+  (per-package).
+- [ ] **P1.5 Aggregation pass**: a build-time step that walks the resolved dep
+  graph (DEC-066), collects all `[component.<name>]` declarations, merges
+  (built-in `options` + all `options +=`; `trait`/`default` from declaring
+  pkg only; collision-check option names). Output: a resolved `Map<component,
+  (trait, default, options[], selected)>`.
+- [ ] **P1.6 Selection validation**: the resolved selection (from `.velaconfig`
+  `[choice]` / CLI / default) must be in the aggregated options. Unknown →
+  error with the list of valid options + which package contributes each.
+
+### Phase 2 — Source-set wiring (build rule)
+
+- [ ] **P2.1 Source-selection build rule**: a Bazel rule (or vela-native build
+  step) that, given the resolved choices, globs `<pkg>/<component>/<selected>/*.vl`
+  and EXCLUDES the other options' dirs for that component. Transitional: a
+  `select()` keyed on `--define choice_<component>=<option>` (rename the
+  existing `json_tier` select). Target: the build reads the aggregated
+  registry directly.
+- [ ] **P2.2 `mod.vl` generation**: the build generates `<component>/mod.vl`
+  re-exporting the selected option's public API (`use <selected> { ... }`).
+  Callers do `use <component> { parse }` and get the selected impl statically.
+- [ ] **P2.3 Trait compliance check**: the build verifies the selected option's
+  sources contain `impl <trait> for <ImplType>` (DEC-134). Missing impl →
+  compile error pointing at the option's source dir.
+
+### Phase 3 — Migrate JSON as the first application (proves the pattern)
+
+- [ ] **P3.1 Rename tier dirs → algorithm names**:
+  `tier0/+tier1/` → `naive/`, `tier2/` → `simdjson/`, `tier3/` → `yyjson/`.
+  File moves only, no logic change. Update globs.
+- [ ] **P3.2 Define `JsonBackend` trait** in `json/common.vl`:
+  `parse`, `parse_value`, `serialize`, `deserialize`. Add `impl JsonBackend
+  for NaiveBackend/SimdjsonBackend/YyjsonBackend` in each dir.
+- [ ] **P3.3 Declare `[component.json]`** in `@vela/json`'s `vela.mod` (or the
+  stdlib manifest): `trait="JsonBackend"`, `default="naive"`,
+  `options=["naive","simdjson","yyjson"]`.
+- [ ] **P3.4 Strip `@feature`/`when` from `json_config.vl`**: it becomes a thin
+  shim (`json_backend_name()` reads the resolved selection for diagnostics).
+  The backend swap is now module-level (`[choice]`), not source-level `when`.
+- [ ] **P3.5 Replace `json_tier` Bazel `select()`** with the `choice`-driven
+  source-selection rule (P2.1). `--define json_tier=2` → `--choice json=simdjson`.
+- [ ] **P3.6 Tests**: `t7XX_json_choice_naive.vl`, `t7XX_json_choice_simdjson.vl`
+  (build with each `--choice json=`, verify the right backend's symbols are
+  linked, API identical). A third-party-drop-in test (a fake `@test/json-fast`
+  with `options += ["fast"]`, select it, verify).
+
+### Phase 4 — Reframe DEC-122 runtime as a `choice` (second application)
+
+- [ ] **P4.1 Declare `[component.runtime]`**: `trait="Runtime"`, `default="os"`,
+  `options=["os","baremetal","rtos"]`. The runtime impls become drop-in modules
+  under `runtime/os/`, `runtime/baremetal/`, `runtime/rtos/`.
+- [ ] **P4.2 `impl Runtime for OsRuntime/BaremetalRuntime/RtosRuntime`**.
+- [ ] **P4.3 Migrate the runtime selection** from the current special-casing
+  to `[choice] runtime = "baremetal"`. Verify baremetal/WASM/OS targets still
+  build.
+- [ ] **P4.4 DEC-122 update**: reframe the DEC as "runtime is a `choice`
+  component" rather than a special-case. Note the trait + options.
+
+### Phase 5 — Generalize (protobuf / IP / allocator follow the recipe)
+
+- [ ] **P5.1 Documentation**: write a "Pluggable Components HOWTO" (a new doc
+  under `docs/`) — the recipe: create `<dir>/` impl, `impl <trait>`, add
+  `[component.<name>] options += [...]` to `vela.mod`, select via `[choice]`.
+- [ ] **P5.2 Apply to protobuf** (when protobuf lands): `[component.protobuf]`.
+- [ ] **P5.3 Apply to IP stack** (when net lands): `[component.ip]`.
+- [ ] **P5.4 Apply to allocator**: `[component.alloc]` (arena/mimalloc/...).
+
+### Phase 6 — Polish
+
+- [ ] **P6.1 `vela config` TUI**: interactive `vela configure` showing choices
+  (not just features) — list options per component with source package +
+  trait, toggle selection. Mirrors `make menuconfig`.
+- [ ] **P6.2 LOC refactors** (orthogonal cleanup): extract mono helpers to
+  `codegen_mono.vl` (codegen.vl 1301, decl.vl 1149, expr_calls.vl 1261 — all
+  over the 800 soft cap from the Gap A/B/C work).
+- [ ] **P6.3 `>>` parser fix** (orthogonal): `wrapper<List<i64>>` shouldn't
+  need a space. Virtual-`Gt`-split mechanism in the type-args-closing sites.
+
+## Dependency graph
+
+```
+P0.1 (@feature fix) ──► P0.2 (bootstrap refresh) ──► P0.3 (serde to stdlib)
+                                                            │
+P1.1-P1.6 (choice primitive) ──► P2.1-P2.3 (build wiring) ──┤
+                                                            ▼
+                                            P3.1-P3.6 (JSON migration)
+                                                            │
+                                                            ▼
+                                            P4.1-P4.4 (runtime reframe)
+                                                            │
+                                                            ▼
+                                            P5.1-P5.4 (other components)
+                                                            │
+                                                            ▼
+                                            P6.1-P6.3 (polish)
+```
+
+P0 (prereqs) and P1 (choice primitive) can proceed in parallel — P0 fixes the
+existing `@feature` system + bootstrap; P1 builds the new `choice` system.
+They converge at P3 (JSON migration needs both).
+
+## Verification gates
+
+- After P0.2: bootstrap refresh protocol passes; `velac2_frozen` has Gap A/B/C.
+- After P1.6: `vela build --choice foo=bar` validates + rejects unknown options
+  with a diagnostic listing valid options + contributing packages.
+- After P3.6: JSON builds with any of naive/simdjson/yyjson via `--choice`;
+  the same test passes against all three; a third-party drop-in works.
+- After P4.4: baremetal/RTOS/OS runtimes all build via `--choice runtime=`;
+  no regression in cross-compilation targets.
+- Throughout: full `bazel test //bootstrap/...` suite passes; no regression in
+  the Gap A/B/C tests (t700-t742).
+
+## Open questions (resolve during P1)
+
+1. **`options +=` syntax in `vela.mod`**: does DEC-064's manifest format
+   support `+=` extension, or do we need a separate `[component.<name>.
+   extend]` block? Check the manifest parser.
+2. **`mod.vl` generation vs hand-written**: build-generated `mod.vl` is cleaner
+   but needs a build rule that writes a .vl file. Hand-written `mod.vl` with
+   `when choice(...)` blocks avoids generation but adds source conditionals.
+   Decide during P2.2.
+3. **Cross-package option source paths**: when a third-party `@acme/json-fast`
+   contributes option `acme`, where do its sources live? Vendored under
+   `vendor/@acme/json-fast/json/acme/`? Fetched? Need to align with DEC-071
+   (vendoring).
+4. **Trait dispatch vs static**: confirm the build-time-selected impl needs NO
+   vtable (the `mod.vl` re-export calls the impl's fns directly; the trait is
+   a compile-time check only). Verify no `&dyn JsonBackend` is required on the
+   hot path.

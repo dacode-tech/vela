@@ -176,7 +176,7 @@
 | DEC-072 | Dependency Permissions | PROPOSED |
 | DEC-073 | Sandboxed Code Generation | PROPOSED |
 | DEC-074 | BOM / Version Catalogs | PROPOSED |
-| DEC-075 | Kconfig Build Configuration | PROPOSED |
+| DEC-075 | Kconfig Build Configuration (`.velaconfig`, `feature`/`target`/`choice`) | PROPOSED |
 | DEC-076 | Component Metadata Patching | PROPOSED |
 
 ### Safety-Critical Profiles — [23.md](23.md)
