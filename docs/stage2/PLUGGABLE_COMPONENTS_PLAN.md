@@ -70,12 +70,15 @@ broken and awkward. DEC-075's `choice` primitive (ported from Linux kconfig's
   rebuild, full test suite. Commit `seed: refresh frozen IR`. This lands the
   Gap A/B/C fixes in `velac2_frozen`, unblocking `json_serialize<T>` +
   `impl<T> JsonSerializable for List<T>` in `serializable.vl`.
-  - **BLOCKED**: `velac2_self` segfaults in `MirBuilder.build_stmt` (null ptr
-    deref at address 0x8). Pre-existing issue — was never reached before
-    because `json_config.vl`'s `when feature()` blocks blocked the build.
-    P0.1's parser fix unblocks the parse step; the MIR segfault is a separate
-    issue requiring investigation (possibly related to P-LIVE-041 match null
-    guard not propagating through self-compile).
+  - **BLOCKED**: `velac2_self` segfaults during MIR analysis. Root cause is a
+    bootstrap inconsistency: velac2 (built by velac2_frozen from current source)
+    has different codegen than velac2_frozen (built from the old seed). This
+    causes velac2_self (built by velac2) to produce null enum values in the
+    HIR/MIR builder, leading to cascading null pointer segfaults.
+  - **Partial fix applied**: match codegen now guards payload extraction
+    against null subjects (sentinel tag + null-payload phi). Fixes simple
+    files but complex files still crash (null List pointers, etc.).
+    Full fix requires regenerating the seed from current source.
   - Also includes the deferred codegen fix (`codegen_typed_map_get` Option
     construction) + updating t968/t969 to use Option matching.
 

@@ -209,17 +209,13 @@ pub fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
             const tag_from_gep = LLVMBuildZExt(b, tag_i8, codegen_target_ty_size(ctx), "tag.ext")
             LLVMBuildBr(b, done_bb)
 
-            // Null path: subject is a small integer tag
+            // Null path: subject is a small integer tag (e.g. 0 for a no-payload
+            // variant stored as a constant). Use a sentinel tag (0-1 = max u64)
+            // that matches no variant, so no arm is entered and the null payload
+            // is never dereferenced. This prevents cascading segfaults when the
+            // HIR/MIR builder encounters null enum values during bootstrap.
             LLVMPositionBuilderAtEnd(b, null_bb)
-            const mask_val = LLVMConstInt(codegen_target_ty_size(ctx), 255, 0)
-            // A3: if subject is ptr, convert to int for masking
-            var subject_int: u64 = 0
-            if LLVMTypeOf(subject) == ctx.ty_ptr {
-                subject_int = LLVMBuildPtrToInt(b, subject, codegen_target_ty_size(ctx), "subj.int")
-            } else {
-                subject_int = subject
-            }
-            const tag_from_mask = LLVMBuildAnd(b, subject_int, mask_val, "tag.mask")
+            const tag_from_mask = LLVMConstInt(codegen_target_ty_size(ctx), 0 - 1, 0)
             LLVMBuildBr(b, done_bb)
 
             // Merge with phi
@@ -391,17 +387,43 @@ pub fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
 
             if has_payload {
                 if is_payload_enum {
-                    // Typed ABI: extract payload via GEP
+                    // Typed ABI: extract payload via GEP with null guard
+                    // P0.2: The tag extraction null guard (above) protects tag
+                    // reading, but payload GEP on a null subject still segfaults.
+                    // When a no-payload variant is stored as i64 0 and matches
+                    // a payload variant via the mask path, the payload GEP
+                    // dereferences null. Guard payload extraction the same way.
                     const e_ty = ctx.lookup_enum_llvm_type(pat_enum_type)
-                    // Subject may be i64 or ptr; convert to ptr for GEP
                     var subj_ptr: u64 = 0
                     if LLVMTypeOf(subject) == ctx.ty_ptr {
                         subj_ptr = subject
                     } else {
                         subj_ptr = LLVMBuildIntToPtr(b, subject, ctx.ty_ptr, "subj.ptr2")
                     }
+                    var pzero: u64 = 0
+                    if LLVMTypeOf(subject) == ctx.ty_ptr {
+                        pzero = LLVMConstNull(ctx.ty_ptr)
+                    } else {
+                        pzero = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
+                    }
+                    const p_is_null = LLVMBuildICmp(b, 32, subject, pzero, "p.isnull")
+                    const p_gep_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "pay.gep")
+                    const p_null_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "pay.null")
+                    const p_done_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "pay.done")
+                    LLVMBuildCondBr(b, p_is_null, p_null_bb, p_gep_bb)
+                    // GEP path: subject is a valid heap pointer
+                    LLVMPositionBuilderAtEnd(b, p_gep_bb)
                     const pay_gep = vela_build_struct_gep(b, e_ty, subj_ptr, 1, "pay.ptr")
-                    const payload = LLVMBuildLoad2(b, codegen_target_ty_size(ctx), pay_gep, "payload")
+                    const pay_from_gep = LLVMBuildLoad2(b, codegen_target_ty_size(ctx), pay_gep, "payload")
+                    LLVMBuildBr(b, p_done_bb)
+                    // Null path: payload = 0 (safe default for null subject)
+                    LLVMPositionBuilderAtEnd(b, p_null_bb)
+                    const pay_from_null = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
+                    LLVMBuildBr(b, p_done_bb)
+                    // Merge payload via phi
+                    LLVMPositionBuilderAtEnd(b, p_done_bb)
+                    const payload = LLVMBuildPhi(b, codegen_target_ty_size(ctx), "pay")
+                    vela_phi_add_incoming2(payload, pay_from_gep, p_gep_bb, pay_from_null, p_null_bb)
                     var pt = ctx.lookup_enum_payload_type(pat_enum_type, pat_variant_name)
                     define_sym_typed(ctx, payload_name, payload, false, pt)
                 } else {
