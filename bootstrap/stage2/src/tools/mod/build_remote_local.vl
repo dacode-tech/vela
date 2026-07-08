@@ -14,7 +14,7 @@
 //   - H-S2-002: NO `||`/`&&`. Use `or`/`and`/`not`.
 //   - H-S2-003: cross-module struct reads via pub-fn accessors only
 //     (rbe_cluster_worker_count / rbe_cluster_worker_address_at).
-//   - H-S2-008: cross-module string interpolation may garble — use
+//   - H-S2-008: cross-module string interpolation may garble -- use
 //     __vela_string_concat for error messages.
 
 use tools.build.rbe

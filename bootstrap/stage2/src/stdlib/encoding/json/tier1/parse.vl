@@ -1,6 +1,6 @@
 // stdlib/encoding/json/tier1/parse.vl -- Tier 1: Full RFC 8259 JSON parser
 // Recursive descent parser with object/array navigation.
-// Returns raw JSON substrings — zero-allocation navigation.
+// Returns raw JSON substrings -- zero-allocation navigation.
 // Selected via: bazel build (default) or --define json_tier=1
 
 fn println(s: string) void

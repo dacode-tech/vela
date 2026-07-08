@@ -336,7 +336,7 @@ pub fn registry_client_fetch_file(
 // Parse a registry index body of the shape `{"versions":["1.0.0","2.0.0"]}`
 // and return the LAST quoted string in the `versions` array. Returns "" on
 // any parse error: empty body, missing key, missing array, empty array, or
-// malformed JSON. Pure char-by-char — no general JSON parser dependency.
+// malformed JSON. Pure char-by-char -- no general JSON parser dependency.
 pub fn registry_index_parse_latest(body: string) string {
     const n = body.len()
     if n == 0 { return "" }
@@ -405,7 +405,7 @@ pub fn registry_index_parse_latest(body: string) string {
 // Convenience wrapper: validate pkg name, fetch index, and return the
 // latest version string from the parsed body. Returns "" on any failure
 // (invalid name, fetch error, missing/empty versions array). No
-// cross-module struct exposure — single string return.
+// cross-module struct exposure -- single string return.
 pub fn registry_resolve_latest_version(base_url: string, pkg: string) string {
     if base_url == "" { return "" }
     if not registry_client_validate_pkg_name(pkg) { return "" }

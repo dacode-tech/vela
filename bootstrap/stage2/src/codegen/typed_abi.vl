@@ -1,4 +1,4 @@
-// codegen/typed_abi.vl — Type conversion helpers for typed ABI
+// codegen/typed_abi.vl -- Type conversion helpers for typed ABI
 //
 // When --typed-abi is active, function signatures use proper LLVM types
 // (i32, ptr, void, etc.) instead of all-i64. The function body still
@@ -26,7 +26,7 @@ fn __typed_str_eq(a: string, b: string) bool {
 // Called at function entry for each parameter when abi_is_typed().
 // target_bits: native integer width (16 for AVR, 32 for ARM32, 64 for x86-64).
 // ty_native: LLVM type for native integer (i16/i32/i64).
-// Target query helpers (from codegen.vl — Wave 1)
+// Target query helpers (from codegen.vl -- Wave 1)
 fn codegen_target_ty_size(ctx: &CodegenCtx) u64
 
 pub fn typed_param_to_i64(builder: u64, val: u64, type_name: string, ty_native: u64, ty_ptr: u64, target_bits: u64) u64 {
@@ -68,7 +68,7 @@ pub fn typed_param_to_i64(builder: u64, val: u64, type_name: string, ty_native: 
         if target_bits < 64 { return LLVMBuildTrunc(builder, val, ty_native, "p.nat") }
         return val
     }
-    // usize/isize: already native width — identity
+    // usize/isize: already native width -- identity
     if __typed_str_eq(type_name, "usize") or __typed_str_eq(type_name, "isize") {
         return val
     }
@@ -126,7 +126,7 @@ pub fn i64_to_typed_ret(builder: u64, val: u64, type_name: string, ty_i1: u64, t
         if target_bits < 64 { return LLVMBuildZExt(builder, val, ty_i64, "r.i64") }
         return val
     }
-    // usize/isize: already native width — identity
+    // usize/isize: already native width -- identity
     if __typed_str_eq(type_name, "usize") or __typed_str_eq(type_name, "isize") {
         return val
     }
@@ -148,7 +148,7 @@ pub fn typed_result_to_i64(builder: u64, val: u64, type_name: string, ty_native:
     if __typed_str_eq(type_name, "void") or __typed_str_eq(type_name, "") {
         return LLVMConstInt(ty_native, 0, 0)
     }
-    // A3: ptr types (string, struct, collection) — keep as ptr, skip ptrtoint.
+    // A3: ptr types (string, struct, collection) -- keep as ptr, skip ptrtoint.
     // Consumers that need i64 will convert; most just pass to another call.
     if is_ptr_type(type_name) {
         return val
@@ -201,7 +201,7 @@ pub fn i64_to_typed_arg(builder: u64, val: u64, type_name: string, ty_i1: u64, t
         if target_bits < 64 { return LLVMBuildZExt(builder, val, ty_i64, "a.i64") }
         return val
     }
-    // usize/isize: already native width — identity
+    // usize/isize: already native width -- identity
     if __typed_str_eq(type_name, "usize") or __typed_str_eq(type_name, "isize") {
         return val
     }

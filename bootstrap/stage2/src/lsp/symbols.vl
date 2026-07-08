@@ -108,7 +108,7 @@ fn find_word_end_pos(content: string, pos: i64) i64 {
 }
 
 // --------------------------------------------------------------------------
-// format_location — build JSON Location from matched symbol info
+// format_location -- build JSON Location from matched symbol info
 // --------------------------------------------------------------------------
 
 fn format_location(uri: string, line_num: i64, col: i64, name_len: i64) string {
@@ -128,7 +128,7 @@ fn format_location(uri: string, line_num: i64, col: i64, name_len: i64) string {
 }
 
 // --------------------------------------------------------------------------
-// try_line_match — check if a line defines the target symbol
+// try_line_match -- check if a line defines the target symbol
 // Returns JSON Location string if found, "" otherwise.
 // --------------------------------------------------------------------------
 
@@ -203,7 +203,7 @@ fn try_line_match(content: string, line_start: i64, line_num: i64, uri: string, 
 
 /// Scan content line by line for a symbol named `target`.
 /// Returns JSON Location on first match, "" if not found.
-/// Avoids List<Struct> — single pass, immediate return.
+/// Avoids List<Struct> -- single pass, immediate return.
 pub fn scan_and_find(content: string, uri: string, target: string) string {
     const total = content.len()
     if total == 0 { return "" }

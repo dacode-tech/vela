@@ -573,7 +573,7 @@ pub fn rewrite_stmt(s: &Stmt, params: &List<string>, lifted: &List<string>,
             match fs.iter {
                 Option.Some(fi) => {
                     // P-LIVE-050/055: same generic-Option binder hazard as
-                    // the ForRange arm below — pattern enum_type "Option"
+                    // the ForRange arm below -- pattern enum_type "Option"
                     // can't resolve `fi` to ForIter via the payload registry.
                     const fi_expr = ForIter.__field_get_expr(&fi)
                     const fi_name = ForIter.__field_get_name(&fi)

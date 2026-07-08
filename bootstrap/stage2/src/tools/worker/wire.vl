@@ -65,7 +65,7 @@ pub struct WireParseResult {
 pub fn wire_max_source_bytes() i64 { return 16 * 1024 * 1024 }
 
 // ---------------------------------------------------------------------------
-// Accessors (H-S2-003 — cross-module callers MUST use these)
+// Accessors (H-S2-003 -- cross-module callers MUST use these)
 // ---------------------------------------------------------------------------
 
 pub fn wire_request_op(r: &WireRequest) string { return r.op }
@@ -140,7 +140,7 @@ fn wire_parse_decimal(s: string) i64 {
 // ---------------------------------------------------------------------------
 // wire_find_header_end
 //
-// Returns the index immediately after the first "\n\n" in buf — i.e. the
+// Returns the index immediately after the first "\n\n" in buf -- i.e. the
 // byte offset where the body begins. Returns -1 if no terminator yet.
 // ---------------------------------------------------------------------------
 
@@ -285,7 +285,7 @@ pub fn wire_parse_request(buf: string) WireParseResult {
     while pos < header_end - 1 {
         const eol = wire_next_line(buf, pos, header_end)
         if eol == pos {
-            // Empty line before reaching the trailing terminator — treat as
+            // Empty line before reaching the trailing terminator -- treat as
             // end of headers (defensive).
             pos = eol + 1
             continue

@@ -13,7 +13,7 @@
 //   - H-S2-005/-007: NO `List<small_struct>`. All per-unit fields live in
 //     parallel `List<primitive>` arrays indexed by the unit position.
 //   - H-S2-003: cross-module readers MUST go through pub-fn accessors.
-//   - H-S2-008: List<string> rooted in a struct field — assign to a typed
+//   - H-S2-008: List<string> rooted in a struct field -- assign to a typed
 //     local before indexing. We follow this strictly inside topo_sort below.
 
 use std.fs_io

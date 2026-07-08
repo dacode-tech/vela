@@ -1,6 +1,6 @@
-// codegen/mono_struct.vl — Monomorphized struct type registry and emission.
+// codegen/mono_struct.vl -- Monomorphized struct type registry and emission.
 //
-// Task: G4 — Generic Struct Instantiation
+// Task: G4 -- Generic Struct Instantiation
 // References: DEC-009 (generics), DEC-126 (compiler layout)
 // Purpose: Tracks which generic struct instantiations need codegen,
 //          emits concrete LLVM struct types for each monomorphized specialization.
@@ -14,7 +14,7 @@ fn __vela_string_concat(a: string, b: string) string
 // LLVM C API forward declarations
 fn vela_make_struct_type_i64(llvm_ctx: u64, count: u64) u64
 
-// MonoStructRegistry — codegen-side registry for monomorphized struct instantiations.
+// MonoStructRegistry -- codegen-side registry for monomorphized struct instantiations.
 // Uses parallel lists (W-002 workaround).
 pub struct MonoStructRegistry {
     base_names: List<string>

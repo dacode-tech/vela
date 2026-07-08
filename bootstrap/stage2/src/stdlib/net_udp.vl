@@ -85,7 +85,7 @@ pub fn udp_recv_once(fd: i64) i64 {
     const n = net_udp_recvfrom(fd, buf, 4095)
     if n <= 0 { return 0 - 1 }
     // Echo back to loopback (the sender). For test, we know it's loopback.
-    // We need the sender's address — recvfrom stores it but we discard.
+    // We need the sender's address -- recvfrom stores it but we discard.
     // For test simplicity, the client tells us its port via the message.
     // Alternative: use connected UDP. For now, just return success indicator.
     return n

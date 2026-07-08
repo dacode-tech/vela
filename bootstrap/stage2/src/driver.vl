@@ -1,4 +1,4 @@
-// driver.vl — Compiler driver helpers extracted from main.vl
+// driver.vl -- Compiler driver helpers extracted from main.vl
 //
 // Contains: read_file, default_target_triple, print_usage, print_hir_decl_names
 

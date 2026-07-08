@@ -475,7 +475,7 @@ pub fn dispose_builder(b: u64) void {
 }
 
 // ============================================================
-// Debug Info (DIBuilder) — via shims in debug_shims.ll
+// Debug Info (DIBuilder) -- via shims in debug_shims.ll
 // All handles (DIBuilder, DIFile, DIScope, etc.) are opaque i64.
 // DWARF type encodings: 2=boolean, 4=float, 5=signed, 7=unsigned
 // ============================================================

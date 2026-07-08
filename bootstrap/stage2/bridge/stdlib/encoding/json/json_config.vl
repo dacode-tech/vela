@@ -1,0 +1,11 @@
+// bridge/stdlib/encoding/json/json_config.vl -- Bridge replacement for json_config
+// Strips `when feature` blocks (velac1's parser doesn't support them)
+fn println(s: string) void
+
+pub fn json_backend_name() string {
+    return "naive"
+}
+
+pub fn json_backend_info() string {
+    return "Vela JSON parser"
+}

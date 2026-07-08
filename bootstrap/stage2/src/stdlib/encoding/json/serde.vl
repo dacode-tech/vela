@@ -1,4 +1,4 @@
-// stdlib/encoding/json/serde.vl — JSON serialization/deserialization framework.
+// stdlib/encoding/json/serde.vl -- JSON serialization/deserialization framework.
 // Integrates trait-based type registration with JSON building and parsing.
 // Uses W-002 parallel-list pattern for self-contained trait + field metadata tracking.
 
@@ -33,7 +33,7 @@ fn json_object_get_bool(obj: &JsonObject, key: string) bool
 fn json_object_has(obj: &JsonObject, key: string) bool
 
 // ---------------------------------------------------------------------------
-// SerdeRegistry — self-contained registry combining trait tracking + field metadata.
+// SerdeRegistry -- self-contained registry combining trait tracking + field metadata.
 // Tracks which types implement "JsonSerializable" and what fields each type has.
 // ---------------------------------------------------------------------------
 
@@ -156,7 +156,7 @@ pub fn json_serde_register_field(reg: &mut SerdeRegistry, type_name: string, fie
     const length: i64 = reg.type_index_lengths[type_idx]
     const expected_tail: i64 = start + length
     if expected_tail != reg.field_count {
-        // Another type's fields were appended — cannot safely extend
+        // Another type's fields were appended -- cannot safely extend
         return
     }
 
@@ -202,7 +202,7 @@ fn json_serde_register_method_internal(reg: &mut SerdeRegistry, type_name: strin
 }
 
 // ---------------------------------------------------------------------------
-// Serialization functions — primitives
+// Serialization functions -- primitives
 // ---------------------------------------------------------------------------
 
 // Serialize a string value as JSON.
@@ -226,7 +226,7 @@ pub fn json_serde_serialize_null() string {
 }
 
 // ---------------------------------------------------------------------------
-// Serialization functions — object builder
+// Serialization functions -- object builder
 // ---------------------------------------------------------------------------
 
 // Begin building a JSON object. Returns builder state.
@@ -260,7 +260,7 @@ pub fn json_serde_end_object(state: string) string {
 }
 
 // ---------------------------------------------------------------------------
-// Serialization functions — lists
+// Serialization functions -- lists
 // ---------------------------------------------------------------------------
 
 // Serialize a list of strings as a JSON array.
@@ -292,7 +292,7 @@ pub fn json_serde_serialize_list_ints(items: &List<i64>) string {
 }
 
 // ---------------------------------------------------------------------------
-// Deserialization helpers — extract typed values from JsonObject
+// Deserialization helpers -- extract typed values from JsonObject
 // ---------------------------------------------------------------------------
 
 // Deserialize a string field from a JsonObject.

@@ -1,11 +1,11 @@
-// prof_cli.vl — Profiling CLI convenience layer (DEC-054, P1-D + P2)
+// prof_cli.vl -- Profiling CLI convenience layer (DEC-054, P1-D + P2)
 //
 // Provides automatic profiling driven by environment variables:
 //
-//   VELA_CPU_PROFILE=<path>    — enable CPU profiling, write pprof to <path>
-//   VELA_CPU_PROFILE_HZ=<n>   — sampling frequency in Hz (default: 100)
-//   VELA_ALLOC_PROFILE=<path>  — enable allocation profiling
-//   VELA_ALLOC_PROFILE_RATE=<n> — record every Nth allocation (default: 1)
+//   VELA_CPU_PROFILE=<path>    -- enable CPU profiling, write pprof to <path>
+//   VELA_CPU_PROFILE_HZ=<n>   -- sampling frequency in Hz (default: 100)
+//   VELA_ALLOC_PROFILE=<path>  -- enable allocation profiling
+//   VELA_ALLOC_PROFILE_RATE=<n> -- record every Nth allocation (default: 1)
 //
 // Usage in main():
 //   prof_cli_init()

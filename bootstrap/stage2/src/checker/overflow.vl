@@ -1,4 +1,4 @@
-// checker/overflow.vl — Integer overflow and arithmetic safety analysis for velac2.
+// checker/overflow.vl -- Integer overflow and arithmetic safety analysis for velac2.
 // Implements DEC-029: operator families (standard, wrapping, saturating, division).
 // Validates operand types and detects compile-time division by zero and shift bounds.
 
@@ -15,7 +15,7 @@ use checker { Checker }
 
 impl Checker {
 
-    // check_overflow — Main entry point for arithmetic safety analysis.
+    // check_overflow -- Main entry point for arithmetic safety analysis.
     // Called from check_expr for binary ops that are not comparisons or logical.
     pub fn check_overflow(self: &mut Checker, b: &BinaryExpr, lt: &Type, rt: &Type) void {
         const op = b.op
@@ -73,7 +73,7 @@ impl Checker {
         // Standard arithmetic (+, -, *): checked at runtime, nothing more at compile time
     }
 
-    // check_division_by_zero — Error if divisor is a literal zero.
+    // check_division_by_zero -- Error if divisor is a literal zero.
     fn check_division_by_zero(self: &mut Checker, b: &BinaryExpr, rt: &Type) void {
         match b.right {
             Expr.IntLit(lit) => {
@@ -90,7 +90,7 @@ impl Checker {
         }
     }
 
-    // check_shift_bounds — Verify shift amount is within type bit width.
+    // check_shift_bounds -- Verify shift amount is within type bit width.
     fn check_shift_bounds(self: &mut Checker, b: &BinaryExpr, lt: &Type, rt: &Type) void {
         if not is_integer(lt) {
             self.error(b.op_pos, "shift operator requires integer operands, got {type_name(lt)}")
@@ -124,18 +124,18 @@ impl Checker {
 // Operator classification helpers (free functions)
 // ============================================================
 
-// is_float_zero — Returns true if the float literal string represents zero.
+// is_float_zero -- Returns true if the float literal string represents zero.
 // Handles "0.0", "0.00", "0.000", "0e0", "0.0e0", etc.
 fn is_float_zero(s: string) bool {
     const len = s.len()
     for i in 0..len {
         const c = s[i]
-        // Skip '.', 'e', 'E', '+', '-' — these are structural
+        // Skip '.', 'e', 'E', '+', '-' -- these are structural
         if c == 46 or c == 101 or c == 69 or c == 43 or c == 45 {
             // structural character, continue
         } else {
             if c != 48 {
-                // Not '0' — this is a non-zero digit
+                // Not '0' -- this is a non-zero digit
                 return false
             }
         }
@@ -143,7 +143,7 @@ fn is_float_zero(s: string) bool {
     return true
 }
 
-// is_arithmetic_op — Returns true for all arithmetic operators.
+// is_arithmetic_op -- Returns true for all arithmetic operators.
 fn is_arithmetic_op(op: TokenKind) bool {
     if op == TokenKind.Plus { return true }
     if op == TokenKind.Minus { return true }
@@ -159,7 +159,7 @@ fn is_arithmetic_op(op: TokenKind) bool {
     return false
 }
 
-// is_wrapping_op — Returns true for wrapping arithmetic operators (+%, -%, *%).
+// is_wrapping_op -- Returns true for wrapping arithmetic operators (+%, -%, *%).
 fn is_wrapping_op(op: TokenKind) bool {
     if op == TokenKind.PlusPercent { return true }
     if op == TokenKind.MinusPercent { return true }
@@ -167,7 +167,7 @@ fn is_wrapping_op(op: TokenKind) bool {
     return false
 }
 
-// is_saturating_op — Returns true for saturating arithmetic operators (+|, -|, *|).
+// is_saturating_op -- Returns true for saturating arithmetic operators (+|, -|, *|).
 fn is_saturating_op(op: TokenKind) bool {
     if op == TokenKind.PlusPipe { return true }
     if op == TokenKind.MinusPipe { return true }
@@ -175,14 +175,14 @@ fn is_saturating_op(op: TokenKind) bool {
     return false
 }
 
-// is_division_op — Returns true for Slash and Percent.
+// is_division_op -- Returns true for Slash and Percent.
 fn is_division_op(op: TokenKind) bool {
     if op == TokenKind.Slash { return true }
     if op == TokenKind.Percent { return true }
     return false
 }
 
-// is_shift_op — Returns true for Shl and Shr.
+// is_shift_op -- Returns true for Shl and Shr.
 fn is_shift_op(op: TokenKind) bool {
     if op == TokenKind.Shl { return true }
     if op == TokenKind.Shr { return true }
@@ -193,7 +193,7 @@ fn is_shift_op(op: TokenKind) bool {
 // Type bit-width helpers
 // ============================================================
 
-// bit_width_of — Returns the bit width of an integer type, or 0 if unknown.
+// bit_width_of -- Returns the bit width of an integer type, or 0 if unknown.
 fn bit_width_of(t: &Type) i64 {
     match t {
         Type.Prim(p) => {
@@ -213,7 +213,7 @@ fn bit_width_of(t: &Type) i64 {
     }
 }
 
-// parse_int_lit — Integer literal parser supporting decimal, hex (0x), binary (0b),
+// parse_int_lit -- Integer literal parser supporting decimal, hex (0x), binary (0b),
 // and underscore separators. Returns the parsed value, or -1 if parsing fails.
 fn parse_int_lit(s: string) i64 {
     const len = s.len()

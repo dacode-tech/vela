@@ -1,4 +1,4 @@
-// checker/ffi_capabilities.vl — DEC-038 sw-5c: decoder + lookup for the
+// checker/ffi_capabilities.vl -- DEC-038 sw-5c: decoder + lookup for the
 // `@capabilities(...)` config string attached to ForeignBlockDecl by sw-5b.
 //
 // The encoded format produced by parser/decl_capabilities.vl is:

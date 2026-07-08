@@ -1,4 +1,4 @@
-// mir/builder_expr.vl — Expression building for the MIR builder.
+// mir/builder_expr.vl -- Expression building for the MIR builder.
 // Cross-file impl block extending MirBuilder from builder.vl.
 
 use token { Pos, TokenKind }
@@ -60,7 +60,7 @@ fn safe_const_unit() MirOp {
 }
 
 // ============================================================
-// Expression building — produces MirOp for each HIR expression
+// Expression building -- produces MirOp for each HIR expression
 // ============================================================
 
 impl MirBuilder {
@@ -92,7 +92,7 @@ impl MirBuilder {
     }
 
     // ============================================================
-    // Literals — return constants directly, no temps needed
+    // Literals -- return constants directly, no temps needed
     // ============================================================
 
     fn build_int_lit(self: &mut MirBuilder, e: &IntLitHirExpr) MirOp {
@@ -114,7 +114,7 @@ impl MirBuilder {
     }
 
     // ============================================================
-    // Identifiers — resolve binding to a local place
+    // Identifiers -- resolve binding to a local place
     // ============================================================
 
     fn build_ident(self: &mut MirBuilder, e: &IdentHirExpr) MirOp {
@@ -123,7 +123,7 @@ impl MirBuilder {
     }
 
     // ============================================================
-    // Binary and unary — evaluate operands, emit temp assignment
+    // Binary and unary -- evaluate operands, emit temp assignment
     // ============================================================
 
     fn build_binary(self: &mut MirBuilder, e: &BinaryHirExpr) MirOp {
@@ -236,7 +236,7 @@ impl MirBuilder {
 
     fn build_field_access(self: &mut MirBuilder, e: &FieldAccessHirExpr) MirOp {
         const base = self.build_place(&e.object)
-        // NOTE: Skip copying base.projections — cross-module struct return
+        // NOTE: Skip copying base.projections -- cross-module struct return
         // may corrupt the projections List (i64 ABI). Only local_id is reliable.
         // Full projection chains will be needed for detailed borrow analysis
         // (post typed-seed). For now, gen/kill only cares about local_id.
@@ -257,7 +257,7 @@ impl MirBuilder {
         const index_local = self.new_temp(hir_expr_type(&e.index))
         const pos = hir_expr_pos(&e.index)
         self.emit_assign(local_place(index_local), use_operand(index_op), pos)
-        // NOTE: Skip copying base.projections — cross-module struct return
+        // NOTE: Skip copying base.projections -- cross-module struct return
         // may corrupt the projections List (i64 ABI struct return issue).
         var projs = List<MirProj>.new()
         const ip = MirProj.Index(IndexMirProj{
@@ -503,7 +503,7 @@ impl MirBuilder {
     }
 
     // ============================================================
-    // Block expression — build stmts + optional result
+    // Block expression -- build stmts + optional result
     // ============================================================
 
     fn build_block_expr(self: &mut MirBuilder, b: &BlockHirExpr) MirOp {
@@ -520,7 +520,7 @@ impl MirBuilder {
 }
 
 // ============================================================
-// Free helper — extract function name from an HIR expression
+// Free helper -- extract function name from an HIR expression
 // ============================================================
 
 fn extract_func_name(e: &HirExpr) string {

@@ -1,4 +1,4 @@
-// mir/lifetime.vl — Arena lifetime analysis for MIR.
+// mir/lifetime.vl -- Arena lifetime analysis for MIR.
 //
 // Verifies that values allocated from arenas do not outlive
 // the arena's scope. Catches use-after-free at compile time.

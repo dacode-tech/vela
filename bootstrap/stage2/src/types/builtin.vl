@@ -1,4 +1,4 @@
-// types/builtin.vl — Equality, compatibility, classification, and builtin types.
+// types/builtin.vl -- Equality, compatibility, classification, and builtin types.
 
 use types {
     Type, PrimType, FieldInfo, VariantInfo, FuncTypeInfo, str_eq,

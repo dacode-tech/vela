@@ -96,10 +96,10 @@ fn serve_msg_is_too_large(msg: string) bool {
 //
 // Pure(-ish) per-request handler used both by the live socket loop and by
 // unit tests. Takes a fully-buffered request, runs velac locally, returns
-// the wire response (OK or ERR) — never throws, never closes a socket.
+// the wire response (OK or ERR) -- never throws, never closes a socket.
 //
 // Steps:
-//   1. wire_parse_request — on failure return ERR with the parser msg.
+//   1. wire_parse_request -- on failure return ERR with the parser msg.
 //   2. Validate op == COMPILE.
 //   3. mkdir <workdir>/req-<seq> (mode 0700 = 448).
 //   4. Write source, build argv = [velac_path, -o, out_ll, src].
@@ -267,7 +267,7 @@ fn serve_drain_request(cfd: i64, max_bytes: i64) string {
                 const parsed = wire_parse_request(buf)
                 // If parse failed for a non-incomplete reason, surface via
                 // a sentinel so caller can ERR. We encode by returning the
-                // buffer as-is — caller will re-parse and emit ERR.
+                // buffer as-is -- caller will re-parse and emit ERR.
                 if wire_parse_ok(&parsed) {
                     return buf
                 }
@@ -276,7 +276,7 @@ fn serve_drain_request(cfd: i64, max_bytes: i64) string {
                     const req = wire_parse_request_get(&parsed)
                     const declared_size = wire_request_size(&req)
                     if declared_size > max_bytes {
-                        // Hard close — no ERR per spec.
+                        // Hard close -- no ERR per spec.
                         return ""
                     }
                     declared_total = he + declared_size
@@ -365,7 +365,7 @@ pub fn worker_serve(
 
         const buf = serve_drain_request(cfd, max_bytes)
         if buf.len() == 0 {
-            // Peer closed early or oversize body — hard close, no response.
+            // Peer closed early or oversize body -- hard close, no response.
             tcp_close_now(cfd)
             continue
         }
@@ -377,7 +377,7 @@ pub fn worker_serve(
         serve_send_response(cfd, &resp)
         tcp_close(cfd)
 
-        // Cache stats reflect COMPILE only — PING and other ops never
+        // Cache stats reflect COMPILE only -- PING and other ops never
         // touch the cache, so they must not be counted as hits/misses.
         if cache_dir.len() > 0 {
             if handled_op == "COMPILE" {

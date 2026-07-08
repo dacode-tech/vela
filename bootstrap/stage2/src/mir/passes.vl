@@ -1,4 +1,4 @@
-// mir/passes.vl — Analysis pass orchestrator for MIR.
+// mir/passes.vl -- Analysis pass orchestrator for MIR.
 //
 // Implements liveness analysis, dead code counting, borrow tracking,
 // escape analysis, and scope-aware lifetime checking. Receives all
@@ -16,7 +16,7 @@
 //   - Return of arena-scoped value → lifetime violation
 //
 // NOTE: P-LIVE-040 (9-pub-fn limit) is RESOLVED. With typed ABI default
-// (T.1–T.8), binary layout is stable. 14 pub fns verified working.
+// (T.1-T.8), binary layout is stable. 14 pub fns verified working.
 
 use mir {
     MirStmt, MirTerminator, MirTermKind,
@@ -33,7 +33,7 @@ fn eprint(s: string) void
 fn str_eq(a: string, b: string) bool
 
 // ============================================================
-// Pass results — module-level scalar storage
+// Pass results -- module-level scalar storage
 // ============================================================
 
 var _pass_borrow_errors: i64 = 0
@@ -283,7 +283,7 @@ pub fn mir_run_passes_with_data(
         }
     }
 
-    // Phase 6: Arena lifetime analysis — bitmask-based scope tracking
+    // Phase 6: Arena lifetime analysis -- bitmask-based scope tracking
     // Arena-named locals (arena, scratch, etc.) form a bitmask.
     // A scope violation occurs when an arena-scoped value flows into a
     // non-arena destination (longer lifetime), or is returned from fn.
@@ -303,9 +303,9 @@ pub fn mir_run_passes_with_data(
         }
     }
     if arena_mask != 0 {
-        // Phase 6a: Check assignments — arena reads flowing to non-arena writes
+        // Phase 6a: Check assignments -- arena reads flowing to non-arena writes
         // NOTE: flat_stmt_writes returns 0 for projected writes (x.field, arr[i])
-        // so field stores are not caught here. This is a known limitation —
+        // so field stores are not caught here. This is a known limitation --
         // will be addressed when gen_kill adds a base-local write helper.
         for si in 0..all_stmts.len() {
             const bid = stmt_block_ids[si]
@@ -325,7 +325,7 @@ pub fn mir_run_passes_with_data(
                 }
             }
         }
-        // Phase 6b: Conservative check — if function has arena locals AND
+        // Phase 6b: Conservative check -- if function has arena locals AND
         // a value return, the arena value may escape. This compensates for
         // MIR builder bug where return assignments resolve to wrong local.
         var has_value_return = false
@@ -352,7 +352,7 @@ pub fn mir_run_passes_with_data(
     _pass_ran = true
 }
 
-/// Legacy entry point — kept for main.vl compatibility.
+/// Legacy entry point -- kept for main.vl compatibility.
 /// Real work is done in mir_run_passes_with_data() called from builder.vl.
 pub fn mir_run_passes() void {
     // No-op: analysis was already run by mir_run_passes_with_data()
@@ -370,8 +370,8 @@ pub fn pass_dce_blocks_removed() i64 { return _pass_dce_blocks_removed }
 pub fn pass_dce_stmts_removed() i64 { return _pass_dce_stmts_removed }
 pub fn pass_liveness_iters() i64 { return _pass_liveness_iters }
 
-// P-LIVE-040 proof: 11th and 12th pub fns — previously adding ≥10 crashed.
-// With typed ABI default (T.1–T.8), binary layout is stable.
+// P-LIVE-040 proof: 11th and 12th pub fns -- previously adding ≥10 crashed.
+// With typed ABI default (T.1-T.8), binary layout is stable.
 pub fn pass_total_locals() i64 { return _pass_total_locals }
 pub fn pass_total_blocks() i64 { return _pass_total_blocks }
 pub fn pass_scope_violations() i64 { return _pass_scope_violations }

@@ -9,7 +9,7 @@
 //
 // Pre-pass: every worker.address must resolve cleanly (brt_resolve_address)
 // before any fork. A single bad address aborts the whole dispatch with
-// units_failed=0 — matches D4F's strict-classification stance.
+// units_failed=0 -- matches D4F's strict-classification stance.
 //
 // Per-unit error messages: the child writes any failure body to
 // "<out_ll0>.err"; the parent reads it back when the child exits non-zero.
@@ -23,7 +23,7 @@
 //   H-S2-002: NO `||`/`&&`. Use `or`/`and`/`not`.
 //   H-S2-003: cross-module struct reads via accessor pub fns
 //             (rbe_cluster_*, brt_addr_*, brt_unit_outcome_*).
-//   H-S2-007: parallel arrays — worker_ip / worker_port / worker_addr_str /
+//   H-S2-007: parallel arrays -- worker_ip / worker_port / worker_addr_str /
 //             worker_capacity / worker_inflight stay lock-step; per-unit
 //             state / pid / worker_idx stay lock-step.
 //   H-S2-008: error messages built via __vela_string_concat chains.
@@ -185,7 +185,7 @@ pub fn brp_dispatch_tcp_parallel(
     var health = cluster_health_new(wcount)
 
     // Per-unit state. state[i]: 0=pending, 1=running, 2=built, 3=failed,
-    // 4=cache-hit (skipped — not counted here; caller's earlier loop
+    // 4=cache-hit (skipped -- not counted here; caller's earlier loop
     // already accounted for units_skipped).
     const n = build_plan_unit_count(plan)
     var state = List<i64>.new()

@@ -2,7 +2,7 @@
 //
 // Walks .vl files under a project root, extracts each `use a.b.c.d`
 // statement, and returns the deduplicated sorted set of dotted module
-// paths. Std-prefixed (`std.*`) imports are filtered out — those don't
+// paths. Std-prefixed (`std.*`) imports are filtered out -- those don't
 // become entries in `[dependencies]`.
 //
 // Result type is FLAT (List<string> + primitives) and read via

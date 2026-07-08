@@ -1,4 +1,4 @@
-// parser/decl_isolated.vl — pf-4a (DEC-039): @isolated annotation parser.
+// parser/decl_isolated.vl -- pf-4a (DEC-039): @isolated annotation parser.
 //
 // Parses the kwarg list of `@isolated(transport: "shmem", worker_pool: 2,
 // restart_on_crash: true, timeout_ms: 30000, max_memory_bytes: 268435456)`
@@ -46,7 +46,7 @@ fn __iso_bool_to_str(b: bool) string {
 
 // Serialise an unsigned int as a base-10 string. Stage1/2 stdlib does not
 // expose a guaranteed u64-to-string helper that we can depend on across
-// frozen/self-host boundaries, so we roll our own — small enough to inline.
+// frozen/self-host boundaries, so we roll our own -- small enough to inline.
 fn __iso_int_to_str(n: u64) string {
     if n == 0 { return "0" }
     // Build digits high-to-low using nested concat (small N: max 20 digits).
@@ -104,7 +104,7 @@ fn __iso_parse_u64(lit: string) IsoParsedU64 {
     for idx < n {
         const c = byte_at(lit, idx)
         if c == 95 {
-            // '_' separator — always allowed, never counts as a digit.
+            // '_' separator -- always allowed, never counts as a digit.
             idx = idx + 1
         } else {
             var digit: u64 = 0

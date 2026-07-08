@@ -1,4 +1,4 @@
-// parser/parser.vl — Parser infrastructure for velac2
+// parser/parser.vl -- Parser infrastructure for velac2
 // Defines Parser struct, utility methods, and top-level dispatch.
 // Parsing methods split into: decl.vl, stmt.vl, expr.vl, type_expr.vl
 
@@ -103,7 +103,7 @@ pub struct Parser {
         return self.cur_kind() == kind
     }
 
-    // DEC-011: contextual effect keywords — only meaningful before fn
+    // DEC-011: contextual effect keywords -- only meaningful before fn
     fn is_effect_ident(self: &Parser) bool {
         if self.check(TokenKind.Ident) == false { return false }
         const lex = Token.__field_get_lexeme(self.cur())
@@ -441,7 +441,7 @@ pub struct Parser {
             if self.at_end() { break }
 
             // Detect "when ..." as contextual keyword.
-            // Note: "pub when" is not yet supported — use pub on inner decls directly.
+            // Note: "pub when" is not yet supported -- use pub on inner decls directly.
             if self.is_when_block() {
                 self.parse_when_block(&features, &true_features, decls)
             } else {
@@ -485,8 +485,12 @@ pub struct Parser {
     // Parse a when block, evaluate condition, and flatten inner decls into parent list.
     // when feature("name") { ...decls... }
     // Note: nested when blocks are not yet supported (inner parse_decl doesn't handle "when").
-    // Note: "pub when" is not supported — use pub on inner declarations directly.
+    // Note: "pub when" is not supported -- use pub on inner declarations directly.
     fn parse_when_block(self: &mut Parser, features: &mut Map<string, bool>, true_features: &mut Map<string, bool>, decls: &mut List<Decl>) void {
+        // Copy params to locals -- bridge codegen intercepts Map.has on locals
+        // but not on parameters (P0.2 seedless bootstrap compatibility)
+        var local_features: Map<string, bool> = features
+        var local_true_features: Map<string, bool> = true_features
         self.advance()  // consume "when" ident
         // Parse condition kind: feature, debug, etc.
         var enabled = false
@@ -499,8 +503,8 @@ pub struct Parser {
                     // P0.1: Use has() instead of get()+Option match.
                     // has() returns 0/1 directly, correctly distinguishing
                     // present-false from absent. true_features tracks true values.
-                    if features.has(feat_name) {
-                        enabled = true_features.has(feat_name)
+                    if local_features.has(feat_name) {
+                        enabled = local_true_features.has(feat_name)
                     } else {
                         self.error(self.cur_pos(), "unknown feature in when condition")
                     }

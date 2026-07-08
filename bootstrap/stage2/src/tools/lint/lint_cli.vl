@@ -38,14 +38,14 @@ fn lint_read_file(path_cstr: u64) string {
     if fd < 0 { return "" }
     const size = __libc_lseek(fd, 0, 2)
     if size < 0 {
-        // lseek failed — not a regular file (e.g., directory, pipe)
+        // lseek failed -- not a regular file (e.g., directory, pipe)
         __libc_close(fd)
         return ""
     }
     __libc_lseek(fd, 0, 0)
     if size == 0 {
         __libc_close(fd)
-        // Return a sentinel for "empty but valid" — single null byte
+        // Return a sentinel for "empty but valid" -- single null byte
         const buf = __vela_page_alloc(1)
         __vela_store_byte(buf, 0, 0)
         return string{ ptr: buf, len: 0 }

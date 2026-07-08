@@ -2,7 +2,7 @@
 // Provides: type construction, splat constants, insert/extract element,
 // shuffle vector, and vector-type queries.
 //
-// Task: S1 — SIMD vector type bindings
+// Task: S1 -- SIMD vector type bindings
 // References: DEC-037 (FFI), DEC-126 (compiler layout)
 // All LLVM handles are u64 (velac2 ABI). Standalone pub fns prefixed with simd_.
 
@@ -160,17 +160,17 @@ pub fn simd_build_splat_i8(builder: u64, ctx: u64, val: u64) u64 {
 // Builder instruction wrappers
 // ============================================================
 
-/// Wraps LLVMBuildInsertElement — insert a scalar into a vector lane.
+/// Wraps LLVMBuildInsertElement -- insert a scalar into a vector lane.
 pub fn simd_build_insert(builder: u64, vec: u64, val: u64, idx: u64, name: string) u64 {
     return LLVMBuildInsertElement(builder, vec, val, idx, name)
 }
 
-/// Wraps LLVMBuildExtractElement — extract a scalar from a vector lane.
+/// Wraps LLVMBuildExtractElement -- extract a scalar from a vector lane.
 pub fn simd_build_extract(builder: u64, vec: u64, idx: u64, name: string) u64 {
     return LLVMBuildExtractElement(builder, vec, idx, name)
 }
 
-/// Wraps LLVMBuildShuffleVector — shuffle two vectors with a mask.
+/// Wraps LLVMBuildShuffleVector -- shuffle two vectors with a mask.
 pub fn simd_build_shuffle(builder: u64, v1: u64, v2: u64, mask: u64, name: string) u64 {
     return LLVMBuildShuffleVector(builder, v1, v2, mask, name)
 }

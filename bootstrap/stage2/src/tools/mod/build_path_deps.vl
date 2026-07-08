@@ -107,7 +107,7 @@ fn pd_list_has(xs: &List<string>, v: string) bool {
 //
 // Cycle detection: visited set of resolved absolute paths. If the same
 // directory appears twice in the resolution chain, it's skipped (not an
-// error — diamonds are fine). A hard depth limit of 32 guards against bugs.
+// error -- diamonds are fine). A hard depth limit of 32 guards against bugs.
 //
 // Returns PathDepsResult with discovered packages (pkg_names, src arrays).
 // These should be added to the build plan BEFORE external (lockfile) resolution,

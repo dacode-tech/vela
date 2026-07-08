@@ -5,15 +5,15 @@
 //
 // Memory layout:
 //   TimerHeap header (32 bytes):
-//     [0]  entries_ptr  — pointer to heap array
-//     [8]  capacity     — max entries
-//     [16] len          — current entry count
-//     [24] exec_ptr     — executor pointer for waking
+//     [0]  entries_ptr  -- pointer to heap array
+//     [8]  capacity     -- max entries
+//     [16] len          -- current entry count
+//     [24] exec_ptr     -- executor pointer for waking
 //
 //   TimerEntry (24 bytes each):
-//     [0]  deadline     — tick at which to fire
-//     [8]  task_id      — task to wake
-//     [16] active       — 1=active, 0=cancelled
+//     [0]  deadline     -- tick at which to fire
+//     [8]  task_id      -- task to wake
+//     [16] active       -- 1=active, 0=cancelled
 //
 // Single-threaded access; no atomics required.
 //

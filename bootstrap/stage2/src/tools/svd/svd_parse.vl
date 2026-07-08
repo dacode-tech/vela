@@ -83,7 +83,7 @@ fn parse_peripheral_block(block: string) SvdPeripheral {
         i = i + 1
     }
 
-    // SVD has no <interrupts> wrapper — <interrupt> is a direct child of <peripheral>
+    // SVD has no <interrupts> wrapper -- <interrupt> is a direct child of <peripheral>
     const irq_blocks = find_all_tag_blocks(block, "interrupt")
     var k: i64 = 0
     while k < irq_blocks.len() {

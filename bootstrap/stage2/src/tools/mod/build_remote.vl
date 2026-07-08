@@ -337,7 +337,7 @@ pub fn execute_plan_remote(
 
     // Defensive fallback: any cluster that isn't empty / all-loopback /
     // all-tcp / mixed (e.g. an address that passes cluster_validate but
-    // is rejected by both brl and brt detection — should be unreachable).
+    // is rejected by both brl and brt detection -- should be unreachable).
     const worker_n = rbe_worker_count(&cluster)
     var msg = br_cat("vela mod build: RBE workers configured (", __vela_i64_to_string(worker_n))
     msg = br_cat(msg, ") and ")

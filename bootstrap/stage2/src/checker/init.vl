@@ -1,7 +1,7 @@
-// checker/init.vl — Definite initialization analysis for velac2.
+// checker/init.vl -- Definite initialization analysis for velac2.
 // Implements DEC-031: variables must be provably initialized on every code path
 // that reaches a read. Eliminates CWE-457 (use of uninitialized variable) at
-// compile time. No Go-style zero-init — uninitialized reads are always errors.
+// compile time. No Go-style zero-init -- uninitialized reads are always errors.
 //
 // Uses integer constants for init states and parallel Lists for tracking
 // (velac1 does not support Map iteration, nested generics, or index assignment).
@@ -278,7 +278,7 @@ impl Checker {
                     Option.Some(cond) => { self.check_init_expr(tracker, &cond) }
                     Option.None => {}
                 }
-                // Loop body may not execute — assignments inside don't help.
+                // Loop body may not execute -- assignments inside don't help.
                 const saved_names = tracker.snapshot_names()
                 const saved_states = tracker.snapshot_states()
                 self.check_init_block(tracker, &fs.body)
@@ -402,7 +402,7 @@ impl Checker {
                     arm_count = arm_count + 1
                 }
 
-                // Check if any arm is a wildcard (_) — if not, the match
+                // Check if any arm is a wildcard (_) -- if not, the match
                 // may not execute any arm, so merge with pre-state.
                 var has_wildcard = false
                 for arm in me.arms {

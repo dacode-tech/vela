@@ -1,4 +1,4 @@
-// codegen/mmio.vl — DEC-043 MMIO codegen: volatile field access for registers.
+// codegen/mmio.vl -- DEC-043 MMIO codegen: volatile field access for registers.
 //
 // Uses module-level global lists for MMIO metadata (avoids expanding CodegenCtx
 // struct which would overflow velac2_seed's codegen of the struct literal).
@@ -28,7 +28,7 @@ fn LLVMBuildShl(b: u64, l: u64, r: u64, n: string) u64
 fn LLVMBuildLShr(b: u64, l: u64, r: u64, n: string) u64
 fn LLVMBuildNot(b: u64, v: u64, n: string) u64
 
-// Target query helpers (from codegen.vl — Wave 1)
+// Target query helpers (from codegen.vl -- Wave 1)
 fn codegen_target_ty_size(ctx: &CodegenCtx) u64
 
 // ============================================================
@@ -90,7 +90,7 @@ fn mmio_ensure_init() void {
 }
 
 // ============================================================
-// Declaration registration — called from codegen/decl.vl
+// Declaration registration -- called from codegen/decl.vl
 // ============================================================
 
 pub fn mmio_register_bitfield(d: &BitfieldDecl) void {

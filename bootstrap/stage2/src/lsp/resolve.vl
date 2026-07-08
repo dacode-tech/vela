@@ -1,4 +1,4 @@
-// lsp/resolve.vl — Cross-file symbol resolution for the Vela LSP server.
+// lsp/resolve.vl -- Cross-file symbol resolution for the Vela LSP server.
 // Maps `use` imports to file paths and finds symbol definitions across files.
 // Avoids List<Struct> (velac1 ABI limitation on macOS).
 
@@ -457,7 +457,7 @@ fn find_enclosing_use(content: string, pos: i64) string {
                 }
                 return ""
             }
-            // Check if we passed a `}` — means we're not inside a use block
+            // Check if we passed a `}` -- means we're not inside a use block
             var j: i64 = prev_start
             for j < pos {
                 if byte_at(content, j) == 125 { return "" }
@@ -487,7 +487,7 @@ fn find_use_start(content: string, pos: i64) i64 {
     return -1
 }
 
-/// Handle F12 on a `use` line — navigate to the module file or specific symbol.
+/// Handle F12 on a `use` line -- navigate to the module file or specific symbol.
 /// Handles both single-line and multi-line use statements.
 /// If word matches a symbol in the import list, go to its definition in the file.
 /// Otherwise navigate to line 0 of the module file.
@@ -527,7 +527,7 @@ pub fn use_line_goto(content: string, uri: string, line: i64, word: string) stri
             use_block = collect_use_block(content, line_start, total)
         }
     } else {
-        // Not a use line — check if we're inside a multi-line use block
+        // Not a use line -- check if we're inside a multi-line use block
         // Scan backwards from cursor line to find "use X {"
         const result = find_enclosing_use(content, line_start)
         module_path = result

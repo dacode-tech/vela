@@ -1,4 +1,4 @@
-// codegen/map_typed.vl — Typed HashMap<string, V> codegen (intercept map ops).
+// codegen/map_typed.vl -- Typed HashMap<string, V> codegen (intercept map ops).
 //
 // When a HashMap<string, V> variable has a known value type (u8, i32, i64,
 // string, etc.), emit calls to the typed map runtime (__typed_map_*).

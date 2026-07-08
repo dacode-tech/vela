@@ -69,7 +69,7 @@ pub fn tcp_connect_loopback(port: i64) i64 {
 // --- Send/Receive ---
 
 // Send a string over TCP. Returns bytes sent or -1.
-// Under i64 ABI, string IS a raw C-string pointer — pass directly.
+// Under i64 ABI, string IS a raw C-string pointer -- pass directly.
 pub fn tcp_send_str(fd: i64, msg: string) i64 {
     const len = msg.len()
     if len == 0 { return 0 }

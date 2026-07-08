@@ -1,4 +1,4 @@
-// codegen/target_init.vl — LLVM target initialization and triple parsing
+// codegen/target_init.vl -- LLVM target initialization and triple parsing
 //
 // High-level target setup: parse triple → init backend → create machine
 // → set data layout. Uses llvm_api.vl wrappers + runtime/target_helper.ll

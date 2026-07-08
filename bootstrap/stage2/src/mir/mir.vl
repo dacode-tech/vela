@@ -1,4 +1,4 @@
-// mir.vl — MIR (Mid-level IR) node types for the Vela compiler
+// mir.vl -- MIR (Mid-level IR) node types for the Vela compiler
 //
 // The MIR is a CFG-based, SSA-form representation used for analysis
 // and optimization before LLVM IR generation. Each value is assigned
@@ -263,7 +263,7 @@ pub struct SwitchTargetMirTermKind {
 }
 
 // ============================================================
-// Helper functions — construction
+// Helper functions -- construction
 // ============================================================
 
 pub fn new_body(name: string, ret_type: Type) MirBody {
@@ -299,7 +299,7 @@ pub fn local_place(local_id: u64) PlaceMirOp {
 }
 
 // ============================================================
-// Helper functions — constant operands
+// Helper functions -- constant operands
 // ============================================================
 
 pub fn const_int(value: i64, typ: Type) MirOp {
@@ -332,7 +332,7 @@ pub fn place_operand(place: PlaceMirOp) MirOp {
 }
 
 // ============================================================
-// Helper functions — terminator construction
+// Helper functions -- terminator construction
 // ============================================================
 
 pub fn goto_term(target: u64) MirTerminator {
@@ -356,7 +356,7 @@ pub fn return_void_term() MirTerminator {
 }
 
 // ============================================================
-// Helper functions — statement construction
+// Helper functions -- statement construction
 // ============================================================
 
 pub fn mk_assign(pos: Pos, dest: PlaceMirOp, value: MirRVal) MirStmt {
@@ -369,11 +369,11 @@ pub fn use_operand(op: MirOp) MirRVal {
 }
 
 // ============================================================
-// Helper functions — type queries
+// Helper functions -- type queries
 // ============================================================
 
 // Returns the type of a constant operand. For Place operands returns
-// Type.Error — use place_type() with a locals list instead.
+// Type.Error -- use place_type() with a locals list instead.
 pub fn operand_type(op: &MirOp) Type {
     match op {
         MirOp.Constant(c) => {

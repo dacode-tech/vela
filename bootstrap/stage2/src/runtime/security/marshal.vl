@@ -19,12 +19,12 @@
 //     [tag, value_or_len, data...] per result
 //
 // Tag values (fits in u64; stored as u64 in struct per P-LIVE-048):
-//   0 = U64    — value field carries a u64
-//   1 = I64    — value field carries an i64 reinterpreted as u64
-//   2 = Bytes  — value field is byte length; data follows inline,
+//   0 = U64    -- value field carries a u64
+//   1 = I64    -- value field carries an i64 reinterpreted as u64
+//   2 = Bytes  -- value field is byte length; data follows inline,
 //                packed 8 bytes per u64 word, little-endian, last
 //                word zero-padded to u64 boundary
-//   3 = Void   — neither value nor data present (still occupies one
+//   3 = Void   -- neither value nor data present (still occupies one
 //                u64 slot for the tag, no value slot)
 //
 // Errors are returned as negated discriminants (negative i64) so
@@ -104,7 +104,7 @@ pub fn marshal_arg_u64(v: u64) MarshalArg {
 // Bit-preserving i64 → u64 reinterpret. Implemented in marshal_shims.ll
 // because subset 0 lacks a static_cast and the natural arithmetic form
 // (v + 2^63 + 2^63) overflows the signed-i64 bound the compiler enforces
-// on the intermediate. The shim is a no-op `ret %0` — LLVM treats the
+// on the intermediate. The shim is a no-op `ret %0` -- LLVM treats the
 // two integer types as the same bit pattern.
 fn __vela_i64_to_u64_bits(v: i64) u64
 
@@ -297,7 +297,7 @@ pub fn read_bytes(shmem: u64, offset: u64, byte_len: u64) List<u8> {
 // Shared single-result decoder. Used by both the single-call decoder
 // (marshal_decode_result) and the batch decoder in marshal_call.vl.
 // Centralizing this dispatch is the only safe way to keep the wire
-// format consistent — earlier batch_decode drift caused TAG_VOID and
+// format consistent -- earlier batch_decode drift caused TAG_VOID and
 // unknown-tag bugs (review issue D).
 //
 // On success: result.error_code == 0 and `new_offset` is written via the
@@ -409,7 +409,7 @@ pub fn marshal_decode_result(shmem_addr: u64, shmem_size: u64) MarshalResult {
 
 // ---------------------------------------------------------------------------
 // Test helpers (compiled into stage2_lib for tests; cheap and self-contained).
-// Real code never calls these — tests use them to fake a worker reply
+// Real code never calls these -- tests use them to fake a worker reply
 // without having to spawn a real process.
 // ---------------------------------------------------------------------------
 
@@ -447,7 +447,7 @@ pub fn marshal_test_corrupt_reply_magic(shmem_addr: u64) void {
     __vela_volatile_store(shmem_addr + RESULTS_REGION_OFFSET, 0xDEADBEEF)
 }
 
-// Read header magic back — used by tests to confirm encode wrote it.
+// Read header magic back -- used by tests to confirm encode wrote it.
 pub fn marshal_test_read_magic(shmem_addr: u64) u64 {
     if shmem_addr == 0 { return 0 }
     return __vela_volatile_load(shmem_addr)
@@ -469,7 +469,7 @@ pub fn marshal_test_write_i64_reply(shmem_addr: u64, raw: u64) void {
     __vela_volatile_store(shmem_addr + RESULTS_REGION_OFFSET + 24, raw)
 }
 
-// Stamp a Bytes-tagged reply with an arbitrary length but no payload —
+// Stamp a Bytes-tagged reply with an arbitrary length but no payload --
 // used by the malicious-worker overflow test (review issue B).
 pub fn marshal_test_write_bytes_reply_raw_len(shmem_addr: u64, raw_len: u64) void {
     if shmem_addr == 0 { return }
@@ -492,7 +492,7 @@ pub fn marshal_test_write_batch_header(shmem_addr: u64, count: u64, status: u64)
 // Generic single-word write used by batch test cases. Wraps
 // __vela_volatile_store so test cases don't accumulate enough inline
 // stores to trigger the velac2 IR-gen quirk (multiple inline volatile
-// stores in one fn body crashed the compiler — work-around, not a fix).
+// stores in one fn body crashed the compiler -- work-around, not a fix).
 pub fn marshal_test_write_at(shmem_addr: u64, offset: u64, value: u64) void {
     if shmem_addr == 0 { return }
     __vela_volatile_store(shmem_addr + offset, value)

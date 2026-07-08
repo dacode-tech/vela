@@ -1,4 +1,4 @@
-// ast/ast.vl — Abstract Syntax Tree nodes for velac2
+// ast/ast.vl -- Abstract Syntax Tree nodes for velac2
 // Defines all Subset 1 AST constructs. Nearly identical to stage1's AST
 // to ensure correct parsing of all Vela code compiled by stage2.
 
@@ -187,7 +187,7 @@ pub struct VariantDecl {
     types: List<TypeExpr>
 }
 
-// DEC-043: bitfield declaration — structured bit layout over a fixed-width integer
+// DEC-043: bitfield declaration -- structured bit layout over a fixed-width integer
 pub struct BitfieldDecl {
     is_pub: bool
     pos: Pos
@@ -203,7 +203,7 @@ pub struct BitfieldFieldDecl {
     lo: i64
 }
 
-// DEC-043: register declaration — bitfield bound to a volatile memory address
+// DEC-043: register declaration -- bitfield bound to a volatile memory address
 pub struct RegisterDecl {
     is_pub: bool
     pos: Pos
@@ -212,7 +212,7 @@ pub struct RegisterDecl {
     address: i64
 }
 
-// DEC-043: peripheral declaration — groups registers at a base address
+// DEC-043: peripheral declaration -- groups registers at a base address
 pub struct PeriphDecl {
     is_pub: bool
     pos: Pos

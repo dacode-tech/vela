@@ -244,7 +244,7 @@ pub fn fmt_pad_left(s: string, min_width: i64) string {
 // Hex formatting (DEC-113 enhancement)
 // ---------------------------------------------------------------------------
 
-/// Converts a single nibble (0–15) to its hex character.
+/// Converts a single nibble (0-15) to its hex character.
 fn fmt_nibble(n: i64) string {
     const hex_chars = "0123456789abcdef"
     const idx = n & 15
@@ -292,7 +292,7 @@ pub fn fmt_hex_prefix_pad(val: i64, width: i64) string {
     return fmt_scat("0x", fmt_hex_pad(val, width))
 }
 
-/// Formats an unsigned byte (0–255) as a two-digit hex string.
+/// Formats an unsigned byte (0-255) as a two-digit hex string.
 /// Only the low 8 bits of `val` are used (higher bits are masked off).
 pub fn fmt_byte_hex(val: i64) string {
     return fmt_hex_pad(val & 255, 2)

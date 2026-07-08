@@ -1,4 +1,4 @@
-// checker/type_helpers.vl — Local type constructor helpers.
+// checker/type_helpers.vl -- Local type constructor helpers.
 // Cross-module constants (TYPE_I64, TYPE_VOID, etc.) from types/builtin.vl
 // evaluate to 0 in velac1 due to missing cross-module constant resolution.
 // These functions create Type values inline, callable cross-module.

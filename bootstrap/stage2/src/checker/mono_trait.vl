@@ -1,4 +1,4 @@
-// checker/mono_trait.vl — Trait method resolution for monomorphized generic calls.
+// checker/mono_trait.vl -- Trait method resolution for monomorphized generic calls.
 // Given a concrete type, trait name, and method name, resolves the LLVM symbol
 // for the concrete implementation (e.g., T=User, Serializable.serialize → "User.serialize").
 // Uses W-002 parallel-list pattern for impl and method tracking.
@@ -13,7 +13,7 @@
 fn str_eq(a: string, b: string) bool
 fn __vela_string_concat(a: string, b: string) string
 
-// MonoTraitResolver — tracks which concrete types implement which traits,
+// MonoTraitResolver -- tracks which concrete types implement which traits,
 // and which methods each (type, trait) pair provides.
 pub struct MonoTraitResolver {
     // Impl tracking: type implements trait
@@ -195,7 +195,7 @@ pub fn mono_trait_get_method_trait_at(resolver: &MonoTraitResolver, idx: i64) st
 // `Foo` + [] -> "Foo"; `List` + ["i64"] -> "List__i64";
 // `Map` + ["string", "i64"] -> "Map__string__i64". The `__` separator is
 // order-stable (no hashing) per Pitfall 7.1. Keep this helper and the
-// codegen twin in sync — they MUST produce identical strings.
+// codegen twin in sync -- they MUST produce identical strings.
 pub fn mangle_concrete_type(base: string, args: &List<string>) string {
     const n = List.len(args)
     if n == 0 {

@@ -1,4 +1,4 @@
-// mir/analysis.vl — MIR dataflow analysis infrastructure.
+// mir/analysis.vl -- MIR dataflow analysis infrastructure.
 //
 // Provides liveness analysis and use-def chain computation
 // using u64 bit-vectors (supports up to 64 locals per function).
@@ -43,7 +43,7 @@ fn add_bit(set: u64, pos: u64) u64 {
 }
 
 // ============================================================
-// Liveness analysis — backward dataflow
+// Liveness analysis -- backward dataflow
 // ============================================================
 
 pub struct LivenessInfo {
@@ -292,7 +292,7 @@ fn rval_reads(rv: &MirRVal, n: u64) u64 {
 }
 
 // ============================================================
-// Use-Def chains — simple forward scan
+// Use-Def chains -- simple forward scan
 // ============================================================
 
 pub struct UseDefInfo {
@@ -483,7 +483,7 @@ pub fn is_pure_assign(stmt: &MirStmt) bool {
 }
 
 // ============================================================
-// Internal helpers — work around no index assignment
+// Internal helpers -- work around no index assignment
 // ============================================================
 
 pub fn set_u64(list: List<u64>, idx: u64, val: u64, len: u64) List<u64> {

@@ -1,4 +1,4 @@
-// mir/builder.vl — MIR builder: transforms HIR into a CFG-based MIR.
+// mir/builder.vl -- MIR builder: transforms HIR into a CFG-based MIR.
 // Manages blocks, locals, and statement emission. Expression building
 // is in builder_expr.vl (cross-file impl).
 use token { Pos, TokenKind }
@@ -44,7 +44,7 @@ fn safe_const_unit() MirOp {
     return MirOp.Constant(c)
 }
 // ============================================================
-// MirBuilder — accumulates MIR during construction
+// MirBuilder -- accumulates MIR during construction
 // ============================================================
 
 pub struct MirBuilder {
@@ -110,7 +110,7 @@ impl MirBuilder {
 
     /// Assemble the final MirBody from accumulated state.
     /// Uses explicit cross-module getters because body/blk are MirBody/MirBlock
-    /// (defined in mir.vl) — chained field.method calls (body.params.push)
+    /// (defined in mir.vl) -- chained field.method calls (body.params.push)
     /// fail under i64 ABI when the receiver's type is not tracked.
     pub fn finish(self: &MirBuilder) MirBody {
         var body = new_body(self.name, self.ret_type)
@@ -336,7 +336,7 @@ impl MirBuilder {
     }
 
     // ============================================================
-    // Statement building — dispatches HIR statements
+    // Statement building -- dispatches HIR statements
     // ============================================================
     /// Build all statements in an HIR block (does not handle block result).
     pub fn build_block_stmts(self: &mut MirBuilder, b: &BlockHirExpr) void {
@@ -460,7 +460,7 @@ impl MirBuilder {
         self.emit_goto(cond_bb)
 
         self.switch_to_block(cond_bb)
-        // cond is Some — extract and build
+        // cond is Some -- extract and build
         match l.cond {
             Option.Some(cond_expr) => {
                 const cond_op = self.build_expr(&cond_expr)
@@ -509,7 +509,7 @@ impl MirBuilder {
     }
 
     // ============================================================
-    // Place building — converts HIR lvalue expressions to PlaceMirOp
+    // Place building -- converts HIR lvalue expressions to PlaceMirOp
     // ============================================================
 
     pub fn build_place(self: &mut MirBuilder, e: &HirExpr) PlaceMirOp {
@@ -673,7 +673,7 @@ pub fn mir_build_and_cfg(f: &FnHirDecl) void {
     cfg_analyze_full(&succ_offsets, &succ_counts, &succ_ids, mb.next_block_id,
                       &reachable, &rpo_order)
     // Extract local names for diagnostic output
-    // NOTE: Must use helper function — mb.locals[lid].name is cross-module
+    // NOTE: Must use helper function -- mb.locals[lid].name is cross-module
     // List<Struct>[i].field access which is broken under i64 ABI.
     var local_names = List<string>.new()
     for lid in 0..mb.next_local_id {
@@ -717,7 +717,7 @@ pub fn mir_result_struct_escape_errors() u64 { return _struct_escape_errors }
 pub fn mir_result_struct_dce_blocks() u64 { return _struct_dce_blocks }
 pub fn mir_result_struct_dce_stmts() u64 { return _struct_dce_stmts }
 
-/// Extract local name by value — avoids cross-module List<Struct>[i].field.
+/// Extract local name by value -- avoids cross-module List<Struct>[i].field.
 fn _get_local_name(local: MirLocal) string {
     return local.name
 }

@@ -213,7 +213,7 @@ fn scan_and_print(source: string, file_path: string, format: i64, offset: i64) i
             continue
         }
 
-        // Found @feature( — extract text until matching ')'
+        // Found @feature( -- extract text until matching ')'
         const args_start = pos + 9
         var depth: i64 = 1
         var aend: i64 = 0

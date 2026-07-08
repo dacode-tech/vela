@@ -353,9 +353,9 @@ fn c_struct_to_llvm(info: &StructCType, target: &TargetTypeInfo) string {
 // payload-bearing enum are heap-allocated by the constructor call
 // expression (see P30_DIAGNOSIS.md §5.3-5.4). Routing through
 // `vela_type_name_to_c` would require the caller to either
-//   (a) receive a `CType` ptr and match on it — reintroducing the same
+//   (a) receive a `CType` ptr and match on it -- reintroducing the same
 //       tag-byte-vs-heap-address mismatch this helper exists to avoid,
-//   (b) or call a wrapper that observes the returned value as i64 —
+//   (b) or call a wrapper that observes the returned value as i64 --
 //       which is exactly what we’re doing, just via a duplicated table.
 //
 // Must be kept in lockstep with the `CType` enum variant order

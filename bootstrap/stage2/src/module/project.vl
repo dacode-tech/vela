@@ -1,4 +1,4 @@
-// module/project.vl — Multi-file project utilities
+// module/project.vl -- Multi-file project utilities
 //
 // Output path computation for --emit-dir mode.
 // File list parsing for --files mode (future).
@@ -84,7 +84,7 @@ pub fn parse_file_list(content: string) List<string> {
         // '\n' = 10
         if byte_at(content, i) == 10 {
             if i > line_start {
-                // '#' = 35 — check comment on raw content (not substr output)
+                // '#' = 35 -- check comment on raw content (not substr output)
                 if byte_at(content, line_start) != 35 {
                     const line = substr(content, line_start, i)
                     paths.push(line)

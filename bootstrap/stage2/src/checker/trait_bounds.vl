@@ -1,4 +1,4 @@
-// checker/trait_bounds.vl — Where clause, type param bound, and bound satisfaction checking.
+// checker/trait_bounds.vl -- Where clause, type param bound, and bound satisfaction checking.
 // Validates that trait bounds reference known traits and that concrete types satisfy bounds.
 
 use token { Pos }
@@ -128,7 +128,7 @@ impl Checker {
         }
     }
 
-    // Error helpers — string params force velac1 to track values as strings
+    // Error helpers -- string params force velac1 to track values as strings
     // for correct string interpolation (workaround for P-LIVE-027 variant).
     fn emit_unknown_trait_where(self: &mut Checker, pos: Pos, trait_name: string) void {
         self.error(pos, "unknown trait '{trait_name}' in where clause")

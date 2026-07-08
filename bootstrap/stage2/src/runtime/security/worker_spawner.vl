@@ -7,7 +7,7 @@
 // register their own kind without touching the manager or marshal layer.
 //
 // Dispatch is value-based on `WorkerSpawner.kind` (a u64 discriminant for
-// ABI safety — avoids cross-file enum-return garbling per P-LIVE-048).
+// ABI safety -- avoids cross-file enum-return garbling per P-LIVE-048).
 //
 // All cross-file callers go through `pub fn`; same package, no imports.
 
@@ -15,8 +15,8 @@
 // SpawnerKind -- identifies which backend a WorkerSpawner uses.
 // Encoded as u64 in WorkerSpawner.kind so the value can cross file
 // boundaries safely (see P-LIVE-048).
-//   0 = Posix      — full fork/execve/eventfd/memfd backend
-//   1 = Unsupported — fail-closed sentinel (baremetal default, tests)
+//   0 = Posix      -- full fork/execve/eventfd/memfd backend
+//   1 = Unsupported -- fail-closed sentinel (baremetal default, tests)
 // ---------------------------------------------------------------------------
 pub enum SpawnerKind {
     Posix

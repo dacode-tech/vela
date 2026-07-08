@@ -2,7 +2,7 @@
 // Combines S1 (type bindings), S2 (ops), S3 (arch) into high-level primitives
 // for SIMD-accelerated byte scanning (JSON parser, etc).
 //
-// Task: S4 — SIMD stdlib API surface
+// Task: S4 -- SIMD stdlib API surface
 // References: DEC-037 (FFI), DEC-126 (compiler layout)
 // All LLVM handles are u64 (velac2 ABI). All pub fns prefixed with simd_scan_.
 

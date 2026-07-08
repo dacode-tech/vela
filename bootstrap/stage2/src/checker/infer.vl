@@ -1,6 +1,6 @@
-// checker/infer.vl — Call-site type argument inference for generic functions.
+// checker/infer.vl -- Call-site type argument inference for generic functions.
 // Given a generic function's type params, declared param types, and concrete
-// arg types, infers what each type param maps to. Standalone module — the
+// arg types, infers what each type param maps to. Standalone module -- the
 // Checker integration happens in G3.
 
 use types { Type, PrimType, RefTypeInfo, SliceTypeInfo, ArrayTypeInfo }

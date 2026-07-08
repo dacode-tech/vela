@@ -2,12 +2,12 @@
 // module worker_main functions + the mid→worker_main dispatcher.
 //
 // For each @isolated module mid, emits:
-//   void @__vela_isolated_worker_main_<mid>() — event loop: wait for
+//   void @__vela_isolated_worker_main_<mid>() -- event loop: wait for
 //     request on fd 4, read fn_id from shmem, switch-dispatch to the
 //     C extern fn, write reply, signal fd 5, loop.
 //
 // Then emits the dispatcher:
-//   i64 @__vela_isolated_worker_main_for_mid(i64 %mid) — switch on mid,
+//   i64 @__vela_isolated_worker_main_for_mid(i64 %mid) -- switch on mid,
 //     calls the per-module worker_main. Strong linkage overrides the
 //     weak shim fallback in isolated_worker_main_shim.ll.
 //
@@ -215,7 +215,7 @@ fn __cwm_emit_worker_main(ctx: &mut CodegenCtx, mid: u64) void {
         const argc = isolated_fn_argc_at(global_idx)
         const has_ret = isolated_fn_has_ret_at(global_idx)
 
-        // Read args — all as i64 (B1 simplification).
+        // Read args -- all as i64 (B1 simplification).
         var arg_vals = List<u64>.new()
         var ai: u64 = 0
         for ai < argc {
@@ -231,7 +231,7 @@ fn __cwm_emit_worker_main(ctx: &mut CodegenCtx, mid: u64) void {
         // should already exist. If not, declare with all-i64 signature.
         var c_fn = LLVMGetNamedFunction(ctx.module, c_name)
         if c_fn == 0 {
-            // Declare as i64(i64, ..., i64) — B1 simplification.
+            // Declare as i64(i64, ..., i64) -- B1 simplification.
             var c_params = List<u64>.new()
             var cp: u64 = 0
             for cp < argc {
@@ -248,7 +248,7 @@ fn __cwm_emit_worker_main(ctx: &mut CodegenCtx, mid: u64) void {
         // TODO(pf-4d-B2): per-arg trunc/zext + return-value extension.
         // Currently @isolated foreign fns that declare non-i64-shaped
         // params/returns (i32, bool, sub-byte, struct-by-value, float) are
-        // miscompiled — only i64-in-register ABIs round-trip safely.
+        // miscompiled -- only i64-in-register ABIs round-trip safely.
         var call_params = List<u64>.new()
         var cpi: u64 = 0
         for cpi < argc {
@@ -361,7 +361,7 @@ fn __cwm_emit_dispatcher(ctx: &mut CodegenCtx, n_modules: u64) void {
     LLVMBuildRet(ctx.builder, LLVMConstInt(ctx.ty_i64, 1, 0))
 }
 
-// LLVMGetParam — get the nth parameter of a function.
+// LLVMGetParam -- get the nth parameter of a function.
 fn LLVMGetParam(fn_val: u64, idx: u64) u64
 fn __cwm_get_param(fn_val: u64, idx: u64) u64 {
     return LLVMGetParam(fn_val, idx)

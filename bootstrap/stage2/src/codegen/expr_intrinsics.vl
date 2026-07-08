@@ -1,4 +1,4 @@
-// codegen/expr_intrinsics.vl — Function resolution helpers + intrinsic codegen
+// codegen/expr_intrinsics.vl -- Function resolution helpers + intrinsic codegen
 //
 // Split from expr_calls.vl for DEC-126 LOC limits.
 // Contains: auto_declare_fn, get_or_declare_fn, guess_receiver_type,
@@ -192,7 +192,7 @@ pub fn codegen_inline_asm(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
         }
     }
 
-    // Call asm shim with operands — pass input_vals List directly (velac1 ABI: List is i64)
+    // Call asm shim with operands -- pass input_vals List directly (velac1 ABI: List is i64)
     const result = vela_build_inline_asm_i64(ctx.builder, ctx.llvm_ctx, template, constraints, is_volatile, n_outputs, input_vals)
 
     // Store output to variable alloca if output binding present
@@ -290,7 +290,7 @@ pub fn codegen_volatile_load(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
 // DEC-045: __vela_enable_stack() intrinsic
 // ============================================================
 
-// __vela_enable_stack(sp_value) — arch-specific stack pointer write via inline asm.
+// __vela_enable_stack(sp_value) -- arch-specific stack pointer write via inline asm.
 // Emits volatile asm with memory clobber to prevent reordering.
 pub fn codegen_enable_stack(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     const args = e.args
@@ -330,7 +330,7 @@ pub fn codegen_enable_stack(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
         LLVMSetVolatile(st_hi, 1)
         const st_lo = LLVMBuildStore(ctx.builder, sp_lo, spl_ptr)
         LLVMSetVolatile(st_lo, 1)
-        // DEC-045: Stack is now available — exit register-only mode
+        // DEC-045: Stack is now available -- exit register-only mode
         stackless_pre_stack_set(0)
         return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
     } else {
@@ -347,7 +347,7 @@ pub fn codegen_enable_stack(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     input_vals.push(sp_val)
     vela_build_inline_asm_i64(ctx.builder, ctx.llvm_ctx, asm_str, constraints, 1, 0, input_vals)
 
-    // DEC-045: Stack is now available — exit register-only mode
+    // DEC-045: Stack is now available -- exit register-only mode
     stackless_pre_stack_set(0)
 
     return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
@@ -381,7 +381,7 @@ fn prim_alignment(name: string, ptr_bytes: u64) u64 {
     return 0
 }
 
-// DEC-133: codegen size_of<T>() — returns compile-time constant.
+// DEC-133: codegen size_of<T>() -- returns compile-time constant.
 pub fn codegen_size_of(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     // Validate: exactly 1 type arg, 0 value args
     const type_args = e.type_args
@@ -431,7 +431,7 @@ pub fn codegen_size_of(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     return LLVMConstInt(codegen_target_ty_size(ctx), ptr_bytes, 0)
 }
 
-// DEC-133: codegen align_of<T>() — returns compile-time constant.
+// DEC-133: codegen align_of<T>() -- returns compile-time constant.
 pub fn codegen_align_of(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     // Validate: exactly 1 type arg, 0 value args
     const type_args = e.type_args

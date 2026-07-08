@@ -62,7 +62,7 @@ pub fn json_emit_pretty(input: string, indent_size: i64) string {
             result = __vela_string_concat(result, input.slice(i, i + 1))
             i = i + 1
         } else if b == 123 or b == 91 {
-            // { or [ — check for empty container
+            // { or [ -- check for empty container
             const close_char: i64 = b + 2
             const peek = json_skip_whitespace(input, i + 1)
             if peek < len {

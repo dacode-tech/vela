@@ -1,4 +1,4 @@
-// manifest.vl — P-LIVE-050 Phase 1 cross-module struct field-types manifest
+// manifest.vl -- P-LIVE-050 Phase 1 cross-module struct field-types manifest
 //
 // Reads a TSV manifest passed via `--struct-types`. The producer is the
 // in-line two-pass logic of `vela_multi_test` (bazel/rules_vela/multi_test.bzl);
@@ -32,7 +32,7 @@ fn __vela_i64_to_string(n: i64) string
 
 // Slurp a manifest file into a Vela string. Caller passes the raw
 // C-string pointer to the file path (as obtained from
-// __vela_get_arg_cstr — argv buffers are guaranteed null-terminated).
+// __vela_get_arg_cstr -- argv buffers are guaranteed null-terminated).
 // `flag_name` is used only for the warning on open failure. Returns ""
 // on any I/O failure; callers treat empty as a no-op so a missing
 // manifest does not abort the compile.
@@ -190,7 +190,7 @@ fn parse_one_line(ctx: &mut CodegenCtx, line: string, types: &mut List<string>, 
 // TSV format (produced by `vela_func_types_manifest`, defs.bzl):
 //   fn_name<TAB>ret_llvm_type<TAB>p0_llvm_type<TAB>p1_llvm_type...
 //
-// Important caveat (Phase 2 PARTIAL — see pitfalls-live.md):
+// Important caveat (Phase 2 PARTIAL -- see pitfalls-live.md):
 // velac2 stores Vela source-level type names ("Pair", "string", "List")
 // in fn_ret_types, NOT LLVM-level names ("ptr", "i64"). The current
 // awk extractor emits LLVM-level types. Registering "ptr" or "i64" as
@@ -199,7 +199,7 @@ fn parse_one_line(ctx: &mut CodegenCtx, line: string, types: &mut List<string>, 
 //   - i64_to_typed_arg / typed_result_to_i64 expect Vela names
 // Therefore the loader SKIPS entries whose ret_type matches a known
 // LLVM scalar/ptr/void name. In practice this means the current awk
-// produces almost no actionable rows — Phase 5 will add a Vela-source
+// produces almost no actionable rows -- Phase 5 will add a Vela-source
 // type column to the awk and the loader will then start populating
 // the registry meaningfully. The flag plumbing landed here is the
 // consumer-side prerequisite for that work.
@@ -289,7 +289,7 @@ fn parse_func_types_line(ctx: &mut CodegenCtx, line_in: string) i64 {
     if fn_name.len() == 0 { return 0 }
     if ret_type.len() == 0 { return 0 }
     if is_llvm_scalar_type(ret_type) { return 2 }
-    // Defer to local declarations — back-to-front lookup gives local
+    // Defer to local declarations -- back-to-front lookup gives local
     // precedence anyway, but adding a redundant entry would distort
     // diagnostics and waste space.
     if ctx.lookup_fn_ret_type(fn_name).len() > 0 { return 0 }
@@ -320,13 +320,13 @@ fn is_llvm_scalar_type(t: string) bool {
 // TSV format (produced by AWK_ENUM_TYPES_EXTRACTOR, manifest_helpers.bzl):
 //   enum_type<TAB>variant_name<TAB>payload_llvm_type
 //
-// Important caveat (Phase 3 PARTIAL — see pitfalls-live.md):
+// Important caveat (Phase 3 PARTIAL -- see pitfalls-live.md):
 // velac2 stores Vela source-level type names ("MyStruct", "Pair") in
 // enum_payload_types, NOT LLVM-level names ("ptr", "i64"). The current
 // awk extractor emits LLVM-level types extracted from the constructor
 // signatures (`define ptr @Box.Item(i64 %0)` → payload_type "i64").
 // Registering "ptr" or "i64" as a payload type would actively poison
-// downstream codegen — match-arm payload bindings would resolve to the
+// downstream codegen -- match-arm payload bindings would resolve to the
 // wrong Vela type and field accesses on them would mis-GEP.
 // Therefore the loader SKIPS entries whose payload_type matches a
 // known LLVM scalar/ptr/void name. In practice the current awk

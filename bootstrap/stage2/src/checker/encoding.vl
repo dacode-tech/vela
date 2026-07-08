@@ -1,11 +1,11 @@
-// checker/encoding.vl — String encoding type checking support (DEC-127)
+// checker/encoding.vl -- String encoding type checking support (DEC-127)
 // Validates string encoding operations at compile time: bytes→string conversion,
 // encoding profile compatibility, and profile-gated function availability.
 //
 // DEC-127 string encoding profiles:
-//   unicode       — Full Unicode support (NFC normalization, grapheme clusters)
-//   unicode-basic — No normalization or grapheme operations
-//   ascii         — ASCII-only; rejects Unicode-specific functions
+//   unicode       -- Full Unicode support (NFC normalization, grapheme clusters)
+//   unicode-basic -- No normalization or grapheme operations
+//   ascii         -- ASCII-only; rejects Unicode-specific functions
 //
 // Conversion functions:
 //   from_utf8(&[u8]) → Result<string, Utf8Error>
@@ -54,7 +54,7 @@ fn make_error_struct(name: string) Type {
     })
 }
 
-// make_byte_slice constructs &[u8] — a reference to a byte slice.
+// make_byte_slice constructs &[u8] -- a reference to a byte slice.
 fn make_byte_slice() Type {
     return Type.Ref(RefTypeInfo{
         mutable: false,
@@ -123,7 +123,7 @@ fn gated_function_names() List<string> {
     names.push("char_count")
     names.push("char_at")
     names.push("is_valid_utf8")
-    // ASCII (all profiles) functions — available everywhere
+    // ASCII (all profiles) functions -- available everywhere
     names.push("byte_len")
     names.push("byte_at")
     names.push("is_ascii")
@@ -160,7 +160,7 @@ fn find_gated_index(func_name: string) i64 {
     const names = gated_function_names()
     var i: i64 = 0
     const len = names.len()
-    // Manual iteration — no Map iteration available
+    // Manual iteration -- no Map iteration available
     if i < len {
         if names[i] == func_name { return i }
         i = i + 1
@@ -269,7 +269,7 @@ impl Checker {
         })
 
         // from_utf8_unchecked(&[u8]) → string
-        // TODO: Requires @trust annotation — enforcement via trust tiers (DEC-025)
+        // TODO: Requires @trust annotation -- enforcement via trust tiers (DEC-025)
         var unchecked_params = List<Type>.new()
         unchecked_params.push(byte_slice)
         self.funcs.set("from_utf8_unchecked", FuncTypeInfo{
@@ -325,7 +325,7 @@ impl Checker {
     pub fn check_encoding_profile_call(self: &mut Checker, pos: Pos, func_name: string, current_profile: i64) bool {
         const idx = find_gated_index(func_name)
         if idx < 0 {
-            // Not a gated function — allow it
+            // Not a gated function -- allow it
             return true
         }
         const profiles = gated_min_profiles()
@@ -402,7 +402,7 @@ impl Checker {
     }
 
     // from_utf8_unchecked(&[u8]) → string
-    // Requires @trust annotation — flag it for trust tier checking.
+    // Requires @trust annotation -- flag it for trust tier checking.
     fn check_from_utf8_unchecked(self: &mut Checker, call: &CallExpr) Type {
         if call.args.len() != 1 {
             self.error(call.lp_pos, "from_utf8_unchecked() requires exactly 1 argument (&[u8]), got {call.args.len()}")

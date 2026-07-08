@@ -1,4 +1,4 @@
-// parser/decl_annotations.vl — Annotation parsing helpers for velac2.
+// parser/decl_annotations.vl -- Annotation parsing helpers for velac2.
 //
 // Split from decl.vl per DEC-126 LOC limits. Companion to decl_sandbox.vl,
 // decl_compound.vl, decl_mmio.vl. Lives in the `parser` package and extends
@@ -22,9 +22,9 @@ impl Parser {
 
     // Parse a simple @annotation name (without processing its meaning).
     // Validates against known annotation names. Skips optional parens.
-    // Exception: @feature — returns early so parse_feature_decl can handle args.
-    // Exception: @link_section — captures string arg as "link_section:SECTION".
-    // Exception: @sandbox — delegates to parse_sandbox_annotation_args
+    // Exception: @feature -- returns early so parse_feature_decl can handle args.
+    // Exception: @link_section -- captures string arg as "link_section:SECTION".
+    // Exception: @sandbox -- delegates to parse_sandbox_annotation_args
     // (decl_sandbox.vl) which encodes "sandbox:NAME" or returns "" on error.
     fn parse_simple_annotation(self: &mut Parser) string {
         const at_pos = self.expect_pos(TokenKind.At)
@@ -85,7 +85,7 @@ impl Parser {
                 }
             }
         }
-        // @link_section("section_name") — capture section string arg
+        // @link_section("section_name") -- capture section string arg
         if str_eq(name, "link_section") == 1 {
             if self.check(TokenKind.LParen) {
                 self.advance()  // (
@@ -102,14 +102,14 @@ impl Parser {
             }
             return name
         }
-        // @sandbox("profile_builder_name") — sw-3-cgemit (DEC-038).
+        // @sandbox("profile_builder_name") -- sw-3-cgemit (DEC-038).
         // Argument parsing + AST-injection live in decl_sandbox.vl. Returns
         // "sandbox:<name>" on success, or "" on any error so the caller can
         // skip pushing a malformed annotation.
         if str_eq(name, "sandbox") == 1 {
             return self.parse_sandbox_annotation_args(at_pos)
         }
-        // @isolated(...) — pf-4a (DEC-039) process-isolated FFI. Argument
+        // @isolated(...) -- pf-4a (DEC-039) process-isolated FFI. Argument
         // parsing lives in decl_isolated.vl; returns "isolated:..." encoded
         // config or "" on error.
         if str_eq(name, "isolated") == 1 {
@@ -118,7 +118,7 @@ impl Parser {
         if str_eq(name, "capabilities") == 1 {
             return self.parse_capabilities_annotation_args(at_pos)
         }
-        // @align(N) — DEC-042 struct alignment. Returns "align:N".
+        // @align(N) -- DEC-042 struct alignment. Returns "align:N".
         if str_eq(name, "align") == 1 {
             if self.check(TokenKind.LParen) {
                 self.advance()
@@ -137,7 +137,7 @@ impl Parser {
             }
             return name
         }
-        // @size(N) — DEC-042 size assertion. Returns "size:N".
+        // @size(N) -- DEC-042 size assertion. Returns "size:N".
         if str_eq(name, "size") == 1 {
             if self.check(TokenKind.LParen) {
                 self.advance()
@@ -156,7 +156,7 @@ impl Parser {
             }
             return name
         }
-        // @platform(os: "...", arch: "...") — DEC-016 conditional compilation.
+        // @platform(os: "...", arch: "...") -- DEC-016 conditional compilation.
         // Encodes as "platform:os=<os>,arch=<arch>" (either field may be absent).
         if str_eq(name, "platform") == 1 {
             if self.check(TokenKind.LParen) {

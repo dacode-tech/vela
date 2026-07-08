@@ -1,4 +1,4 @@
-// codegen/codegen_loop_defer.vl — loop and defer stack helpers on CodegenCtx.
+// codegen/codegen_loop_defer.vl -- loop and defer stack helpers on CodegenCtx.
 //
 // p3-codegen-ctx-decomp wave 2: extracted from codegen.vl to keep that file
 // under DEC-126's 800 LOC cap. Mirrors the codegen_debug.vl extraction:

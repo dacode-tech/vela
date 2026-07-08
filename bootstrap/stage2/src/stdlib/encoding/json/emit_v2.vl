@@ -1,4 +1,4 @@
-// stdlib/encoding/json/emit_v2.vl — JSON builder v2: DualBuffer-backed O(n) emitter.
+// stdlib/encoding/json/emit_v2.vl -- JSON builder v2: DualBuffer-backed O(n) emitter.
 //
 // Replaces the O(n²) string-concat builder with a DualBuffer approach.
 // Front region accumulates JSON output. Back region stores a byte-stack of

@@ -1,4 +1,4 @@
-// mir/dce.vl — Dead code elimination for MIR.
+// mir/dce.vl -- Dead code elimination for MIR.
 //
 // Removes unreachable blocks and dead assignments from a MirBody.
 // Uses reachability from CfgInfo and liveness from analysis module.

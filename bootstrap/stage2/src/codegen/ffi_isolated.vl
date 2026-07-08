@@ -208,7 +208,7 @@ var __iso_fn_vt = List<u64>.new()        // interleaved [mid, fid, ...]
 var __iso_module_config = List<u64>.new() // 5 u64 per module: pool, restart, timeout, max_mem, num_funcs
 
 // pf-4d-B: per-fn metadata for worker_main codegen.
-// Parallel to __iso_fn_names — one entry per registered fn.
+// Parallel to __iso_fn_names -- one entry per registered fn.
 var __iso_fn_argc = List<u64>.new()     // param count per fn
 var __iso_fn_has_ret = List<u64>.new()  // 0 = void, 1 = has return value
 

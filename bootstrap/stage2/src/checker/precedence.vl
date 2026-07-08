@@ -1,4 +1,4 @@
-// checker/precedence.vl — Mixed operator precedence checks for DEC-032.
+// checker/precedence.vl -- Mixed operator precedence checks for DEC-032.
 // Rejects ambiguous cross-category mixes that must be parenthesized.
 
 use token { TokenKind, Pos }

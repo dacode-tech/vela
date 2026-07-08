@@ -1,4 +1,4 @@
-// hir/lower_expr.vl — Expression lowering for AST → HIR.
+// hir/lower_expr.vl -- Expression lowering for AST → HIR.
 // Handles all Expr variants including desugaring of ??, or, and patterns.
 
 use token { Pos, TokenKind }
@@ -386,7 +386,7 @@ impl Lowerer {
     // ============================================================
 
     fn lower_range(self: &mut Lowerer, e: &RangeExpr) HirExpr {
-        // Range in expression context — lower to a struct-like representation
+        // Range in expression context -- lower to a struct-like representation
         // In practice, ranges appear mostly in match patterns (handled by lower_pattern)
         const start = self.lower_expr(&e.start)
         const end = self.lower_expr(&e.end)
@@ -406,7 +406,7 @@ impl Lowerer {
                 if x.name == "_" {
                     return HirPattern.Wildcard(WildcardHirPattern{ pos: x.pos })
                 }
-                // Binding or variant name — check if starts with uppercase
+                // Binding or variant name -- check if starts with uppercase
                 const id = self.next_binding_id()
                 self.register_binding(x.name, id)
                 return HirPattern.Ident(IdentHirPattern{ name: x.name, id: id, pos: x.pos })

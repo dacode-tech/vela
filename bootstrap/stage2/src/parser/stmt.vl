@@ -1,4 +1,4 @@
-// parser/stmt.vl — Statement parsing for velac2
+// parser/stmt.vl -- Statement parsing for velac2
 // Handles all Subset 1 statement forms and assignment operators.
 
 use token { Token, TokenKind, token_name, Pos }
@@ -43,7 +43,7 @@ impl Parser {
             const expr = self.parse_match_expr()
             return self.finish_expr_stmt(expr)
         }
-        // DEC-045: contextual asm keyword — asm [arch] { ... }
+        // DEC-045: contextual asm keyword -- asm [arch] { ... }
         if self.check(TokenKind.Ident) {
             if self.is_asm_start() {
                 return self.parse_asm_stmt()
@@ -341,7 +341,7 @@ impl Parser {
         var clobber_constraint = ""
 
         // Parse body: string literals are instructions, idents are directives.
-        // NOTE: Use __vela_string_concat for all concatenation — string interpolation
+        // NOTE: Use __vela_string_concat for all concatenation -- string interpolation
         // produces garbage numbers on Linux ARM64 due to cross-platform ABI differences.
         for not self.check(TokenKind.RBrace) and not self.at_end() {
             if self.check(TokenKind.StringLit) {
@@ -402,7 +402,7 @@ impl Parser {
                     }
                     self.skip_newlines()
                 } else if str_eq(directive, "inout") == 1 {
-                    // In/out operand — parse but skip for Wave 2 (needs struct return)
+                    // In/out operand -- parse but skip for Wave 2 (needs struct return)
                     self.skip_asm_operand_tokens()
                     self.skip_newlines()
                 } else if str_eq(directive, "clobber") == 1 or str_eq(directive, "clobbers") == 1 {

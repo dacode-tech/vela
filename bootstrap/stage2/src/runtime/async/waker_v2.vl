@@ -124,13 +124,7 @@ pub fn waker_v2_idempotent_wake(w: &WakerV2, state_ptr: i64) i64 {
     // CAS: transition IDLE -> WOKEN. If successful, we own the wake.
     const idle_val: i64 = 0
     const woken_val: i64 = 1
-    const cas_result = __vela_atomic_cmpxchg_u64(
-        state_ptr,
-        idle_val,
-        woken_val,
-        ORD_ACQ_REL,
-        ORD_ACQUIRE
-    )
+    const cas_result = __vela_atomic_cmpxchg_u64( state_ptr, idle_val, woken_val, ORD_ACQ_REL, ORD_ACQUIRE )
     if cas_result == 0 {
         // CAS failed: already woken by another caller.
         return 0

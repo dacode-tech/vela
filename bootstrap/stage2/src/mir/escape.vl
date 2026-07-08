@@ -1,4 +1,4 @@
-// mir/escape.vl — Escape analysis for MIR.
+// mir/escape.vl -- Escape analysis for MIR.
 //
 // Determines whether values escape their defining scope.
 // Used for two purposes:
@@ -28,7 +28,7 @@ use mir.lifetime { LifetimeResult }
 //
 // NoEscape < ArgEscape < ReturnEscape
 //
-// NoEscape:     value stays within the function — stack-promotable
+// NoEscape:     value stays within the function -- stack-promotable
 // ArgEscape:    value escapes via function call argument (conservative)
 // ReturnEscape: value escapes via return or stored in caller-visible location
 
@@ -225,7 +225,7 @@ pub fn analyze_escapes(body: &MirBody, cfg: &CfgInfo,
 }
 
 // ============================================================
-// Statement processing — returns updated escape + points-to
+// Statement processing -- returns updated escape + points-to
 // ============================================================
 
 struct StmtResult {
@@ -327,10 +327,10 @@ fn process_assign(assign: &AssignMirInstr, body: &MirBody,
             }
         }
         MirRVal.BinaryOp(binop) => {
-            // Binary ops don't produce references — no points-to propagation
+            // Binary ops don't produce references -- no points-to propagation
         }
         MirRVal.UnaryOp(unop) => {
-            // Unary ops don't produce references — no points-to propagation
+            // Unary ops don't produce references -- no points-to propagation
         }
     }
 
@@ -417,7 +417,7 @@ fn process_phi(phi: &PhiMirInstr, body: &MirBody,
     var esc_changed: bool = false
     var pts_changed: bool = false
 
-    // Phi merges all sources — union escape levels and points-to sets
+    // Phi merges all sources -- union escape levels and points-to sets
     for si in 0..phi.sources.len() {
         const src = &phi.sources[si]
         // P-LIVE-050: src is a ref to indexed cross-module struct; explicit getter.
@@ -446,7 +446,7 @@ fn process_phi(phi: &PhiMirInstr, body: &MirBody,
                 }
             }
             MirOp.Constant(c) => {
-                // constant phi source — no escape propagation
+                // constant phi source -- no escape propagation
             }
         }
     }

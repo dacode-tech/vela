@@ -30,7 +30,7 @@ pub const VERIFY_PRINT: u64 = 1
 pub const VERIFY_RETURN: u64 = 2
 
 // ============================================================
-// FileEmitter — produces output files from LLVM module
+// FileEmitter -- produces output files from LLVM module
 // ============================================================
 
 pub struct FileEmitter {

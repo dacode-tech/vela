@@ -66,9 +66,9 @@ const MASK26: i64 = 67108863
 // ===========================================================================
 // Poly1305 core: radix-2^26, 5 limbs for 130-bit values
 //
-// h[0..4] — accumulator (5 limbs)
-// r[0..4] — clamped key r (5 limbs)
-// s[0..3] — key s (4 × u32 words)
+// h[0..4] -- accumulator (5 limbs)
+// r[0..4] -- clamped key r (5 limbs)
+// s[0..3] -- key s (4 × u32 words)
 // ===========================================================================
 
 // Read a little-endian u32 from byte buffer at offset
@@ -271,7 +271,7 @@ fn _poly1305_finish(h: i64, s: i64, tag: i64) void {
     // notmask: swap selection
     // When mask=-1: (g0 & ~mask) = (g0 & 0) = 0, (h0 & mask) = h0 → h0 ✓
     // When mask=0: (g0 & ~mask) = (g0 & -1) = g0, (h0 & mask) = 0 → g0 ✓
-    // ~mask = mask ^ (-1)  — but we can just branch since this runs once
+    // ~mask = mask ^ (-1)  -- but we can just branch since this runs once
     if g4 >= 0 {
         h0 = g0
         h1 = g1
@@ -288,7 +288,7 @@ fn _poly1305_finish(h: i64, s: i64, tag: i64) void {
     var f2 = ((h2 >> 12) | (h3 << 14)) & MASK32
     var f3 = ((h3 >> 18) | (h4 << 8)) & MASK32
 
-    // Add s (mod 2^128 — just discard carry above 128 bits)
+    // Add s (mod 2^128 -- just discard carry above 128 bits)
     const s0 = _poly1305_w_get(s, 0)
     const s1 = _poly1305_w_get(s, 1)
     const s2 = _poly1305_w_get(s, 2)
@@ -356,7 +356,7 @@ pub fn crypto_poly1305_mac(key_buf: i64, msg_buf: i64, msg_len: i64, tag: i64) v
 }
 
 // ===========================================================================
-// Tests — RFC 8439 Section 2.5.2 vectors
+// Tests -- RFC 8439 Section 2.5.2 vectors
 // ===========================================================================
 
 test "crypto_poly1305 RFC 8439 Section 2.5.2 vectors" {

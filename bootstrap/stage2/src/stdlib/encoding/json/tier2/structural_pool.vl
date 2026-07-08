@@ -1,4 +1,4 @@
-// stdlib/encoding/json/tier2/structural_pool.vl — Pooled handle allocation.
+// stdlib/encoding/json/tier2/structural_pool.vl -- Pooled handle allocation.
 // Eliminates mmap syscall overhead for repeated JSON parses by reusing
 // structural position buffers from a 4-slot global pool.
 //

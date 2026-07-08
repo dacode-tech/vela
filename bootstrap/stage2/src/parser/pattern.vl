@@ -1,4 +1,4 @@
-// parser/pattern.vl — Pattern parsing for match expressions.
+// parser/pattern.vl -- Pattern parsing for match expressions.
 // Bootstrap: patterns are currently parsed as expressions.
 // This module provides the parse_pattern() entry point that
 // parse_match_expr() calls and can be specialized later.

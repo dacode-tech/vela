@@ -1,4 +1,4 @@
-// checker/bounds.vl — Bounds checking analysis for velac2.
+// checker/bounds.vl -- Bounds checking analysis for velac2.
 // Validates array/slice/string indexing and slicing operations per DEC-028.
 // Static bounds checks for constant indices; type validation for all index ops.
 
@@ -231,7 +231,7 @@ impl Checker {
     }
 
     // parse_int_value converts a decimal digit string to i64.
-    // Returns 0 for non-decimal literals (hex, binary) — caller uses
+    // Returns 0 for non-decimal literals (hex, binary) -- caller uses
     // try_extract_int_literal which wraps this in Option, so the conservative
     // fallback is safe (runtime bounds checks still apply).
     fn parse_int_value(self: &Checker, s: string) i64 {
@@ -239,7 +239,7 @@ impl Checker {
         if len == 0 {
             return 0
         }
-        // Skip hex (0x/0X) and binary (0b/0B) — return 0 wrapped in Some,
+        // Skip hex (0x/0X) and binary (0b/0B) -- return 0 wrapped in Some,
         // but we need a better approach: detect and parse properly
         if len >= 2 {
             if s[0] == 48 {

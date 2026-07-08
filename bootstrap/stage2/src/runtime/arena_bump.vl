@@ -1,4 +1,4 @@
-// runtime/arena_bump.vl — Logical bump allocator model for arena allocation.
+// runtime/arena_bump.vl -- Logical bump allocator model for arena allocation.
 // Models DEC-049 layer 2/3 behavior for checker-time validation.
 
 use token { Pos }

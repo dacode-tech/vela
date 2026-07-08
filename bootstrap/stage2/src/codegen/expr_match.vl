@@ -1,4 +1,4 @@
-// codegen/expr_match.vl — Match expression + integer parsing codegen
+// codegen/expr_match.vl -- Match expression + integer parsing codegen
 //
 // Split from codegen/expr.vl for maintainability.
 // Error propagation/fallback/test-asserts moved to expr_error.vl (DEC-126 LOC limits).
@@ -100,7 +100,7 @@ fn digit_str(n: u64) string
 
 
 
-// Target query helpers (from codegen.vl — Wave 1)
+// Target query helpers (from codegen.vl -- Wave 1)
 fn codegen_target_ty_size(ctx: &CodegenCtx) u64
 
 // ============================================================
@@ -269,7 +269,7 @@ pub fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
                     }
                 }
                 Expr.Call(ce) => {
-                    // EnumType.Variant(binding) — variant with payload
+                    // EnumType.Variant(binding) -- variant with payload
                     match CallExpr.__field_get_func(ce) {
                         Expr.Field(fe) => {
                             const vname = FieldExpr.__field_get_field(fe)
@@ -297,7 +297,7 @@ pub fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
                     }
                 }
                 Expr.Field(fe) => {
-                    // EnumType.Variant — variant without payload
+                    // EnumType.Variant -- variant without payload
                     const vname = FieldExpr.__field_get_field(fe)
                     match FieldExpr.__field_get_x(fe) {
                         Expr.Ident(tid) => {

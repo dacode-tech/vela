@@ -1,4 +1,4 @@
-// checker/expr.vl — Expression type inference for velac2.
+// checker/expr.vl -- Expression type inference for velac2.
 
 fn __vela_string_concat(a: string, b: string) string
 
@@ -97,10 +97,10 @@ impl Checker {
                         const is_mut = self.mutables.get(id.name)
                         match is_mut {
                             Option.Some(_) => {
-                                // Found in mutables — var, assignment OK
+                                // Found in mutables -- var, assignment OK
                             }
                             Option.None => {
-                                // Not in mutables — check if it exists at all
+                                // Not in mutables -- check if it exists at all
                                 const exists = self.locals.get(id.name)
                                 match exists {
                                     Option.Some(_) => {
@@ -162,7 +162,7 @@ impl Checker {
                     }
                 }
                 self.locals.set(cd.name, decl_type)
-                // const is NOT added to mutables — immutable by default
+                // const is NOT added to mutables -- immutable by default
             }
             Stmt.For(fs) => {
                 // DEC-045: reject control flow in @stackless pre-stack region
@@ -366,23 +366,23 @@ impl Checker {
                 }
             }
             Expr.Call(c) => {
-                // DEC-045: @stackless enforcement — reject calls before __vela_enable_stack
+                // DEC-045: @stackless enforcement -- reject calls before __vela_enable_stack
                 if self.current_fn_is_stackless and self.stackless_stack_enabled == false {
                     match c.func {
                         Expr.Ident(cid) => {
                             if str_eq(cid.name, "__vela_enable_stack") {
                                 self.stackless_stack_enabled = true
-                                // DEC-045 Wave D: freeze pre-stack vars — they are SSA-direct
+                                // DEC-045 Wave D: freeze pre-stack vars -- they are SSA-direct
                                 // in codegen and cannot be reassigned after __vela_enable_stack()
                                 self.mutables = Map<string, bool>.new()
                             } else if str_eq(cid.name, "__vela_volatile_store") or str_eq(cid.name, "__vela_volatile_load") {
-                                // Compiler builtins — allowed before __vela_enable_stack
+                                // Compiler builtins -- allowed before __vela_enable_stack
                             } else {
                                 // DEC-045: check if callee is @stackless (leaf calls allowed in pre-stack)
                                 const callee_stackless = self.stackless_fns.get(cid.name)
                                 match callee_stackless {
                                     Option.Some(_) => {
-                                        // @stackless callee — allowed in pre-stack region
+                                        // @stackless callee -- allowed in pre-stack region
                                     }
                                     Option.None => {
                                         self.error(c.lp_pos, "call not allowed in stackless function before __vela_enable_stack()")
@@ -426,7 +426,7 @@ impl Checker {
                             }
                             _ => {}
                         }
-                        // Non-Secret or non-Ident receiver — return void
+                        // Non-Secret or non-Ident receiver -- return void
                         return mk_void()
                     }
                     Expr.Ident(id) => {
@@ -485,7 +485,7 @@ impl Checker {
             Expr.Field(f) => {
                 const xt = self.check_expr(&f.x)
                 // Skip field-by-field lookup (velac1 list iteration on struct type info unreliable)
-                // Return void — field type inference deferred to later milestone
+                // Return void -- field type inference deferred to later milestone
                 return mk_void()
             }
             Expr.Index(idx) => {
@@ -602,7 +602,7 @@ impl Checker {
                         _ => {}
                     }
 
-                    // Type-check arm body (skip payload arms — bindings not yet in scope)
+                    // Type-check arm body (skip payload arms -- bindings not yet in scope)
                     if has_binding == false {
                         const body = MatchArm.__field_get_body(arm)
                         self.check_expr(&body)
@@ -645,7 +645,7 @@ impl Checker {
             }
             Expr.BitSlice(bs) => {
                 // TODO(stage2): validate bs.x is integer type (velac1 type_name on
-                // check_expr return is unreliable — DEC-033 string-based narrowing)
+                // check_expr return is unreliable -- DEC-033 string-based narrowing)
                 const x_ty = self.check_expr(&bs.x)
                 const hi_ty = self.check_expr(&bs.hi)
                 const lo_ty = self.check_expr(&bs.lo)
@@ -755,7 +755,7 @@ impl Checker {
         self.error(pos, "match on '{tname}' requires a wildcard '_' pattern")
     }
 
-    // DEC-035: Unused result detection — Result/Option → error, must_use → error, other → warning.
+    // DEC-035: Unused result detection -- Result/Option → error, must_use → error, other → warning.
     // Uses func_ret_kinds map (populated at registration from TypeExpr + annotations).
     fn check_unused_result(self: &mut Checker, e: &Expr) void {
         match e {

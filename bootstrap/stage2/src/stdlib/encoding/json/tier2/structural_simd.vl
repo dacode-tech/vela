@@ -1,4 +1,4 @@
-// stdlib/encoding/json/tier2/structural_simd.vl — SIMD-accelerated structural indexer (S5/S6)
+// stdlib/encoding/json/tier2/structural_simd.vl -- SIMD-accelerated structural indexer (S5/S6)
 // S5: Per-bit branchy processing via simd_json_scan.ll
 // S6: Branchless processing via simd_json_branchless.ll (simdjson technique)
 // Same handle format as structural.vl.
@@ -224,7 +224,7 @@ pub fn json_structural_scan_branchless_into(input: string, handle: i64) void {
 
     // SIMD main loop: 16 bytes per iteration, fully branchless per-chunk
     for offset + 16 <= len {
-        // Step 1: Classify — one SIMD load, three separate masks
+        // Step 1: Classify -- one SIMD load, three separate masks
         const classified: i64 = __simd_json_classify(input, offset)
         const structural: i64 = classified & 65535
         const quote: i64 = (classified >> 16) & 65535

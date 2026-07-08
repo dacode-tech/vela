@@ -1,4 +1,4 @@
-// codegen/decl_types.vl — Struct and enum declaration codegen
+// codegen/decl_types.vl -- Struct and enum declaration codegen
 //
 // Split from parent file for maintainability.
 // Compiled by velac1; all LLVM handles are u64.
@@ -94,7 +94,7 @@ fn vela_di_set_subprogram(func: u64, sp: u64) u64
 // LINKAGE_EXTERNAL=0, LINKAGE_INTERNAL=8
 
 
-// Target query helpers (from codegen.vl — Wave 1)
+// Target query helpers (from codegen.vl -- Wave 1)
 fn codegen_target_ty_size(ctx: &CodegenCtx) u64
 
 // ============================================================
@@ -104,7 +104,7 @@ fn codegen_target_ty_size(ctx: &CodegenCtx) u64
 // Resolve a field type name to its LLVM type for struct layout.
 // Pointer-typed fields (string, &T, structs, lists) → ty_ptr.
 // All other fields → native word (i64 on 64-bit, i32 on 32-bit).
-// Phase 1: conservative — only ptr vs native distinction to avoid layout
+// Phase 1: conservative -- only ptr vs native distinction to avoid layout
 // breakage on 64-bit (ptr and native word are same physical size).
 // Phase 2 will add narrow types (i32, i8, etc.) with full width conversion.
 fn resolve_field_llvm_type(ctx: &CodegenCtx, type_name: string) u64 {
@@ -175,7 +175,7 @@ pub fn pre_register_struct_fields(ctx: &mut CodegenCtx, d: &StructDecl) void {
 }
 
 pub fn codegen_struct_decl(ctx: &mut CodegenCtx, d: &StructDecl) void {
-    // Register struct field layout (idempotent — may have been done in pass 1g).
+    // Register struct field layout (idempotent -- may have been done in pass 1g).
     const field_count = List.len(d.fields)
     if ctx.lookup_struct_field_count(d.name) == 0 {
         pre_register_struct_fields(ctx, d)
@@ -418,7 +418,7 @@ fn emit_embed_forwarding(ctx: &mut CodegenCtx, parent_name: string, embed_name: 
         if existing_fn != 0 and LLVMCountBasicBlocks(existing_fn) != 0 {
             ctx.error(vela_str_concat3(
                 "ambiguous embed field '", fname,
-                "' — provided by multiple embeds (DEC-094)"))
+                "' -- provided by multiple embeds (DEC-094)"))
             continue
         }
 
@@ -760,7 +760,7 @@ pub fn codegen_enum_decl(ctx: &mut CodegenCtx, d: &EnumDecl) void {
     // Generate constructor functions for each variant: @EnumName.Variant() → i64
     // These must exist as linkonce_odr functions for cross-module linking.
     // velac1 generates them (pass 3); we must match for self-hosting.
-    // ALL constructors are 0-arg — they return just the tag value.
+    // ALL constructors are 0-arg -- they return just the tag value.
     // Payload packing (payload << 8 | tag) is done at the CALL SITE (in codegen_call).
     // This matches velac1's ABI and ensures match arms (which call Ctor() with 0 args) work.
     for i in 0..n {

@@ -316,7 +316,7 @@ fn brt_recv_response(fd: i64) WireResponseParseResult {
                     response: WireResponse{ ok: false, size: 0, body: "" },
                 }
             }
-            // Have partial buffer — try to parse, surface its error.
+            // Have partial buffer -- try to parse, surface its error.
             return wire_parse_response(buf)
         }
         buf = brt_cat(buf, chunk)
@@ -341,7 +341,7 @@ fn brt_recv_response(fd: i64) WireResponseParseResult {
                     }
                 }
             } else {
-                // Malformed headers — surface immediately.
+                // Malformed headers -- surface immediately.
                 return probe
             }
         }
@@ -489,7 +489,7 @@ pub fn brt_dispatch_tcp(
                 const addr_s = rbe_cluster_worker_address_at(cluster, w)
                 const addr = brt_resolve_address(addr_s)
                 if not brt_addr_ok(&addr) {
-                    // Bad address is a permanent worker fault — mark down
+                    // Bad address is a permanent worker fault -- mark down
                     // and retry on the next healthy worker.
                     var em = brt_cat3("brt: unit ", unit_name, ": ")
                     em = brt_cat(em, brt_addr_error_msg(&addr))
@@ -514,7 +514,7 @@ pub fn brt_dispatch_tcp(
                     attempts = attempts + 1
                     continue
                 }
-                // Non-network failure (compiler ERR / fs error) — do not retry.
+                // Non-network failure (compiler ERR / fs error) -- do not retry.
                 break
             }
 

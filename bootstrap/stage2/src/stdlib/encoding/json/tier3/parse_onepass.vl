@@ -1,4 +1,4 @@
-// stdlib/encoding/json/tier3/parse_onepass.vl — Single-pass JSON pool parser (D1)
+// stdlib/encoding/json/tier3/parse_onepass.vl -- Single-pass JSON pool parser (D1)
 //
 // yyjson-inspired: walks input once, dispatches on each byte, writes pool
 // nodes immediately. No structural positions array, no second pass.
@@ -11,26 +11,26 @@ fn __tui_buf_store(buf: i64, offset: i64, value: i64) void
 fn __tui_buf_load(buf: i64, offset: i64) i64
 fn strlen(s: string) u64
 
-// Direct byte read (json_pool_write.ll — D1)
+// Direct byte read (json_pool_write.ll -- D1)
 fn __json_read_byte(input: string, pos: i64) i64
 
-// SIMD whitespace skip (json_pool_write.ll — D2)
+// SIMD whitespace skip (json_pool_write.ll -- D2)
 fn __json_skip_ws(input: string, pos: i64, len: i64) i64
 
-// SIMD string skip (json_pool_write.ll — D3)
+// SIMD string skip (json_pool_write.ll -- D3)
 fn __json_skip_string(input: string, pos: i64, len: i64) i64
 
-// Pool operations (json_pool_write.ll — Y1)
+// Pool operations (json_pool_write.ll -- Y1)
 fn __json_pool_push(pool_base: i64, tag: i64, payload: i64) i64
 fn __json_pool_init(pool_base: i64, capacity: i64, input_len: i64) void
 fn __json_pool_set_root(pool_base: i64, root_idx: i64) void
 
-// Combined operations (json_pool_write.ll — Y2)
+// Combined operations (json_pool_write.ll -- Y2)
 fn __json_open_container(pool: i64, ctx: i64, depth_ptr: i64, type_tag: i64) i64
 fn __json_close_container(pool: i64, ctx: i64, depth_ptr: i64, type_code: i64) i64
 fn __json_push_string(pool: i64, ctx: i64, depth_ptr: i64, str_start: i64, str_len: i64, is_key: i64) void
 
-// Scalar fast path (json_pool_write.ll — Y4)
+// Scalar fast path (json_pool_write.ll -- Y4)
 fn __json_parse_scalar_fast(input: string, pool: i64, from: i64, to: i64) i64
 
 // Depth operations (json_pool_write.ll)
@@ -55,7 +55,7 @@ fn OP_NODE_SIZE() i64 { return 16 }
 fn OP_STACK_MAX() i64 { return 256 }
 
 // =====================================================================
-// Scalar value scan — find end of a number/bool/null token.
+// Scalar value scan -- find end of a number/bool/null token.
 // Returns position of first non-scalar byte (ws, comma, bracket, etc.)
 // =====================================================================
 
@@ -76,7 +76,7 @@ fn op_find_scalar_end(input: string, pos: i64, len: i64) i64 {
 }
 
 // =====================================================================
-// Single-pass parser — the core yyjson-inspired state machine
+// Single-pass parser -- the core yyjson-inspired state machine
 // =====================================================================
 
 pub fn json_pool_parse_onepass(input: string) i64 {
@@ -213,7 +213,7 @@ pub fn json_pool_parse_onepass(input: string) i64 {
                     if comma == 44 { pos = pos + 1 }
                 }
             } else {
-                // Unexpected byte in object — skip
+                // Unexpected byte in object -- skip
                 pos = pos + 1
             }
         } else {
@@ -253,7 +253,7 @@ fn op_parse_value(input: string, len: i64, pool: i64, ctx: i64, depth_ptr: i64, 
         return pos + 1
     }
     if ch == 34 {
-        // '"' — string value
+        // '"' -- string value
         const str_end: i64 = __json_skip_string(input, pos, len)
         const str_start: i64 = pos + 1
         const str_len: i64 = str_end - pos - 2
@@ -273,14 +273,14 @@ fn op_parse_value(input: string, len: i64, pool: i64, ctx: i64, depth_ptr: i64, 
 }
 
 // =====================================================================
-// Workspace-cached variant — reuses allocation across parses
+// Workspace-cached variant -- reuses allocation across parses
 // =====================================================================
 
 pub fn json_pool_parse_onepass_ws(input: string, ws: i64) i64 {
     const len_u: u64 = strlen(input)
     const input_len: i64 = len_u
 
-    // Bounds check — fall back to fresh alloc if input too large
+    // Bounds check -- fall back to fresh alloc if input too large
     const max_len: i64 = __tui_buf_load(ws, 0)
     if input_len > max_len {
         return json_pool_parse_onepass(input)

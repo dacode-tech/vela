@@ -1,7 +1,7 @@
 // codegen/simd_ops.vl -- SIMD vector operations (arithmetic, bitwise, compare, load/store).
 // Wraps LLVM builder instructions that operate on vector types.
 //
-// Task: S2 — LLVM vector operations
+// Task: S2 -- LLVM vector operations
 // References: DEC-037 (FFI), DEC-126 (compiler layout)
 // All LLVM handles are u64 (velac2 ABI). Standalone pub fns prefixed with simd_.
 

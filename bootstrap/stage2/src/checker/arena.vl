@@ -1,13 +1,13 @@
-// checker/arena.vl — Arena type checking support (DEC-049)
+// checker/arena.vl -- Arena type checking support (DEC-049)
 // Registers the Arena built-in type and validates arena allocation calls.
 // Arena is Vela's primary memory management primitive: explicit, scoped,
 // visible in function signatures.
 //
 // DEC-049 four-layer allocator architecture:
-//   Layer 3: User code — arena.alloc(T), bump pointer, O(1)
-//   Layer 2: Arena impl — requests chunks from Layer 1
-//   Layer 1: System allocator — VelaAlloc or external
-//   Layer 0: OS/Platform — mmap, static pool, memory.grow
+//   Layer 3: User code -- arena.alloc(T), bump pointer, O(1)
+//   Layer 2: Arena impl -- requests chunks from Layer 1
+//   Layer 1: System allocator -- VelaAlloc or external
+//   Layer 0: OS/Platform -- mmap, static pool, memory.grow
 
 use token { Pos }
 use ast { CallExpr, Expr, TypeExpr }
@@ -19,7 +19,7 @@ use types {
 }
 use checker { Checker, Scope, Symbol }
 
-// Arena has no user-visible fields — internals are implementation details.
+// Arena has no user-visible fields -- internals are implementation details.
 fn make_arena_type() Type {
     return Type.Struct(StructTypeInfo{
         name: "Arena",
@@ -60,7 +60,7 @@ impl Checker {
             effects: List<string>.new(),
         })
 
-        // Arena.alloc<T>(&Arena) &T — generic; ret is placeholder,
+        // Arena.alloc<T>(&Arena) &T -- generic; ret is placeholder,
         // actual return type computed dynamically in check_arena_alloc
         var alloc_params = List<Type>.new()
         alloc_params.push(Type.Ref(RefTypeInfo{ mutable: false, elem: arena_type }))
@@ -74,7 +74,7 @@ impl Checker {
             effects: List<string>.new(),
         })
 
-        // Arena.alloc_slice<T>(&Arena, u64) &[T] — generic; ret is placeholder
+        // Arena.alloc_slice<T>(&Arena, u64) &[T] -- generic; ret is placeholder
         var slice_params = List<Type>.new()
         slice_params.push(Type.Ref(RefTypeInfo{ mutable: false, elem: arena_type }))
         slice_params.push(TYPE_U64)
@@ -336,7 +336,7 @@ impl Checker {
                 }
             }
             Type.Struct(_) => {
-                // Direct Arena value (owned) — mutation allowed
+                // Direct Arena value (owned) -- mutation allowed
             }
             _ => {}
         }
@@ -377,7 +377,7 @@ impl Checker {
     }
 
     // resolve_type_arg_from_expr resolves a type from an identifier expression.
-    // Does not emit errors — returns None for the caller to handle.
+    // Does not emit errors -- returns None for the caller to handle.
     fn resolve_type_arg_from_expr(self: &Checker, e: &Expr) Option<Type> {
         match e {
             Expr.Ident(id) => {

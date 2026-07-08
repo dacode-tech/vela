@@ -1,4 +1,4 @@
-// diagnostic/span.vl — Source spans for velac2
+// diagnostic/span.vl -- Source spans for velac2
 // A Span represents a range in source code (start position to end position).
 // Stage2 improvement: spans instead of just positions for better error messages.
 

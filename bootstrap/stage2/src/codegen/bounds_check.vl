@@ -86,14 +86,7 @@ pub fn bounds_check_enabled(config: BoundsCheckConfig) bool {
 // Emit a bounds check before an array/slice index operation.
 // Returns the basic block where execution continues (the "ok" block).
 // Caller should position builder at the returned block to emit the access.
-pub fn emit_bounds_check(
-    llvm_ctx: u64,
-    builder: u64,
-    module: u64,
-    index_val: u64,
-    length_val: u64,
-    config: BoundsCheckConfig
-) u64 {
+pub fn emit_bounds_check(llvm_ctx: u64, builder: u64, module: u64, index_val: u64, length_val: u64, config: BoundsCheckConfig ) u64 {
     const current_bb = LLVMGetInsertBlock(builder)
     const fn_val = LLVMGetBasicBlockParent(current_bb)
 

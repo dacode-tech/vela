@@ -1,4 +1,4 @@
-// checker/decl.vl — Declaration checking for stage2.
+// checker/decl.vl -- Declaration checking for stage2.
 
 use token { Pos }
 use ast { FnDecl, ImplDecl, TestDecl, TypeParam, Param, WhereClause }
@@ -34,7 +34,7 @@ impl Checker {
             tpi = tpi + 1
         }
 
-        // Params — use indexed access (velac1 for-in on cross-module lists crashes)
+        // Params -- use indexed access (velac1 for-in on cross-module lists crashes)
         const plist = d.params
         const pcount = List.len(plist)
         var pi: i64 = 0

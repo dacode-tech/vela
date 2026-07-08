@@ -1,4 +1,4 @@
-// mir/cfg.vl — Control flow graph analysis for MIR.
+// mir/cfg.vl -- Control flow graph analysis for MIR.
 //
 // Computes predecessors, successors, dominator tree, reachability,
 // and natural loop detection from a MirBody.
@@ -11,7 +11,7 @@ use mir {
 }
 
 // ============================================================
-// CFG analysis result — all flat parallel lists, no nesting
+// CFG analysis result -- all flat parallel lists, no nesting
 // ============================================================
 
 use mir.analysis { set_u64, pop_u64 }
@@ -167,7 +167,7 @@ fn extract_succs(term: &MirTerminator, out: &List<u64>) u64 {
 }
 
 // ============================================================
-// Predecessor computation — invert successor edges
+// Predecessor computation -- invert successor edges
 // ============================================================
 
 fn build_preds(n: u64, s_off: &List<u64>, s_cnt: &List<u64>, s_ids: &List<u64>,
@@ -194,7 +194,7 @@ fn build_preds(n: u64, s_off: &List<u64>, s_cnt: &List<u64>, s_ids: &List<u64>,
 }
 
 // ============================================================
-// Reachability — BFS from entry block (block 0)
+// Reachability -- BFS from entry block (block 0)
 // ============================================================
 
 fn compute_reachable(n: u64, s_off: &List<u64>, s_cnt: &List<u64>,
@@ -272,7 +272,7 @@ fn compute_rpo(n: u64, s_off: &List<u64>, s_cnt: &List<u64>,
         const so = s_off[bid]
         const sc = s_cnt[bid]
         if idx >= sc {
-            // All children visited — record in post-order and pop
+            // All children visited -- record in post-order and pop
             post_order.push(bid)
             stack_bid = pop_u64(stack_bid)
             stack_idx = pop_u64(stack_idx)
@@ -299,7 +299,7 @@ fn compute_rpo(n: u64, s_off: &List<u64>, s_cnt: &List<u64>,
 }
 
 // ============================================================
-// Dominator tree — Cooper, Harvey, Kennedy iterative algorithm
+// Dominator tree -- Cooper, Harvey, Kennedy iterative algorithm
 // ============================================================
 
 fn compute_dominators(n: u64, p_off: &List<u64>, p_cnt: &List<u64>,
@@ -388,7 +388,7 @@ fn intersect(a: u64, b: u64, idom: &List<u64>, rpo_pos: &List<u64>, n: u64) u64 
 }
 
 // ============================================================
-// Natural loop detection — back edges and loop body collection
+// Natural loop detection -- back edges and loop body collection
 // ============================================================
 
 fn detect_loops(n: u64, s_off: &List<u64>, s_cnt: &List<u64>, s_ids: &List<u64>,
@@ -557,7 +557,7 @@ pub fn is_reachable(cfg: &CfgInfo, block_id: u64) bool {
 }
 
 // ============================================================
-// Internal list helpers — work around no index assignment
+// Internal list helpers -- work around no index assignment
 // ============================================================
 
 fn pop_u64(list: List<u64>) List<u64> {
@@ -573,7 +573,7 @@ fn pop_u64(list: List<u64>) List<u64> {
 }
 
 // ============================================================
-// Module-level API — avoids returning large CfgInfo across ABI
+// Module-level API -- avoids returning large CfgInfo across ABI
 // ============================================================
 
 var _cfg_num_blocks: i64 = 0

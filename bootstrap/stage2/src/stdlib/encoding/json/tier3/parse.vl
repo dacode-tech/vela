@@ -1,6 +1,6 @@
 // stdlib/encoding/json/tier3/parse.vl -- yyjson-inspired flat-pool JSON parser
 // Reimplements yyjson's parsing strategies in pure Vela (no C code copied).
-// Original: YaoYuan <ibireme@gmail.com>, MIT — https://github.com/ibireme/yyjson
+// Original: YaoYuan <ibireme@gmail.com>, MIT -- https://github.com/ibireme/yyjson
 // Selected via: bazel build --define json_tier=3
 
 fn println(s: string) void
@@ -93,7 +93,7 @@ fn pool_set_payload(pool: i64, idx: i64, payload: i64) void {
 }
 
 // =====================================================================
-// Single-pass recursive descent parser — populates flat node pool
+// Single-pass recursive descent parser -- populates flat node pool
 // =====================================================================
 fn parse_value(input: string, pos: i64, pool: i64) i64 {
     const len: i64 = strlen(input)
@@ -124,7 +124,7 @@ fn parse_value(input: string, pos: i64, pool: i64) i64 {
         return parse_array(input, p, pool)
     }
 
-    // true — validate all 4 bytes
+    // true -- validate all 4 bytes
     if ch == 116 and p + 4 <= len {
         if __tui_str_byte(input, p + 1) == 114 and __tui_str_byte(input, p + 2) == 117 and __tui_str_byte(input, p + 3) == 101 {
             pool_push(pool, make_tag(T_BOOL(), 0), 1)
@@ -132,7 +132,7 @@ fn parse_value(input: string, pos: i64, pool: i64) i64 {
         }
     }
 
-    // false — validate all 5 bytes
+    // false -- validate all 5 bytes
     if ch == 102 and p + 5 <= len {
         if __tui_str_byte(input, p + 1) == 97 and __tui_str_byte(input, p + 2) == 108 and __tui_str_byte(input, p + 3) == 115 and __tui_str_byte(input, p + 4) == 101 {
             pool_push(pool, make_tag(T_BOOL(), 0), 0)
@@ -140,7 +140,7 @@ fn parse_value(input: string, pos: i64, pool: i64) i64 {
         }
     }
 
-    // null — validate all 4 bytes
+    // null -- validate all 4 bytes
     if ch == 110 and p + 4 <= len {
         if __tui_str_byte(input, p + 1) == 117 and __tui_str_byte(input, p + 2) == 108 and __tui_str_byte(input, p + 3) == 108 {
             pool_push(pool, make_tag(T_NULL(), 0), 0)
@@ -153,7 +153,7 @@ fn parse_value(input: string, pos: i64, pool: i64) i64 {
         return parse_number(input, p, pool)
     }
 
-    // Unknown — push null, advance
+    // Unknown -- push null, advance
     pool_push(pool, make_tag(T_NULL(), 0), 0)
     return p + 1
 }
@@ -191,7 +191,7 @@ fn parse_number(input: string, pos: i64, pool: i64) i64 {
 fn parse_object(input: string, pos: i64, pool: i64) i64 {
     const len: i64 = strlen(input)
     var p: i64 = pos + 1
-    // Reserve slot for object node — fill count+first_child later
+    // Reserve slot for object node -- fill count+first_child later
     const obj_idx: i64 = pool_push(pool, make_tag(T_OBJECT(), 0), 0)
     const first_child: i64 = pool_count(pool)
 
@@ -208,7 +208,7 @@ fn parse_object(input: string, pos: i64, pool: i64) i64 {
     for p < len {
         p = json_skip_whitespace(input, p)
         if p >= len { return p }
-        // Key (must be string — also rejects trailing comma: } != ")
+        // Key (must be string -- also rejects trailing comma: } != ")
         if __tui_str_byte(input, p) != 34 { return p }
         const kstart: i64 = p + 1
         const kend: i64 = json_skip_string(input, p)
@@ -225,7 +225,7 @@ fn parse_object(input: string, pos: i64, pool: i64) i64 {
         p = parse_value(input, p, pool)
         count = count + 1
 
-        // Comma or end — require separator
+        // Comma or end -- require separator
         p = json_skip_whitespace(input, p)
         if p >= len { return p }
         if __tui_str_byte(input, p) == 125 {
@@ -280,7 +280,7 @@ fn parse_array(input: string, pos: i64, pool: i64) i64 {
 }
 
 // =====================================================================
-// Public API — matches tier1/tier2 signatures exactly
+// Public API -- matches tier1/tier2 signatures exactly
 // =====================================================================
 fn yy_parse(input: string) i64 {
     const len: i64 = strlen(input)

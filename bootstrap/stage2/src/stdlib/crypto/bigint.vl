@@ -115,7 +115,7 @@ pub fn crypto_bigint_compare(a: i64, b: i64) i64 {
     const lb = crypto_bigint_len(b)
     if la > lb { return 1 }
     if la < lb { return 0 - 1 }
-    // Same length — compare from most significant limb
+    // Same length -- compare from most significant limb
     var i = la - 1
     for i >= 0 {
         const al = crypto_bigint_limb(a, i)
@@ -323,7 +323,7 @@ fn _bigint_bit_len(a: i64) i64 {
 }
 
 // General modulus: r = a mod m (binary long division with BIT-LEVEL
-// alignment + single subtraction per shift level — fast for large operands).
+// alignment + single subtraction per shift level -- fast for large operands).
 pub fn crypto_bigint_mod(r: i64, a: i64, m: i64) void {
     const tmp = crypto_bigint_zero()
     const shift_m = crypto_bigint_zero()

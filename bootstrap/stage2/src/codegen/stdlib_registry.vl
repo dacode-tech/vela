@@ -1,4 +1,4 @@
-// stdlib_registry.vl — Maps stdlib module names to function declarations.
+// stdlib_registry.vl -- Maps stdlib module names to function declarations.
 //
 // When the parser encounters `use std.math`, codegen calls
 // `stdlib_declare_module(ctx, "math")` which emits LLVM `declare`
@@ -22,7 +22,7 @@ fn stdlib_declare_fn(ctx: &mut CodegenCtx, name: string, param_count: u64) void 
 
 // Declare all functions for a named stdlib module.
 // Returns true if the module was found, false if unknown.
-// Target query helpers (from codegen.vl — Wave 1)
+// Target query helpers (from codegen.vl -- Wave 1)
 fn codegen_target_ty_size(ctx: &CodegenCtx) u64
 
 pub fn stdlib_declare_module(ctx: &mut CodegenCtx, module_name: string) bool {
@@ -90,7 +90,7 @@ pub fn stdlib_is_known_module(name: string) bool {
 }
 
 // ============================================================
-// std.math — 22 functions (pure integer math)
+// std.math -- 22 functions (pure integer math)
 // ============================================================
 
 fn stdlib_declare_math(ctx: &mut CodegenCtx) void {
@@ -119,7 +119,7 @@ fn stdlib_declare_math(ctx: &mut CodegenCtx) void {
 }
 
 // ============================================================
-// std.collections — 19 functions (StringSet, PriorityQueue, RingBuffer)
+// std.collections -- 19 functions (StringSet, PriorityQueue, RingBuffer)
 // ============================================================
 
 fn stdlib_declare_collections(ctx: &mut CodegenCtx) void {
@@ -145,7 +145,7 @@ fn stdlib_declare_collections(ctx: &mut CodegenCtx) void {
 }
 
 // ============================================================
-// std.io — 25 functions (buffers, line reader, stats, results)
+// std.io -- 25 functions (buffers, line reader, stats, results)
 // ============================================================
 
 fn stdlib_declare_io(ctx: &mut CodegenCtx) void {
@@ -177,7 +177,7 @@ fn stdlib_declare_io(ctx: &mut CodegenCtx) void {
 }
 
 // ============================================================
-// std.fs — 17 functions (path manipulation, file info)
+// std.fs -- 17 functions (path manipulation, file info)
 // ============================================================
 
 fn stdlib_declare_fs(ctx: &mut CodegenCtx) void {
@@ -201,7 +201,7 @@ fn stdlib_declare_fs(ctx: &mut CodegenCtx) void {
 }
 
 // ============================================================
-// std.hash — 16 functions (hashing, interning)
+// std.hash -- 16 functions (hashing, interning)
 // ============================================================
 
 fn stdlib_declare_hash(ctx: &mut CodegenCtx) void {
@@ -224,7 +224,7 @@ fn stdlib_declare_hash(ctx: &mut CodegenCtx) void {
 }
 
 // ============================================================
-// std.unicode — 22 functions (ASCII/UTF-8, string ops)
+// std.unicode -- 22 functions (ASCII/UTF-8, string ops)
 // ============================================================
 
 fn stdlib_declare_unicode(ctx: &mut CodegenCtx) void {
@@ -253,7 +253,7 @@ fn stdlib_declare_unicode(ctx: &mut CodegenCtx) void {
 }
 
 // ============================================================
-// std.time — 13 functions (duration, calendar)
+// std.time -- 13 functions (duration, calendar)
 // ============================================================
 
 fn stdlib_declare_time(ctx: &mut CodegenCtx) void {
@@ -273,7 +273,7 @@ fn stdlib_declare_time(ctx: &mut CodegenCtx) void {
 }
 
 // ============================================================
-// std.json* — JSON value, error, container, and parser helpers
+// std.json* -- JSON value, error, container, and parser helpers
 // ============================================================
 
 fn stdlib_declare_json(ctx: &mut CodegenCtx) void {

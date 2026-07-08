@@ -394,7 +394,7 @@ impl Checker {
                                 Option.Some(callee) => {
                                     resolved = true
                                     // emap is Map<string, EffectSet> (see check_async_calls
-                                    // pass-A) so `callee` is already an EffectSet — read
+                                    // pass-A) so `callee` is already an EffectSet -- read
                                     // has_async directly via the explicit cross-module getter.
                                     if EffectSet.__field_get_has_async(callee) { callee_async = true }
                                 }

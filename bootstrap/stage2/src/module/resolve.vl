@@ -1,4 +1,4 @@
-// module/resolve.vl — Module name resolution and dependency ordering
+// module/resolve.vl -- Module name resolution and dependency ordering
 //
 // Maps `use X { ... }` statements to source files via naming convention:
 //   use parser { Parser }  →  src/parser/parser.vl  (or src/parser.vl)
@@ -8,7 +8,7 @@
 // Accepts an explicit file list (no directory scanning).
 // Produces a topo-sorted compilation order with cycle detection.
 //
-// Pure logic — no AST dependency. Import extraction happens in the caller.
+// Pure logic -- no AST dependency. Import extraction happens in the caller.
 
 use types { str_eq }
 
@@ -315,7 +315,7 @@ fn topo_visit(entries: &List<ModuleEntry>, idx: u64, visited: &mut List<u64>, or
         if dep_idx < entries.len() {
             topo_visit(entries, dep_idx, visited, order, errors)
         } else {
-            // Unresolved import — not necessarily an error (could be stdlib or external)
+            // Unresolved import -- not necessarily an error (could be stdlib or external)
             // Only warn; don't fail
         }
         i = i + 1
@@ -352,7 +352,7 @@ fn list_contains(list: &List<string>, val: string) bool {
 // Resolve all module paths: validate that every import can be resolved.
 // Returns a list of unresolvable import references as diagnostic strings.
 // NOTE: The caller should filter out std.* and external imports before
-// building ModuleEntry.imports — those are not file-resolved.
+// building ModuleEntry.imports -- those are not file-resolved.
 pub fn check_unresolved(entries: &List<ModuleEntry>) List<string> {
     var unresolved = List<string>.new()
     const count = entries.len()
@@ -457,7 +457,7 @@ test "list_contains: basic" {
 }
 
 test "topo_sort: linear chain" {
-    // a depends on b, b depends on c — order should be c, b, a
+    // a depends on b, b depends on c -- order should be c, b, a
     var entries = List<ModuleEntry>.new()
     var a_imports = List<string>.new()
     a_imports.push("b")

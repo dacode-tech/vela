@@ -1,4 +1,4 @@
-// stdlib/tui/event.vl — TUI event model
+// stdlib/tui/event.vl -- TUI event model
 //
 // Structured event types for terminal input. Each backend produces raw
 // key codes; this module wraps them into typed events with modifiers.

@@ -1,4 +1,4 @@
-// stdlib/tui/dialog.vl — Dialog widget for TUI
+// stdlib/tui/dialog.vl -- Dialog widget for TUI
 //
 // Renders a centered dialog box with title, message, and buttons.
 

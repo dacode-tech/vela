@@ -1,6 +1,6 @@
 // tools/lint/rules.vl -- Built-in lint rules metadata and listing.
 // Rule lookup tables for IDs, names, descriptions, severity, category.
-// No List/Map usage — all static function lookups.
+// No List/Map usage -- all static function lookups.
 
 fn println(s: string) void
 fn eprintln(s: string) void

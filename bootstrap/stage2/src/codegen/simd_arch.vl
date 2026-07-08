@@ -1,7 +1,7 @@
 // codegen/simd_arch.vl -- Platform-specific SIMD patterns and runtime intrinsics.
 // Provides: movemask emission, CTZ/popcount runtime wrappers for bitmask iteration.
 //
-// Task: S3 — Platform movemask/compress
+// Task: S3 -- Platform movemask/compress
 // References: DEC-037 (FFI), DEC-126 (compiler layout)
 // All LLVM handles are u64 (velac2 ABI). Standalone pub fns prefixed with simd_.
 

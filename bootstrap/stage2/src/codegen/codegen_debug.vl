@@ -1,4 +1,4 @@
-// codegen/codegen_debug.vl — debug-info free functions on CodegenCtx.
+// codegen/codegen_debug.vl -- debug-info free functions on CodegenCtx.
 //
 // p3-codegen-ctx-decomp wave 1: extracted from codegen.vl to keep that file
 // under DEC-126's 800 LOC cap. Mirrors the list_elem_types.vl extraction
@@ -49,7 +49,7 @@ pub fn emit_var_debug(ctx: &mut CodegenCtx, name: string, alloca: u64, line: i64
 }
 
 // Finalize debug info. Must be called after all codegen, before print_ir.
-// Idempotent — safe to call multiple times or skip (dispose auto-finalizes).
+// Idempotent -- safe to call multiple times or skip (dispose auto-finalizes).
 pub fn finalize_debug(ctx: &mut CodegenCtx) void {
     if ctx.enable_debug and not ctx.di_finalized {
         vela_di_finalize(ctx.di_builder)

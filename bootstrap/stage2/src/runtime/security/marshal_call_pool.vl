@@ -11,13 +11,13 @@
 // sidestepping velac2 P-LIVE-048 (cross-file struct returns degrade
 // to opaque i64).
 //
-// Pool design — 8 fixed inline static slots (CF-1 fix):
+// Pool design -- 8 fixed inline static slots (CF-1 fix):
 // Previous approach used List<ProcessFfiManager> which copies by
 // value on index access (subset 1 has no indexed-mut). The fixed-
 // slot design avoids copy-on-read by switching on idx and operating
 // directly on the module-level var via &mut.
 //
-// CF-3 (carry-forward, opus review): not synchronized — concurrent
+// CF-3 (carry-forward, opus review): not synchronized -- concurrent
 // pool init from two threads can double-allocate slots. Single-
 // thread today. Revisit when threading lands.
 //
@@ -48,7 +48,7 @@ var __PFM_MIDS = List<u64>.new()
 
 // Lazy-init guard: module-level `var x = List<T>.new()` initializers
 // don't reliably run before first use in all velac2 configurations.
-// Mirror isolated_dispatch.vl::__iso_ensure_init() — every function
+// Mirror isolated_dispatch.vl::__iso_ensure_init() -- every function
 // touching __PFM_SLOT_* / __PFM_MIDS must call __pfm_ensure_init() first.
 var __PFM_INITIALIZED: u64 = 0
 
@@ -156,7 +156,7 @@ fn __pfm_is_initialized_in_slot(idx: u64) bool {
 }
 
 fn __pfm_pool_size_in_slot(idx: u64) u64 {
-    // P-LIVE-050: nested field access — explicit getters on each hop.
+    // P-LIVE-050: nested field access -- explicit getters on each hop.
     if idx == 0 { return WorkerConfig.__field_get_pool_size(ProcessFfiManager.__field_get_config(&__PFM_SLOT_0)) }
     if idx == 1 { return WorkerConfig.__field_get_pool_size(ProcessFfiManager.__field_get_config(&__PFM_SLOT_1)) }
     if idx == 2 { return WorkerConfig.__field_get_pool_size(ProcessFfiManager.__field_get_config(&__PFM_SLOT_2)) }
@@ -265,7 +265,7 @@ pub fn __pfm_marshal_call_inline(
         // (WNOHANG=1; macOS stub returns -1 → low32 == 0xFFFFFFFF), mark
         // the slot as crashed (so the next dispatch finds an idle worker),
         // and re-spawn if policy allows. We do NOT retry the current call
-        // here — caller observes ERR_WAIT_FAIL; retry-on-crash is a future
+        // here -- caller observes ERR_WAIT_FAIL; retry-on-crash is a future
         // enhancement.
         const dead_pid = worker_handle_pid(&handle)
         const packed: u64 = __vela_proc_waitpid(dead_pid, 1)
@@ -435,7 +435,7 @@ fn __pfm_get_or_init(module_id: u64, pool_size: u64, shmem_bytes: u64,
 // The crossing back to isolated_dispatch.vl is i64 only.
 //
 // CF-1 FIX (pf-4d-B): uses per-slot helpers instead of
-// `var mgr = __PFM_POOL[slot]` — no more copy-on-read mutation bug.
+// `var mgr = __PFM_POOL[slot]` -- no more copy-on-read mutation bug.
 //
 // Encoding: args_packed_addr -> N x {tag:u64, value:u64} (16 bytes
 // each). Returns 0 on success and writes the result value to
@@ -447,7 +447,7 @@ pub fn process_ffi_module_dispatch_scalar(
         args_packed_addr: u64, out_value_addr: u64) i64 {
     __pfm_ensure_init()
 
-    // Unpack and validate args FIRST — surfaces malformed args buffer
+    // Unpack and validate args FIRST -- surfaces malformed args buffer
     // (codegen pack mis-alignment, bad addr) even when the worker pool
     // isn't initialized yet. Preserves pf-4c's early-detection
     // diagnostic that would otherwise be hidden by NO_WORKER returns.

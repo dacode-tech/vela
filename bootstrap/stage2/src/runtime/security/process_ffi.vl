@@ -196,7 +196,7 @@ pub fn process_ffi_manager_new(pool_name: string, config: WorkerConfig) ProcessF
 // platform-specific spawner before init_pool.
 //
 // Refuses the swap once the pool is initialised or any handle slot is
-// non-zero — swapping a live POSIX backend out for Unsupported would zero
+// non-zero -- swapping a live POSIX backend out for Unsupported would zero
 // handles in subsequent destroy_pool/kill_worker calls without actually
 // killing the children, leaking processes + IPC resources. Returns true
 // when the swap is accepted, false when refused (caller must destroy_pool
@@ -395,7 +395,7 @@ pub fn process_ffi_handle_crash(mgr: &mut ProcessFfiManager, worker_id: u64, sig
         ProcessFfiError.InvalidConfig => { return r }
         _ => {}
     }
-    // Worker is dead — release its shmem mapping + eventfds (P-LIVE leak fix).
+    // Worker is dead -- release its shmem mapping + eventfds (P-LIVE leak fix).
     process_ffi_cleanup_worker_resources(mgr, worker_id)
     mgr.total_crashes = mgr.total_crashes + 1
     return r

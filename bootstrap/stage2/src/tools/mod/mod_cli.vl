@@ -124,7 +124,7 @@ fn mod_write_file(path_cstr: u64, content: string) bool {
 }
 
 // Create and write a new file atomically using O_CREAT|O_EXCL.
-// Fails if the file already exists — no TOCTOU race.
+// Fails if the file already exists -- no TOCTOU race.
 fn mod_write_new_file(path_cstr: u64, content: string) i32 {
     const fd = mod_create_file_excl(path_cstr)
     if fd < 0 { return -1 }
@@ -376,7 +376,7 @@ fn run_mod_init(argc: i32) void {
     const path_cstr = mod_cstr_path(path_str)
     const content = mod_init(name)
 
-    // Atomic create — fails if file already exists (O_CREAT|O_EXCL)
+    // Atomic create -- fails if file already exists (O_CREAT|O_EXCL)
     const rc = mod_write_new_file(path_cstr, content)
     if rc == -1 {
         eprintln("vela mod init: vela.mod already exists")
@@ -717,7 +717,7 @@ fn run_mod_resolve_cmd(parsed: &ModGlobalArgs, cli_url_global: string) void {
 
 // p4-R4-B: vela mod vendor CLI handler. Resolves registry URL via
 // subcommand-position --registry > global --registry > env > manifest
-// (subcommand-wins for explicitness — value closer to the subcommand wins).
+// (subcommand-wins for explicitness -- value closer to the subcommand wins).
 fn run_mod_vendor_cmd_args(parsed: &ModGlobalArgs, cli_url_global: string) void {
     var fetch = false
     var cli_url_sub = ""

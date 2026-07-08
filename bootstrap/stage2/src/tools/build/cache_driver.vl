@@ -36,7 +36,7 @@
 // and the second atomic rename clobbers the first writer's entries. To
 // turn that silent entry loss into a loud, recoverable failure, finalize
 // ABORTS without touching the index when lock acquisition fails (e.g. a
-// stale lockdir from a crashed prior holder — there is no forced
+// stale lockdir from a crashed prior holder -- there is no forced
 // takeover). The in-memory entries from this run are simply not
 // persisted; the underlying .ll bytes remain on disk and the next run
 // will re-store them (cheap miss → store). Operators recover from a
@@ -175,7 +175,7 @@ fn cd_meta_object_path(cache_dir: string, digest: string) string {
 
 // Derive the .vlmeta sidecar's absolute path from the .ll path that was
 // recorded in the index. This is required for backward-compat with FLAT
-// indexes (objects/<digest>.ll) where the sidecar also lives flat — a
+// indexes (objects/<digest>.ll) where the sidecar also lives flat -- a
 // digest-derived path would only find sharded sidecars. The .ll path is
 // guaranteed to end in ".ll" because every code path that records a path
 // uses cd_object_rel (sharded) or, in legacy indexes, the previous flat
@@ -435,7 +435,7 @@ pub fn cache_driver_try_hit(s: &mut CacheDriverState, key: &CacheKey, out_path: 
     // .ll. Otherwise we'd leave the workspace half-restored. The sidecar
     // is co-located with its .ll (same shard subdir for new entries; same
     // flat directory for legacy entries), so we derive its path from the
-    // stored .ll path rather than recomputing from the digest — that keeps
+    // stored .ll path rather than recomputing from the digest -- that keeps
     // the read path indifferent to which layout deposited the entry.
     if meta_dst_path.len() > 0 {
         const meta_src = cd_derive_meta_abs_from_ll_abs(stored_abs)
@@ -567,7 +567,7 @@ fn cd_release_lock(cache_dir: string) void {
 }
 
 // Re-read the on-disk index (if any) into `out_idx`. Returns true on
-// success — including when the file is absent (out_idx is left as the
+// success -- including when the file is absent (out_idx is left as the
 // caller seeded it, which for an empty seed yields an empty index that
 // merges into a no-op). Returns false ONLY when the file exists but the
 // read or parse fails. The caller MUST distinguish these two outcomes
@@ -587,7 +587,7 @@ fn cd_reload_disk_index(cache_dir: string, out_idx: &mut CacheIndex) bool {
 
 // Merge in-memory entries from `mem` into the disk-loaded `disk` index.
 // Conflict resolution: per-digest, in-memory wins (cache_index_put replaces
-// any existing entry with the same key). Stats are NOT summed — disk's
+// any existing entry with the same key). Stats are NOT summed -- disk's
 // stats are kept untouched here; the writer overwrites stats with the
 // in-memory run's stats just below in the finalize function (see comment
 // at the call site).
@@ -612,11 +612,11 @@ fn cd_merge_into(disk: &mut CacheIndex, mem: &CacheIndex) void {
 // reload-and-merge: we acquire <cache_dir>/index.lock.d, re-read the
 // on-disk index, union it with our in-memory entries (in-memory wins
 // on key conflicts), and write the merged TOML atomically. The lock
-// is REQUIRED — lock-free reload-merge-write is not correctness-
+// is REQUIRED -- lock-free reload-merge-write is not correctness-
 // preserving (two racing writers can each reload the same snapshot,
 // merge only their own entries, and the second rename clobbers the
 // first). If lock acquisition exhausts CD_LOCK_MAX_RETRIES (e.g. a
-// stale lockdir from a crashed prior holder — there is no forced
+// stale lockdir from a crashed prior holder -- there is no forced
 // takeover), we ABORT finalize with a stderr diagnostic and DO NOT
 // touch the index. We similarly abort if the on-disk index FILE EXISTS
 // but cannot be reloaded; overwriting in either state would silently
@@ -653,11 +653,11 @@ pub fn cache_driver_finalize_with_merge(s: &mut CacheDriverState) void {
             cd_release_lock(s.cache_dir)
             return
         }
-        // File absent — disk_idx remains the empty seed; proceed.
+        // File absent -- disk_idx remains the empty seed; proceed.
     }
     cd_merge_into(&mut disk_idx, &s.index)
     // Copy this run's stats (they reflect the work done in this process)
-    // onto the merged index. We do NOT sum across runs — the spec marks
+    // onto the merged index. We do NOT sum across runs -- the spec marks
     // these as advisory and summing across racing finalizers would
     // double-count anyway.
     cache_index_set_stats(&mut disk_idx, cache_index_hit_count(&s.index), cache_index_miss_count(&s.index), cache_index_eviction_count(&s.index))
@@ -670,7 +670,7 @@ pub fn cache_driver_finalize_with_merge(s: &mut CacheDriverState) void {
 }
 
 // Backwards-compatible alias. main.vl and tests call cache_driver_finalize
-// — keep that as the public entry point and delegate to the merge variant.
+// -- keep that as the public entry point and delegate to the merge variant.
 pub fn cache_driver_finalize(s: &mut CacheDriverState) void {
     cache_driver_finalize_with_merge(s)
 }

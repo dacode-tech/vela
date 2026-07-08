@@ -1,4 +1,4 @@
-// parser/decl_capabilities.vl — sw-5b-parser (DEC-038): capabilities annotation parser.
+// parser/decl_capabilities.vl -- sw-5b-parser (DEC-038): capabilities annotation parser.
 //
 // Parses the kwarg list of `@capabilities(profile: "pure_compute",
 // on_violation: "trap")` and serialises it into a deterministic string:

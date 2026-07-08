@@ -1,4 +1,4 @@
-// checker/tier_gate.vl — DEC-051: Stdlib tier gating at compile time.
+// checker/tier_gate.vl -- DEC-051: Stdlib tier gating at compile time.
 //
 // Validates that `use std.*` imports are available for the current target.
 // Four tiers by platform dependency:
@@ -26,7 +26,7 @@ pub struct TierGateResult {
 }
 
 // ---------------------------------------------------------------------------
-// Module tier lookup (inlined registry — DEC-051 module list)
+// Module tier lookup (inlined registry -- DEC-051 module list)
 // ---------------------------------------------------------------------------
 
 // Returns the minimum tier required for a module path.
@@ -138,14 +138,10 @@ pub fn tier_gate_check(module_path: string, target: string) TierGateResult {
         if not target_ffi_enabled(target) {
             return TierGateResult{
                 allowed: false,
-                reason: __vela_string_concat(
-                    __vela_string_concat("module '", module_path),
-                    __vela_string_concat("' requires FFI (tier 3) which is not available on target '",
-                        __vela_string_concat(target, "'"))
-                ),
+                reason: __vela_string_concat( __vela_string_concat("module '", module_path), __vela_string_concat("' requires FFI (tier 3) which is not available on target '", __vela_string_concat(target, "'")) ),
             }
         }
-        // FFI enabled and explicitly opted-in — allow
+        // FFI enabled and explicitly opted-in -- allow
         return TierGateResult{ allowed: true, reason: "" }
     }
 
@@ -156,17 +152,7 @@ pub fn tier_gate_check(module_path: string, target: string) TierGateResult {
         const max_str = tier_name(max)
         return TierGateResult{
             allowed: false,
-            reason: __vela_string_concat(
-                __vela_string_concat("module '", module_path),
-                __vela_string_concat(
-                    __vela_string_concat("' requires ", tier_str),
-                    __vela_string_concat(" tier but target '",
-                        __vela_string_concat(target,
-                            __vela_string_concat("' only supports up to ", max_str)
-                        )
-                    )
-                )
-            ),
+            reason: __vela_string_concat( __vela_string_concat("module '", module_path), __vela_string_concat( __vela_string_concat("' requires ", tier_str), __vela_string_concat(" tier but target '", __vela_string_concat(target, __vela_string_concat("' only supports up to ", max_str) ) ) ) ),
         }
     }
 

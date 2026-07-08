@@ -1,4 +1,4 @@
-// stdlib/tui/app.vl — TUI application event loop
+// stdlib/tui/app.vl -- TUI application event loop
 //
 // Ties together buffer + backend + widgets. Provides:
 // - Application state management

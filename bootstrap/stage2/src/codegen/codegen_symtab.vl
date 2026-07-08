@@ -1,4 +1,4 @@
-// codegen/codegen_symtab.vl — symbol-table helpers on CodegenCtx.
+// codegen/codegen_symtab.vl -- symbol-table helpers on CodegenCtx.
 //
 // p3-codegen-ctx-decomp wave 3: extracted from codegen.vl to keep that file
 // under DEC-126's 800 LOC cap. Mirrors the wave-1/wave-2 pattern: methods
@@ -15,7 +15,7 @@
 //
 // Note: register_fn_ret_type and lookup_fn_ret_type intentionally remain
 // as methods on CodegenCtx because they are also called from manifest.vl
-// and manifest_meta.vl, which are NOT bridge overrides — extracting them
+// and manifest_meta.vl, which are NOT bridge overrides -- extracting them
 // would require either bridge changes or duplicate free-fn shims in the
 // bridge codegen.vl. Out of scope for this wave.
 

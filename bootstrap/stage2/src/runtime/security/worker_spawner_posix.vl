@@ -136,7 +136,7 @@ pub fn posix_spawner_spawn(cfg: &SpawnerCfg, h: &mut WorkerHandle) i64 {
     }
 
     if pid_raw == 0 {
-        // Child path: spawn_child_setup never returns successfully — on
+        // Child path: spawn_child_setup never returns successfully -- on
         // exec failure it spinloops until parent SIGTERMs. We still need
         // a return value so the child reports "spawn failed" if it ever
         // resumes; in practice the child is replaced by execve.
@@ -158,7 +158,7 @@ pub fn posix_spawner_spawn(cfg: &SpawnerCfg, h: &mut WorkerHandle) i64 {
 // then execve's the worker binary. If execve returns the binary failed to
 // load; the child busy-waits so the parent can SIGTERM+waitpid it.
 //
-// We MUST NOT call kill(0, ...) here — that would target the parent's pgrp.
+// We MUST NOT call kill(0, ...) here -- that would target the parent's pgrp.
 //
 // pf-4d-A: when cfg.binary_path == "__SELF__" we re-exec the parent
 // binary itself (Linux /proc/self/exe) with argv =
@@ -175,7 +175,7 @@ fn posix_spawn_child_setup(cfg: &SpawnerCfg, shmem_fd: u64,
     __vela_proc_setrlimit(9, max_mem, max_mem)
     __vela_proc_setrlimit(0, max_cpu, max_cpu)
     if cfg.drop_privileges {
-        // TODO(pf-3): real setuid/setgid drop — currently only no_new_privs.
+        // TODO(pf-3): real setuid/setgid drop -- currently only no_new_privs.
         __vela_proc_no_new_privs()
     }
     // dup2 the shmem and event fds to deterministic slots so the worker
@@ -221,7 +221,7 @@ fn __vela_pf_build_worker_argv(path: string, mid: u64) u64
 // ---------------------------------------------------------------------------
 // posix_release_handle_resources -- private helper. Closes IPC resources
 // (shmem mapping, shmem fd, both eventfds) and zeros their handle slots.
-// Does NOT touch slot0 (pid) or issue any kill/wait — kept distinct from
+// Does NOT touch slot0 (pid) or issue any kill/wait -- kept distinct from
 // posix_spawner_kill so the alive-vs-already-dead paths share code without
 // duplicating the SIGTERM logic.
 // ---------------------------------------------------------------------------

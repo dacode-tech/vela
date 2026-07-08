@@ -8,7 +8,7 @@
 //        Find `use` paths that don't resolve to an intra-project package
 //        (and aren't std.*). D1 cannot generate `--dep-meta` for these
 //        (no vela.lock plumbing yet) so we abort cleanly instead of
-//        silently miscompiling — see Gap A in the fixup-2 review.
+//        silently miscompiling -- see Gap A in the fixup-2 review.
 //
 //   2. compute_transitive_deps
 //        BFS over BuildPlan dep edges from a given unit. mod_build's

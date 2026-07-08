@@ -1,6 +1,6 @@
 // tools/lint/engine.vl -- Lint engine: line-by-line source scanner.
 // Runs text-based checks and prints diagnostics immediately.
-// No List/Map usage — all counters and immediate output.
+// No List/Map usage -- all counters and immediate output.
 
 fn println(s: string) void
 fn eprintln(s: string) void
@@ -295,7 +295,7 @@ fn is_close_brace(line: string) bool {
     return trimmed_eq(line, "}")
 }
 
-// Count total lines in source (logical lines — newline count, not off-by-one)
+// Count total lines in source (logical lines -- newline count, not off-by-one)
 fn count_lines(source: string) i64 {
     const slen = source.len()
     if slen == 0 { return 0 }

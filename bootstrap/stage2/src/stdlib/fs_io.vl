@@ -57,7 +57,7 @@ fn fs_readdir_name(dir: i64) i64
 fn fs_errno() i64
 
 // ---------------------------------------------------------------------------
-// Result types (flat — no nested cross-module structs)
+// Result types (flat -- no nested cross-module structs)
 // ---------------------------------------------------------------------------
 
 pub struct FsReadResult {
@@ -167,7 +167,7 @@ fn fs_io_current_errno_code() i64 {
 
 // Process-local monotonic counter for tmp-name uniqueness within a process.
 // Combined with getpid() so concurrent processes do not collide either.
-// Documented as "single-writer atomic" — concurrent writers to the same
+// Documented as "single-writer atomic" -- concurrent writers to the same
 // final path must coordinate at a higher layer.
 var __FS_IO_TMP_COUNTER: i64 = 0
 
@@ -312,7 +312,7 @@ pub fn fs_write_file(path: string, contents: string) FsWriteResult {
 
 // fs_write_file_atomic writes to a temp path then rename(2)s into place.
 // rename is atomic on POSIX when both paths live on the same filesystem.
-// API is "single-writer atomic" — tmp name embeds pid + per-process
+// API is "single-writer atomic" -- tmp name embeds pid + per-process
 // monotonic counter, sufficient for our intended use (mod tidy / cache).
 pub fn fs_write_file_atomic(path: string, contents: string) FsWriteResult {
     const tmp = fs_io_tmp_name(path)
@@ -603,7 +603,7 @@ pub fn fs_read_dir(path: string) FsListResult {
 }
 
 // fs_walk: recursively collect file paths under `path`. `max_depth` is the
-// maximum nesting (0 = only `path`'s direct entries; <0 is rejected — pass
+// maximum nesting (0 = only `path`'s direct entries; <0 is rejected -- pass
 // a large positive number for "unlimited"). Returned paths are full
 // relative paths starting with the input prefix.
 pub fn fs_walk(path: string, max_depth: i64) FsListResult {
@@ -668,7 +668,7 @@ fn fs_io_walk_into(path: string, depth: i64, out: &mut List<string>) FsWriteResu
 }
 
 // ===========================================================================
-// Inline tests (sanity-only — proper integration tests live under
+// Inline tests (sanity-only -- proper integration tests live under
 // bootstrap/tests/velac2/t228_stdlib_fs_io.vl).
 // ===========================================================================
 

@@ -1,4 +1,4 @@
-// codegen/json_serialize.vl — Compile-time JSON serialization codegen.
+// codegen/json_serialize.vl -- Compile-time JSON serialization codegen.
 //
 // When a struct is annotated @json, this module emits a synthesized function
 // `<StructName>_json_serialize(self: ptr) → string` that serializes all fields
@@ -7,7 +7,7 @@
 //
 // Design: yyjson-inspired iterative approach (no recursive calls at runtime
 // for flat structs). Nested @json structs produce bounded call-depth equal to
-// the static nesting level — fully deterministic, no runtime stack needed.
+// the static nesting level -- fully deterministic, no runtime stack needed.
 //
 // Supported field types:
 //   - string → json_build2_string
@@ -37,7 +37,7 @@ fn LLVMBuildRet(b: u64, val: u64) u64
 fn LLVMGetParam(fn_val: u64, index: u64) u64
 fn LLVMCountBasicBlocks(fn_val: u64) u64
 
-// Call builder (from stdlib0 runtime — takes List<u64> args)
+// Call builder (from stdlib0 runtime -- takes List<u64> args)
 fn vela_make_fn_type_i64(ret: u64, elem: u64, count: u64, vararg: u64) u64
 fn vela_build_call(builder: u64, fn_ty: u64, callee: u64, args_list: u64, name: string) u64
 
@@ -166,7 +166,7 @@ pub fn emit_json_serialize(ctx: &mut CodegenCtx, d: &StructDecl) void {
                 raw_args.push(nested_json)
                 vela_build_call(ctx.builder, void2_ty, build2_raw_fn, raw_args, "")
             } else {
-                // PascalCase type without @json — emit null
+                // PascalCase type without @json -- emit null
                 const null_str2 = emit_raw_string(ctx, "null")
                 var null_args = List<u64>.new()
                 null_args.push(buf_ptr)

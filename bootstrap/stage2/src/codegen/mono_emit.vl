@@ -1,6 +1,6 @@
-// codegen/mono_emit.vl — Monomorphized function codegen registry and clone emission.
+// codegen/mono_emit.vl -- Monomorphized function codegen registry and clone emission.
 //
-// Task: G3 — Monomorphized Function Codegen
+// Task: G3 -- Monomorphized Function Codegen
 // References: DEC-009 (generics), DEC-126 (compiler layout)
 // Purpose: Tracks which generic function instantiations need codegen clones,
 //          emits LLVM aliases or trampolines for each monomorphized specialization.
@@ -16,7 +16,7 @@ fn LLVMGetNamedFunction(m: u64, name: string) u64
 fn LLVMGlobalGetValueType(val: u64) u64
 fn LLVMAddAlias2(m: u64, value_ty: u64, addr_space: u64, aliasee: u64, name: string) u64
 
-// MonoEmitRegistry — codegen-side registry for monomorphized instantiations.
+// MonoEmitRegistry -- codegen-side registry for monomorphized instantiations.
 // Uses parallel lists (W-002 workaround).
 pub struct MonoEmitRegistry {
     base_names: List<string>
@@ -152,7 +152,7 @@ pub fn mono_emit_clone_fn(module: u64, base_name: string, mangled_name: string) 
     }
     const original: u64 = LLVMGetNamedFunction(module, base_name)
     if original == 0 {
-        // Original not emitted yet — cannot create alias
+        // Original not emitted yet -- cannot create alias
         return 0
     }
     const fn_ty: u64 = LLVMGlobalGetValueType(original)
@@ -166,7 +166,7 @@ pub fn mono_emit_clone_fn(module: u64, base_name: string, mangled_name: string) 
 // Gap A NOTE: This alias-based approach is WRONG for type-substituting bodies.
 // Aliases share one body; the template body still references @T.serialize which
 // is undefined. Pass 3 re-codegen (mono_emit_pass3 in codegen_helpers.vl) is
-// the correct path — it re-codegens the body with the substitution map active.
+// the correct path -- it re-codegens the body with the substitution map active.
 // DO NOT call this function; it is retained for the t822 registry unit tests.
 pub fn mono_emit_all_clones(reg: &MonoEmitRegistry, module: u64) i64 {
     const cnt: i64 = reg.count

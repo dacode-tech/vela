@@ -1,4 +1,4 @@
-// lexer/lexer.vl — Tokenizer for velac2
+// lexer/lexer.vl -- Tokenizer for velac2
 // Tokenizes Vela source code into a stream of Tokens.
 // Stage2 improvement over stage1: uses keyword_lookup from token.vl
 // instead of inline byte-by-byte matching, saving ~150 lines.
@@ -535,12 +535,12 @@ pub struct Lexer {
 
     // Scan a character literal: 'x' or '\n', '\t', '\r', '\0', '\\', '\''
     // Emits IntLit with the decimal byte value as lexeme.
-    // Note: malformed literals ('', 'ab', unterminated) are not diagnosed —
+    // Note: malformed literals ('', 'ab', unterminated) are not diagnosed --
     // this lexer only processes well-formed compiler source files.
     fn scan_char_literal(self: &mut Lexer, start_pos: Pos) Token {
         self.advance()  // skip opening '
         var val: u64 = 0
-        if self.ch == 92 {  // backslash — escape sequence
+        if self.ch == 92 {  // backslash -- escape sequence
             self.advance()
             if self.ch == -1 { val = 0 }
             else if self.ch == 110 { val = 10 }       // \n

@@ -15,18 +15,18 @@
 //
 // Per-module configuration (worker pool size, restart policy, timeout,
 // memory cap) is registered at program startup by the codegen-emitted
-// __vela_isolated_register_module(...) sequence — codegen injects those
+// __vela_isolated_register_module(...) sequence -- codegen injects those
 // calls at the top of __vela_user_main before any user code runs.
 //
 // pf-4d-A HIGH-1 split: ALL multi-field struct construction
 // (WorkerConfig / ProcessFfiManager / MarshalArg / MarshalResult)
-// lives same-file with the struct owners — see the
+// lives same-file with the struct owners -- see the
 // process_ffi_module_dispatch_scalar block at the bottom of
 // marshal_call.vl. This file only handles scalar config tables +
 // codegen-facing helpers, so every cross-file boundary it traverses
 // is scalar-in / scalar-out (sidesteps velac2 P-LIVE-048).
 //
-// Same package as marshal.vl / marshal_call.vl / process_ffi.vl —
+// Same package as marshal.vl / marshal_call.vl / process_ffi.vl --
 // no imports needed.
 
 // Local error code -- mirror marshal_call.vl's ERR_NO_WORKER. Cross-file
@@ -146,8 +146,8 @@ pub fn __vela_iso_load_out(out_addr: u64) u64 {
 // pf-4d-A HIGH-1: thin scalar delegator. All struct construction +
 // MarshalArg/MarshalResult traffic happens inside
 // process_ffi_module_dispatch_scalar (marshal_call.vl). This file
-// hands it the per-module config from the __ISO_CFG_* tables — passing
-// restart_on_crash + max_mem (HIGH-2: previously ignored) — and
+// hands it the per-module config from the __ISO_CFG_* tables -- passing
+// restart_on_crash + max_mem (HIGH-2: previously ignored) -- and
 // returns whatever scalar i64 status it produces.
 // -------------------------------------------------------------------------
 pub fn __vela_isolated_dispatch_call(module_id: u64, fn_id: u64, n_args: u64,

@@ -385,7 +385,7 @@ pub fn runtime_profile_for_target(target_name: string) RuntimeProfileConfig {
         return cfg
     }
     // "native" or unknown: default to OS/Linux profile with unlimited memory.
-    // This is intentional — native builds assume a full OS environment.
+    // This is intentional -- native builds assume a full OS environment.
     cfg.capabilities.max_memory = -1
     return cfg
 }

@@ -1,4 +1,4 @@
-// errors.vl — Error model infrastructure (DEC-128)
+// errors.vl -- Error model infrastructure (DEC-128)
 //
 // Provides ErrorKind classification, VelaError concrete error type, and
 // wrapping/chain utilities for the stage2 compiler. All functions follow
@@ -35,7 +35,7 @@ fn err_i64_to_str(val: i64) string {
 }
 
 // ---------------------------------------------------------------------------
-// ErrorKind — Categorization of errors
+// ErrorKind -- Categorization of errors
 // ---------------------------------------------------------------------------
 
 pub enum ErrorKind {
@@ -79,16 +79,16 @@ fn error_kind_eq(a: ErrorKind, b: ErrorKind) bool {
 }
 
 // ---------------------------------------------------------------------------
-// VelaError — Concrete universal error type
+// VelaError -- Concrete universal error type
 //
 // Fields:
-//   kind          — classification of the error
-//   message       — human-readable description
-//   source_file   — originating source file (empty if unknown)
-//   source_line   — originating line number (0 if unknown)
-//   cause_message — flattened chain string of the wrapped inner error
-//   cause_kind    — ErrorKind of the immediate inner error
-//   has_cause_val — 1 if this error wraps another, 0 otherwise
+//   kind          -- classification of the error
+//   message       -- human-readable description
+//   source_file   -- originating source file (empty if unknown)
+//   source_line   -- originating line number (0 if unknown)
+//   cause_message -- flattened chain string of the wrapped inner error
+//   cause_kind    -- ErrorKind of the immediate inner error
+//   has_cause_val -- 1 if this error wraps another, 0 otherwise
 // ---------------------------------------------------------------------------
 
 pub struct VelaError {
@@ -163,7 +163,7 @@ pub fn error_wrap_with_kind(inner: VelaError, kind: ErrorKind, context: string) 
 }
 
 // ---------------------------------------------------------------------------
-// Shorthand constructors — one per ErrorKind
+// Shorthand constructors -- one per ErrorKind
 // ---------------------------------------------------------------------------
 
 pub fn io_error(message: string) VelaError {
@@ -242,7 +242,7 @@ pub fn error_chain_string(err: VelaError) string {
 }
 
 /// Returns true if the error's kind (or its immediate cause's kind) matches
-/// the given kind. Only checks one level deep — in Subset 1 we flatten
+/// the given kind. Only checks one level deep -- in Subset 1 we flatten
 /// the cause chain into a string, so deeply nested kinds are not traversable.
 /// When full trait dispatch is available (M10+), upgrade to linked error chain.
 pub fn error_is_kind(err: VelaError, kind: ErrorKind) bool {

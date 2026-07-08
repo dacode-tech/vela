@@ -1,4 +1,4 @@
-// codegen/expr_error.vl — Error propagation (??) / fallback (or) + test assertion codegen
+// codegen/expr_error.vl -- Error propagation (??) / fallback (or) + test assertion codegen
 //
 // Split from expr_match.vl for DEC-126 LOC limits.
 // Contains: codegen_propagate, codegen_fallback, emit_test_loc, try_rewrite_test_assert
@@ -289,7 +289,7 @@ pub fn codegen_fallback(ctx: &mut CodegenCtx, e: &FallbackExpr) u64 {
     // merge_bb
     LLVMPositionBuilderAtEnd(b, merge_bb)
     if fb_has_term {
-        // Default expression already returned — only ok path reaches merge
+        // Default expression already returned -- only ok path reaches merge
         return payload
     }
     const phi = LLVMBuildPhi(b, codegen_target_ty_size(ctx), "fb.val")
@@ -322,7 +322,7 @@ pub fn emit_test_loc(ctx: &mut CodegenCtx, e: &CallExpr) void {
 }
 
 // Returns codegen result if rewritten, or NOT_TEST_ASSERT sentinel if not a test assert.
-// Sentinel is 0xFFFFFFFFFFFFFFFE — safe because LLVM handles are heap pointers, never this high.
+// Sentinel is 0xFFFFFFFFFFFFFFFE -- safe because LLVM handles are heap pointers, never this high.
 pub fn try_rewrite_test_assert(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     const NOT_TEST_ASSERT: u64 = 0 - 2
 
@@ -421,7 +421,7 @@ pub fn try_rewrite_test_assert(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 const rt = get_or_declare_fn(ctx, "__vela_test_assert", 1)
                 return vela_build_call(ctx.builder, fn_ty, rt, avals, "at")
             }
-            // S2.17: assert_contains(haystack, needle) — string containment
+            // S2.17: assert_contains(haystack, needle) -- string containment
             if fn_name == "assert_contains" and arg_count == 2 {
                 const a = codegen_expr(ctx, &args[0])
                 const b = codegen_expr(ctx, &args[1])
@@ -440,7 +440,7 @@ pub fn try_rewrite_test_assert(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
                 return vela_build_call(ctx.builder, fn_ty, rt, avals, "acnt")
             }
-            // S2.17: assert_gt/lt/ge/le — comparison assertions
+            // S2.17: assert_gt/lt/ge/le -- comparison assertions
             if fn_name == "assert_gt" and arg_count == 2 {
                 const a = codegen_expr(ctx, &args[0])
                 const b = codegen_expr(ctx, &args[1])
@@ -485,7 +485,7 @@ pub fn try_rewrite_test_assert(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 const rt = get_or_declare_fn(ctx, "__vela_test_assert_le", 2)
                 return vela_build_call(ctx.builder, fn_ty, rt, avals, "ale")
             }
-            // S2.17: fail(msg) — explicit test failure
+            // S2.17: fail(msg) -- explicit test failure
             if fn_name == "fail" and arg_count == 1 {
                 const msg = codegen_expr(ctx, &args[0])
                 var avals = List<u64>.new()

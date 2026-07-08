@@ -1,4 +1,4 @@
-// stdlib/encoding/json/tier2/structural_gate.vl — Feature-gated dispatch
+// stdlib/encoding/json/tier2/structural_gate.vl -- Feature-gated dispatch
 // between scalar and SIMD structural indexers.
 //
 // Default: SIMD off (scalar). Call json_simd_accel_enable() to switch.
@@ -36,7 +36,7 @@ pub fn json_simd_accel_enabled() bool {
     return __json_simd_accel_get() == 1
 }
 
-// json_structural_scan_gated — dispatch to SIMD or scalar based on feature flag.
+// json_structural_scan_gated -- dispatch to SIMD or scalar based on feature flag.
 pub fn json_structural_scan_gated(input: string) i64 {
     if __json_simd_accel_get() == 1 {
         return json_structural_scan_simd(input)
@@ -44,7 +44,7 @@ pub fn json_structural_scan_gated(input: string) i64 {
     return json_structural_scan(input)
 }
 
-// json_structural_count_gated — dispatch count accessor.
+// json_structural_count_gated -- dispatch count accessor.
 pub fn json_structural_count_gated(handle: i64) i64 {
     if __json_simd_accel_get() == 1 {
         return json_structural_count_simd(handle)
@@ -52,7 +52,7 @@ pub fn json_structural_count_gated(handle: i64) i64 {
     return json_structural_count(handle)
 }
 
-// json_structural_get_gated — dispatch position accessor.
+// json_structural_get_gated -- dispatch position accessor.
 pub fn json_structural_get_gated(handle: i64, idx: i64) i64 {
     if __json_simd_accel_get() == 1 {
         return json_structural_get_simd(handle, idx)
@@ -60,7 +60,7 @@ pub fn json_structural_get_gated(handle: i64, idx: i64) i64 {
     return json_structural_get(handle, idx)
 }
 
-// json_structural_char_at_gated — dispatch char accessor.
+// json_structural_char_at_gated -- dispatch char accessor.
 pub fn json_structural_char_at_gated(input: string, handle: i64, idx: i64) i64 {
     if __json_simd_accel_get() == 1 {
         return json_structural_char_at_simd(input, handle, idx)

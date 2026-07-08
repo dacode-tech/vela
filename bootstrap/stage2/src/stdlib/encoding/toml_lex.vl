@@ -1,4 +1,4 @@
-// stdlib/encoding/toml_lex.vl — TOML lexer/string helpers split out of
+// stdlib/encoding/toml_lex.vl -- TOML lexer/string helpers split out of
 // toml_parse.vl per DEC-126 (≤700 LOC per file).
 //
 // This module owns the byte-level character predicates, whitespace/
@@ -6,7 +6,7 @@
 // parser. It does NOT touch TomlValue/TomlDoc fields, so it does not
 // trigger H-S2-003 (cross-module struct field reads). The result
 // structs returned by this module (TomlTextParse, TomlPartsParse) are
-// flat — primitives plus List<string> only — and callers in
+// flat -- primitives plus List<string> only -- and callers in
 // toml_parse.vl read their fields exclusively through the
 // auto-generated `__field_get_*` accessors.
 //

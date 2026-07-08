@@ -1,4 +1,4 @@
-// types/types.vl — Core type representation for velac2.
+// types/types.vl -- Core type representation for velac2.
 // Keeps type structure explicit so later checker passes do not need ad-hoc tagging.
 
 pub enum Type {

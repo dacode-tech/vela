@@ -1,4 +1,4 @@
-// parser/decl.vl — Declaration parsing for velac2
+// parser/decl.vl -- Declaration parsing for velac2
 
 use token { TokenKind, Pos, token_name }
 use ast {
@@ -77,7 +77,7 @@ impl Parser {
         const start = self.cur_pos()
 
         // Collect @annotations before declaration.
-        // Track with local bool — List.len() is unreliable on Linux ARM64
+        // Track with local bool -- List.len() is unreliable on Linux ARM64
         // under velac0-compiled binary (P-LIVE-046).
         var has_annotations = false
         for self.check(TokenKind.At) and not self.at_end() {
@@ -358,7 +358,7 @@ impl Parser {
                 const field_pos = self.cur_pos()
                 const field_name = self.advance_lexeme()
 
-                // DEC-094: embed name: Type — contextual keyword
+                // DEC-094: embed name: Type -- contextual keyword
                 var is_embed = false
                 if field_name == "embed" and self.check(TokenKind.Ident) {
                     is_embed = true

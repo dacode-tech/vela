@@ -1,4 +1,4 @@
-// codegen/codegen_helpers.vl — orchestration entry points + free target helpers
+// codegen/codegen_helpers.vl -- orchestration entry points + free target helpers
 //
 // Task: p3-split-codegen
 // References: DEC-126 (compiler layout)
@@ -100,7 +100,7 @@ pub fn codegen_file(file: &File, triple: string) CodegenCtx {
     // Pass 1b: pre-register typed function types for forward references (typed ABI only).
     pre_register_fn_types(&mut ctx, &decls)
     // Pass 1c: pre-register typed signatures for runtime functions (A.7).
-    // Skip for bare-metal targets — host runtime shims are not linked.
+    // Skip for bare-metal targets -- host runtime shims are not linked.
     if not codegen_target_is_bare_metal(&ctx) {
         register_runtime_typed_fns(&mut ctx)
     }
@@ -152,7 +152,7 @@ pub fn codegen_decls(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
     // Pass 1b: pre-register typed function types for forward references (typed ABI only).
     pre_register_fn_types(ctx, decls)
     // Pass 1c: pre-register typed signatures for runtime functions (A.7).
-    // Skip for bare-metal targets — host runtime shims are not linked.
+    // Skip for bare-metal targets -- host runtime shims are not linked.
     if not codegen_target_is_bare_metal(ctx) {
         register_runtime_typed_fns(ctx)
     }
@@ -189,7 +189,7 @@ pub fn codegen_decls(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
 }
 
 // ============================================================
-// Gap A Part 1: Pass 3 — monomorphize generic function instantiations
+// Gap A Part 1: Pass 3 -- monomorphize generic function instantiations
 // ============================================================
 
 // Re-codegen each recorded generic instantiation with the type-param
@@ -330,7 +330,7 @@ fn list_remove_at_bool(list: List<u64>, idx: u64) List<u64>
 fn list_set_at_str(list: List<string>, idx: u64, val: string) List<string>
 
 // ============================================================
-// Tests — free-standing target helpers + CodegenCtx basics.
+// Tests -- free-standing target helpers + CodegenCtx basics.
 // (String-helper tests stay in codegen.vl alongside the file-private
 //  target_starts_with_prefix / codegen_str_contains / codegen_str_ends_with.)
 // ============================================================

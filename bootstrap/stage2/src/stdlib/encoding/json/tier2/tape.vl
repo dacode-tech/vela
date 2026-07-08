@@ -132,9 +132,9 @@ fn try_emit_scalar(tape: i64, input: string, from: i64) void {
     const pos: i64 = json_skip_whitespace(input, from)
     if pos >= len { return }
     const ch: i64 = __tui_str_byte(input, pos)
-    // 34 = "  (string — handled by structural quote)
-    // 123 = {  (object — handled by structural brace)
-    // 91 = [   (array — handled by structural bracket)
+    // 34 = "  (string -- handled by structural quote)
+    // 123 = {  (object -- handled by structural brace)
+    // 91 = [   (array -- handled by structural bracket)
     if ch == 34 { return }
     if ch == 123 { return }
     if ch == 91 { return }
@@ -289,7 +289,7 @@ pub fn json_tape_from_structural(input: string, struct_handle: i64) i64 {
             continue
         }
 
-        // Unknown structural char — skip
+        // Unknown structural char -- skip
         si = si + 1
     }
 

@@ -1,4 +1,4 @@
-// stdlib/tui/buffer.vl — TUI render buffer
+// stdlib/tui/buffer.vl -- TUI render buffer
 //
 // Cell-based terminal buffer. Widgets render into the buffer, then
 // tui_buffer_flush_all() writes only changed cells to the backend.
@@ -218,7 +218,7 @@ pub fn tui_buffer_fill(buf: &mut TuiBuffer, area: &TuiRect, ch: i64, attr: i64, 
 }
 
 // Flush buffer to backend. Writes ALL cells (no diff optimization yet).
-// NOTE: __tui_char_to_str uses a static buffer — not thread-safe,
+// NOTE: __tui_char_to_str uses a static buffer -- not thread-safe,
 // but fine for single-threaded TUI rendering.
 pub fn tui_buffer_flush_all(buf: &TuiBuffer) void {
     tui_backend_clear()

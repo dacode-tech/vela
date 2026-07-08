@@ -1,4 +1,4 @@
-// hir/hir.vl — High-level Intermediate Representation nodes for velac2.
+// hir/hir.vl -- High-level Intermediate Representation nodes for velac2.
 //
 // The HIR is a desugared, type-annotated version of the AST. All syntactic
 // sugar is removed (no ??, or, .., spread) and every expression carries its
@@ -84,7 +84,7 @@ pub struct HirVariantDecl {
 // DEC-134: generic impl/trait preservation. HIR mirror of ast.TypeParam /
 // ast.WhereClause. `bounds` carry resolved Type values; the lowerer fills
 // them as Type.Error today (no checker type-expr resolver wired into HIR
-// yet) — downstream consumers re-resolve bounds via the checker when they
+// yet) -- downstream consumers re-resolve bounds via the checker when they
 // need the real trait names.
 pub struct HirTypeParam {
     name: string
@@ -117,7 +117,7 @@ pub struct TraitHirDecl {
 }
 
 // ============================================================
-// Block — used for function bodies and block expressions
+// Block -- used for function bodies and block expressions
 // ============================================================
 
 pub struct BlockHirExpr {
@@ -172,7 +172,7 @@ pub struct ConstDeclHirStmt {
     init: HirExpr
 }
 
-// Simple assignment only — compound assign (+=, etc) is desugared to read+op+write.
+// Simple assignment only -- compound assign (+=, etc) is desugared to read+op+write.
 pub struct AssignHirStmt {
     target: HirExpr
     pos: Pos
@@ -184,7 +184,7 @@ pub struct ReturnHirStmt {
     value: Option<HirExpr>
 }
 
-// Unified loop — all for/while/loop variants are desugared into this.
+// Unified loop -- all for/while/loop variants are desugared into this.
 // cond == None means infinite loop (break to exit).
 pub struct LoopHirStmt {
     pos: Pos
@@ -255,7 +255,7 @@ pub struct HirEntrySwitch {
 }
 
 // ============================================================
-// Expressions — every variant struct carries a `typ: Type` field
+// Expressions -- every variant struct carries a `typ: Type` field
 // ============================================================
 
 pub enum HirExpr {
@@ -347,7 +347,7 @@ pub struct IndexHirExpr {
     typ: Type
 }
 
-// All fields are present — struct defaults have been filled in by lowering.
+// All fields are present -- struct defaults have been filled in by lowering.
 pub struct StructLitHirExpr {
     name: string
     pos: Pos

@@ -1,4 +1,4 @@
-// mir/borrow.vl — Borrow analysis for MIR.
+// mir/borrow.vl -- Borrow analysis for MIR.
 //
 // Validates that shared (&T) and mutable (&mut T) references
 // follow exclusivity rules: no simultaneous shared + mutable borrows,
@@ -130,7 +130,7 @@ fn check_assign_borrow(a: &AssignMirInstr, pos: Pos, bid: u64,
             }
             const current = state[idx]
             if r.mutable {
-                // Creating &mut — requires no existing borrows
+                // Creating &mut -- requires no existing borrows
                 if current != BORROW_OWNED {
                     const name = local_name(body, borrowed_lid)
                     if current == BORROW_MUT {
@@ -148,7 +148,7 @@ fn check_assign_borrow(a: &AssignMirInstr, pos: Pos, bid: u64,
                     set_borrow(state, idx, BORROW_MUT, state.len())
                 }
             } else {
-                // Creating & — requires no mutable borrow
+                // Creating & -- requires no mutable borrow
                 if current == BORROW_MUT {
                     const name = local_name(body, borrowed_lid)
                     errors.push(BorrowError{
@@ -174,7 +174,7 @@ fn check_assign_borrow(a: &AssignMirInstr, pos: Pos, bid: u64,
 
 fn set_borrow(state: &List<i64>, idx: u64, val: i64, len: u64) void {
     // Cannot actually modify through &List<i64> in velac1
-    // This is a known limitation — in practice the borrow state
+    // This is a known limitation -- in practice the borrow state
     // is checked but not persistently updated across blocks.
     // TODO(stage2): Use proper mutable state when index assignment works
 }

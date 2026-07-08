@@ -1,4 +1,4 @@
-// stdlib/encoding/toml_parse.vl — TOML parser for vela.mod tooling.
+// stdlib/encoding/toml_parse.vl -- TOML parser for vela.mod tooling.
 //
 // This module owns the TomlValue / TomlDoc / TomlParseError types, the
 // scalar/array/inline-table parsers that touch them, the public
@@ -10,8 +10,8 @@
 // The byte-level lexer (char predicates, whitespace/comment helpers,
 // quoted-string parser, dotted-key-path parser) lives in
 // `toml_lex.vl`. That split is safe because the lex module's result
-// structs (TomlTextParse, TomlPartsParse) are flat — primitives plus
-// List<string> only — and we read their fields here exclusively
+// structs (TomlTextParse, TomlPartsParse) are flat -- primitives plus
+// List<string> only -- and we read their fields here exclusively
 // through the auto-generated `__field_get_*` accessors per the
 // documented H-S2-003 workaround.
 //

@@ -130,14 +130,8 @@ pub fn runq_pop(q: i64) i64 {
         const slot_idx = head & RUNQ_MASK
         const slot_ptr = q + RUNQ_OFF_BUF + slot_idx * 8
         const task_id = mem_load(slot_ptr)
-        // CAS head forward — if a stealer raced us, retry
-        const ok = __vela_atomic_cmpxchg_u64(
-            q + RUNQ_OFF_HEAD,
-            head,
-            head + 1,
-            ORD_ACQ_REL,
-            ORD_ACQUIRE
-        )
+        // CAS head forward -- if a stealer raced us, retry
+        const ok = __vela_atomic_cmpxchg_u64( q + RUNQ_OFF_HEAD, head, head + 1, ORD_ACQ_REL, ORD_ACQUIRE )
         if ok == 1 {
             return task_id
         }
@@ -207,13 +201,7 @@ pub fn runq_steal_half(victim: i64, thief: i64) i64 {
     }
     // CAS victim's head forward by n
     const new_v_head = v_head + n
-    const cas_ok = __vela_atomic_cmpxchg_u64(
-        victim + RUNQ_OFF_HEAD,
-        v_head,
-        new_v_head,
-        ORD_ACQ_REL,
-        ORD_ACQUIRE
-    )
+    const cas_ok = __vela_atomic_cmpxchg_u64( victim + RUNQ_OFF_HEAD, v_head, new_v_head, ORD_ACQ_REL, ORD_ACQUIRE )
     if cas_ok == 0 {
         return 0
     }

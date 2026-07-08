@@ -1,4 +1,4 @@
-// stdlib/tui/backend_ncurses.vl — ncurses backend implementation
+// stdlib/tui/backend_ncurses.vl -- ncurses backend implementation
 //
 // Implements the tui_backend_* interface using ncurses library.
 // Linked with -lncurses at compile time when @config("tui_backend", "ncurses").
@@ -36,7 +36,7 @@ const NCURSES_A_UNDERLINE: i64 = 131072
 const NCURSES_A_REVERSE: i64 = 262144
 const NCURSES_A_DIM: i64 = 1048576
 const NCURSES_A_BOLD: i64 = 2097152
-// A_COLOR mask: bits 8–15 hold the color pair (0xFF00)
+// A_COLOR mask: bits 8-15 hold the color pair (0xFF00)
 const NCURSES_A_COLOR: i64 = 65280
 
 // ncurses color constants

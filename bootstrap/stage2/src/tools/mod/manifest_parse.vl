@@ -3,7 +3,7 @@
 // Walks a TomlDoc produced by std.encoding.toml_parse and extracts the
 // fields a Vela manifest cares about: package identity, dependency lists
 // (normal / dev / build), features, and build_target. The result struct
-// is FLAT — primitive scalars + List<string>/List<i64> only — so all
+// is FLAT -- primitive scalars + List<string>/List<i64> only -- so all
 // cross-module reads via the accessor pub fns (manifest_parse_*) avoid
 // H-S2-003.
 //
@@ -304,7 +304,7 @@ pub fn parse_manifest_from_text(text: string) ManifestParseResult {
     // [registry] (R4-B)
     r.registry_url = opt_string(&doc, "registry.url")
 
-    // Dependencies — accept both spec'd and mod_init forms.
+    // Dependencies -- accept both spec'd and mod_init forms.
     collect_section(&doc, &mut r, "dependencies.", 0)
     collect_section(&doc, &mut r, "deps.dev.", 1)
     collect_section(&doc, &mut r, "deps.build.", 2)

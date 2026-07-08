@@ -494,7 +494,7 @@ pub fn run_mod_build(
     }
 
     // 3b. Resolve path-override dependencies. These are deps in vela.mod
-    //     with `path = "../some/dir"` — compiled directly from source without
+    //     with `path = "../some/dir"` -- compiled directly from source without
     //     needing vendor/ or vela.lock.
     const pd = pd_resolve_path_deps(project_root, &m)
     if not pd_ok(&pd) {

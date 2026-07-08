@@ -1,4 +1,4 @@
-// stdlib/tui/backend_ansi.vl — ANSI fallback backend implementation
+// stdlib/tui/backend_ansi.vl -- ANSI fallback backend implementation
 //
 // Implements the tui_backend_* interface using raw ANSI escape sequences
 // plus runtime TUI helpers. This backend has no external library dependency.

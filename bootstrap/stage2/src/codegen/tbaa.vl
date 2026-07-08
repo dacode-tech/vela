@@ -1,4 +1,4 @@
-// codegen/tbaa.vl — TBAA (Type-Based Alias Analysis) metadata for LLVM
+// codegen/tbaa.vl -- TBAA (Type-Based Alias Analysis) metadata for LLVM
 //
 // Task: A4 (proper-width type emission roadmap)
 // Purpose: Attaches !tbaa metadata to Load/Store instructions so LLVM can
@@ -9,13 +9,13 @@
 //         Same-type accesses conservatively MAY alias.
 //
 // Usage:
-//   tbaa_init(ctx.llvm_ctx)             — call once during CodegenCtx::new
-//   tbaa_tag_load_i64(load_instr)       — after LLVMBuildLoad2 for int vars
-//   tbaa_tag_store_i64(store_instr)     — after LLVMBuildStore for int vars
-//   tbaa_tag_load_ptr(load_instr)       — after LLVMBuildLoad2 for ptr vars
-//   tbaa_tag_store_ptr(store_instr)     — after LLVMBuildStore for ptr vars
-//   tbaa_tag_load_f64(load_instr)       — after LLVMBuildLoad2 for float vars
-//   tbaa_tag_store_f64(store_instr)     — after LLVMBuildStore for float vars
+//   tbaa_init(ctx.llvm_ctx)             -- call once during CodegenCtx::new
+//   tbaa_tag_load_i64(load_instr)       -- after LLVMBuildLoad2 for int vars
+//   tbaa_tag_store_i64(store_instr)     -- after LLVMBuildStore for int vars
+//   tbaa_tag_load_ptr(load_instr)       -- after LLVMBuildLoad2 for ptr vars
+//   tbaa_tag_store_ptr(store_instr)     -- after LLVMBuildStore for ptr vars
+//   tbaa_tag_load_f64(load_instr)       -- after LLVMBuildLoad2 for float vars
+//   tbaa_tag_store_f64(store_instr)     -- after LLVMBuildStore for float vars
 
 fn println(s: string) void
 

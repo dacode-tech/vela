@@ -146,13 +146,7 @@ fn exec_v2_runq_pop(q: i64) i64 {
         const slot_idx = head & RUNQ_MASK
         const slot_ptr = q + RUNQ_OFF_BUF + slot_idx * 8
         const task_id = mem_load(slot_ptr)
-        const ok = __vela_atomic_cmpxchg_u64(
-            q + RUNQ_OFF_HEAD,
-            head,
-            head + 1,
-            ORD_ACQ_REL,
-            ORD_ACQUIRE
-        )
+        const ok = __vela_atomic_cmpxchg_u64( q + RUNQ_OFF_HEAD, head, head + 1, ORD_ACQ_REL, ORD_ACQUIRE )
         if ok == 1 {
             return task_id
         }
@@ -261,7 +255,7 @@ pub fn exec_v2_poll_one(exec: i64) i64 {
     mem_store(slot + SLOT_OFF_STATE, STATE_RUNNING)
     const poll_fn = mem_load(slot + SLOT_OFF_POLL_FN)
     const task_data = mem_load(slot + SLOT_OFF_TASK_DATA)
-    // Call poll_fn(task_data, exec) — waker_ptr is the executor pointer
+    // Call poll_fn(task_data, exec) -- waker_ptr is the executor pointer
     const result = __vela_call_poll_fn(poll_fn, task_data, exec)
     if result != 0 {
         // Ready: mark done, store result
@@ -290,7 +284,7 @@ pub fn exec_v2_run_until_complete(exec: i64) i64 {
         }
         const polled = exec_v2_poll_one(exec)
         if polled == 0 {
-            // No tasks in queue — all suspended without auto-re-enqueue path
+            // No tasks in queue -- all suspended without auto-re-enqueue path
             return mem_load(exec + EXEC_OFF_COMPLETED)
         }
         iterations = iterations + 1

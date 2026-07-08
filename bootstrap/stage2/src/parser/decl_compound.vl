@@ -1,4 +1,4 @@
-// parser/decl_compound.vl — Compound declaration parsing (impl, trait, use, test, etc.)
+// parser/decl_compound.vl -- Compound declaration parsing (impl, trait, use, test, etc.)
 //
 // Extracted from decl.vl for LOC limits. Contains impl Parser methods for:
 // - parse_impl_decl, parse_trait_decl

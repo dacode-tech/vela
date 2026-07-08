@@ -1,4 +1,4 @@
-// stdlib/tui/menuconfig.vl — Menuconfig widget (kconfig-like tree navigation)
+// stdlib/tui/menuconfig.vl -- Menuconfig widget (kconfig-like tree navigation)
 //
 // A configuration interface with nested menus, boolean/tristate toggles,
 // and a help pane. Uses a flat tree representation with parallel arrays.

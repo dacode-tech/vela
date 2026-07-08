@@ -509,3 +509,31 @@ entry:
     store i64 %val, ptr %ptr
     ret void
 }
+
+; Map.has -- wrapper around Map.contains (for P0.1 parser fix: features.has())
+define i64 @Map.has(i64 %self_i64, i64 %key_i64) {
+  %r = call i1 @Map.contains(i64 %self_i64, i64 %key_i64)
+  %ext = zext i1 %r to i64
+  ret i64 %ext
+}
+
+; UseDecl.len -- returns count of names in a UseDecl
+declare i64 @UseDecl.__field_get_names(i64)
+declare i64 @List.len(i64)
+define i64 @UseDecl.len(i64 %self) {
+  %names = call i64 @UseDecl.__field_get_names(i64 %self)
+  %r = call i64 @List.len(i64 %names)
+  ret i64 %r
+}
+
+; __vela_volatile_load/store -- intrinsics not defined elsewhere
+define i64 @__vela_volatile_load(i64 %addr) {
+  %p = inttoptr i64 %addr to ptr
+  %v = load i64, ptr %p
+  ret i64 %v
+}
+define void @__vela_volatile_store(i64 %addr, i64 %val) {
+  %p = inttoptr i64 %addr to ptr
+  store i64 %val, ptr %p
+  ret void
+}

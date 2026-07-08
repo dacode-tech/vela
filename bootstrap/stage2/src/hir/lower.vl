@@ -1,4 +1,4 @@
-// hir/lower.vl — AST → HIR lowering pass.
+// hir/lower.vl -- AST → HIR lowering pass.
 // Transforms parsed, type-checked AST into desugared HIR. Key jobs:
 // desugar for/compound-assign/??/or, parse numeric literals,
 // assign binding IDs, strip Use/Test/TypeAlias declarations.
@@ -46,7 +46,7 @@ pub struct Lowerer {
     errors: List<string>
     result_decls: List<HirDecl>
     decl_count: i64
-    // Name resolution scope — parallel lists mapping name → binding ID.
+    // Name resolution scope -- parallel lists mapping name → binding ID.
     // Search backwards for shadowing; push on var/const decl, lookup on ident.
     scope_names: List<string>
     scope_ids: List<u64>
@@ -327,7 +327,7 @@ pub struct Lowerer {
 
     fn lower_var_decl(self: &mut Lowerer, s: &VarDeclStmt) HirStmt {
         const id = self.next_binding_id()
-        // Lower initializer BEFORE registering — so `var x = x + 1` resolves
+        // Lower initializer BEFORE registering -- so `var x = x + 1` resolves
         // the RHS `x` to the outer binding, not the new (uninitialized) one.
         var init = Option<HirExpr>.None
         match s.value {
@@ -344,7 +344,7 @@ pub struct Lowerer {
 
     fn lower_const_decl(self: &mut Lowerer, s: &ConstDeclStmt) HirStmt {
         const id = self.next_binding_id()
-        // Lower initializer BEFORE registering — same reason as lower_var_decl.
+        // Lower initializer BEFORE registering -- same reason as lower_var_decl.
         const init = self.lower_expr(&s.value)
         self.register_binding(s.name, id)
         return HirStmt.ConstDecl(ConstDeclHirStmt{
@@ -413,7 +413,7 @@ pub struct Lowerer {
         // Into: { var i = start; loop (cond: i < end) { body; i = i + 1 } }
         const scope_depth = self.save_scope()
         const iter_id = self.next_binding_id()
-        // Lower start/end BEFORE registering iter — so `for i in i..n` uses outer `i`.
+        // Lower start/end BEFORE registering iter -- so `for i in i..n` uses outer `i`.
         const start_expr = self.lower_expr(&r.start)
         const end_expr = self.lower_expr(&r.end)
         self.register_binding(r.name, iter_id)
@@ -472,7 +472,7 @@ pub struct Lowerer {
         const counter_id = self.next_binding_id()
         const item_id = self.next_binding_id()
         const coll_id = self.next_binding_id()
-        // Lower collection expr BEFORE registering — so `for x in x` uses outer `x`.
+        // Lower collection expr BEFORE registering -- so `for x in x` uses outer `x`.
         const coll = self.lower_expr(&it.expr)
         // Only register user-visible loop item; _i and _coll are compiler
         // temporaries referenced by synthesized HIR via binding ID directly.
@@ -523,7 +523,7 @@ pub struct Lowerer {
         }
 
         var outer_stmts = List<HirStmt>.new()
-        // const _coll = <expr> — evaluate collection once
+        // const _coll = <expr> -- evaluate collection once
         outer_stmts.push(HirStmt.ConstDecl(ConstDeclHirStmt{
             name: "_coll", id: coll_id, pos: it.pos, typ: TYPE_VOID,
             init: coll,
@@ -687,7 +687,7 @@ pub fn parse_int_literal(s: string) i64 {
     for i < len {
         const ch = s[i]
         if ch == 95 {
-            // underscore separator — skip
+            // underscore separator -- skip
         } else {
             if ch >= 48 and ch <= 57 {
                 result = result * 10 + (ch - 48)

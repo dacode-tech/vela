@@ -62,7 +62,7 @@ fn rcat3(a: string, b: string, c: string) string {
     return __vela_string_concat(__vela_string_concat(a, b), c)
 }
 
-// Detect ASCII suffix (case-sensitive — registry filenames are normalised
+// Detect ASCII suffix (case-sensitive -- registry filenames are normalised
 // lowercase in our layout).
 fn registry_has_suffix(s: string, suf: string) bool {
     const ns = s.len()
@@ -88,7 +88,7 @@ fn registry_content_type_for(path: string) string {
 // Guarantee: the returned absolute path is a strict descendant of `root`.
 // On failure returns "" and the caller emits 400.
 //
-// Rules (lexical only — we do not have realpath in v1):
+// Rules (lexical only -- we do not have realpath in v1):
 //   * Path must start with '/'.
 //   * No segment may equal "..".
 //   * No segment may begin with '.'  (covers ".hidden", ".git/...", etc.)
@@ -113,7 +113,7 @@ fn registry_path_safe(url_path: string, root: string) PathSafeResult {
     if url_path[0] != 47 {
         return PathSafeResult{ ok: false, abs_path: "", error_msg: "path must start with '/'" }
     }
-    // Disallow request for root itself ("/") — no directory listing.
+    // Disallow request for root itself ("/") -- no directory listing.
     if n == 1 {
         return PathSafeResult{ ok: false, abs_path: "", error_msg: "directory listing not supported" }
     }
@@ -315,7 +315,7 @@ fn registry_drain_request(cfd: i64, max_header_bytes: i64) string {
     var loops: i64 = 0
     for loops < 65536 {
         if buf.len() > max_header_bytes {
-            // Headers section ran past the cap — hard close.
+            // Headers section ran past the cap -- hard close.
             return ""
         }
         // Cheap header-end probe: re-parse on each chunk. The caller will
@@ -325,7 +325,7 @@ fn registry_drain_request(cfd: i64, max_header_bytes: i64) string {
         const msg = rwire_parse_error_msg(&probe)
         if msg != "incomplete request" {
             // Headers parsed but rejected (malformed line, bad method,
-            // etc.) — return what we have so the handler can emit the
+            // etc.) -- return what we have so the handler can emit the
             // matching error response.
             return buf
         }

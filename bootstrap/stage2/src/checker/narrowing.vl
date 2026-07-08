@@ -1,4 +1,4 @@
-// checker/narrowing.vl — Integer narrowing conversion checking for velac2.
+// checker/narrowing.vl -- Integer narrowing conversion checking for velac2.
 // Implements DEC-033: widening vs narrowing conversions for numeric types.
 // Widening (safe, implicit): smaller → larger same-sign, unsigned → larger signed.
 // Narrowing (explicit required): larger → smaller, cross-sign, float → int.
@@ -87,7 +87,7 @@ pub fn is_unsigned_integer(t: &Type) bool {
 }
 
 // ============================================================
-// Canonical name — normalizes "byte" to "u8" for comparison
+// Canonical name -- normalizes "byte" to "u8" for comparison
 // ============================================================
 
 fn canonical_name(t: &Type) string {
@@ -116,7 +116,7 @@ fn normalize_byte(t: &Type) Type {
 }
 
 // ============================================================
-// Widening rules (implicit, safe — no data loss)
+// Widening rules (implicit, safe -- no data loss)
 // ============================================================
 
 // is_widening returns true if converting `from` to `to` is a safe widening.
@@ -129,7 +129,7 @@ pub fn is_widening(from: &Type, to: &Type) bool {
     const from_name = canonical_name(from)
     const to_name = canonical_name(to)
 
-    // Empty names mean non-primitive — not a numeric conversion
+    // Empty names mean non-primitive -- not a numeric conversion
     if from_name == "" { return false }
     if to_name == "" { return false }
 
@@ -258,7 +258,7 @@ pub fn is_cross_sign(from: &Type, to: &Type) bool {
     if is_unsigned_integer(from) and is_signed_integer(to) {
         // Unsigned → signed is only safe when target is strictly larger (widening).
         // If we reach here in narrowing context, caller already excluded widening.
-        // But is_cross_sign is a predicate — return true for any sign mismatch
+        // But is_cross_sign is a predicate -- return true for any sign mismatch
         // where sizes are equal or target is smaller.
         const from_bits = integer_bit_size(from)
         const to_bits = integer_bit_size(to)
@@ -294,7 +294,7 @@ fn is_int_to_float_narrowing(int_bits: i64, float_bits: i64) bool {
 }
 
 // ============================================================
-// Checker integration — emit errors for implicit narrowing
+// Checker integration -- emit errors for implicit narrowing
 // ============================================================
 
 impl Checker {
@@ -305,7 +305,7 @@ impl Checker {
     //   - ConstDecl with type annotation + initializer
     //   - Assignment where target type is known
     pub fn check_narrowing_conversion(self: &mut Checker, pos: Pos, from: &Type, to: &Type) void {
-        // Skip error/void types — already reported elsewhere
+        // Skip error/void types -- already reported elsewhere
         match from {
             Type.Error => { return }
             Type.Void => { return }
@@ -321,18 +321,18 @@ impl Checker {
         const norm_from = normalize_byte(from)
         const norm_to = normalize_byte(to)
 
-        // Same type — no conversion needed
+        // Same type -- no conversion needed
         if types_equal(&norm_from, &norm_to) {
             return
         }
 
-        // Non-numeric type mismatch — generic error
+        // Non-numeric type mismatch -- generic error
         if not is_numeric(&norm_from) or not is_numeric(&norm_to) {
             self.error(pos, "type mismatch")
             return
         }
 
-        // Widening is fine — no error
+        // Widening is fine -- no error
         if is_widening(&norm_from, &norm_to) {
             return
         }

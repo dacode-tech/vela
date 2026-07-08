@@ -12,15 +12,15 @@
 //        single signal/wait, decode N replies
 //
 // Both return a MarshalResult (or List<MarshalResult>). Failures are
-// surfaced as MarshalResult.error_code < 0 — never via Result<…> generics
+// surfaced as MarshalResult.error_code < 0 -- never via Result<…> generics
 // (cross-file generic returns hit P-LIVE-048).
 //
-// Same package as marshal.vl / process_ffi.vl / process_ffi_spawn.vl —
+// Same package as marshal.vl / process_ffi.vl / process_ffi_spawn.vl --
 // no imports needed.
 
 // Error codes. velac2 silently resolves cross-file `pub const`
 // references to 0 in some codepaths, so we MUST redeclare them
-// locally. Values MUST match marshal.vl's `pub const ERR_*` exactly —
+// locally. Values MUST match marshal.vl's `pub const ERR_*` exactly --
 // otherwise marshal_decode_result and batch_decode would surface
 // different codes for the same condition.
 const ERR_SHMEM_TOO_SMALL: i64       = 1
@@ -37,7 +37,7 @@ const ERR_LENGTH_OVERFLOW: i64       = 11
 // Same workaround for non-error consts used in batch_decode.
 
 // ---------------------------------------------------------------------------
-// BatchCall — one fn_id + its args. Used by process_ffi_marshal_batch.
+// BatchCall -- one fn_id + its args. Used by process_ffi_marshal_batch.
 // ---------------------------------------------------------------------------
 pub struct BatchCall {
     fn_id: u64
@@ -72,7 +72,7 @@ fn marshal_result_err_local(code: i64) MarshalResult {
         data: List<u8>.new() }
 }
 
-// NOTE: pf-4d-B1 review fix — process_ffi_marshal_call() moved to
+// NOTE: pf-4d-B1 review fix -- process_ffi_marshal_call() moved to
 // marshal_call_pool.vl alongside its sole caller
 // (__pfm_marshal_call_in_slot). Keeping the MarshalResult-returning
 // orchestrator same-file as the slot dispatcher avoids the cross-file
@@ -199,11 +199,11 @@ fn batch_decode(shmem_addr: u64, shmem_size: u64, expected: u64) List<MarshalRes
         const tag = __vela_volatile_load(shmem_addr + off)
         off = off + 8
 
-        if tag == 3 {  // TAG_VOID — no value slot
+        if tag == 3 {  // TAG_VOID -- no value slot
             out.push(MarshalResult{
                 error_code: 0, tag: 3, value: 0, data: List<u8>.new() })
         } else {
-            if tag != 0 and tag != 1 and tag != 2 {  // unknown tag — reject
+            if tag != 0 and tag != 1 and tag != 2 {  // unknown tag -- reject
                 out.push(marshal_result_err_local(0 - ERR_BAD_RESULT_TAG))
                 return out
             }
@@ -215,7 +215,7 @@ fn batch_decode(shmem_addr: u64, shmem_size: u64, expected: u64) List<MarshalRes
             off = off + 8
 
             var data = List<u8>.new()
-            if tag == 2 {  // TAG_BYTES — variable-length payload
+            if tag == 2 {  // TAG_BYTES -- variable-length payload
                 const remaining = shmem_size - off
                 const pad_i = safe_padded_bytes(value, remaining)
                 if pad_i < 0 {
@@ -280,7 +280,7 @@ pub fn process_ffi_marshal_batch(
 // is compiled by velac1 and links against stage2_lib, so it can't easily
 // allocate-and-iterate List<MarshalArg> across the i64 ABI boundary
 // (struct field reads through List<T> hit known offset-mismatch issues
-// — see t440 header). Instead these helpers do all the List<MarshalArg>
+// -- see t440 header). Instead these helpers do all the List<MarshalArg>
 // construction inside stage2 and return a single i64 status code.
 //
 // Each returns 0 on success or a non-zero numeric tag identifying which
@@ -496,18 +496,18 @@ pub fn marshal_test_case_batch_status_err(shmem: u64, size: u64) i64 {
 }
 
 // Case J: batch_decode demuxes [U64(42), Void, Bytes("x")] correctly
-// (review issue D — TAG_VOID is tag-only, must not consume a value slot).
+// (review issue D -- TAG_VOID is tag-only, must not consume a value slot).
 pub fn marshal_test_case_batch_mixed(shmem: u64, size: u64) i64 {
     marshal_test_write_batch_header(shmem, 3, 0)
     var off = RESULTS_REGION_OFFSET_L + 16
-    // Result 0: U64(42) — 16 bytes.
+    // Result 0: U64(42) -- 16 bytes.
     marshal_test_write_at(shmem, off, 0)         // TAG_U64
     marshal_test_write_at(shmem, off + 8, 42)
     off = off + 16
-    // Result 1: Void — 8 bytes (tag only, no value slot).
+    // Result 1: Void -- 8 bytes (tag only, no value slot).
     marshal_test_write_at(shmem, off, 3)         // TAG_VOID
     off = off + 8
-    // Result 2: Bytes("x") — tag(8) + len(8) + 1 word data.
+    // Result 2: Bytes("x") -- tag(8) + len(8) + 1 word data.
     marshal_test_write_at(shmem, off, 2)         // TAG_BYTES
     marshal_test_write_at(shmem, off + 8, 1)     // length = 1
     marshal_test_write_at(shmem, off + 16, 0x78) // 'x'

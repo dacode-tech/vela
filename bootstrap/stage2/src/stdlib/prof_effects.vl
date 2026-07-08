@@ -1,4 +1,4 @@
-// prof_effects.vl — Effect-aware profiling (DEC-054, P3)
+// prof_effects.vl -- Effect-aware profiling (DEC-054, P3)
 //
 // Classifies profiled stack frames by Vela effect categories:
 //   0 = pure, 1 = io, 2 = alloc, 3 = blocking, 4 = ffi
@@ -8,13 +8,13 @@
 // compile-time metadata instead.
 //
 // EffectProfile header (7 i64 slots at base):
-//   [0] total_analyzed   — total sample count processed
-//   [1] pure_count       — samples classified as pure
-//   [2] io_count         — samples classified as io
-//   [3] alloc_count      — samples classified as alloc
-//   [4] blocking_count   — samples classified as blocking
-//   [5] ffi_count        — samples classified as ffi
-//   [6] num_stacks       — number of unique stacks annotated
+//   [0] total_analyzed   -- total sample count processed
+//   [1] pure_count       -- samples classified as pure
+//   [2] io_count         -- samples classified as io
+//   [3] alloc_count      -- samples classified as alloc
+//   [4] blocking_count   -- samples classified as blocking
+//   [5] ffi_count        -- samples classified as ffi
+//   [6] num_stacks       -- number of unique stacks annotated
 
 fn __vela_page_alloc(size: i64) i64
 fn __tui_buf_store(buf: i64, offset: i64, val: i64) void

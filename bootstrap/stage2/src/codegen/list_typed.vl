@@ -1,4 +1,4 @@
-// codegen/list_typed.vl — Typed List<T> codegen (Phase 2: intercept list ops).
+// codegen/list_typed.vl -- Typed List<T> codegen (Phase 2: intercept list ops).
 //
 // When a List<T> variable has a known element type (u8, i32, i64, string, etc.),
 // emit calls to the typed list runtime (__typed_list_*) instead of the untyped

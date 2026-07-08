@@ -155,7 +155,7 @@ pub fn json_structural_char_at(input: string, handle: i64, idx: i64) i64 {
 // json_structural_valid -- validate structural index for proper nesting.
 // Checks:
 //   1. Quotes come in pairs (even count of quote structural chars)
-//   2. Brackets/braces are properly nested (not just balanced — rejects [{]})
+//   2. Brackets/braces are properly nested (not just balanced -- rejects [{]})
 // Uses a stack to detect mis-nesting.
 pub fn json_structural_valid(input: string, handle: i64) bool {
     const count: i64 = json_structural_count(handle)

@@ -1,4 +1,4 @@
-// checker/resolve.vl — Type resolution: TypeExpr → Type
+// checker/resolve.vl -- Type resolution: TypeExpr → Type
 // Resolves type expressions from the AST into checked Type values.
 
 use token { Pos }

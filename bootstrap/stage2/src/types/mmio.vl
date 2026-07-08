@@ -1,7 +1,7 @@
-// types/mmio.vl — MMIO register, bitfield, and peripheral type representation (DEC-043).
+// types/mmio.vl -- MMIO register, bitfield, and peripheral type representation (DEC-043).
 // Used by checker to validate register access and by codegen to emit volatile loads/stores.
 
-// strlen — libc; used to work around a velac2_frozen (ptr-ABI) bug where
+// strlen -- libc; used to work around a velac2_frozen (ptr-ABI) bug where
 // calling `.len()` on a string field accessed through a `&BitRange` ref
 // (e.g. `r.bit_enum_name.len()`) returns a non-zero value for empty
 // strings. See P30_DIAGNOSIS.md §5.4 ("t521_mmio" row) and the follow-up

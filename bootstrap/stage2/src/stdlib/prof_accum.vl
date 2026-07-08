@@ -1,4 +1,4 @@
-// prof_accum.vl — CPU profile accumulator (DEC-054, P1-B)
+// prof_accum.vl -- CPU profile accumulator (DEC-054, P1-B)
 //
 // Reads raw samples from the P1-A ring buffer, deduplicates identical
 // stack traces via hash map, resolves addresses to symbol names, and
@@ -7,16 +7,16 @@
 // Data layout (all in page-allocated i64 buffers):
 //
 // ProfileData header (at prof_data base):
-//   [0] num_unique_stacks   — number of unique stack traces
-//   [1] total_samples       — total sample count
-//   [2] stacks_buf          — ptr to StackEntry array
-//   [3] strings_buf         — ptr to string table buffer
-//   [4] num_strings         — number of strings in table
+//   [0] num_unique_stacks   -- number of unique stack traces
+//   [1] total_samples       -- total sample count
+//   [2] stacks_buf          -- ptr to StackEntry array
+//   [3] strings_buf         -- ptr to string table buffer
+//   [4] num_strings         -- number of strings in table
 //
 // StackEntry (each entry is 34 i64 values at stacks_buf + entry_idx*34):
-//   [0]    count             — number of times this stack was seen
-//   [1]    depth             — number of frames
-//   [2..33] addrs[0..31]    — return addresses (up to 32 frames)
+//   [0]    count             -- number of times this stack was seen
+//   [1]    depth             -- number of frames
+//   [2..33] addrs[0..31]    -- return addresses (up to 32 frames)
 //
 // String table (at strings_buf, each entry is 2 i64):
 //   [i*2]   = raw address
@@ -89,12 +89,12 @@ fn map_find_or_insert(
     for i < map_cap {
         const entry_idx: i64 = i64_load(map_buf, slot * 2)
         if entry_idx == 0 {
-            // Empty slot — not found
+            // Empty slot -- not found
             return 0 - 1  // -1 signals "not found, insert here"
         }
         const slot_hash: i64 = i64_load(map_buf, slot * 2 + 1)
         if slot_hash == hash {
-            // Hash match — compare stacks
+            // Hash match -- compare stacks
             const real_idx: i64 = entry_idx - 1
             const entry_base: i64 = real_idx * 34
             const entry_depth: i64 = i64_load(stacks_buf, entry_base + 1)
@@ -186,12 +186,12 @@ pub fn prof_cpu_snapshot() i64 {
                 map_buf, map_cap, stacks_buf, h, sample_buf, depth
             )
             if found >= 0 {
-                // Existing entry — increment count
+                // Existing entry -- increment count
                 const entry_base: i64 = found * 34
                 const old_count: i64 = i64_load(stacks_buf, entry_base)
                 i64_store(stacks_buf, entry_base, old_count + 1)
             } else {
-                // New unique stack — add entry
+                // New unique stack -- add entry
                 if num_unique < max_unique {
                     const entry_base: i64 = num_unique * 34
                     i64_store(stacks_buf, entry_base, 1)      // count = 1
@@ -266,7 +266,7 @@ pub fn prof_cpu_resolve(profile: i64) i64 {
             for probe < addr_cap {
                 const existing: i64 = i64_load(addr_map, slot * 2)
                 if existing == 0 {
-                    // Not found — resolve and insert
+                    // Not found -- resolve and insert
                     if num_strings < max_addrs {
                         const name: string = __vela_prof_resolve_addr(addr)
                         i64_store(strings_buf, num_strings * 2, addr)

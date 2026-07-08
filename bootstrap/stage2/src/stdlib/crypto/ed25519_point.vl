@@ -38,7 +38,7 @@ fn crypto_fe25519_inv(r: i64, a: i64) void
 // ===========================================================================
 // Constants
 // ===========================================================================
-// Note: prime p = 2^255 - 19 limbs (P0..P3) are NOT re-declared here —
+// Note: prime p = 2^255 - 19 limbs (P0..P3) are NOT re-declared here --
 // field reduction is delegated to crypto_fe25519_* (fe25519.vl) which
 // owns those constants. Re-declaring them would cause duplicate symbols.
 // d = -121665/121666 in the field (Edwards curve parameter).

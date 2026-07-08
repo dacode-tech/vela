@@ -138,7 +138,7 @@ pub fn conf_tui_loop() void {
         const cur = conf_get_cursor()
 
         if key == 113 or key == 81 {
-            // q or Q — quit
+            // q or Q -- quit
             running = false
         } else if key == 256 {
             // Up arrow
@@ -153,7 +153,7 @@ pub fn conf_tui_loop() void {
                 conf_render()
             }
         } else if key == 32 {
-            // Space — toggle
+            // Space -- toggle
             if conf_get_enabled(cur) != 0 {
                 const required_by = conf_check_required_by(cur)
                 if strlen(required_by) > 0 {
@@ -174,7 +174,7 @@ pub fn conf_tui_loop() void {
             conf_set_dirty(true)
             conf_render()
         } else if key == 115 or key == 83 {
-            // s or S — save
+            // s or S -- save
             const save_ok = conf_save_config(".velaconfig")
             const save_row = count + 6
             const esc = tui_esc_str()
@@ -193,7 +193,7 @@ pub fn conf_tui_loop() void {
                 print(scat(esc, "[0m"))
             }
         } else if key == 114 or key == 82 {
-            // r or R — reset to defaults
+            // r or R -- reset to defaults
             conf_reset_all_defaults()
             conf_set_dirty(true)
             conf_render()

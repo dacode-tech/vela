@@ -1,4 +1,4 @@
-// parser/decl_sandbox.vl — sw-3-cgemit (DEC-038): @sandbox annotation
+// parser/decl_sandbox.vl -- sw-3-cgemit (DEC-038): @sandbox annotation
 // argument parsing and AST-injection of __vela_install_sandbox() calls.
 //
 // Split from decl.vl to stay under 800 LOC (DEC-126). Companion to
@@ -27,7 +27,7 @@ fn byte_at(s: string, idx: u64) u64
 fn __vela_string_concat(a: string, b: string) string
 fn __vela_substr_after(s: string, offset: u64) string
 
-// Local prefix check — mirrors codegen/decl.vl's __decl_str_starts_with so
+// Local prefix check -- mirrors codegen/decl.vl's __decl_str_starts_with so
 // we don't take a cross-module dep just for parser-side annotation triage.
 fn __sandbox_str_starts_with(s: string, prefix: string) bool {
     const slen = strlen(s)
@@ -100,7 +100,7 @@ impl Parser {
     //
     // We do not consume the annotations here (consume_annotations does that
     // at the FnDecl-construction site); we only peek. Multiple @sandbox
-    // annotations stack — each emits its own install call in source order
+    // annotations stack -- each emits its own install call in source order
     // (the last one wins at runtime since seccomp filters are append-only
     // but practically only one is meaningful).
     fn inject_sandbox_installs(self: &Parser, body: Block, fn_pos: Pos) Block {

@@ -1,4 +1,4 @@
-// meta/emit.vl — .vlmeta sidecar emitter (P-LIVE-050 Phase 5a producer).
+// meta/emit.vl -- .vlmeta sidecar emitter (P-LIVE-050 Phase 5a producer).
 //
 // Walks the parsed AST of a single .vl file and writes a TAB-separated
 // text record file describing every fn/struct/enum declaration. The
@@ -18,7 +18,7 @@
 // same name-mangling rules as `pre_register_fn_types` in codegen/decl.vl
 // (Type.method composite for methods; "main" rewritten to
 // "__vela_user_main" except for bare-metal targets). All functions are
-// emitted regardless of `pub` — the consumer filters.
+// emitted regardless of `pub` -- the consumer filters.
 
 use ast {
     Decl, FnDecl, StructDecl, EnumDecl, ImplDecl,
@@ -186,7 +186,7 @@ fn emit_enum_record(out: &mut List<string>, ed: &EnumDecl) void {
         // cross-module match-arm bindings (`match e { Foo(x) => x.field }`)
         // can resolve x's struct type. Single-payload variants are the
         // overwhelming case; multi-tuple variants emit only their first
-        // type — a known limitation matching the registry's single-slot
+        // type -- a known limitation matching the registry's single-slot
         // shape (codegen.vl::register_enum_tag). Empty-payload variants
         // emit no `@` suffix.
         const types = VariantDecl.__field_get_types(variants[i])
@@ -202,7 +202,7 @@ fn emit_enum_record(out: &mut List<string>, ed: &EnumDecl) void {
 }
 
 // ------------------------------------------------------------------------
-// AST walker — produces an ordered List<string> of pieces.
+// AST walker -- produces an ordered List<string> of pieces.
 // `is_bare_metal` controls the `main` -> `__vela_user_main` rewrite to
 // match codegen/decl.vl::pre_register_fn_types.
 // ------------------------------------------------------------------------
@@ -224,7 +224,7 @@ fn build_pieces(decls: &List<Decl>, is_bare_metal: bool) List<string> {
                 var fn_name = d.name
                 // Body-less `fn main` is a forward declaration to a runtime
                 // shim (P-LIVE-050 Phase 5c headers), not the user entry
-                // point — skip the rewrite so the .vlmeta name matches the
+                // point -- skip the rewrite so the .vlmeta name matches the
                 // actual `@main` define in the .ll companion.
                 if fn_name == "main" and not is_bare_metal and d.has_body {
                     fn_name = "__vela_user_main"
@@ -270,7 +270,7 @@ fn build_pieces(decls: &List<Decl>, is_bare_metal: bool) List<string> {
 
 // ------------------------------------------------------------------------
 // File writer. Returns true on success, false on any I/O error
-// (the caller logs and continues — metadata emission is best-effort and
+// (the caller logs and continues -- metadata emission is best-effort and
 // must not break the .ll write that already succeeded).
 // ------------------------------------------------------------------------
 

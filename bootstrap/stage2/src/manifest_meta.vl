@@ -1,4 +1,4 @@
-// manifest_meta.vl — P-LIVE-050 Phase 5b consumer.
+// manifest_meta.vl -- P-LIVE-050 Phase 5b consumer.
 //
 // Parses a .vlmeta sidecar (produced by Phase 5a `meta/emit.vl`) and
 // pre-populates a CodegenCtx so cross-module callers see typed
@@ -27,14 +27,14 @@
 //   - <unresolved> field types are skipped with empty registration so
 //     they don't poison downstream codegen.
 //
-// Best-effort I/O: open() failures emit a warning and return "" — the
+// Best-effort I/O: open() failures emit a warning and return "" -- the
 // caller treats empty content as a no-op so a missing/unreadable sidecar
 // never aborts the compile.
 //
 // Workaround: every string-length check uses extern strlen() rather
 // than `s.len()` because velac1 has a dispatch quirk that returns
 // non-zero garbage for empty strings in this context (Phase 5a worker
-// pitfall — H-S2-005-adjacent).
+// pitfall -- H-S2-005-adjacent).
 
 use codegen { CodegenCtx }
 
@@ -84,7 +84,7 @@ pub fn read_dep_meta_file(path_cstr: u64, path: string) string {
 
 // ------------------------------------------------------------------------
 // Public entry: parse a .vlmeta payload and register every record.
-// Idempotent w.r.t. local decls — registration uses the same back-to-front
+// Idempotent w.r.t. local decls -- registration uses the same back-to-front
 // lookup convention as the rest of the codegen registry, so any later
 // local decl shadows whatever this loader installs first.
 // ------------------------------------------------------------------------
@@ -253,7 +253,7 @@ fn load_fn_record(ctx: &mut CodegenCtx, name: string, fields: &List<string>) i64
     // Resolve LLVM types for each param + the ret, register typed fn
     // type so the typed-ABI call path fires. If ANY param OR the
     // return type is <unresolved>, skip the typed_fn_ty registration
-    // entirely — pushing a default-int slot (params) or treating
+    // entirely -- pushing a default-int slot (params) or treating
     // ret_norm=="" as void (return) would poison the LLVM fn signature
     // and cause typed-ABI dispatch to marshal arguments / drop a
     // value-returning fn's result at cross-module call sites
@@ -326,7 +326,7 @@ fn load_struct_record(ctx: &mut CodegenCtx, name: string, fields: &List<string>)
             // Normalize to match the form local decls register
             // (resolve_param_type_name returns inner name for refs;
             // we keep field types simple and treat "&X" as "X" for
-            // GEP-equivalence — local decls do similar via
+            // GEP-equivalence -- local decls do similar via
             // resolve_param_type_name).
             if strlen(ftype) > 0 {
                 if ftype.byte_at(0) == 38 {

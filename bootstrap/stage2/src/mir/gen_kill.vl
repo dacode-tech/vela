@@ -1,11 +1,11 @@
-// mir/gen_kill.vl — Flat gen/kill helper functions for liveness analysis.
+// mir/gen_kill.vl -- Flat gen/kill helper functions for liveness analysis.
 //
 // These functions take MIR types BY VALUE (not reference) to work around
 // the i64 ABI limitation where List<Struct>[i].field access is broken.
 // Passing a List-indexed struct to a function works correctly (the codegen
 // does inttoptr), and field access on function parameters works.
 //
-// All functions are pure — no module-level state. The gen/kill computation
+// All functions are pure -- no module-level state. The gen/kill computation
 // loop lives in passes.vl which calls these helpers.
 
 use mir {
@@ -34,7 +34,7 @@ fn gk_add_bit(set: u64, pos: u64) u64 {
 }
 
 // ============================================================
-// Statement reads/writes — by-value parameter access
+// Statement reads/writes -- by-value parameter access
 // ============================================================
 
 pub fn flat_stmt_reads(stmt: MirStmt, n: u64) u64 {
@@ -95,7 +95,7 @@ pub fn flat_term_reads(term: MirTerminator, n: u64) u64 {
 }
 
 // ============================================================
-// Operand/RVal/Place helpers — by-value access
+// Operand/RVal/Place helpers -- by-value access
 // ============================================================
 
 fn flat_op_reads(op: MirOp, n: u64) u64 {
@@ -151,14 +151,14 @@ fn flat_place_write(p: PlaceMirOp, n: u64) u64 {
     return 0
 }
 
-/// Wrapper for PhiSourceMirInstr — gets .operand through function parameter
+/// Wrapper for PhiSourceMirInstr -- gets .operand through function parameter
 /// (avoids broken List<Struct>[i].field access pattern).
 fn flat_phi_source_reads(src: PhiSourceMirInstr, n: u64) u64 {
     return flat_op_reads(src.operand, n)
 }
 
 // ============================================================
-// Borrow counting — by-value parameter access
+// Borrow counting -- by-value parameter access
 // ============================================================
 
 /// Count total Ref operations (shared borrows) in a statement.
@@ -207,7 +207,7 @@ fn flat_rval_mut_borrow_count(rv: MirRVal) i64 {
 }
 
 // ============================================================
-// Escape detection — by-value parameter access
+// Escape detection -- by-value parameter access
 // ============================================================
 
 /// Check if a statement passes any local as call argument (potential escape).

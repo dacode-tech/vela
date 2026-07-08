@@ -4,8 +4,8 @@
 // Use `vela configure` to select interactively, or edit .velaconfig directly.
 //
 // Available backends:
-//   json_naive (tier1) — Simple recursive-descent parser (default)
-//   json_simd  (tier2) — High-performance simdjson-inspired parser
+//   json_naive (tier1) -- Simple recursive-descent parser (default)
+//   json_simd  (tier2) -- High-performance simdjson-inspired parser
 
 @feature("json_naive", default = true, desc = "Simple recursive-descent JSON parser (RFC 8259)")
 @feature("json_simd", default = false, desc = "simdjson-inspired high-performance JSON parser")

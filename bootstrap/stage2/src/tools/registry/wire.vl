@@ -44,7 +44,7 @@ pub struct HttpRequestParseResult {
 pub fn rwire_max_path_bytes() i64 { return 4096 }
 
 // ---------------------------------------------------------------------------
-// Accessors (H-S2-003 — cross-module callers MUST use these)
+// Accessors (H-S2-003 -- cross-module callers MUST use these)
 // ---------------------------------------------------------------------------
 
 pub fn rwire_request_method(r: &HttpRequest) string { return r.method }
@@ -200,7 +200,7 @@ pub fn rwire_parse_request(buf: string) HttpRequestParseResult {
         }
     }
 
-    // Find first CRLF — bounds the request-line.
+    // Find first CRLF -- bounds the request-line.
     const line_end = rwire_find_crlf(buf, 0, header_end)
     if line_end < 0 {
         return HttpRequestParseResult{

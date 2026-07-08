@@ -1,4 +1,4 @@
-// codegen/stmt_control.vl — Loop and defer statement codegen
+// codegen/stmt_control.vl -- Loop and defer statement codegen
 //
 // Split from parent file for maintainability.
 // Compiled by velac1; all LLVM handles are u64.
@@ -78,10 +78,10 @@ fn pos_col(p: u64) i64
 // Compare predicate
 
 
-// Target query helpers (from codegen.vl — Wave 1)
+// Target query helpers (from codegen.vl -- Wave 1)
 fn codegen_target_ty_size(ctx: &CodegenCtx) u64
 
-// P-LIVE-040: list-elem-type lookups (from list_elem_types.vl) — used to
+// P-LIVE-040: list-elem-type lookups (from list_elem_types.vl) -- used to
 // recover element type T of `for x in list` so the loop variable can be
 // registered with `define_sym_typed`. Without this, `x.field` falls back
 // to a fragile struct-field-name string scan that picks whichever struct

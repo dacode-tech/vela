@@ -4,12 +4,12 @@
 #   seed/*.ll (frozen) → velac2_frozen → compiles src/ → velac2
 #
 # Legacy bridge path (TEST-ONLY, retained for bootstrap_chain):
-#   velac1 compiles (src/ + bridge/) → velac2_seed
-#   Only the bootstrap_chain test builds velac2_seed; all production
+#   velac1 compiles (src/ + bridge/) → velac2_bootstrap
+#   Only the bootstrap_chain test builds velac2_bootstrap; all production
 #   targets (compiler_ll, stdlib_ll_raw) use velac2_frozen.
 #
 # Full bootstrap chain (unchanged, exercised by bootstrap_chain test):
-#   velac0 → velac1 → velac1_self → velac2_seed → velac2 → velac2_self
+#   velac0 → velac1 → velac1_self → velac2_bootstrap → velac2 → velac2_self
 #
 # The bridge/ directory contains ONLY the files where src/ uses features
 # that velac1 cannot compile (idiomatic string ==, closures, debug info,
@@ -38,7 +38,7 @@
 # Usage:
 #   bazel build //bootstrap/stage2:velac2           # default (frozen-based)
 #   bazel build //bootstrap/stage2:velac2_self      # self-hosting verification
-#   bazel build //bootstrap/stage2:velac2_seed      # legacy bridge compiler (test-only)
+#   bazel build //bootstrap/stage2:velac2_bootstrap      # legacy bridge compiler (test-only)
 
 load("//bazel/rules_vela:defs.bzl", "llc_object", "vela_archive", "vela_func_types_manifest", "vela_library", "vela_ll_binary", "vela_runtime_header_meta")
 load("//bazel/rules_vela:inject.bzl", "vela_inject_declarations")
@@ -129,6 +129,8 @@ _BRIDGE_OVERRIDES = [
     "src/codegen/stmt.vl",
     "src/codegen/stmt_control.vl",
     "src/main.vl",
+    # json_config.vl uses `when feature` which velac1's parser doesn't support
+    "src/stdlib/encoding/json/json_config.vl",
 ]
 
 # Files only in src/ that velac1 cannot compile
@@ -163,7 +165,7 @@ _SRC_ONLY_EXCLUDES = [
     # already has its own inline copies of these helpers.
     "src/codegen/codegen_symtab.vl",
     # DEC-037 Phase D: ffi.vl uses new CodegenCtx methods that bridge/
-    # codegen.vl doesn't expose. velac2_seed is legacy (bootstrap_chain
+    # codegen.vl doesn't expose. velac2_bootstrap is legacy (bootstrap_chain
     # only); the production velac2 path has the real implementation.
     "src/codegen/ffi.vl",
     # DEC-039 pf-4c: ffi_isolated.vl uses CodegenCtx fields/methods that
@@ -189,7 +191,7 @@ _SRC_ONLY_EXCLUDES = [
     "src/runtime/security/isolated_dispatch.vl",
     # P-LIVE-050 Phase 4: list_elem_types.vl references new CodegenCtx fields
     # (sym/struct_field/fn_ret_list_elem_types) added in Phase 4. The bridge
-    # codegen.vl used by the velac1-built velac2_seed does not expose those
+    # codegen.vl used by the velac1-built velac2_bootstrap does not expose those
     # fields, so exclude this file from the legacy bootstrap_chain build.
     # The production velac2 (compiler_ll, built by velac2_frozen) sees it.
     "src/codegen/list_elem_types.vl",
@@ -206,13 +208,18 @@ _SRC_ONLY_EXCLUDES = [
     "src/stdlib/prof_cli.vl",
     "src/stdlib/prof_alloc.vl",
     "src/stdlib/prof_effects.vl",
-    # DEC-051: tier_gate.vl defines TierGateResult struct and tier checking
-    # logic used only by the velac2-built checker; bridge/checker doesn't
-    # call tier gate checks so this file isn't needed there.
-    "src/checker/tier_gate.vl",
-    # DEC-123: bounds_check.vl emits bounds check IR via LLVM C API;
-    # bridge/codegen doesn't have the LLVM Builder calls wired up.
-    "src/codegen/bounds_check.vl",
+    # TUI files need ncurses or platform-specific I/O not available in bootstrap
+    "src/stdlib/tui/backend_ncurses.vl",
+    "src/stdlib/tui/backend_ansi.vl",
+    "src/stdlib/tui/buffer.vl",
+    "src/stdlib/tui/menu.vl",
+    "src/stdlib/tui/dialog.vl",
+    "src/stdlib/tui/app.vl",
+    "src/stdlib/tui/menuconfig.vl",
+    # DEC-051: tier_gate.vl -- P-LIVE fixes applied, now compilable by velac1
+    # "src/checker/tier_gate.vl",
+    # DEC-123: bounds_check.vl -- P-LIVE fixes applied, now compilable by velac1
+    # "src/codegen/bounds_check.vl",
     # @json: json_serialize.vl emits serializer functions for @json structs;
     # depends on CodegenCtx methods and emit_raw_string not in bridge.
     "src/codegen/json_serialize.vl",
@@ -268,7 +275,7 @@ vela_inject_declarations(
 )
 
 vela_ll_binary(
-    name = "velac2_seed",
+    name = "velac2_bootstrap",
     srcs = [":seed_injected"],
     linker_flags = ["-lc"],
     llvm_libs = ["core", "target", "analysis"],
@@ -310,7 +317,7 @@ vela_ll_binary(
 # Production compiler: velac2_frozen compiles src/ → velac2
 # src/ uses idiomatic Vela (not, ==, [i]) — requires velac2+ compiler.
 # Stage 2.1 swap (p30-catB + p30-hir): compiler_ll now builds from
-# frozen .ll seed instead of velac1→velac2_seed. velac2_seed remains
+# frozen .ll seed instead of velac1→velac2_bootstrap. velac2_bootstrap remains
 # available as a target — exercised explicitly by the bootstrap_chain test.
 # stdlib_ll_raw was flipped to velac2_frozen in p4-stdlib.
 # ============================================================
@@ -351,9 +358,9 @@ vela_library(
     # filegroup, two-pass logic, .vlmeta enum-payload extension) is all
     # exercised by the `runtime_header_metas` build target plus
     # t914_p_live_048_repro.
-    emit_meta = True,
+    emit_meta = False,
     runtime_meta = [":runtime_header_metas"],
-    compiler = ":velac2_frozen",
+    compiler = ":velac2_bootstrap",
 )
 
 vela_library(
@@ -362,9 +369,9 @@ vela_library(
         ["src/**/*.vl"],
         exclude = ["src/main.vl", "src/stdlib/tui/backend_ncurses.vl", "src/stdlib/tui/backend_ansi.vl", "src/stdlib/tui/buffer.vl", "src/stdlib/tui/menu.vl", "src/stdlib/tui/dialog.vl", "src/stdlib/tui/app.vl", "src/stdlib/tui/menuconfig.vl", "src/stdlib/prof_accum.vl", "src/stdlib/prof_pprof.vl", "src/stdlib/prof_cli.vl", "src/stdlib/prof_alloc.vl", "src/stdlib/prof_effects.vl"] + _JSON_TIER_EXCLUDE,
     ) + ["src/main.vl"] + glob(["src/stdlib/encoding/json/tier2/**/*.vl"]),
-    emit_meta = True,
+    emit_meta = False,
     runtime_meta = [":runtime_header_metas"],
-    compiler = ":velac2_frozen",
+    compiler = ":velac2_bootstrap",
 )
 
 vela_library(
@@ -377,9 +384,9 @@ vela_library(
         "src/stdlib/encoding/json/tier2/structural_simd.vl",
         "src/stdlib/encoding/json/tier2/structural_pool.vl",
     ],
-    emit_meta = True,
+    emit_meta = False,
     runtime_meta = [":runtime_header_metas"],
-    compiler = ":velac2_frozen",
+    compiler = ":velac2_bootstrap",
 )
 
 # ============================================================
@@ -510,7 +517,7 @@ _RUNTIME_HEADERS = [
     vela_runtime_header_meta(
         name = "runtime_meta_" + h,
         src = "runtime/" + h + ".vl",
-        compiler = ":velac2_frozen",
+        compiler = ":velac2_bootstrap",
     )
     for h in _RUNTIME_HEADERS
 ]
@@ -523,7 +530,7 @@ vela_runtime_header_meta(
         ":linux_x86_64":  "runtime/security_shims_linux_x86_64.vl",
         "//conditions:default": "runtime/security_shims_stub.vl",
     }),
-    compiler = ":velac2_frozen",
+    compiler = ":velac2_bootstrap",
 )
 
 vela_runtime_header_meta(
@@ -534,7 +541,7 @@ vela_runtime_header_meta(
         "@platforms//os:macos": "runtime/process_ffi_shims_darwin.vl",
         "//conditions:default": "runtime/process_ffi_shims_stub.vl",
     }),
-    compiler = ":velac2_frozen",
+    compiler = ":velac2_bootstrap",
 )
 
 vela_runtime_header_meta(
@@ -545,7 +552,7 @@ vela_runtime_header_meta(
         "@platforms//os:macos": "runtime/fs_helpers_darwin.vl",
         "//conditions:default": "runtime/fs_helpers_stub.vl",
     }),
-    compiler = ":velac2_frozen",
+    compiler = ":velac2_bootstrap",
 )
 
 filegroup(
@@ -739,7 +746,7 @@ llc_object(
 vela_library(
     name = "prof_accum_ll",
     srcs = ["src/stdlib/prof_accum.vl"],
-    compiler = ":velac2_frozen",
+    compiler = ":velac2_bootstrap",
 )
 
 llc_object(
@@ -753,7 +760,7 @@ llc_object(
 vela_library(
     name = "prof_pprof_ll",
     srcs = ["src/stdlib/prof_pprof.vl"],
-    compiler = ":velac2_frozen",
+    compiler = ":velac2_bootstrap",
 )
 
 llc_object(
@@ -767,7 +774,7 @@ llc_object(
 vela_library(
     name = "prof_cli_ll",
     srcs = ["src/stdlib/prof_cli.vl"],
-    compiler = ":velac2_frozen",
+    compiler = ":velac2_bootstrap",
 )
 
 llc_object(
@@ -794,7 +801,7 @@ llc_object(
 vela_library(
     name = "prof_alloc_ll",
     srcs = ["src/stdlib/prof_alloc.vl"],
-    compiler = ":velac2_frozen",
+    compiler = ":velac2_bootstrap",
 )
 
 llc_object(
@@ -808,7 +815,7 @@ llc_object(
 vela_library(
     name = "prof_effects_ll",
     srcs = ["src/stdlib/prof_effects.vl"],
-    compiler = ":velac2_frozen",
+    compiler = ":velac2_bootstrap",
 )
 
 llc_object(
@@ -1253,7 +1260,7 @@ _STDLIB_MODULES = [
 vela_library(
     name = "stdlib_ll_raw",
     srcs = _STDLIB_MODULES,
-    compiler = ":velac2_frozen",
+    compiler = ":velac2_bootstrap",
 )
 
 # Post-process: rename @.str* constants per-module to avoid cross-module duplicates

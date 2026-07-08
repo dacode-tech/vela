@@ -1,4 +1,4 @@
-// codegen/decl.vl — Declaration codegen via LLVM API
+// codegen/decl.vl -- Declaration codegen via LLVM API
 //
 // Task: m4-codegen-migrate
 // References: DEC-037 (FFI), DEC-126 (compiler layout)
@@ -86,7 +86,7 @@ fn __vela_substr_after(s: string, offset: u64) string
 fn stackless_pre_stack_get() i64
 fn stackless_pre_stack_set(val: i64) void
 
-// Target query helpers (from codegen.vl — Wave 1)
+// Target query helpers (from codegen.vl -- Wave 1)
 fn codegen_target_is_bare_metal(ctx: &CodegenCtx) bool
 fn codegen_target_ty_size(ctx: &CodegenCtx) u64
 fn codegen_target_ptr_bits(ctx: &CodegenCtx) u64
@@ -117,17 +117,17 @@ fn vela_di_set_subprogram(func: u64, sp: u64) u64
 // Forward declarations
 // ============================================================
 
-// From test_gen.vl — compile test blocks
+// From test_gen.vl -- compile test blocks
 fn codegen_test_decl(ctx: &mut CodegenCtx, td: &TestDecl, index: u64) void
 
-// From ffi.vl — emit LLVM declares for foreign blocks (DEC-037 Phase D)
+// From ffi.vl -- emit LLVM declares for foreign blocks (DEC-037 Phase D)
 fn codegen_foreign_block(ctx: &mut CodegenCtx, fb: &ForeignBlockDecl) void
 
-// From ffi_isolated.vl — emit __vela_isolated_register_module(...) calls
+// From ffi_isolated.vl -- emit __vela_isolated_register_module(...) calls
 // at the top of __vela_user_main (DEC-039 pf-4c).
 fn emit_isolated_module_registration(ctx: &mut CodegenCtx) void
 
-// codegen_decl — main dispatch for all declaration types.
+// codegen_decl -- main dispatch for all declaration types.
 
 // p3-codegen-ctx-decomp wave 3: free fns extracted from CodegenCtx.
 fn push_scope(ctx: &mut CodegenCtx) void
@@ -138,7 +138,7 @@ fn define_sym_typed(ctx: &mut CodegenCtx, name: string, val: u64, is_alloca: boo
 pub fn codegen_decl(ctx: &mut CodegenCtx, decl: &Decl) void {
     match decl {
         Decl.Fn(d) => {
-            // In test mode, skip the user's main() — we generate our own
+            // In test mode, skip the user's main() -- we generate our own
             if ctx.test_mode and d.name == "main" { return }
             codegen_fn_decl(ctx, &d)
         }
@@ -165,7 +165,7 @@ pub fn codegen_decl(ctx: &mut CodegenCtx, decl: &Decl) void {
 }
 
 // ============================================================
-// Use declarations — module imports
+// Use declarations -- module imports
 // ============================================================
 
 pub fn codegen_use_decl(ctx: &mut CodegenCtx, u: &UseDecl) void {
@@ -174,7 +174,7 @@ pub fn codegen_use_decl(ctx: &mut CodegenCtx, u: &UseDecl) void {
     if path_len < 1 { return }
     const first = path[0]
 
-    // Handle `use std.X` — stdlib module function declarations
+    // Handle `use std.X` -- stdlib module function declarations
     if first == "std" and path_len >= 2 {
         const module_name: string = path[1]
         if not stdlib_is_known_module(module_name) {
@@ -187,7 +187,7 @@ pub fn codegen_use_decl(ctx: &mut CodegenCtx, u: &UseDecl) void {
         return
     }
 
-    // Handle user module imports — declare external globals for constants.
+    // Handle user module imports -- declare external globals for constants.
     // Constants follow SCREAMING_SNAKE_CASE convention; types are PascalCase;
     // functions are snake_case. Only emit external globals for constants.
     const names = u.names
@@ -249,7 +249,7 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
     }
 
     // Runtime ABI: rename main → __vela_user_main so entry.ll can wrap it.
-    // Skip for bare-metal targets — they define main() directly (no OS runtime).
+    // Skip for bare-metal targets -- they define main() directly (no OS runtime).
     if fn_name == "main" and not codegen_target_is_bare_metal(ctx) {
         fn_name = "__vela_user_main"
     }
@@ -291,7 +291,7 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
         fn_val = LLVMAddFunction(ctx.module, fn_name, fn_ty)
     }
 
-    // Set linkage — main is always external, declarations must be external
+    // Set linkage -- main is always external, declarations must be external
     // Methods (inside impl/struct) use linkonce_odr for cross-module dedup
     if d.is_pub or d.name == "main" or (not d.has_body) {
         LLVMSetLinkage(fn_val, 0)
@@ -316,9 +316,9 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
         }
     }
 
-    // DEC-016: @platform conditional compilation — skip body if target mismatch
+    // DEC-016: @platform conditional compilation -- skip body if target mismatch
     if fn_platform_mismatch(ctx, d) {
-        // Change linkage to external (0) — "declare internal" is invalid LLVM IR
+        // Change linkage to external (0) -- "declare internal" is invalid LLVM IR
         LLVMSetLinkage(fn_val, 0)
         return
     }
@@ -368,7 +368,7 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
     push_scope(ctx)
     clear_defers(ctx)
 
-    // DEC-045: Detect @stackless — enable register-only codegen (no alloca)
+    // DEC-045: Detect @stackless -- enable register-only codegen (no alloca)
     const saved_stackless = stackless_pre_stack_get()
     stackless_pre_stack_set(0)
     const anns2 = d.annotations
@@ -383,7 +383,7 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
 
     // Register parameters as symbols with type tracking.
     // When typed ABI is active, params arrive as typed values (i32, ptr, etc.)
-    // and must be converted to i64 for internal use — EXCEPT struct/ptr types
+    // and must be converted to i64 for internal use -- EXCEPT struct/ptr types
     // which stay as ptr (A.3: struct values are ptr, not i64).
     for i in 0..param_count {
         const param_val = LLVMGetParam(fn_val, i)
@@ -404,7 +404,7 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
         // DEC-094: detect &dyn Trait params for dyn dispatch registration
         const is_dyn_param = __decl_str_starts_with(param_type_name, "dyn:")
         if stackless_pre_stack_get() != 0 {
-            // DEC-045: SSA-direct mode — no alloca, use param value directly
+            // DEC-045: SSA-direct mode -- no alloca, use param value directly
             if use_typed {
                 const as_internal = typed_param_to_i64(ctx.builder, param_val, param_abi_name, codegen_target_ty_size(ctx), ctx.ty_ptr, codegen_target_ptr_bits(ctx))
                 define_sym_typed(ctx, param_name, as_internal, false, param_type_name)
@@ -526,7 +526,7 @@ pub fn resolve_param_type_name(te: &TypeExpr) string {
     match te {
         TypeExpr.Named(n) => { return n.name }
         TypeExpr.Ref(r) => {
-            // &Type or &mut Type — extract inner type name for method dispatch
+            // &Type or &mut Type -- extract inner type name for method dispatch
             const inner = RefTypeExpr.__field_get_elem(r)
             return resolve_param_type_name(&inner)
         }
@@ -594,7 +594,7 @@ fn make_fn_type_all_i64(ctx: &CodegenCtx, ret: u64, count: u64) u64 {
 
 // Build properly-typed LLVMTypeRef for a function and register it in CodegenCtx.
 // Uses resolve_vela_to_llvm_type for each param and return type.
-// The typed function type is NOT used for the actual definition yet —
+// The typed function type is NOT used for the actual definition yet --
 // it's stored for s217-expr-stmt to switch definitions and call sites together.
 fn build_and_register_typed_fn_type(ctx: &mut CodegenCtx, fn_name: string, d: &FnDecl) void {
     // Resolve return type
@@ -646,7 +646,7 @@ pub fn pre_register_fn_types(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
                 const methods = imp.methods
                 for mi in 0..List.len(methods) {
                     const m = methods[mi]
-                    // Use __field_get_name — direct .name on List-extracted FnDecl returns ""
+                    // Use __field_get_name -- direct .name on List-extracted FnDecl returns ""
                     const m_name = FnDecl.__field_get_name(m)
                     const method_name = vela_str_concat3(imp.type_name, ".", m_name)
                     build_and_register_typed_fn_type(ctx, method_name, &m)
@@ -677,7 +677,7 @@ pub fn pre_register_fn_types(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
 // Gap A: if a FnDecl has non-empty type_params, record it in the generic fn
 // registry so call sites (Pass 2) can build a typed sig without re-walking
 // the AST. Stores param count, comma-joined type-param names, comma-joined
-// param ABI types, and the return type name — everything needed to build
+// param ABI types, and the return type name -- everything needed to build
 // the typed LLVM signature after substitution.
 fn register_generic_fn_if_needed(ctx: &mut CodegenCtx, fn_name: string, d: &FnDecl) void {
     const tps = FnDecl.__field_get_type_params(d)
@@ -892,12 +892,12 @@ pub fn pre_register_trait(ctx: &mut CodegenCtx, d: &TraitDecl) void {
     }
 }
 
-// codegen_trait_decl — no-op in pass 2.
+// codegen_trait_decl -- no-op in pass 2.
 // Trait methods are pre-registered in pass 1 (pre_register_trait) for
 // forward references. No LLVM IR is emitted: traits are abstract types.
 // Dynamic dispatch (dyn Trait) is handled separately by s24-trait-dispatch.
 fn codegen_trait_decl(ctx: &mut CodegenCtx, d: &TraitDecl) void {
-    // Already registered in pass 1 — nothing to emit
+    // Already registered in pass 1 -- nothing to emit
 }
 
 // ============================================================
@@ -971,7 +971,7 @@ fn apply_fn_annotations(ctx: &mut CodegenCtx, fn_val: u64, d: &FnDecl) void {
         if __decl_str_eq(ann, "naked") {
             vela_fn_add_naked(ctx.llvm_ctx, fn_val)
         } else if __decl_str_eq(ann, "entry") {
-            // @entry: noreturn + nounwind + noinline (NOT naked — compiler generates code)
+            // @entry: noreturn + nounwind + noinline (NOT naked -- compiler generates code)
             // Section placement done via explicit @link_section (platform-specific format)
             vela_fn_add_entry_attrs(ctx.llvm_ctx, fn_val)
         } else if __decl_str_eq(ann, "interrupt") {
@@ -996,7 +996,7 @@ fn apply_fn_annotations(ctx: &mut CodegenCtx, fn_val: u64, d: &FnDecl) void {
             // @noinline: prevent inlining regardless of optimization level
             vela_fn_add_noinline(ctx.llvm_ctx, fn_val)
         }
-        // @trust, @registers, @must_use, @deprecated — no codegen effect (checker concern)
+        // @trust, @registers, @must_use, @deprecated -- no codegen effect (checker concern)
     }
 }
 

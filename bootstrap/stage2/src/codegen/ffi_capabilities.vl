@@ -220,7 +220,7 @@ pub fn caps_lower_inner_t_to_llvm(ctx: &CodegenCtx, te: &TypeExpr) u64 {
 }
 
 // Extract the Vela name of the inner T in `Result<T, SandboxViolation>`.
-// Returns "" if T is not a Named scalar (e.g. raw ptr — handled separately).
+// Returns "" if T is not a Named scalar (e.g. raw ptr -- handled separately).
 // Used to drive correct sign/zero extension of narrow C return values
 // (i32 -1 must surface as i64 0xFFFF...FF, not 0x0000...FFFFFFFF).
 pub fn caps_inner_t_name(te: &TypeExpr) string {
@@ -341,7 +341,7 @@ impl CodegenCtx {
             // call site (call_with_actual_fn_type defaults to ZExt and
             // would corrupt e.g. an i32 -1 syscall return into i64
             // 0xFFFFFFFF). "" means we couldn't extract a Named scalar
-            // (e.g. raw ptr) — the trap-call codegen treats "" as no-op.
+            // (e.g. raw ptr) -- the trap-call codegen treats "" as no-op.
             var inner_name = ""
             match fret {
                 Option.Some(rt2) => { inner_name = caps_inner_t_name(&rt2) }
@@ -478,7 +478,7 @@ pub fn codegen_capabilities_trap_call(ctx: &mut CodegenCtx, fname: string,
 
     // call_with_actual_fn_type unconditionally ZExt-widens narrow returns
     // to i64 (preserving the bit pattern). For a signed inner T the high
-    // bits must be sign-extended instead — otherwise an i32 -1 surfaces
+    // bits must be sign-extended instead -- otherwise an i32 -1 surfaces
     // as i64 0x00000000FFFFFFFF (= 4294967295) and `if v == -1` fails on
     // syscall-error returns. Recover by trunc-then-SExt for signed widths.
     const inner_name = caps_trap_inner_name(fname)
@@ -495,7 +495,7 @@ pub fn codegen_capabilities_trap_call(ctx: &mut CodegenCtx, fname: string,
     } else if __cgi_caps_str_eq(inner_name, "isize") {
         // Only needs fixup when the C ret was actually narrower than i64
         // (i.e. 32-bit target). On 64-bit, raw_ret_zext is already the
-        // full signed i64 returned from C — no extension occurred, and
+        // full signed i64 returned from C -- no extension occurred, and
         // a trunc/sext round-trip would corrupt values outside [-2^31, 2^31).
         if codegen_target_ptr_bits(ctx) == 32 {
             const trunc_i = LLVMBuildTrunc(ctx.builder, raw_ret_zext, ctx.ty_i32, "caps.r.trunci")

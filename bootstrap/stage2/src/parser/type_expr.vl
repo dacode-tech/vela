@@ -1,4 +1,4 @@
-// parser/type_expr.vl — Type expression parsing for velac2
+// parser/type_expr.vl -- Type expression parsing for velac2
 
 fn __vela_string_concat(a: string, b: string) string
 

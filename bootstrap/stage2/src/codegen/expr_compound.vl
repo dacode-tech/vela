@@ -1,4 +1,4 @@
-// codegen/expr_compound.vl — Compound expression codegen (if, field, index, struct/array lit)
+// codegen/expr_compound.vl -- Compound expression codegen (if, field, index, struct/array lit)
 //
 // Split from codegen/expr.vl for maintainability.
 // Compiled by velac1; all LLVM handles are u64.
@@ -107,7 +107,7 @@ fn digit_str(n: u64) string
 // Closure naming counter
 
 
-// Target query helpers (from codegen.vl — Wave 1)
+// Target query helpers (from codegen.vl -- Wave 1)
 fn codegen_target_ty_size(ctx: &CodegenCtx) u64
 fn codegen_target_ptr_bits(ctx: &CodegenCtx) u64
 
@@ -178,7 +178,7 @@ pub fn codegen_if(ctx: &mut CodegenCtx, e: &IfExpr) u64 {
 
     // If both branches return, the merge block is unreachable
     if then_has_term and else_has_term {
-        // Both branches terminated — merge is dead code, position there for any subsequent code
+        // Both branches terminated -- merge is dead code, position there for any subsequent code
         LLVMPositionBuilderAtEnd(ctx.builder, merge_bb)
         return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
     }
@@ -195,7 +195,7 @@ pub fn codegen_if(ctx: &mut CodegenCtx, e: &IfExpr) u64 {
         vela_phi_add_incoming2(phi, phi_then, then_exit_bb, phi_else, else_exit_bb)
         return phi
     }
-    // One branch terminated, one didn't — return the non-terminated value
+    // One branch terminated, one didn't -- return the non-terminated value
     if then_has_term {
         return else_val
     }
@@ -239,7 +239,7 @@ pub fn resolve_cross_module_getter(ctx: &mut CodegenCtx, sym_type: string, field
     var getter_args = List<u64>.new()
     const fn_ref = get_or_declare_fn(ctx, getter, 1)
     if abi_is_typed() != 0 {
-        // Typed: getter takes ptr self — convert i64 → ptr (P-LIVE-044 Gap 1)
+        // Typed: getter takes ptr self -- convert i64 → ptr (P-LIVE-044 Gap 1)
         const obj_ptr = LLVMBuildIntToPtr(ctx.builder, obj_val, ctx.ty_ptr, "xm.ptr")
         getter_args.push(obj_ptr)
         const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), ctx.ty_ptr, 1, 0)
@@ -379,7 +379,7 @@ pub fn codegen_field(ctx: &mut CodegenCtx, e: &FieldExpr) u64 {
                 return endian_swap_on_load(ctx, raw, inner_type, codegen_target_ty_size(ctx))
             }
         }
-        // Type known but field not found — try cross-module getter
+        // Type known but field not found -- try cross-module getter
         return resolve_cross_module_getter(ctx, inner_type, field_name, obj)
     }
     // Fallback: scan struct registry for a matching getter.
@@ -413,10 +413,10 @@ pub fn codegen_field(ctx: &mut CodegenCtx, e: &FieldExpr) u64 {
     // miscompiling cross-module `list[i].field` and similar patterns into
     // pointer-bit garbage downstream. Surface a hard error instead, but keep
     // the trailing `return obj` so we still emit valid IR for downstream
-    // phases — the recorded ctx.error already breaks the build.
+    // phases -- the recorded ctx.error already breaks the build.
     ctx.error(vela_str_concat3(
         "field access '.", field_name,
-        "' on unknown type — possible cross-module struct not in current scope (P-LIVE-050)"))
+        "' on unknown type -- possible cross-module struct not in current scope (P-LIVE-050)"))
     return obj
 }
 
@@ -653,7 +653,7 @@ pub fn codegen_array_lit(ctx: &mut CodegenCtx, e: &ArrayLitExpr) u64 {
         var push_args = List<u64>.new()
         push_args.push(list_val)
         // elem_val is an LLVMValueRef handle (non-zero for valid values);
-        // 0 means codegen failed — substitute an explicit i64 0 constant
+        // 0 means codegen failed -- substitute an explicit i64 0 constant
         if elem_val != 0 {
             push_args.push(elem_val)
         } else {
@@ -665,7 +665,7 @@ pub fn codegen_array_lit(ctx: &mut CodegenCtx, e: &ArrayLitExpr) u64 {
 }
 
 // ============================================================
-// DEC-043: Bit-slice expr.[hi:lo] — extract bits from integer
+// DEC-043: Bit-slice expr.[hi:lo] -- extract bits from integer
 // ============================================================
 
 pub fn codegen_bitslice(ctx: &mut CodegenCtx, e: &BitSliceExpr) u64 {

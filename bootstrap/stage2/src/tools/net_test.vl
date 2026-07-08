@@ -417,7 +417,7 @@ fn ntest_udp_basic() void {
     }
 
     if pid == 0 {
-        // Child: UDP server — receive and echo back via sendto
+        // Child: UDP server -- receive and echo back via sendto
         net_close(read_fd)
         const srv = udp_bind_loopback(0)
         if srv < 0 {

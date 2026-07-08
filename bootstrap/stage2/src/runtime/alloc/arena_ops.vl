@@ -132,7 +132,7 @@ pub fn is_aligned(addr: i64, align: i64) bool {
 
 // ---- Spinlock (Software Model) ----
 // Models the spinlock algorithm for testing and codegen validation.
-// This is NOT atomic — it models the lock state transitions only.
+// This is NOT atomic -- it models the lock state transitions only.
 // The actual multicore implementation uses atomic CAS via runtime .ll shim
 // (LDREX/STREX on ARM Cortex-M, CMPXCHG on x86). Codegen emits calls to
 // the .ll shim functions; this model validates the state machine logic.

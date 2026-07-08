@@ -1,4 +1,4 @@
-// prof_pprof.vl — pprof protobuf writer (DEC-054, P1-C)
+// prof_pprof.vl -- pprof protobuf writer (DEC-054, P1-C)
 //
 // Converts ProfileData (from prof_accum.vl) to Google pprof protobuf
 // format and writes to a file path.
@@ -48,7 +48,7 @@ fn i64_store(buf: i64, idx: i64, val: i64) void {
 }
 
 // ---------------------------------------------------------------------------
-// ByteWriter — writes protobuf bytes to a pre-allocated buffer
+// ByteWriter -- writes protobuf bytes to a pre-allocated buffer
 // Handle layout: [0]=buf ptr, [1]=write position, [2]=capacity, [3]=overflow
 // ---------------------------------------------------------------------------
 

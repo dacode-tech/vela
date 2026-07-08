@@ -1,4 +1,4 @@
-// checker/ffi.vl — FFI checker pass (DEC-037, Phase C).
+// checker/ffi.vl -- FFI checker pass (DEC-037, Phase C).
 // Registers `foreign "C" link("lib") { ... }` blocks so regular call resolution
 // finds foreign functions, validates ABI, and accumulates ForeignModule records
 // for codegen.
@@ -33,7 +33,7 @@ impl Checker {
         const link_lib = ForeignBlockDecl.__field_get_link_lib(fb)
         const funcs = ForeignBlockDecl.__field_get_funcs(fb)
 
-        // Validate ABI — only "C" supported for now. Continue registering so
+        // Validate ABI -- only "C" supported for now. Continue registering so
         // downstream passes do not cascade errors.
         if str_eq(abi, "C") == false {
             self.error(pos, __vela_string_concat(
@@ -194,7 +194,7 @@ impl Checker {
             Option.None => {}
         }
         // Rebuild with the resolved ret_type (avoid direct field mutation on
-        // a local struct — not universally supported by velac2_seed).
+        // a local struct -- not universally supported by velac2_seed).
         // P-LIVE-050: `ffi_fn` comes from cross-module `new_ffi_func`
         // whose return type isn't tracked; use explicit getters.
         var ffi_fn2 = FfiFuncDecl{

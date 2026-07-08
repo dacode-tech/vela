@@ -1,4 +1,4 @@
-// codegen/expr_strings.vl — String + closure expression codegen
+// codegen/expr_strings.vl -- String + closure expression codegen
 //
 // Split from codegen/expr.vl for maintainability.
 // Compiled by velac1; all LLVM handles are u64.
@@ -101,7 +101,7 @@ fn digit_str(n: u64) string
 // Target-aware string creation (from llvm_shims.ll)
 fn vela_make_lps_global_sized(ctx: u64, module: u64, builder: u64, s: string, len: u64, ty_int: u64) u64
 
-// Target query helpers (from codegen.vl — Wave 1)
+// Target query helpers (from codegen.vl -- Wave 1)
 fn codegen_target_ty_size(ctx: &CodegenCtx) u64
 
 // Closure naming counter
@@ -130,7 +130,7 @@ fn capture_ensure_init() void {
 
 
 // ============================================================
-// Closures — DEC-017 variable capture support
+// Closures -- DEC-017 variable capture support
 // ============================================================
 //
 // NOTE: Captures are resolved at CALL SITE (not definition site).
@@ -142,7 +142,7 @@ fn capture_ensure_init() void {
 // forms (Ident, Binary, Unary, Call, If, Index, Field, Block, Match,
 // For, Assign, VarDecl, ConstDecl, Return). Less common forms
 // (StructLit, ArrayLit, Slice, Propagate, InterpStr) use the _ fallback
-// and won't contribute captures — this is conservative (may miss some
+// and won't contribute captures -- this is conservative (may miss some
 // captures, which would surface as compile errors, not silent miscompiles).
 
 // Free-variable collector: walks an Expr tree and collects Ident names
@@ -212,7 +212,7 @@ fn collect_idents_expr(expr: &Expr) void {
             }
         }
         Expr.Closure(_) => {
-            // Nested closures handled separately — don't recurse
+            // Nested closures handled separately -- don't recurse
         }
         _ => {}
     }
@@ -440,7 +440,7 @@ pub fn loc_num_str(n: u64) string {
 }
 
 pub fn codegen_closure(ctx: &mut CodegenCtx, e: &ClosureExpr) u64 {
-    // DEC-017: Capture analysis — find outer variables referenced in the body.
+    // DEC-017: Capture analysis -- find outer variables referenced in the body.
     const params = e.params
     const param_count = List.len(params)
     const captures = find_captures(ctx, &e.body, &params)
@@ -547,7 +547,7 @@ pub fn codegen_closure(ctx: &mut CodegenCtx, e: &ClosureExpr) u64 {
         // LIMITATION (Phase 2): Global env slots are NOT reentrant. Each closure
         // creation site overwrites the globals for its thunk index. This means:
         //   - Factory patterns (fn returning closure, called twice) will give BOTH
-        //     returned closures the SECOND set of captures — the first is lost.
+        //     returned closures the SECOND set of captures -- the first is lost.
         //   - Closures must be used before the same closure site is re-evaluated.
         // Phase 3 will fix this with heap-allocated env structs (fat closure pointers).
         // For velac2's compiler use (non-factory, non-recursive closures) this is safe.
@@ -648,7 +648,7 @@ pub fn emit_raw_string(ctx: &mut CodegenCtx, s: string) u64 {
 }
 
 pub fn emit_string_with_len(ctx: &mut CodegenCtx, s: string, len: u64) u64 {
-    // Use target-aware string creation — i16 header for AVR, i32 for ARM32, i64 for host
+    // Use target-aware string creation -- i16 header for AVR, i32 for ARM32, i64 for host
     return vela_make_lps_global_sized(ctx.llvm_ctx, ctx.module, ctx.builder, s, len, codegen_target_ty_size(ctx))
 }
 
@@ -858,7 +858,7 @@ pub fn codegen_interpolated_string_expr(ctx: &mut CodegenCtx, e: &InterpStrExpr)
 // Ident whose type the codegen does not know (e.g. `use`-imported struct).
 // Returns "" if the expression should be codegened normally.
 // TODO(stage2, P-LIVE-050): cross-module struct field interpolation falls
-// back to literal text — drop this once cross-module field types are
+// back to literal text -- drop this once cross-module field types are
 // reachable from this codegen pass.
 fn interpstr_field_fallback(ctx: &CodegenCtx, e: &Expr) string {
     match e {
@@ -869,9 +869,9 @@ fn interpstr_field_fallback(ctx: &CodegenCtx, e: &Expr) string {
                 Expr.Ident(id) => {
                     const vname = IdentExpr.__field_get_name(id)
                     const t = lookup_sym_type(ctx, vname)
-                    // Type is known — let normal codegen handle it.
+                    // Type is known -- let normal codegen handle it.
                     if str_eq(t, "") == 0 { return "" }
-                    // Unknown type — emit the literal `{var.field}` text.
+                    // Unknown type -- emit the literal `{var.field}` text.
                     return vela_str_concat3(r"{", vela_str_concat3(vname, ".", fname), "}")
                 }
                 _ => { return "" }

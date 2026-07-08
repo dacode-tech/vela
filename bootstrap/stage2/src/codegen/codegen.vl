@@ -1,4 +1,4 @@
-// codegen/codegen.vl — LLVM API codegen context and orchestration
+// codegen/codegen.vl -- LLVM API codegen context and orchestration
 //
 // Task: m4-codegen-migrate
 // References: DEC-037 (FFI), DEC-126 (compiler layout)
@@ -28,7 +28,7 @@ fn reset_capabilities_registry() void
 fn target_setup(triple: string, opt_level: u64) u64
 fn target_apply_to_module(module: u64, triple: string, tm: u64) void
 
-// -- ABI flag (from runtime/abi_flags.ll — global, avoids struct field corruption) --
+// -- ABI flag (from runtime/abi_flags.ll -- global, avoids struct field corruption) --
 fn abi_is_typed() u64
 
 // -- From llvm_api.vl (target machine disposal) --
@@ -164,7 +164,7 @@ fn codegen_str_ends_with(s: string, suffix: string) bool {
 }
 
 // ============================================================
-// CodegenCtx — holds all codegen state
+// CodegenCtx -- holds all codegen state
 // ============================================================
 
 pub struct CodegenCtx {
@@ -193,7 +193,7 @@ pub struct CodegenCtx {
     sym_types: List<string>
     // P-LIVE-050 Phase 4: parallel to sym_types. For sym `name` declared
     // with an annotation `List<T>`, holds the inner element type "T".
-    // Empty string "" otherwise. Lockstep with sym_types — pushed in
+    // Empty string "" otherwise. Lockstep with sym_types -- pushed in
     // every define_sym / define_sym_typed.
     sym_list_elem_types: List<string>
     // Map<string, V> value type tracking (parallel to sym_names).
@@ -254,7 +254,7 @@ pub struct CodegenCtx {
     // element type when the function's declared return type is `List<T>`.
     fn_ret_list_elem_types: List<string>
 
-    // Function LLVM type registry (typed ABI — s217-fn-sigs)
+    // Function LLVM type registry (typed ABI -- s217-fn-sigs)
     // Stores the properly-typed LLVMTypeRef for each function definition.
     fn_type_names: List<string>
     fn_type_values: List<u64>

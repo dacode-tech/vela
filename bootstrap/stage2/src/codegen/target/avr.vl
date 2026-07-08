@@ -355,7 +355,7 @@ pub fn avr_default_features(mcu: AvrMcu) List<string> {
     return feats
 }
 
-// --- Panic strategy (always halt on AVR — no unwinding support) ---
+// --- Panic strategy (always halt on AVR -- no unwinding support) ---
 
 pub fn avr_panic_strategy() string {
     return "halt"

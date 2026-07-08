@@ -12,7 +12,7 @@
 // trait syntax path.
 //
 // --- Known codegen gaps (out of scope for s221; see DEC-134 follow-up) ---
-//  Gap A: RESOLVED — `fn json_serialize<T: JsonSerializable>(v: &T)` now
+//  Gap A: RESOLVED -- `fn json_serialize<T: JsonSerializable>(v: &T)` now
 //         works via Pass 3 monomorphization (type-param substitution +
 //         re-codegen). See t737_generic_fn_trait_dispatch.
 //  Gap B: Direct value-receiver `.serialize()` on `string` AND

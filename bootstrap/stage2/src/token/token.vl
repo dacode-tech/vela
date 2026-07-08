@@ -1,4 +1,4 @@
-// token/token.vl — Token types and source position for velac2
+// token/token.vl -- Token types and source position for velac2
 // Defines the complete token set for Vela (all keywords, operators, delimiters).
 // Stage2 improvement over stage1: direct struct construction, no runtime shims.
 
@@ -54,7 +54,7 @@ pub enum TokenKind {
     MultiLineStringLit
     MultiLineRawStringLit
 
-    // Keywords — core
+    // Keywords -- core
     KwFn
     KwConst
     KwVar
@@ -84,7 +84,7 @@ pub enum TokenKind {
     KwMut
     KwImpl
 
-    // Keywords — extended
+    // Keywords -- extended
     KwErrdefer
     KwForeign
     KwLink
@@ -95,16 +95,16 @@ pub enum TokenKind {
     KwUnsafe
     KwWhere
 
-    // Keywords — effect annotations (DEC-011)
+    // Keywords -- effect annotations (DEC-011)
     KwIo
     KwAsync
     KwBlocking
     KwAlloc
 
-    // Keywords — cast
+    // Keywords -- cast
     KwAs
 
-    // Keywords — concurrency (DEC-020/021)
+    // Keywords -- concurrency (DEC-020/021)
     KwAwait
 
     // Delimiters

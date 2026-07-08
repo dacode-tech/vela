@@ -13,7 +13,7 @@
 //   * H-S2-003: all CacheIndex/CacheStats field accesses go through the
 //     auto-generated `Type.__field_get_*`/`__field_set_*` helpers (or
 //     dedicated cache_stats_* accessors for CacheStats), not direct
-//     `obj.field` syntax — CacheIndex/CacheStats are defined in other
+//     `obj.field` syntax -- CacheIndex/CacheStats are defined in other
 //     modules.
 //   * H-S2-004: no string interpolation; all concatenation goes through
 //     __vela_string_concat.

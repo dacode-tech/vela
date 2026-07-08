@@ -73,7 +73,7 @@ pub fn process_ffi_shmem_size(mgr: &ProcessFfiManager, worker_id: u64) u64 {
 }
 
 // Test/back-compat accessor: returns the POSIX pid stored in slot0. Other
-// backends interpret slot0 differently — callers needing portable behaviour
+// backends interpret slot0 differently -- callers needing portable behaviour
 // should not use this.
 pub fn process_ffi_worker_pid(mgr: &ProcessFfiManager, worker_id: u64) u64 {
     for i in 0..mgr.worker_ids.len() {
@@ -86,7 +86,7 @@ pub fn process_ffi_worker_pid(mgr: &ProcessFfiManager, worker_id: u64) u64 {
 }
 
 // ---------------------------------------------------------------------------
-// Eventfd ping/pong helpers — delegate to spawner trait.
+// Eventfd ping/pong helpers -- delegate to spawner trait.
 // ---------------------------------------------------------------------------
 pub fn process_ffi_signal_worker(mgr: &ProcessFfiManager, worker_id: u64, val: u64) bool {
     const idx = worker_index(mgr, worker_id)
@@ -181,7 +181,7 @@ pub fn process_ffi_destroy_pool(mgr: &mut ProcessFfiManager) bool {
 // ---------------------------------------------------------------------------
 // process_ffi_cleanup_worker_resources -- release IPC resources for a
 // worker whose process is already dead (crash/timeout). Delegates to the
-// spawner's release_resources path (no SIGTERM/waitpid) — distinct from
+// spawner's release_resources path (no SIGTERM/waitpid) -- distinct from
 // kill_worker, which assumes the process is still alive.
 // ---------------------------------------------------------------------------
 pub fn process_ffi_cleanup_worker_resources(mgr: &mut ProcessFfiManager, worker_id: u64) bool {

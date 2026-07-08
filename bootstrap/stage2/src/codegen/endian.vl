@@ -1,4 +1,4 @@
-// codegen/endian.vl — DEC-042: Byte-swap codegen for non-native endian structs.
+// codegen/endian.vl -- DEC-042: Byte-swap codegen for non-native endian structs.
 //
 // Inserts LLVM bswap intrinsics on load/store of multi-byte fields in
 // structs annotated @big or @little. All current targets are LE, so:

@@ -1,4 +1,4 @@
-// stdlib/tui/menu.vl — Menu widget for TUI
+// stdlib/tui/menu.vl -- Menu widget for TUI
 //
 // Renders a scrollable list of items with cursor navigation.
 // Supports action, toggle, and submenu item kinds.

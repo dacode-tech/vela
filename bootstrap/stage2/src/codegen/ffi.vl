@@ -1,4 +1,4 @@
-// codegen/ffi.vl — DEC-037 Phase D: FFI codegen.
+// codegen/ffi.vl -- DEC-037 Phase D: FFI codegen.
 //
 // For each `foreign "C" link(...) { fn ... }` block encountered in the AST,
 // emit an LLVM `declare` for every foreign function and cache its LLVM
@@ -62,7 +62,7 @@ fn ffi_lower_type(ctx: &CodegenCtx, te: &TypeExpr) u64 {
 
 // Return true if a foreign-function parameter is a raw/reference pointer.
 // Used by call sites to decide whether to emit a __vela_check_ptr_readable
-// shim (Phase D Task 3 — stub that always returns safe for now).
+// shim (Phase D Task 3 -- stub that always returns safe for now).
 pub fn ffi_param_is_pointer(te: &TypeExpr) bool {
     match te {
         TypeExpr.RawPtr(_) => { return true }
@@ -152,7 +152,7 @@ pub fn codegen_foreign_block(ctx: &mut CodegenCtx, fb: &ForeignBlockDecl) void {
 }
 
 // ============================================================
-// Task 2/3: codegen_ffi_call — route calls to registered foreign fns.
+// Task 2/3: codegen_ffi_call -- route calls to registered foreign fns.
 // ============================================================
 
 // Lower a single FFI call: `puts(arg0, arg1, ...)`.
@@ -220,7 +220,7 @@ fn ffi_call_fallback(ctx: &mut CodegenCtx, fname: string, e: &CallExpr) u64 {
 
 // Emit __vela_check_ptr_readable(arg, 1) for each pointer-typed param.
 // Today the runtime stub just returns i1 1 (safe). We ignore the return
-// value — a real Phase F implementation will branch to a panic path.
+// value -- a real Phase F implementation will branch to a panic path.
 // TODO(DEC-037 Phase F): verify the check result and jump to
 // __vela_panic_ffi_violation on failure.
 fn ffi_emit_boundary_checks(ctx: &mut CodegenCtx, fn_ty: u64, arg_vals: &List<u64>, total: u64) void {

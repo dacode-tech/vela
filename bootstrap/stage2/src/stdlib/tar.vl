@@ -94,7 +94,7 @@ pub fn tar_archive_ok() TarArchive {
 }
 
 // ---------------------------------------------------------------------------
-// Accessors (H-S2-003 — cross-module callers MUST use these)
+// Accessors (H-S2-003 -- cross-module callers MUST use these)
 // ---------------------------------------------------------------------------
 
 pub fn tar_archive_ok_flag(a: &TarArchive) bool { return a.ok }
@@ -244,7 +244,7 @@ pub fn tar_parse_octal(field: string) i64 {
     }
     if not saw_digit {
         // Empty / all-NUL / all-space field (no octal digits encountered):
-        // POSIX uses this for unused slots — treat as 0 in either case
+        // POSIX uses this for unused slots -- treat as 0 in either case
         // (terminator present or not).
         return 0
     }
@@ -337,7 +337,7 @@ fn tar_push_entry(a: &mut TarArchive, name: string, typeflag: i64, size: i64, mo
 }
 
 // ---------------------------------------------------------------------------
-// tar_parse — entry point
+// tar_parse -- entry point
 // ---------------------------------------------------------------------------
 
 pub fn tar_parse(bytes: string) TarArchive {
@@ -367,7 +367,7 @@ pub fn tar_parse(bytes: string) TarArchive {
             return tar_archive_err("tar: truncated header block")
         }
 
-        // Magic check first — gives the cleanest diagnostic for non-tar input.
+        // Magic check first -- gives the cleanest diagnostic for non-tar input.
         if not tar_magic_is_ustar(bytes, off) {
             return tar_archive_err("tar: bad magic (not ustar)")
         }
@@ -400,7 +400,7 @@ pub fn tar_parse(bytes: string) TarArchive {
 
         const typeflag = bytes[off + 156]
 
-        // Reject GNU/PAX extended headers — long names not supported in v1.
+        // Reject GNU/PAX extended headers -- long names not supported in v1.
         if typeflag == 76 {     // 'L' GNU LongName
             return tar_archive_err("tar: long names not supported (PAX/GNU extension)")
         }

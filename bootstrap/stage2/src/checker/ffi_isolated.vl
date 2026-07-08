@@ -1,4 +1,4 @@
-// checker/ffi_isolated.vl — DEC-039 pf-4b: decoder + lookup for the
+// checker/ffi_isolated.vl -- DEC-039 pf-4b: decoder + lookup for the
 // `@isolated(...)` config string attached to ForeignBlockDecl by pf-4a.
 //
 // The encoded format produced by parser/decl_isolated.vl is:
@@ -6,7 +6,7 @@
 //   isolated:transport=shmem;pool=N;restart=B;timeout_ms=N;max_mem=N
 //
 // where B is "1" or "0" and N is a decimal integer. All five keys are
-// always present in the order shown — this file relies on that order
+// always present in the order shown -- this file relies on that order
 // (parser is the single source of truth) but validates each value to
 // catch corruption from a future code path that constructs the string
 // outside the parser.
@@ -17,7 +17,7 @@
 //   - __ffi_str_starts_with(s, prefix) -> bool   (used by checker/ffi.vl)
 //   - __ffi_validate_isolated_encoded(encoded) -> bool   (used by checker/ffi.vl)
 //
-// Codegen (pf-4c) MUST NOT reach into here for struct returns — the
+// Codegen (pf-4c) MUST NOT reach into here for struct returns -- the
 // velac2 cross-file struct-return-as-i64 quirk means it must reimplement
 // decode locally. We keep `decode_isolated_encoded` here for the checker's
 // own validation use.

@@ -1,4 +1,4 @@
-// prof_alloc.vl — Arena/allocation profiler (DEC-054, P2-A/B/C)
+// prof_alloc.vl -- Arena/allocation profiler (DEC-054, P2-A/B/C)
 //
 // Reads raw allocation samples from P2-A ring buffer, deduplicates by
 // stack trace, aggregates object counts and byte totals, resolves
@@ -7,15 +7,15 @@
 // AllocProfileData header (5 i64 slots at base):
 //   [0] num_unique_stacks
 //   [1] total_samples
-//   [2] stacks_buf        — ptr to AllocStackEntry array
-//   [3] strings_buf       — ptr to string table (addr→name pairs)
+//   [2] stacks_buf        -- ptr to AllocStackEntry array
+//   [3] strings_buf       -- ptr to string table (addr→name pairs)
 //   [4] num_strings
 //
 // AllocStackEntry (35 i64 values at stacks_buf + entry_idx * 35):
-//   [0]    count           — number of allocations with this stack
-//   [1]    total_bytes     — sum of allocation sizes for this stack
-//   [2]    depth           — number of frames
-//   [3..34] addrs[0..31]  — return addresses
+//   [0]    count           -- number of allocations with this stack
+//   [1]    total_bytes     -- sum of allocation sizes for this stack
+//   [2]    depth           -- number of frames
+//   [3..34] addrs[0..31]  -- return addresses
 
 fn __vela_prof_alloc_sample_count() i64
 fn __vela_prof_alloc_read_sample(idx: i64, buf: i64) i64
@@ -115,7 +115,7 @@ pub fn prof_alloc_snapshot() i64 {
             for probe < map_cap {
                 const existing_idx: i64 = i64_load(map_buf, slot * 2)
                 if existing_idx == 0 {
-                    // Empty slot — new unique stack
+                    // Empty slot -- new unique stack
                     if num_unique < max_unique {
                         const base: i64 = num_unique * 35
                         i64_store(stacks_buf, base, 1)
@@ -142,7 +142,7 @@ pub fn prof_alloc_snapshot() i64 {
                         if stored_depth == depth {
                             // Compare addresses (stacks_buf offset base+3, tmp offset 1)
                             if stacks_match(stacks_buf, base + 3, tmp, 1, depth) == 1 {
-                                // Match — increment count and bytes
+                                // Match -- increment count and bytes
                                 const old_count: i64 = i64_load(stacks_buf, base)
                                 i64_store(stacks_buf, base, old_count + 1)
                                 const old_bytes: i64 = i64_load(stacks_buf, base + 1)

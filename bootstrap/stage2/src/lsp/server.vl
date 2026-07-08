@@ -256,7 +256,7 @@ pub fn handle_goto_definition(state: &LspState, uri: string, line: i64, col: i64
     // Try same-file lookup first
     const local = scan_and_find(content, uri, word)
     if local.len() > 0 { return local }
-    // Check if cursor is on a `use` line — navigate to module/symbol
+    // Check if cursor is on a `use` line -- navigate to module/symbol
     const use_result = use_line_goto(content, uri, line, word)
     if use_result.len() > 0 { return use_result }
     // Try cross-file lookup via use imports

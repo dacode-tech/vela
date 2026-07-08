@@ -1,4 +1,4 @@
-// main.vl — CLI driver for vela
+// main.vl -- CLI driver for vela
 // Reads .vl files, parses, and emits LLVM IR to stdout or file.
 // Supports --target, -o, --emit, --version flags.
 
@@ -58,34 +58,34 @@ fn reset_isolated_registry() void
 // DEC-038 sw-5d: clear capabilities trap registry between files.
 fn reset_capabilities_registry() void
 
-// Formatter (from tools/fmt/fmt_cli.vl — dispatched as subcommand)
+// Formatter (from tools/fmt/fmt_cli.vl -- dispatched as subcommand)
 fn run_fmt(argc: i32) void
 
-// Module manager (from tools/mod/mod_cli.vl — dispatched as subcommand)
+// Module manager (from tools/mod/mod_cli.vl -- dispatched as subcommand)
 fn run_mod(argc: i32) void
 
-// Linter (from tools/lint/lint_cli.vl — dispatched as subcommand)
+// Linter (from tools/lint/lint_cli.vl -- dispatched as subcommand)
 fn run_lint(argc: i32) void
 
-// Feature extraction (from tools/features/features_cli.vl — dispatched as subcommand)
+// Feature extraction (from tools/features/features_cli.vl -- dispatched as subcommand)
 fn run_features(argc: i32) void
 
-// Interactive configuration (from tools/configure/configure_cli.vl — dispatched as subcommand)
+// Interactive configuration (from tools/configure/configure_cli.vl -- dispatched as subcommand)
 fn run_configure(argc: i32) void
 
-// Network tests (from tools/net_test.vl — dispatched as subcommand)
+// Network tests (from tools/net_test.vl -- dispatched as subcommand)
 fn run_net_test(argc: i64) void
 
-// Worker daemon (from tools/worker/cli.vl — dispatched as subcommand)
+// Worker daemon (from tools/worker/cli.vl -- dispatched as subcommand)
 fn run_worker(argc: i32) void
 
-// Registry server (from tools/registry/cli.vl — dispatched as subcommand)
+// Registry server (from tools/registry/cli.vl -- dispatched as subcommand)
 fn run_registry(argc: i32) void
 
-// LSP server (from lsp/main_loop.vl — dispatched as subcommand)
+// LSP server (from lsp/main_loop.vl -- dispatched as subcommand)
 fn run_lsp() void
 
-// ABI mode flags (from runtime/abi_flags.ll — global, no struct field needed)
+// ABI mode flags (from runtime/abi_flags.ll -- global, no struct field needed)
 fn abi_set_typed(val: u64) void
 fn link_invoke(target_triple: string, output_elf: string, input_objs: &List<string>, linker_script: string) i32
 
@@ -325,7 +325,7 @@ fn parse_cli(argc: i32) CliOptions {
         }
         // P-LIVE-050 Phase 5a: opt-in .vlmeta sidecar emission. When set,
         // velac2 writes <dir>/<basename>.vlmeta beside each compiled file.
-        // No auto-emit yet — Phase 5d will flip on auto-emit when the
+        // No auto-emit yet -- Phase 5d will flip on auto-emit when the
         // consumer (--dep-meta) is wired up. Strictly back-compat-safe.
         if arg == "--emit-meta-dir" {
             i = i + 1
@@ -415,10 +415,10 @@ fn parse_cli(argc: i32) CliOptions {
         // P-LIVE-050 Phase 5: suppresses the single-file
         // exit-on-codegen-errors gate (the --emit-dir path is unaffected).
         // Used by pass-1 of the two-pass vela_library build (defs.bzl)
-        // and by vela_runtime_header_meta — these are the single-file
+        // and by vela_runtime_header_meta -- these are the single-file
         // compilations that PRODUCE the .vlmeta sibling files pass-2
         // will consume, so cross-module field/enum errors must be
-        // demoted to warnings here. Pass-2 omits the flag — full fatality.
+        // demoted to warnings here. Pass-2 omits the flag -- full fatality.
         if arg == "--p050-nonfatal" {
             opts.p050_nonfatal = true
             i = i + 1
@@ -575,7 +575,7 @@ fn compile_multi(argc: i32, emit_dir: string, triple: string, typed_abi: bool, t
         // the cross-module manifest BEFORE codegen_decls. Local struct
         // decls registered later take precedence (load uses the
         // _if_absent variant; codegen_decls registers via the plain
-        // register_struct_field which appends — but the lookups walk
+        // register_struct_field which appends -- but the lookups walk
         // back-to-front, so later same-(type,field) entries shadow the
         // earlier manifest ones).
         if manifest_content.len() > 0 {
@@ -787,7 +787,7 @@ fn main() void {
     const path = opts.input_path
     const source = read_file(opts.input_cstr, path)
 
-    // Phase 1: Parse — compute total phases for progress display
+    // Phase 1: Parse -- compute total phases for progress display
     // Early-return paths (--emit hir/mir, --check) override this below
     var parse_total: i64 = 2
     if opts.emit_mode == "hir" or opts.emit_mode == "mir" {
@@ -885,7 +885,7 @@ fn main() void {
             eprintln("vela: HIR lowering failed")
             __libc_exit(1)
         }
-        // Desugar skipped — MIR builder reads from lowerer's internal storage
+        // Desugar skipped -- MIR builder reads from lowerer's internal storage
         eprintln("vela: [3/4] building MIR...")
         var fn_count: i64 = 0
         var total_blocks: i64 = 0
@@ -973,7 +973,7 @@ fn main() void {
         const file = File{ filename: path, decls: decls }
         var lowerer = Lowerer.new()
         lowerer.lower_file(&file)
-        // TODO: check lowerer errors (low risk — input already parsed OK)
+        // TODO: check lowerer errors (low risk -- input already parsed OK)
         print_hir_decl_names(&lowerer)
     }
 

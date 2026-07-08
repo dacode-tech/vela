@@ -1,4 +1,4 @@
-// checker/mono.vl — Monomorphization registry and type substitution engine.
+// checker/mono.vl -- Monomorphization registry and type substitution engine.
 // Standalone module: tracks unique generic instantiations, produces mangled
 // names, and substitutes type parameters with concrete types.
 
@@ -10,7 +10,7 @@ fn str_eq(a: string, b: string) bool
 fn __vela_string_concat(a: string, b: string) string
 fn __vela_i64_to_string(v: i64) string
 
-// MonoRegistry — parallel-list registry of unique generic instantiations (W-002).
+// MonoRegistry -- parallel-list registry of unique generic instantiations (W-002).
 pub struct MonoRegistry {
     entry_base_names: List<string>
     entry_type_args: List<string>
@@ -45,7 +45,7 @@ pub fn mono_registry_add(reg: &mut MonoRegistry, base_name: string, type_args: &
         }
         i = i + 1
     }
-    // Not found — add new entry
+    // Not found -- add new entry
     const mangled = mono_mangle_name(base_name, type_args)
     reg.entry_base_names.push(base_name)
     reg.entry_type_args.push(joined)
@@ -183,7 +183,7 @@ pub fn mono_substitute_type(t: &Type, param_names: &List<string>, concrete_types
                 }
                 i = i + 1
             }
-            // Not found — leave as-is
+            // Not found -- leave as-is
             return Type.TypeParam(TypeParamInfo{ name: tp.name, bounds: tp.bounds })
         }
         Type.Ref(r) => {

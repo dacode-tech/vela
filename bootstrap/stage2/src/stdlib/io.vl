@@ -509,7 +509,7 @@ pub fn io_read_line(fd: i32) string {
         return ""
     }
     // Temp 1-byte buffer: read here first, check for \n, then copy to buf.
-    // Cannot use byte_at(tmp, 0) directly — byte_at reads a length prefix
+    // Cannot use byte_at(tmp, 0) directly -- byte_at reads a length prefix
     // at ptr-8, but __vela_page_alloc returns a raw pointer without one.
     // Convert tmp via __vela_raw_cstr before calling byte_at.
     const tmp = __vela_page_alloc(8)
@@ -529,7 +529,7 @@ pub fn io_read_line(fd: i32) string {
         // Convert tmp to a length-prefixed string, then check byte value
         const tmp_str = __vela_raw_cstr(tmp)
         if byte_at(tmp_str, 0) == 10 {
-            // \n found — buf is null-terminated (mmap zero-fill)
+            // \n found -- buf is null-terminated (mmap zero-fill)
             return __vela_raw_cstr(buf)
         }
         // Copy non-\n byte to output buffer

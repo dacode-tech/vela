@@ -12,7 +12,7 @@
 //                                    wavefront scheduler with up to N
 //                                    concurrent compile units.
 //
-// Design notes for D3B (RBE) — see DEC-126 forward seam:
+// Design notes for D3B (RBE) -- see DEC-126 forward seam:
 //   The state[i] enum encoding is:
 //     0 = pending, 1 = local_running, 2 = done, 3 = failed, 4 = cache_hit
 //   When RBE arrives, state can grow:
@@ -25,7 +25,7 @@
 //   - H-S2-002: NO `||`/`&&`. Use `or`/`and`/`not`.
 //   - H-S2-003: cross-module struct reads via pub-fn accessors only.
 //   - H-S2-007: parallel-array discipline (state, pid stay lock-step).
-//   - H-S2-008: cross-module string interpolation may garble — use
+//   - H-S2-008: cross-module string interpolation may garble -- use
 //     __vela_string_concat / mb_concat2 for error messages.
 
 use tools.mod.build_plan
@@ -58,7 +58,7 @@ fn execute_plan_local(plan: &BuildPlan, velac_path: string, cache_dir: string, v
 // ---- Result type accessor (declared in mod_build.vl) ----
 //
 // We need the ModBuildResult struct shape; mod_build.vl owns it. Declaring
-// the symbol here is fine — these are extern-like signatures.
+// the symbol here is fine -- these are extern-like signatures.
 fn empty_result() ModBuildResult
 fn mb_concat(a: string, b: string) string
 
@@ -279,7 +279,7 @@ pub fn execute_plan_parallel(
                             fork_unsupported = true
                             li = n   // break inner
                         } else {
-                            // Already partway through — drain and report.
+                            // Already partway through -- drain and report.
                             r.error_msg = be_concat(be_concat("fork unsupported mid-build (", __vela_i64_to_string(r.units_built)), " units already built)")
                             drain_all_running(&state, &pid)
                             return r

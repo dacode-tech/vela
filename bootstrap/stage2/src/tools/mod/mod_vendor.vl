@@ -27,7 +27,7 @@ pub struct VendorRunResult {
     not_supported_offline: List<string>
 }
 
-// R4-B: per-call options. Pure data — accessors below for cross-module use
+// R4-B: per-call options. Pure data -- accessors below for cross-module use
 // (H-S2-003).
 pub struct RegistryFetchOpts {
     enabled: bool
@@ -256,7 +256,7 @@ fn mod_vendor_format_dep(name: string, version: string) string {
     return "{name} v{version}"
 }
 
-// R4-B: pure URL precedence resolver — CLI > env > manifest. Returns "" if
+// R4-B: pure URL precedence resolver -- CLI > env > manifest. Returns "" if
 // none configured. Kept pure (3 string params) so unit tests can exercise
 // every precedence ordering without touching the real environment.
 pub fn resolve_registry_url(cli_url: string, env_url: string, manifest_url: string) string {
@@ -291,7 +291,7 @@ pub fn registry_tarball_url(base_url: string, pkg: string, ver: string) string {
 
 // R4-B: extract a parsed tar archive into `dst_dir`. Every entry name is
 // validated with `tar_name_is_safe` BEFORE any filesystem write. Returns
-// (files_written, err_msg) — err_msg == "" on success; files_written is -1
+// (files_written, err_msg) -- err_msg == "" on success; files_written is -1
 // on failure. Two-tuple emulated via List<string> sink to avoid unsupported
 // `&mut string` deref assignments.
 fn vendor_extract_tar(arch: &TarArchive, dst_dir: string, err_out: &mut List<string>) i64 {

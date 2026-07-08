@@ -1,4 +1,4 @@
-// codegen/utils.vl — List manipulation utilities for CodegenCtx
+// codegen/utils.vl -- List manipulation utilities for CodegenCtx
 //
 // Extracted from codegen.vl to keep LOC within DEC-126 limits.
 // These are velac1 workarounds (W-002): parallel-list removal.

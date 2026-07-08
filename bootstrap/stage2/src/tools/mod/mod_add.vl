@@ -136,7 +136,7 @@ pub fn mod_add(existing: string, dep_name: string, dep_version: string) string {
     const deps_pos = find_section_end(existing, deps_header)
 
     if deps_pos < 0 {
-        // No [deps] section — append one at the end
+        // No [deps] section -- append one at the end
         var result = existing
         result = scat_add(result, nl)
         result = scat_add(result, "[deps]")

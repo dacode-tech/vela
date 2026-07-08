@@ -1,4 +1,4 @@
-// parser/interp_string.vl — H-S2-004: pre-parse string interpolation.
+// parser/interp_string.vl -- H-S2-004: pre-parse string interpolation.
 //
 // Split out of parser/expr.vl to keep both files under DEC-126's 700-LOC
 // hard cap. Helpers live on Parser (free `interpstr_*` helpers for pure
@@ -121,11 +121,11 @@ fn interpstr_has_brace(s: string, len: u64) bool {
 // Find the matching unescaped `}` for a `{` at index `start - 1`, while
 // tracking nested string literals so braces inside `"..."` / `r"..."`
 // segments inside the slot don't break the scan. Returns the index of the
-// matching `}`, or 0 if not found (0 is a sentinel — `}` cannot be at
+// matching `}`, or 0 if not found (0 is a sentinel -- `}` cannot be at
 // index 0 because the opening `{` must precede it).
 //
 // Multi-line `"""..."""` / `r"""..."""` strings inside a slot are out of
-// scope for this scanner — the leading `"` is treated as the opener of a
+// scope for this scanner -- the leading `"` is treated as the opener of a
 // normal string literal; if that misaligns the scan, the surrounding
 // brace mismatch is reported as `unterminated interpolation`.
 fn interpstr_find_close(s: string, start: u64, len: u64) u64 {
@@ -136,7 +136,7 @@ fn interpstr_find_close(s: string, start: u64, len: u64) u64 {
         if cb == 92 and i + 1 < len {
             const nx = byte_at(s, i + 1)
             if nx == 34 {
-                // `\"` — opens an embedded `"..."` string literal whose
+                // `\"` -- opens an embedded `"..."` string literal whose
                 // internal quotes are encoded as `\"`. Scan until the
                 // matching `\"`, treating `\\` and other `\X` as escapes.
                 i = i + 2
@@ -158,7 +158,7 @@ fn interpstr_find_close(s: string, start: u64, len: u64) u64 {
             continue
         }
         if cb == 34 {
-            // Bare `"` — opens an embedded string literal in a multi-line
+            // Bare `"` -- opens an embedded string literal in a multi-line
             // outer string (where internal quotes are not backslash-escaped).
             // Scan until the matching `"`.
             i = i + 1
@@ -177,7 +177,7 @@ fn interpstr_find_close(s: string, start: u64, len: u64) u64 {
             continue
         }
         if cb == 114 and i + 1 < len and byte_at(s, i + 1) == 34 {
-            // Raw string `r"..."` — no escape processing; ends on first `"`.
+            // Raw string `r"..."` -- no escape processing; ends on first `"`.
             i = i + 2
             for i < len {
                 const sb = byte_at(s, i)

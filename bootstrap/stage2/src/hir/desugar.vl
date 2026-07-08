@@ -1,4 +1,4 @@
-// hir/desugar.vl — Post-lowering HIR desugaring passes.
+// hir/desugar.vl -- Post-lowering HIR desugaring passes.
 // Runs AFTER AST→HIR lowering. Performs optimizations and rewrites that
 // benefit from the fully-lowered, type-annotated HIR:
 //   - Constant folding (int, bool, string literals)
@@ -291,7 +291,7 @@ pub struct HirDesugar {
     }
 
     // ============================================================
-    // Expressions — main dispatch
+    // Expressions -- main dispatch
     // ============================================================
 
     fn desugar_expr(self: &mut HirDesugar, e: &HirExpr) HirExpr {
@@ -323,7 +323,7 @@ pub struct HirDesugar {
             }
             HirExpr.StructLit(x) => { return self.desugar_struct_lit(&x) }
             HirExpr.ArrayLit(x) => { return self.desugar_array_lit(&x) }
-            // Leaf nodes — pass through unchanged
+            // Leaf nodes -- pass through unchanged
             HirExpr.Ident(x) => { return HirExpr.Ident(x) }
             HirExpr.IntLit(x) => { return HirExpr.IntLit(x) }
             HirExpr.FloatLit(x) => { return HirExpr.FloatLit(x) }
@@ -602,7 +602,7 @@ pub struct HirDesugar {
 
 // ============================================================
 // Free functions: constant folding helpers
-// All use pattern matching on Option — no .is_none/.unwrap()
+// All use pattern matching on Option -- no .is_none/.unwrap()
 // ============================================================
 
 fn try_fold_int_binary(left: &HirExpr, op: TokenKind, right: &HirExpr, pos: Pos) Option<HirExpr> {

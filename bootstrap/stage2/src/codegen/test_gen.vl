@@ -1,4 +1,4 @@
-// codegen/test_gen.vl — Test harness generation for inline test blocks (DEC-006)
+// codegen/test_gen.vl -- Test harness generation for inline test blocks (DEC-006)
 //
 // When --test flag is set, the compiler:
 // 1. Compiles each `test "desc" { body }` as `__vela_test_N()` functions
@@ -42,7 +42,7 @@ fn vela_make_lps_global(ctx: u64, module: u64, builder: u64, s: string, len: u64
 
 // -- Forward declarations for codegen helpers --
 
-// Target query helpers (from codegen.vl — Wave 1)
+// Target query helpers (from codegen.vl -- Wave 1)
 fn codegen_target_ty_size(ctx: &CodegenCtx) u64
 
 fn codegen_block(ctx: &mut CodegenCtx, block: &Block) u64
@@ -58,7 +58,7 @@ const ICMP_EQ: u64 = 32
 const ICMP_NE: u64 = 33
 
 // ============================================================
-// codegen_test_decl — Compile a single test block as a function
+// codegen_test_decl -- Compile a single test block as a function
 // ============================================================
 
 
@@ -111,7 +111,7 @@ pub fn codegen_test_decl(ctx: &mut CodegenCtx, td: &TestDecl, index: u64) void {
 }
 
 // ============================================================
-// codegen_test_harness — Generate __vela_user_main that runs all tests
+// codegen_test_harness -- Generate __vela_user_main that runs all tests
 // ============================================================
 
 pub fn codegen_test_harness(ctx: &mut CodegenCtx) void {
@@ -289,7 +289,7 @@ pub fn codegen_test_harness(ctx: &mut CodegenCtx) void {
 
     // Build summary string: "passed: N, failed: N"
     // Use vela_make_lps_global (length-prefixed) because __vela_string_concat
-    // reads (ptr - 8) for length — plain C-strings would crash.
+    // reads (ptr - 8) for length -- plain C-strings would crash.
     const summary_prefix = vela_make_lps_global(ctx.llvm_ctx, ctx.module, ctx.builder, "passed: ", 8)
     var c1_args = List<u64>.new()
     c1_args.push(summary_prefix)

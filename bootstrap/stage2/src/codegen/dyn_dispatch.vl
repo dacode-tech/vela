@@ -1,4 +1,4 @@
-// codegen/dyn_dispatch.vl — DEC-094/097: Dynamic dispatch via vtables.
+// codegen/dyn_dispatch.vl -- DEC-094/097: Dynamic dispatch via vtables.
 //
 // Generates vtable constants for each (Type, Trait) pair and emits
 // indirect calls through vtable entries for method dispatch on &dyn Trait.
@@ -78,7 +78,7 @@ fn emit_vtable_for_impl(ctx: &mut CodegenCtx, type_name: string, trait_name: str
         const mangled = vela_str_concat3(type_name, ".", mname)
         var fn_val = LLVMGetNamedFunction(ctx.module, mangled)
         if fn_val == 0 {
-            // Method not found — emit a declaration stub
+            // Method not found -- emit a declaration stub
             const native_ty = codegen_target_ty_size(ctx)
             if abi_is_typed() != 0 {
                 var params = List<u64>.new()
@@ -112,7 +112,7 @@ pub fn build_dyn_fat_ptr(ctx: &mut CodegenCtx, data_ptr: u64, type_name: string,
     const vtable_name = vela_str_concat3("__vtable_", type_name, vela_str_concat3("_", trait_name, ""))
     var vtable_global = vela_get_named_global(ctx.module, vtable_name)
     if vtable_global == 0 {
-        // Vtable not yet emitted — emit it now
+        // Vtable not yet emitted -- emit it now
         emit_vtable_for_impl(ctx, type_name, trait_name)
         vtable_global = vela_get_named_global(ctx.module, vtable_name)
     }

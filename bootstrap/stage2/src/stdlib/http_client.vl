@@ -136,7 +136,7 @@ pub struct HttpResponse {
     content_type: string
     content_length: i64
     // True when the response parsed successfully but has no Content-Length
-    // header — body is "complete-so-far" but the caller (http_drain) must
+    // header -- body is "complete-so-far" but the caller (http_drain) must
     // keep reading until EOF and then re-parse the full buffer. False for
     // both definitive success (Content-Length satisfied) and error cases.
     needs_eof: bool

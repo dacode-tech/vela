@@ -1,4 +1,4 @@
-// checker/checker.vl — Checker struct, scopes, symbols, and declaration registration.
+// checker/checker.vl -- Checker struct, scopes, symbols, and declaration registration.
 // Core infrastructure for type checking, name resolution, and semantic analysis.
 
 fn __vela_string_concat(a: string, b: string) string
@@ -126,7 +126,7 @@ pub struct Checker {
     // string ("" / absent => no capabilities). Populated by register_foreign_block.
     capabilities_foreign_fns: Map<string, string>
     in_unsafe_depth: i64
-    // DEC-051: stdlib tier gating — target determines allowed tiers
+    // DEC-051: stdlib tier gating -- target determines allowed tiers
     target_name: string
 
     pub fn new() Checker {
@@ -310,7 +310,7 @@ pub struct Checker {
     }
 
     // ============================================================
-    // Main check entry point — two-pass design
+    // Main check entry point -- two-pass design
     // ============================================================
 
     pub fn check(self: &mut Checker, file: &File) void {
@@ -347,7 +347,7 @@ pub struct Checker {
             di1b = di1b + 1
         }
 
-        // Pass 1c: DEC-051 stdlib tier gating — validate use-decls against target
+        // Pass 1c: DEC-051 stdlib tier gating -- validate use-decls against target
         if self.target_name != "" {
             var di1c: i64 = 0
             for di1c < decl_count {
@@ -625,7 +625,7 @@ pub struct Checker {
                 mparams.push(mk_void())
                 mpi = mpi + 1
             }
-            // Method name from accessor — may return pointer value under ABI mismatch.
+            // Method name from accessor -- may return pointer value under ABI mismatch.
             // Extract raw name and store; conformance uses string comparison.
             const raw_name = FnDecl.__field_get_name(m)
             methods.push(FuncTypeInfo{

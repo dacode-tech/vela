@@ -1,4 +1,4 @@
-// parser/expr.vl — Parse expressions for Vela Subset 1.
+// parser/expr.vl -- Parse expressions for Vela Subset 1.
 
 use token { Token, TokenKind, Pos, token_name }
 use ast {

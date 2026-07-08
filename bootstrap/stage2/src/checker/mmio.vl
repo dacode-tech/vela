@@ -1,4 +1,4 @@
-// checker/mmio.vl — DEC-043 MMIO declaration validation.
+// checker/mmio.vl -- DEC-043 MMIO declaration validation.
 //
 // Validates bitfield, register, and periph declarations:
 // - Bitfield: backing type width, overlapping bit ranges, total coverage

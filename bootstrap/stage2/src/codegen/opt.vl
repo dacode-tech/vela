@@ -30,7 +30,7 @@ pub const OPT_SIZE: u64 = 4
 pub const OPT_MIN_SIZE: u64 = 5
 
 // ============================================================
-// OptPipeline — wraps new pass manager
+// OptPipeline -- wraps new pass manager
 // ============================================================
 
 pub struct OptPipeline {

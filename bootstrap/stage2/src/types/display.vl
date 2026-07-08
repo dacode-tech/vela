@@ -1,4 +1,4 @@
-// types/display.vl — Human-readable type formatting for diagnostics and debug output.
+// types/display.vl -- Human-readable type formatting for diagnostics and debug output.
 
 use types {
     Type, PrimType, RefTypeInfo, SliceTypeInfo, ArrayTypeInfo,

@@ -1,4 +1,4 @@
-// map_val_types.vl — Map<string, V> value-type registries (free functions).
+// map_val_types.vl -- Map<string, V> value-type registries (free functions).
 //
 // Parallel to list_elem_types.vl. Tracks the value type V for variables
 // declared as Map<string, V>. Each slot is lockstepped with sym_names by

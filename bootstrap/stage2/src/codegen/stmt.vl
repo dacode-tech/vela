@@ -1,4 +1,4 @@
-// codegen/stmt.vl — Statement codegen via LLVM API
+// codegen/stmt.vl -- Statement codegen via LLVM API
 //
 // Task: m4-codegen-migrate
 // References: DEC-001 (variables), DEC-004 (defer), DEC-037 (FFI)
@@ -92,7 +92,7 @@ fn LLVMGetReturnType(fn_ty: u64) u64
 fn pos_line(p: u64) i64
 fn pos_col(p: u64) i64
 
-// Target query helpers (from codegen.vl — Wave 1)
+// Target query helpers (from codegen.vl -- Wave 1)
 fn codegen_target_ty_size(ctx: &CodegenCtx) u64
 fn codegen_target_ptr_bits(ctx: &CodegenCtx) u64
 
@@ -125,7 +125,7 @@ fn tbaa_tag_store_i64(instr: u64) void
 fn tbaa_tag_store_ptr(instr: u64) void
 
 // ============================================================
-// codegen_stmt — main dispatch
+// codegen_stmt -- main dispatch
 // ============================================================
 
 
@@ -186,7 +186,7 @@ pub fn codegen_stmt(ctx: &mut CodegenCtx, stmt: &Stmt) u64 {
 // ============================================================
 
 fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
-    // DEC-045: @stackless register-only mode — no alloca, SSA-direct
+    // DEC-045: @stackless register-only mode -- no alloca, SSA-direct
     if stackless_pre_stack_get() != 0 {
         var val: u64 = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
         // DEC-133 Phase 2: typed array lit in stackless mode
@@ -248,7 +248,7 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
         type_name = ctx.subst_type(extract_type_annotation(&s.type_expr))
     }
 
-    // Allocate stack space — ptr for all pointer types in typed ABI, native word otherwise
+    // Allocate stack space -- ptr for all pointer types in typed ABI, native word otherwise
     var alloca: u64 = 0
     if abi_is_typed() != 0 and is_ptr_type(type_name) {
         alloca = LLVMBuildAlloca(ctx.builder, ctx.ty_ptr, s.name)
@@ -319,7 +319,7 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
         }
     }
 
-    // Register in symbol table (alloca — needs load on read)
+    // Register in symbol table (alloca -- needs load on read)
     if type_name != "" {
         define_sym_typed(ctx, s.name, alloca, true, type_name)
     } else {
@@ -477,7 +477,7 @@ fn codegen_field_store_at(ctx: &mut CodegenCtx, recv_val: u64, struct_type: stri
             }
             return 1
         }
-        // DEC-094: Field not found directly — fall through to setter function
+        // DEC-094: Field not found directly -- fall through to setter function
         // path. This handles forwarded embed fields (e.g., p.x = 1 where x is
         // forwarded from an embedded struct via Particle.__field_set_x).
         // Only fall through if the setter exists (forwarding was emitted).
@@ -502,7 +502,7 @@ fn codegen_field_store_at(ctx: &mut CodegenCtx, recv_val: u64, struct_type: stri
     var set_args = List<u64>.new()
     const fn_ref = stmt_get_or_declare_fn(ctx, setter, 2)
     if abi_is_typed() != 0 {
-        // Typed: setter takes (ptr, i64) — IntToPtr the receiver to match
+        // Typed: setter takes (ptr, i64) -- IntToPtr the receiver to match
         // signature (mirrors resolve_cross_module_getter, P-LIVE-044 Gap 1).
         const recv_ptr = LLVMBuildIntToPtr(ctx.builder, recv_val, ctx.ty_ptr, "xm.ptr")
         set_args.push(recv_ptr)
@@ -525,7 +525,7 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
     // Evaluate the RHS expression
     const rhs = codegen_expr(ctx, &s.value)
 
-    // DEC-045: @stackless register-only mode — update SSA value in-place
+    // DEC-045: @stackless register-only mode -- update SSA value in-place
     if stackless_pre_stack_get() != 0 {
         match s.target {
             Expr.Ident(id) => {
@@ -708,7 +708,7 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
             }
         }
         _ => {
-            // Index/complex assignment — evaluate both sides to keep IR valid
+            // Index/complex assignment -- evaluate both sides to keep IR valid
             const _target = codegen_expr(ctx, &s.target)
         }
     }
@@ -827,7 +827,7 @@ pub fn detect_expr_type(ctx: &CodegenCtx, expr: &Expr) string {
                     if ret != "" { return ret }
                 }
                 Expr.Field(fe) => {
-                    // Type.method() — try mangled name
+                    // Type.method() -- try mangled name
                     const field_name = FieldExpr.__field_get_field(fe)
                     const x = FieldExpr.__field_get_x(fe)
                     match x {
@@ -859,7 +859,7 @@ pub fn detect_expr_type(ctx: &CodegenCtx, expr: &Expr) string {
             // (per-sym, per-struct-field, per-fn-ret) populated by Phase 4.
             // resolve_param_type_name strips the <T> from List<T> for the
             // generic-name registry, so the legacy string-suffix path below
-            // never triggers for cross-fn cases — without this fallback,
+            // never triggers for cross-fn cases -- without this fallback,
             // `var x = list[i]; x.field = expr` silently drops the
             // assignment because x has no registered struct type.
             const elem = infer_index_elem_type(ctx, &ie)
@@ -932,7 +932,7 @@ pub fn detect_type_from_callee(expr: &Expr) string {
     match expr {
         Expr.Field(fe) => {
             const field_name = FieldExpr.__field_get_field(fe)
-            // Skip __field_get_*/__field_set_* accessors — return type is not the struct
+            // Skip __field_get_*/__field_set_* accessors -- return type is not the struct
             const fc = byte_at(field_name, 0)
             if fc == 95 { return "" }
             const x = FieldExpr.__field_get_x(fe)
