@@ -153,7 +153,7 @@ broken and awkward. DEC-075's `choice` primitive (ported from Linux kconfig's
     serde body iterating entries needs that case handled (or Map iteration
     API support).
 
-- [ ] **P0b.3 Chained-call dispatch** (`obj.field.ser()`). Today the generic-
+- [x] **P0b.3 Chained-call dispatch** (`obj.field.ser()`). Today the generic-
   impl dispatch is only in the `Expr.Field(fe)` + `Expr.Ident(id)` path (the
   instance-method receiver is a bare variable). Chained calls where the
   receiver is a field access (`obj.field.ser()`) go through the `Expr.Field` +
@@ -163,6 +163,23 @@ broken and awkward. DEC-075's `choice` primitive (ported from Linux kconfig's
   - Files: `codegen/expr_calls.vl` (chained-call branch).
   - Test: `t7XX_generic_impl_chained.vl` — `struct Wrapper { items: List<i64> }`
     + `wrapper.items.ser()` → `@List__i64.ser`.
+  - **DONE (2026-07-09)**: added a List branch in the chained-call `_ =>` arm
+    of `codegen_call` (expr_calls.vl). When `infer_field_expr_type` resolves
+    the field-access receiver to "List", derive the elem type from the
+    struct-field list-elem-type registry (`lookup_struct_field_list_elem_type`
+    via the inner field's receiver type + name; falls back to
+    `lookup_sym_list_elem_type` for bare-Ident receivers), check
+    `find_generic_impl_type_params("List", method)`, mangle `List__<elem>.method`,
+    register + call via `codegen_method_call_expr`. Test `t745_generic_impl_chained`
+    passes (`wrapper.items.ser()` → "[1,2,3]"). t741-t744 + t422/t735/t975 pass
+    fresh. **Scope**: handles `var.field.method()` where field is `List<T>`
+    (the spec's test). `obj.field.method()` on a user-defined `Box<T>` field
+    would need a struct-field generic-type-args registry (parallel to
+    `sym_generic_type_args` but for struct fields) -- not implemented; the
+    `self.val.ser()` case inside a mono'd generic-struct impl body is now
+    reachable via the existing `ct_method = chain_type + "." + method` path
+    (chain_type resolves to the substituted concrete type via
+    `register_mono_struct_fields`).
 
 - [ ] **P0b.4 Generic method CALL detection (`obj.foo<i64>()`)**. The Part 1
   generic-FN call detection (`codegen_mono_call`) only matches `Expr.Ident`

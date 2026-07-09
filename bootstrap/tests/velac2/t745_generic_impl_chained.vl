@@ -1,0 +1,69 @@
+// t745_generic_impl_chained.vl -- P0b.3: generic-impl dispatch on a
+// field-access (chained) receiver: obj.field.method().
+//
+// The KEY P0b.3 test: `wrapper.items.ser()` where
+// `struct Wrapper { items: List<i64> }` and `impl<T: Ser> Ser for List<T>`.
+// The receiver `wrapper.items` is an Expr.Field (not a bare Ident), so it
+// goes through the chained-call branch (expr_calls.vl `_ =>` arm) which
+// previously fell through to @List.ser (undefined). P0b.3 extends that
+// branch to derive the List elem type from the struct-field list-elem-type
+// registry and dispatch to @List__i64.ser.
+//
+// EXPECT: PASS chained_list_ser
+// EXPECT: PASS chained_single
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn str_eq(a: string, b: string) bool
+fn __vela_i64_to_string(v: i64) string
+
+fn report(name: string, ok: bool) void {
+    if ok {
+        println(__vela_string_concat("PASS ", name))
+    } else {
+        println(__vela_string_concat("FAIL ", name))
+    }
+}
+
+trait Ser {
+    fn ser(self: &Self) string
+}
+
+impl Ser for i64 {
+    fn ser(self: &i64) string {
+        return __vela_i64_to_string(self)
+    }
+}
+
+impl<T: Ser> Ser for List<T> {
+    fn ser(self: &List<T>) string {
+        var result = "["
+        var first: bool = true
+        for elem in self {
+            if first {
+                first = false
+            } else {
+                result = __vela_string_concat(result, ",")
+            }
+            result = __vela_string_concat(result, elem.ser())
+        }
+        result = __vela_string_concat(result, "]")
+        return result
+    }
+}
+
+struct Wrapper {
+    items: List<i64>
+}
+
+fn main() i64 {
+    var w: Wrapper = Wrapper{items: [1, 2, 3]}
+    const s = w.items.ser()
+    report("chained_list_ser", str_eq(s, "[1,2,3]"))
+
+    var w1: Wrapper = Wrapper{items: [42]}
+    const s1 = w1.items.ser()
+    report("chained_single", str_eq(s1, "[42]"))
+
+    return 0
+}

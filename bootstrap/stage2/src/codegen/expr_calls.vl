@@ -156,6 +156,10 @@ fn codegen_typed_map_get(ctx: &mut CodegenCtx, map_val: u64, key_val: u64, val_t
 
 // P0b.1: generic struct type-args registry (codegen/list_elem_types.vl).
 fn lookup_sym_generic_type_args(ctx: &CodegenCtx, name: string) string
+// P0b.3: struct-field list-elem-type registry + field-type inference
+// (codegen/list_elem_types.vl + expr.vl) for chained obj.field.method().
+fn lookup_struct_field_list_elem_type(ctx: &CodegenCtx, type_name: string, field_name: string) string
+fn infer_field_expr_type(ctx: &CodegenCtx, expr: &Expr) string
 fn codegen_typed_map_has(ctx: &mut CodegenCtx, map_val: u64, key_val: u64) u64
 fn codegen_typed_map_delete(ctx: &mut CodegenCtx, map_val: u64, key_val: u64) u64
 fn codegen_typed_map_len(ctx: &mut CodegenCtx, map_val: u64) u64
@@ -631,6 +635,41 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                     // Infer receiver type from struct field registry
                     const chain_type = infer_field_expr_type(ctx, &chain_recv)
                     if not __expr_str_eq(chain_type, "") {
+                        // P0b.3: generic-impl dispatch on a field-access
+                        // receiver (obj.field.method()). For a `List<T>`
+                        // field, derive the elem type from the struct-field
+                        // list-elem-type registry and dispatch to
+                        // @List__<elem>.method (mirrors the Ident-receiver
+                        // path above). Without this, wrapper.items.ser()
+                        // fell through to @List.ser (undefined).
+                        if __expr_str_eq(chain_type, "List") {
+                            var elem_type = ""
+                            match chain_recv {
+                                Expr.Field(inner_fe) => {
+                                    const inner_recv = FieldExpr.__field_get_x(inner_fe)
+                                    const inner_fname = FieldExpr.__field_get_field(inner_fe)
+                                    const inner_recv_type = infer_field_expr_type(ctx, &inner_recv)
+                                    if not __expr_str_eq(inner_recv_type, "") {
+                                        elem_type = lookup_struct_field_list_elem_type(ctx, inner_recv_type, inner_fname)
+                                    }
+                                }
+                                Expr.Ident(id) => {
+                                    elem_type = lookup_sym_list_elem_type(ctx, IdentExpr.__field_get_name(id))
+                                }
+                                _ => {}
+                            }
+                            if not __expr_str_eq(elem_type, "") {
+                                const gi_tps = ctx.find_generic_impl_type_params("List", fe_field)
+                                if not __expr_str_eq(gi_tps, "") {
+                                    const mangled_base = vela_str_concat3("List", "__", elem_type)
+                                    const mangled_method = vela_str_concat3(mangled_base, ".", fe_field)
+                                    ctx.register_generic_impl_inst("List", elem_type, fe_field)
+                                    register_trait_method_typed_sig(ctx, mangled_base, fe_field, List.len(e.args), true)
+                                    const cmfn = get_or_declare_fn(ctx, mangled_method, List.len(e.args) + 1)
+                                    return codegen_method_call_expr(ctx, cmfn, mangled_method, &chain_recv, e)
+                                }
+                            }
+                        }
                         if __expr_str_eq(chain_type, "string") {
                             // Trait-impl methods are mangled string.<method>;
                             // runtime string methods are bare.
