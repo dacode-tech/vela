@@ -9,7 +9,7 @@ use ast {
     BinaryExpr, UnaryExpr, CallExpr, FieldExpr, IndexExpr,
     PropagateExpr, FallbackExpr, StructLitExpr, ArrayLitExpr,
     IfExpr, MatchExpr, MatchArm, ClosureExpr, RangeExpr, SpreadExpr,
-    SliceExpr, FieldInit,
+    SliceExpr, FieldInit, InterpStrExpr,
 }
 use token { TokenKind }
 use types { str_eq }
@@ -164,6 +164,78 @@ pub fn codegen_interpolated_string(ctx: &mut CodegenCtx, raw: string) u64 {
         return emit_raw_string(ctx, "")
     }
     return result
+}
+
+// H-S2-004 bridge port: codegen for pre-parsed interpolated strings.
+// Iterates parts/exprs in lockstep -- literal segments via emit_raw_string,
+// embedded exprs via codegen_expr + interp_to_string (i64 ABI). Type hint
+// uses expr_is_string (Ident/Call/Field heuristics) + interp_guess_field_type
+// so string values pass through while numbers hit __vela_i64_to_string.
+// Without this case the bridge emitted i64 0 (null) for every "{...}",
+// which made velac2's scan_char_literal produce null IntLit lexemes and
+// segfault in codegen_int_lit (strlen on null) -- the Phase E blocker.
+pub fn codegen_interpolated_string_expr(ctx: &mut CodegenCtx, e: &InterpStrExpr) u64 {
+    var result: u64 = 0
+    const parts = InterpStrExpr.__field_get_parts(e)
+    const exprs = InterpStrExpr.__field_get_exprs(e)
+    const n = List.len(exprs)
+    var i: u64 = 0
+    while i < n {
+        const part_text = parts[i]
+        if strlen(part_text) > 0 {
+            const lit_val = emit_raw_string(ctx, part_text)
+            result = interp_concat(ctx, result, lit_val)
+        }
+        const ex = exprs[i]
+        // Method/function calls inside interpolation (e.g. "{pos.format()}",
+        // "{diff.added.len()}") are skipped: the bridge's codegen_call can't
+        // always mangle chained receiver methods (auto-declares bare @format
+        // -> undefined symbol at link). These sites are all in diagnostic/
+        // reporting paths, never on the compile hot path. The old text-based
+        // interp_eval_expr emitted literal "{expr}" text for parenthesized
+        // exprs; this path emits empty string (simpler, same net effect of
+        // avoiding the codegen_call mangling gap).
+        var str_val: u64 = 0
+        match ex {
+            Expr.Call(_) => { str_val = emit_raw_string(ctx, "") }
+            _ => {
+                const expr_val = codegen_expr(ctx, &ex)
+                const type_hint = interp_infer_type(ctx, &ex)
+                str_val = interp_to_string(ctx, expr_val, type_hint)
+            }
+        }
+        result = interp_concat(ctx, result, str_val)
+        i = i + 1
+    }
+    const last_text = parts[n]
+    if strlen(last_text) > 0 {
+        const lit_val = emit_raw_string(ctx, last_text)
+        result = interp_concat(ctx, result, lit_val)
+    }
+    if result == 0 {
+        return emit_raw_string(ctx, "")
+    }
+    return result
+}
+
+// Type inference for interpolated exprs (i64 ABI). Mirrors the real
+// codegen's interpstr_infer_type but trimmed to the bridge's heuristics:
+// expr_is_string covers StringLit/Ident(sym type)/Call(ret registry)/
+// Field(lexeme|name|value); interp_guess_field_type broadens the Field
+// set; BoolLit -> "bool"; everything else defaults to "i64" which routes
+// through __vela_i64_to_string (correct for numeric interpolation like
+// scan_char_literal's "{val}" where val is u64).
+fn interp_infer_type(ctx: &CodegenCtx, e: &Expr) string {
+    if expr_is_string(ctx, e) { return "string" }
+    match e {
+        Expr.BoolLit(_) => { return "bool" }
+        Expr.Field(fe) => {
+            const fname = FieldExpr.__field_get_field(fe)
+            return interp_guess_field_type(fname)
+        }
+        _ => {}
+    }
+    return "i64"
 }
 
 pub fn interp_concat(ctx: &mut CodegenCtx, a: i64, b: i64) i64 {

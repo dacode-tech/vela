@@ -11,7 +11,7 @@ use ast {
     BinaryExpr, UnaryExpr, CallExpr, FieldExpr, IndexExpr,
     PropagateExpr, FallbackExpr, StructLitExpr, ArrayLitExpr,
     IfExpr, MatchExpr, MatchArm, ClosureExpr, RangeExpr, SpreadExpr,
-    SliceExpr, FieldInit, BitSliceExpr,
+    SliceExpr, FieldInit, BitSliceExpr, InterpStrExpr,
 }
 use token { TokenKind }
 use types { str_eq }
@@ -92,6 +92,7 @@ pub fn codegen_expr(ctx: &mut CodegenCtx, expr: &Expr) u64 {
         Expr.FloatLit(e) => { return codegen_float_lit(ctx, &e) }
         Expr.BoolLit(e) => { return codegen_bool_lit(ctx, &e) }
         Expr.StringLit(e) => { return codegen_string_lit(ctx, &e) }
+        Expr.InterpStr(e) => { return codegen_interpolated_string_expr(ctx, &e) }
         Expr.Ident(e) => { return codegen_ident(ctx, &e) }
         Expr.Binary(e) => { return codegen_binary(ctx, &e) }
         Expr.Unary(e) => { return codegen_unary(ctx, &e) }

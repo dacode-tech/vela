@@ -6,6 +6,11 @@
 >
 > **Status:** Phase A-D COMPLETE. velac2 builds from velac2_bootstrap (no frozen seed).
 > 6/7 feature tests pass (t815 blocked by velac2_frozen dependency).
+> **Phase E.1 COMPLETE** (2026-07-09): `velac2_self` builds via the seedless
+> chain (velac1 → velac2_bootstrap → velac2 → velac2_self), unblocked by
+> fixing the bridge's missing `Expr.InterpStr` codegen (Challenge 6 below).
+> **Phase E.2 BLOCKED**: velac2_self segfaults in `Lowerer.lower_block` on
+> lexer.vl — a cascading bridge mis-compile of the HIR lowerer (Challenge 7).
 > **Related:** STAGE21_PLAN.md (frozen seed design), PLUGGABLE_COMPONENTS_PLAN.md P0.2
 
 ## Problem
@@ -115,6 +120,71 @@ of `@Map.has(features, key)` (correct).
 **Fix**: Copy parameters to local variables at function entry (already
 implemented in parser.vl for P0.1).
 
+### 6. Bridge missing `Expr.InterpStr` codegen (Phase E.1 blocker) — ✅ FIXED
+
+The bridge codegen's `codegen_expr` match (bridge/codegen/expr.vl) had no
+case for `Expr.InterpStr`. The parser produces `InterpStrExpr` for `"{...}"`
+strings (the modern H-S2-004 path), so every interpolated string in velac2's
+own source fell through to the match default and returned `i64 0` (null).
+The bridge's `codegen_string_lit` interpolation branch was dead code (parser
+uses `InterpStr`, not `StringLit`-with-`{`).
+
+**Symptom**: velac2 (built by the bridge) segfaulted compiling lexer.vl at
+`codegen_int_lit` → `parse_int_value` → `strlen(NULL)`. Root cause: velac2's
+`scan_char_literal` builds the IntLit lexeme via `const val_str = "{val}"`
+(lexer.vl:561); the null from the bridge's InterpStr default propagated to
+the token lexeme → `IntLitExpr.value` was null → codegen crashed. 764
+interpolation sites across 73 src files were affected.
+
+**Fix** (2026-07-09): added `Expr.InterpStr` case to bridge `codegen_expr`
+delegating to a new `codegen_interpolated_string_expr` in
+bridge/codegen/expr_strings.vl, mirroring the real codegen's handler but on
+the bridge's i64 ABI (uses the existing `interp_concat`/`interp_to_string`/
+`emit_raw_string` + `expr_is_string` for type inference). Embedded `Call`
+exprs (e.g. `"{pos.format()}"`) are placeholdered to empty — the bridge's
+`codegen_call` can't mangle chained receiver methods (auto-declares bare
+`@format` → undefined symbol); only 3 such sites exist, all in
+diagnostic/reporting paths, never on the compile hot path. The old
+text-based `interp_eval_expr` did the same via `interp_has_paren`.
+
+**Verified**: velac2_bootstrap + velac2 PASS bootstrap_chain; 8/9 feature
+tests pass (t815 fails only on the pre-existing stale velac2_frozen seed);
+velac2-compiler interpolation tests (t675_*) pass fresh.
+
+### 7. Cascading bridge mis-compile of HIR lowerer (Phase E.2 blocker) — OPEN
+
+After Challenge 6, velac2_self BUILDS and links, but segfaults compiling
+non-trivial files (lexer.vl, t001_int_arith.vl) during HIR validation:
+
+```
+frame #0: velac2_self`List.len            # ldr x0, [x0, #0x8] on bad ptr
+frame #1: velac2_self`Lowerer.lower_block
+frame #2: velac2_self`Lowerer.lower_fn_decl
+frame #3: velac2_self`Lowerer.lower_struct_decl
+frame #4: velac2_self`Lowerer.lower_file
+```
+
+`x0` = 0x646e655f76657278 (ASCII "dne_verx" — a string pointer misread as a
+List). So `lower_block` passes a string where a `List` is expected. This is
+a **cascading bootstrap inconsistency**: velac2 (built by the bridge) mis-
+compiled some function in the HIR lowerer source (hir/lower.vl), so velac2_self
+(the self-hosted binary built by that velac2) reads the wrong struct field.
+
+**Note**: velac2 (bridge-built) itself compiles lexer.vl fine (224KB IR) —
+the mis-compile only manifests in velac2_self's HIR pass, not velac2's.
+The fixedpoint was previously proven at tag stage2-t8 when velac2 was built
+by velac2_frozen (seed); the bridge's codegen diverges from velac2_frozen's
+in some way that mis-compiles the lowerer.
+
+**Next steps**:
+- Isolate which `lower_*` function is mis-compiled (binary search: which
+  decl in lexer.vl triggers `lower_struct_decl` → `lower_block` crash).
+- Compare the IR velac2 (bridge-built) emits for hir/lower.vl vs what
+  velac2_frozen would emit (needs a non-stale frozen binary, or manual
+  inspection of the bridge's lower.vl .ll).
+- Candidate mis-compile areas: struct field access in the lowerer (the
+  bridge's i64-ABI field getters), or List param threading.
+
 ## Implementation Steps
 
 ### Phase A: Fix velac1 compatibility (source-level)
@@ -149,9 +219,18 @@ implemented in parser.vl for P0.1).
 
 ### Phase E: Self-hosting verification
 
-- [ ] E.1: Build velac2_self (velac2 compiles itself)
-- [ ] E.2: Verify fixedpoint (velac2 == velac2_self output)
-- [ ] E.3: Run full test suite
+- [x] **E.1: Build velac2_self** (velac2 compiles itself) — ✅ DONE 2026-07-09.
+  Unblocked by Challenge 6 fix (bridge `Expr.InterpStr` codegen). velac2_self
+  links and runs; the bootstrap_chain test passes velac0→velac1→velac1_self
+  →velac2_bootstrap→velac2 (all PASS); velac2_self compiles simple files.
+- [ ] **E.2: Verify fixedpoint** (velac2 == velac2_self output) — ❌ BLOCKED.
+  velac2_self segfaults compiling lexer.vl (and t001_int_arith.vl) during HIR
+  validation: `Lowerer.lower_block` → `List.len` on a corrupted pointer
+  (0x646e655f76657278, ASCII "dne_verx" — a string misread as a List). Root
+  cause: a cascading bootstrap inconsistency — velac2 (built by the bridge)
+  mis-compiled some HIR-lowerer function in velac2_self's source. See
+  Challenge 7. The chain test's velac2_self probe fails (empty output).
+- [ ] E.3: Run full test suite (blocked on E.2)
 
 ### Phase F: Remove frozen seed
 
