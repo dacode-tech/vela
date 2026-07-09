@@ -433,9 +433,13 @@ pub struct Parser {
         // true_features only holds entries set to true; has() on it checks value.
         var features: Map<string, bool> = Map.new()
         var true_features: Map<string, bool> = Map.new()
-        // Seed features from CLI flags (--enable/--disable) and --config file.
+        // P1.1: [choice] section of .velaconfig -> Map<string, bool> keyed by
+        // "k=v" (has()-based lookup; avoids Map.get Option-decode gap).
+        // Threaded to parse_when_block for `when choice("k") == "v"` (P1.3).
+        var choices: Map<string, bool> = Map.new()
+        // Seed features + choices from CLI flags (--enable/--disable/--config).
         // CLI overrides win over @feature source defaults.
-        load_cli_features(&features, &true_features)
+        load_cli_features(&features, &true_features, &choices)
         for not self.at_end() and self.steps < self.step_budget {
             self.skip_newlines()
             if self.at_end() { break }
@@ -443,7 +447,7 @@ pub struct Parser {
             // Detect "when ..." as contextual keyword.
             // Note: "pub when" is not yet supported -- use pub on inner decls directly.
             if self.is_when_block() {
-                self.parse_when_block(&features, &true_features, decls)
+                self.parse_when_block(&features, &true_features, &choices, decls)
             } else {
                 const prev_pos = self.pos
                 const decl = self.parse_decl()
@@ -486,13 +490,14 @@ pub struct Parser {
     // when feature("name") { ...decls... }
     // Note: nested when blocks are not yet supported (inner parse_decl doesn't handle "when").
     // Note: "pub when" is not supported -- use pub on inner declarations directly.
-    fn parse_when_block(self: &mut Parser, features: &mut Map<string, bool>, true_features: &mut Map<string, bool>, decls: &mut List<Decl>) void {
+    fn parse_when_block(self: &mut Parser, features: &mut Map<string, bool>, true_features: &mut Map<string, bool>, choices: &mut Map<string, bool>, decls: &mut List<Decl>) void {
         // Copy params to locals -- bridge codegen intercepts Map.has on locals
         // but not on parameters (P0.2 seedless bootstrap compatibility)
         var local_features: Map<string, bool> = features
         var local_true_features: Map<string, bool> = true_features
+        var local_choices: Map<string, bool> = choices
         self.advance()  // consume "when" ident
-        // Parse condition kind: feature, debug, etc.
+        // Parse condition kind: feature, debug, choice, etc.
         var enabled = false
         if self.check(TokenKind.Ident) {
             const cond_kind = self.advance_lexeme()
@@ -511,13 +516,44 @@ pub struct Parser {
                 } else {
                     self.error(self.cur_pos(), "expected feature name string")
                 }
+            } else if str_eq(cond_kind, "choice") == 1 {
+                // P1.3: when choice("k") == "v" { ... }
+                // Parse the key string, then '==' "v", evaluate against
+                // the choices map (set by [choice] in .velaconfig via P1.1).
+                // An unknown key -> enabled=false (selection not made; the
+                // declaring-package default applies elsewhere).
+                if self.check(TokenKind.StringLit) {
+                    const choice_key = self.advance_lexeme()
+                    self.expect(TokenKind.RParen)
+                    // Expect == "value"
+                    if self.check(TokenKind.Eq) {
+                        self.advance()
+                        if self.check(TokenKind.StringLit) {
+                            const choice_val = self.advance_lexeme()
+                            // Compose "k=v" and check has() (bool map; avoids
+                            // the Map.get Option-decode gap -- see P0.1/P0.2).
+                            const pair_key = __vela_string_concat(choice_key, __vela_string_concat("=", choice_val))
+                            enabled = local_choices.has(pair_key)
+                        } else {
+                            self.error(self.cur_pos(), "expected choice value string")
+                        }
+                    } else {
+                        self.error(self.cur_pos(), "expected == in when choice condition")
+                    }
+                } else {
+                    self.error(self.cur_pos(), "expected choice key string")
+                }
             } else if str_eq(cond_kind, "debug") == 1 {
                 // TODO: wire to --debug flag or .velaconfig (Step 5)
                 enabled = false
             } else {
                 self.error(self.cur_pos(), "unsupported when condition")
             }
-            self.expect(TokenKind.RParen)
+            // `when choice(...)` consumes its own RParen above (the == "v"
+            // follows immediately). feature/debug close with RParen here.
+            if not str_eq(cond_kind, "choice") == 1 {
+                self.expect(TokenKind.RParen)
+            }
         } else {
             self.error(self.cur_pos(), "expected condition after 'when'")
         }
@@ -609,13 +645,26 @@ fn read_config_file(path: string) string {
     return __vela_raw_cstr(buf)
 }
 
-// Parse a TOML-subset .velaconfig and populate the features map.
+// Parse a TOML-subset .velaconfig and populate the features + choices maps.
 // Format:   [features]
 //           tls = true
 //           http2 = false
-fn parse_velaconfig(content: string, features: &mut Map<string, bool>, true_features: &mut Map<string, bool>) void {
+//
+//           [choice]
+//           json = "simdjson"
+//           runtime = "os"
+//
+// [features] values are bool (true/false). [choice] values are quoted
+// strings. choices is stored as a Map<string, bool> keyed by the composed
+// pair "k=v" (e.g. "json=simdjson") so `when choice("k") == "v"` (P1.3) can
+// evaluate with a plain has() check. This avoids Map.get()'s Option-decode
+// gap (the P0.1/P0.2 deferred codegen fix); has() works correctly on
+// bool maps (verified by the features path, t488). P1.4/P1.5 (component
+// aggregation) will split the "k=v" keys to recover key + selected value.
+fn parse_velaconfig(content: string, features: &mut Map<string, bool>, true_features: &mut Map<string, bool>, choices: &mut Map<string, bool>) void {
     const len = strlen(content)
     var in_features = false
+    var in_choices = false
     var pos: u64 = 0
     for pos < len {
         // Skip whitespace at line start
@@ -636,7 +685,7 @@ fn parse_velaconfig(content: string, features: &mut Map<string, bool>, true_feat
             }
             continue
         }
-        // Section header: [features]
+        // Section header: [features] / [choice]
         if ch == 91 {
             // Find ']'
             var end = pos + 1
@@ -646,6 +695,7 @@ fn parse_velaconfig(content: string, features: &mut Map<string, bool>, true_feat
             if end < len {
                 const section = content.slice(pos + 1, end)
                 in_features = str_eq(section, "features") == 1
+                in_choices = str_eq(section, "choice") == 1
             }
             // Skip to end of line
             for pos < len and byte_at(content, pos) != 10 {
@@ -689,6 +739,46 @@ fn parse_velaconfig(content: string, features: &mut Map<string, bool>, true_feat
                     features.set(key, false)
                 }
             }
+        } else if in_choices {
+            // Read key (bare identifier)
+            var ckey_start = pos
+            for pos < len {
+                const b = byte_at(content, pos)
+                if b == 32 or b == 9 or b == 61 { break }
+                pos = pos + 1
+            }
+            const ckey = content.slice(ckey_start, pos)
+            // Skip whitespace and '='
+            for pos < len and (byte_at(content, pos) == 32 or byte_at(content, pos) == 9) {
+                pos = pos + 1
+            }
+            if pos < len and byte_at(content, pos) == 61 {
+                pos = pos + 1
+            }
+            for pos < len and (byte_at(content, pos) == 32 or byte_at(content, pos) == 9) {
+                pos = pos + 1
+            }
+            // Read value: a quoted string "value". Strip the surrounding
+            // double quotes (byte 34). Tolerate a missing closing quote
+            // (read to end of line).
+            var cval = ""
+            if pos < len and byte_at(content, pos) == 34 {
+                pos = pos + 1
+                var cvstart = pos
+                for pos < len and byte_at(content, pos) != 34 and byte_at(content, pos) != 10 {
+                    pos = pos + 1
+                }
+                cval = content.slice(cvstart, pos)
+                if pos < len and byte_at(content, pos) == 34 {
+                    pos = pos + 1
+                }
+            }
+            if strlen(ckey) > 0 {
+                // Store as composed pair key "k=v" -> true for has()-based
+                // lookup (avoids the Map.get Option-decode gap).
+                const pair_key = __vela_string_concat(ckey, __vela_string_concat("=", cval))
+                choices.set(pair_key, true)
+            }
         }
         // Skip to end of line
         for pos < len and byte_at(content, pos) != 10 {
@@ -697,9 +787,10 @@ fn parse_velaconfig(content: string, features: &mut Map<string, bool>, true_feat
     }
 }
 
-// Load feature overrides from CLI flags (--enable, --disable, --config).
-// Called at the start of parse_file() to seed the features map.
-fn load_cli_features(features: &mut Map<string, bool>, true_features: &mut Map<string, bool>) void {
+// Load feature + choice overrides from CLI flags (--enable, --disable,
+// --config). Called at the start of parse_file() to seed the features +
+// choices maps. CLI overrides win over @feature source defaults.
+fn load_cli_features(features: &mut Map<string, bool>, true_features: &mut Map<string, bool>, choices: &mut Map<string, bool>) void {
     const argc = __vela_get_argc()
     var i: i32 = 1
     for i < argc {
@@ -723,7 +814,7 @@ fn load_cli_features(features: &mut Map<string, bool>, true_features: &mut Map<s
                 const path = __vela_get_arg_cstr(i)
                 const content = read_config_file(path)
                 if strlen(content) > 0 {
-                    parse_velaconfig(content, features, true_features)
+                    parse_velaconfig(content, features, true_features, choices)
                 }
             }
         }

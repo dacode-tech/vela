@@ -1,0 +1,4 @@
+# .velaconfig for t489b test -- [choice] section (P1.1)
+[choice]
+json = "simdjson"
+runtime = "os"

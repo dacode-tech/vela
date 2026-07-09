@@ -193,16 +193,31 @@ broken and awkward. DEC-075's `choice` primitive (ported from Linux kconfig's
 
 ### Phase 1 — `choice` config primitive (DEC-075 implementation)
 
-- [ ] **P1.1 Extend `parse_velaconfig`** (`parser/parser.vl:606`) to parse a
+- [x] **P1.1 Extend `parse_velaconfig`** (`parser/parser.vl:606`) to parse a
   `[choice]` section: `key = "value"` pairs into a `Map<string, string>`
   (choices), parallel to the existing `features` map. Thread the choices map
   through `parse_file` alongside `features`.
+  - **DONE (2026-07-09, with P1.3)**: parse_velaconfig parses `[choice]` (quoted-string
+    values, quotes stripped). Storage deviation: choices is a `Map<string, bool>`
+    keyed by the composed pair `"k=v"` (not `Map<string, string>` as originally
+    specced) — this lets `when choice("k") == "v"` (P1.3) evaluate with a plain
+    `has()` check, avoiding the `Map.get` Option-decode gap (P0.1/P0.2 deferred
+    codegen fix; `has()` works correctly on bool maps, verified by the features
+    path). P1.4/P1.5 (component aggregation) will split the "k=v" keys to
+    recover key + selected value. Threaded through `load_cli_features` →
+    `parse_file` → `parse_when_block`.
 - [ ] **P1.2 Add `--choice k=v` CLI flag** (`main.vl` arg parsing) → overrides
   `.velaconfig [choice]`. Precedence: CLI > `.velaconfig.local` > `.velaconfig`
   > declaring-package `default`.
-- [ ] **P1.3 `when choice("k") == "v"` parser support**: extend `parse_when_block`
+- [x] **P1.3 `when choice("k") == "v"` parser support**: extend `parse_when_block`
   (`parser/parser.vl:484`) with a `choice` condition kind (alongside `feature`/
   `debug`). Evaluate against the choices map. Compile-time include/exclude.
+  - **DONE (2026-07-09, with P1.1)**: parse_when_block handles `when choice("k") == "v"`
+    — parses the key string, `RParen`, `==`, the value string, composes
+    `"k=v"`, and evaluates `choices.has(pair_key)` (compile-time include/exclude,
+    mirroring `when feature()`). An unknown/absent key → not enabled (the
+    declaring-package default applies elsewhere, P1.4/P1.5). Test `t489b_when_choice`
+    passes (4 when-blocks: 2 match the config → included, 2 don't → skipped).
 - [ ] **P1.4 `[component.<name>]` manifest parsing**: extend `vela.mod` parsing
   (DEC-064) to read `[component.<name>]` blocks: `trait`, `default`, `options`
   (built-in), `options +=` (extension). Store in a component registry

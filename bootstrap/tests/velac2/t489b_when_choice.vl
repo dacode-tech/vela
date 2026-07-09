@@ -1,0 +1,47 @@
+// t489b_when_choice.vl -- P1.1 + P1.3: [choice] config section + when choice().
+//
+// P1.1: parse_velaconfig parses the [choice] section of .velaconfig into a
+// Map<string, string> (choices), threaded through parse_file. Here the
+// --config file sets json="simdjson", runtime="os".
+//
+// P1.3: parse_when_block evaluates `when choice("k") == "v"` against the
+// choices map (compile-time include/exclude, mirroring when feature()).
+//
+// Four when blocks: two match the config (included), two don't (skipped).
+// main calls the two included fns. The skipped fns are never referenced, so
+// no undefined-symbol link error.
+//
+// EXPECT: simdjson
+// EXPECT: os
+
+fn println(s: string) void
+
+when choice("json") == "simdjson" {
+    fn json_backend() string {
+        return "simdjson"
+    }
+}
+
+when choice("json") == "naive" {
+    fn json_backend_naive() string {
+        return "naive"
+    }
+}
+
+when choice("runtime") == "os" {
+    fn runtime_name() string {
+        return "os"
+    }
+}
+
+when choice("runtime") == "baremetal" {
+    fn runtime_bm() string {
+        return "baremetal"
+    }
+}
+
+fn main() i64 {
+    println(json_backend())
+    println(runtime_name())
+    return 0
+}
