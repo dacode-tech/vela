@@ -1,0 +1,63 @@
+// t743_generic_impl_user_struct.vl -- P0b.1: generic-impl dispatch for
+// user-defined generic structs (non-List receivers).
+//
+// The KEY P0b.1 test: `impl<T> Ser for Box<T>` called as `box_of_i64.ser()`.
+// The call site (expr_calls.vl) must derive type args from the
+// sym_generic_type_args registry (populated at the var decl when the
+// annotation is `Box<i64>`), mangle to @Box__i64.ser, and Pass 3
+// (mono_emit_pass3) must re-codegen the template body with T->i64 subst
+// active so `self.val` (field access on the generic struct) resolves via
+// the Box field getter.
+//
+// Before P0b.1 the call-site dispatch was List-only (it derived type args
+// from lookup_sym_list_elem_type); a user-defined `Foo<T>` with a generic
+// impl fell through to the regular method path and auto-declared an
+// undefined @Box.ser. This test would fail to link.
+//
+// The impl body calls __vela_i64_to_string(self.val) directly rather than
+// self.val.ser() -- method dispatch on a field-access RESULT is the separate
+// P0b.3 gap (chained-call dispatch), out of scope here. The field access
+// itself (self.val) IS exercised.
+//
+// EXPECT: PASS box_ser_i64
+// EXPECT: PASS box_ser_zero
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn str_eq(a: string, b: string) bool
+fn __vela_i64_to_string(v: i64) string
+
+fn report(name: string, ok: bool) void {
+    if ok {
+        println(__vela_string_concat("PASS ", name))
+    } else {
+        println(__vela_string_concat("FAIL ", name))
+    }
+}
+
+trait Ser {
+    fn ser(self: &Self) string
+}
+
+struct Box<T> {
+    val: T
+}
+
+impl<T> Ser for Box<T> {
+    fn ser(self: &Box<T>) string {
+        return __vela_i64_to_string(self.val)
+    }
+}
+
+fn main() i64 {
+    var box_of_i64: Box<i64> = Box{val: 42}
+    const s = box_of_i64.ser()
+    report("box_ser_i64", str_eq(s, "42"))
+
+    var zero_box: Box<i64> = Box{val: 0}
+    const sz = zero_box.ser()
+    report("box_ser_zero", str_eq(sz, "0"))
+
+    return 0
+}
+

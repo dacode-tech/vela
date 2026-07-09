@@ -153,6 +153,9 @@ fn codegen_typed_list_len(ctx: &mut CodegenCtx, list_val: u64) u64
 fn lookup_sym_map_val_type(ctx: &CodegenCtx, name: string) string
 fn codegen_typed_map_set(ctx: &mut CodegenCtx, map_val: u64, key_val: u64, arg_val: u64, val_type: string) u64
 fn codegen_typed_map_get(ctx: &mut CodegenCtx, map_val: u64, key_val: u64, val_type: string) u64
+
+// P0b.1: generic struct type-args registry (codegen/list_elem_types.vl).
+fn lookup_sym_generic_type_args(ctx: &CodegenCtx, name: string) string
 fn codegen_typed_map_has(ctx: &mut CodegenCtx, map_val: u64, key_val: u64) u64
 fn codegen_typed_map_delete(ctx: &mut CodegenCtx, map_val: u64, key_val: u64) u64
 fn codegen_typed_map_len(ctx: &mut CodegenCtx, map_val: u64) u64
@@ -485,6 +488,28 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                                 register_trait_method_typed_sig(ctx, sym_type, fe_field, List.len(e.args), true)
                                 const imfn = get_or_declare_fn(ctx, mangled_method, List.len(e.args) + 1)
                                 return codegen_method_call(ctx, imfn, mangled_method, id, e)
+                            }
+                        }
+                        // P0b.1: generic-impl method dispatch for user-defined
+                        // generic structs. `box_of_i64.ser()` where
+                        // box_of_i64: Box<i64> dispatches to @Box__i64.ser.
+                        // sym_type is the base name ("Box"); the type args
+                        // ("i64") come from the sym_generic_type_args registry
+                        // populated at the var/param/const decl. Mangled key
+                        // = sym_type + "__" + args (matches mangle_type_key).
+                        // Only triggers when a generic impl is registered for
+                        // (sym_type, fe_field) -- prunes primitives and
+                        // non-generic structs.
+                        const sym_gen_args = lookup_sym_generic_type_args(ctx, id_name)
+                        if not __expr_str_eq(sym_gen_args, "") {
+                            const gi_tps = ctx.find_generic_impl_type_params(sym_type, fe_field)
+                            if not __expr_str_eq(gi_tps, "") {
+                                const mangled_base = vela_str_concat3(sym_type, "__", sym_gen_args)
+                                const mangled_method = vela_str_concat3(mangled_base, ".", fe_field)
+                                ctx.register_generic_impl_inst(sym_type, sym_gen_args, fe_field)
+                                register_trait_method_typed_sig(ctx, mangled_base, fe_field, List.len(e.args), true)
+                                const gmfn = get_or_declare_fn(ctx, mangled_method, List.len(e.args) + 1)
+                                return codegen_method_call(ctx, gmfn, mangled_method, id, e)
                             }
                         }
                         const method_name = vela_str_concat3(sym_type, ".", fe_field)

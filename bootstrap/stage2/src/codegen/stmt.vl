@@ -104,6 +104,10 @@ fn set_sym_list_elem_type(ctx: &mut CodegenCtx, name: string, elem_type: string)
 fn extract_map_val_type_annotation(te_opt: &Option<TypeExpr>) string
 fn set_sym_map_val_type(ctx: &mut CodegenCtx, name: string, val_type: string) void
 
+// P0b.1: generic struct type-args helpers (codegen/list_elem_types.vl).
+fn extract_generic_type_args_annotation(te_opt: &Option<TypeExpr>) string
+fn set_sym_generic_type_args(ctx: &mut CodegenCtx, name: string, args_joined: string) void
+
 // Typed map codegen (codegen/map_typed.vl).
 fn codegen_typed_map_new(ctx: &mut CodegenCtx, val_type: string) u64
 
@@ -231,6 +235,10 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
         if stk_map_vt != "" {
             set_sym_map_val_type(ctx, s.name, stk_map_vt)
         }
+        const stk_gen_args = ctx.subst_type(extract_generic_type_args_annotation(&s.type_expr))
+        if stk_gen_args != "" {
+            set_sym_generic_type_args(ctx, s.name, stk_gen_args)
+        }
         return val
     }
 
@@ -265,6 +273,7 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
     // and the sym-table registry both see the concrete element type.
     const var_pre_elem_t = ctx.subst_type(extract_list_elem_type_annotation(&s.type_expr))
     const var_pre_map_vt = ctx.subst_type(extract_map_val_type_annotation(&s.type_expr))
+    const var_pre_gen_args = ctx.subst_type(extract_generic_type_args_annotation(&s.type_expr))
     var used_typed_map_new: u64 = 0
     match s.value {
         Option.Some(init_expr) => {
@@ -337,6 +346,11 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
         set_sym_map_val_type(ctx, s.name, var_pre_map_vt)
     }
 
+    // P0b.1: record generic struct type args for `Foo<T>` vars.
+    if var_pre_gen_args != "" {
+        set_sym_generic_type_args(ctx, s.name, var_pre_gen_args)
+    }
+
     // Emit DWARF debug variable info (DILocalVariable + InsertDeclare)
     emit_var_debug(ctx, s.name, alloca, pos_line(s.pos))
 
@@ -350,6 +364,7 @@ fn codegen_const_decl(ctx: &mut CodegenCtx, s: &ConstDeclStmt) u64 {
     // MAJOR-2: substitute type-param elem/val types (List<T> → List<i64>).
     const cst_pre_elem_t = ctx.subst_type(extract_list_elem_type_annotation(&s.type_expr))
     const cst_pre_map_vt = ctx.subst_type(extract_map_val_type_annotation(&s.type_expr))
+    const cst_pre_gen_args = ctx.subst_type(extract_generic_type_args_annotation(&s.type_expr))
     var val: u64 = 0
     var cst_used_typed_map: u64 = 0
     if cst_pre_map_vt != "" and is_map_new_call(&s.value) {
@@ -388,6 +403,11 @@ fn codegen_const_decl(ctx: &mut CodegenCtx, s: &ConstDeclStmt) u64 {
     // Record Map<string, V> value type ONLY when typed creation was used.
     if cst_used_typed_map != 0 and cst_pre_map_vt != "" {
         set_sym_map_val_type(ctx, s.name, cst_pre_map_vt)
+    }
+
+    // P0b.1: record generic struct type args for `Foo<T>` consts.
+    if cst_pre_gen_args != "" {
+        set_sym_generic_type_args(ctx, s.name, cst_pre_gen_args)
     }
 
     // Emit DWARF debug info: create a debug-only alloca for the const value

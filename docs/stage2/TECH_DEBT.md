@@ -161,11 +161,14 @@ and broader generic-trait usage. Tracked in `docs/DEC/37.md`.
   **Remaining Part 2 follow-ups** (latent, not exercised by current tests;
   tracked with full task breakdown in `docs/stage2/PLUGGABLE_COMPONENTS_PLAN.md`
   Phase 0b):
-  - Call-site dispatch is List-only; a user-defined generic struct `Foo<T>`
+  - ~~Call-site dispatch is List-only; a user-defined generic struct `Foo<T>`
     with `impl<T> Trait for Foo<T>` needs a generic type-arg registry (the
-    elem-type mechanism is List-specific). Documented in expr_calls.vl.
-  - Map<K,V> generic-impl dispatch (needs both key + val types).
-  - Chained calls (`obj.field.ser()`) not routed through generic-impl dispatch.
+    elem-type mechanism is List-specific).~~ **RESOLVED** (P0b.1, 2026-07-09):
+    added `sym_generic_type_args` registry + call-site dispatch in
+    expr_calls.vl + `register_mono_struct_fields` for mono'd struct field
+    getters. Test t743 passes. Body still can't do `self.val.ser()` (P0b.3).
+  - Map<K,V> generic-impl dispatch (needs both key + val types) — P0b.2.
+  - Chained calls (`obj.field.ser()`) not routed through generic-impl dispatch — P0b.3.
   - `>>` tokenization: `wrapper<List<i64>>` needs a space (`> >`) because the
     lexer tokenizes `>>` as Shr (parser limitation, pre-existing).
 - ~~**Gap B (MAJOR)**: direct `string.serialize()` resolves to bare `@serialize`

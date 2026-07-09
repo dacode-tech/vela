@@ -19,6 +19,7 @@ fn str_eq(a: string, b: string) bool
 fn pre_register_enum(ctx: &mut CodegenCtx, d: &EnumDecl) void
 fn pre_register_trait(ctx: &mut CodegenCtx, d: &TraitDecl) void
 fn pre_register_struct_fields(ctx: &mut CodegenCtx, d: &StructDecl) void
+fn register_mono_struct_fields(ctx: &mut CodegenCtx, d: &StructDecl, mangled_name: string) void
 fn pre_register_fn_types(ctx: &mut CodegenCtx, decls: &List<Decl>) void
 fn register_runtime_typed_fns(ctx: &mut CodegenCtx) void
 fn pre_register_isolated_foreign_blocks(ctx: &mut CodegenCtx, decls: &List<Decl>) void
@@ -280,6 +281,24 @@ fn mono_emit_pass3(ctx: &mut CodegenCtx, decls: &List<Decl>) {
                 ctx.set_type_subst(&tp_names, &ta_names)
                 ctx.current_impl_type = mangled_base
                 ctx.current_mono_mangled = gi_mangled
+                // P0b.1: register the generic struct's fields under the
+                // mangled concrete name so the body's `self.field` access
+                // resolves via the typed-GEP path (not the undefined
+                // @Type__args.__field_get cross-module getter). Scan decls
+                // for the matching StructDecl.
+                var sdi: i64 = 0
+                for sdi < n {
+                    const sdecl = decls[sdi]
+                    match sdecl {
+                        Decl.Struct(sd) => {
+                            if str_eq(sd.name, gi_base) {
+                                register_mono_struct_fields(ctx, &sd, mangled_base)
+                            }
+                        }
+                        _ => {}
+                    }
+                    sdi = sdi + 1
+                }
                 var di: i64 = 0
                 var found = false
                 for di < n and not found {

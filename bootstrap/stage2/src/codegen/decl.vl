@@ -69,6 +69,10 @@ fn set_fn_ret_list_elem_type(ctx: &mut CodegenCtx, fn_name: string, elem_type: s
 fn extract_map_val_type_from_te(te: &TypeExpr) string
 fn set_sym_map_val_type(ctx: &mut CodegenCtx, name: string, val_type: string) void
 
+// P0b.1: generic struct type-args registry (codegen/list_elem_types.vl).
+fn extract_generic_type_args_from_te(te: &TypeExpr) string
+fn set_sym_generic_type_args(ctx: &mut CodegenCtx, name: string, args_joined: string) void
+
 // Typed ABI shims (s217-fn-sigs)
 fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
 fn vela_make_named_struct_typed(ctx: u64, name: string, types_list: u64, packed: u64) u64
@@ -446,6 +450,14 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
         const param_map_vt = ctx.subst_type(extract_map_val_type_from_te(&pte))
         if param_map_vt != "" {
             set_sym_map_val_type(ctx, param_name, param_map_vt)
+        }
+        // P0b.1: record generic struct type args for `Foo<T>` params (e.g.
+        // `Box<i64>`) so call-site generic-impl dispatch can mangle
+        // `Foo__i64.method`. subst_type applies so a `Box<T>` param inside
+        // a generic fn body (T -> i64) records "i64" too.
+        const param_gen_args = ctx.subst_type(extract_generic_type_args_from_te(&pte))
+        if param_gen_args != "" {
+            set_sym_generic_type_args(ctx, param_name, param_gen_args)
         }
     }
 

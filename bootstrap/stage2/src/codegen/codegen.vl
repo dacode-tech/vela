@@ -198,6 +198,15 @@ pub struct CodegenCtx {
     sym_list_elem_types: List<string>
     // Map<string, V> value type tracking (parallel to sym_names).
     sym_map_val_types: List<string>
+    // P0b.1: parallel to sym_types. For sym `name` declared with a generic
+    // struct annotation `Foo<T>` (e.g. `Box<i64>`), holds the joined type args
+    // ("i64"; for Map<string,i64> -> "string__i64" using the mangle_type_key
+    // "__" separator). Empty string "" for non-generic syms. Lockstep with
+    // sym_types -- pushed in every define_sym / define_sym_typed. Lets the
+    // call-site generic-impl dispatch (expr_calls.vl) derive type args for
+    // ANY generic receiver, not just List<T> (whose elem type lives in
+    // sym_list_elem_types). See set_sym_generic_type_args / lookup.
+    sym_generic_type_args: List<string>
     scope_depth: u64
 
     // Current function being compiled
@@ -412,6 +421,7 @@ pub struct CodegenCtx {
             sym_types: List<string>.new(),
             sym_list_elem_types: List<string>.new(),
             sym_map_val_types: List<string>.new(),
+            sym_generic_type_args: List<string>.new(),
             scope_depth: 0,
             current_fn: 0,
             enum_type_names: List<string>.new(),

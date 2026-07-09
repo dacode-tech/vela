@@ -174,6 +174,29 @@ pub fn pre_register_struct_fields(ctx: &mut CodegenCtx, d: &StructDecl) void {
     }
 }
 
+// P0b.1: register a generic struct's field info under a MANGLED concrete
+// name (e.g. "Box__i64") during mono instantiation. The struct decl itself
+// only registers fields under the base name ("Box"); without this, a mono'd
+// impl body's `self.val` field access resolves inner_type="Box__i64" but
+// lookup_struct_field_count("Box__i64") returns 0 -> the typed-GEP fast
+// path is skipped -> falls to resolve_cross_module_getter which declares
+// @Box__i64.__field_get_val (never defined) -> null call at run time.
+// Registering the count + indices lets the GEP path run; the LLVM struct
+// type falls back to vela_make_struct_type_i64 (correct for word-sized
+// fields in the i64 ABI). Field types are substituted (T->i64) for
+// correctness of downstream type-driven dispatch. Idempotent.
+pub fn register_mono_struct_fields(ctx: &mut CodegenCtx, d: &StructDecl, mangled_name: string) void {
+    const field_count = List.len(d.fields)
+    if ctx.lookup_struct_field_count(mangled_name) > 0 { return }
+    ctx.register_struct_count(mangled_name, field_count)
+    for fi in 0..field_count {
+        const fname = FieldDecl.__field_get_name(d.fields[fi])
+        const fte = FieldDecl.__field_get_type_expr(d.fields[fi])
+        const ftype_name = ctx.subst_type(resolve_param_type_name(&fte))
+        ctx.register_struct_field(mangled_name, fname, fi, ftype_name)
+    }
+}
+
 pub fn codegen_struct_decl(ctx: &mut CodegenCtx, d: &StructDecl) void {
     // Register struct field layout (idempotent -- may have been done in pass 1g).
     const field_count = List.len(d.fields)

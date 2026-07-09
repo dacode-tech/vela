@@ -42,6 +42,7 @@ pub fn pop_scope(ctx: &mut CodegenCtx) void {
             ctx.sym_types = list_remove_at_str(ctx.sym_types, i)
             ctx.sym_list_elem_types = list_remove_at_str(ctx.sym_list_elem_types, i)
             ctx.sym_map_val_types = list_remove_at_str(ctx.sym_map_val_types, i)
+            ctx.sym_generic_type_args = list_remove_at_str(ctx.sym_generic_type_args, i)
         }
     }
     ctx.scope_depth = ctx.scope_depth - 1
@@ -56,6 +57,7 @@ pub fn define_sym(ctx: &mut CodegenCtx, name: string, val: u64, is_alloca: bool)
     ctx.sym_types.push("")
     ctx.sym_list_elem_types.push("")
     ctx.sym_map_val_types.push("")
+    ctx.sym_generic_type_args.push("")
 }
 
 // Define a symbol with known type name (for struct field access).
@@ -67,6 +69,7 @@ pub fn define_sym_typed(ctx: &mut CodegenCtx, name: string, val: u64, is_alloca:
     ctx.sym_types.push(type_name)
     ctx.sym_list_elem_types.push("")
     ctx.sym_map_val_types.push("")
+    ctx.sym_generic_type_args.push("")
 }
 
 // Look up a symbol. Returns 0 if not found.

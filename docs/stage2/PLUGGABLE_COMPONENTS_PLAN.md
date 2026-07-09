@@ -98,7 +98,7 @@ broken and awkward. DEC-075's `choice` primitive (ported from Linux kconfig's
 > Tracked as the "Minor Part 2 gaps" from the Gap A/B/C work; documented in
 > `docs/stage2/TECH_DEBT.md` under "Remaining Part 2 follow-ups".
 
-- [ ] **P0b.1 Generic type-arg registry for non-List types**. Today the
+- [x] **P0b.1 Generic type-arg registry for non-List types**. Today the
   instance-method call-site dispatch (`expr_calls.vl:~456`) is List-only — it
   derives type args from `lookup_sym_list_elem_type`, which is List-specific.
   A user-defined `struct Foo<T>` with `impl<T> Trait for Foo<T>` won't trigger
@@ -113,6 +113,23 @@ broken and awkward. DEC-075's `choice` primitive (ported from Linux kconfig's
   - Test: `t7XX_generic_impl_user_struct.vl` — `struct Box<T> { val: T }` +
     `impl<T: Ser> Ser for Box<T> { fn ser(self: &Box<T>) string { ... } }` +
     `box_of_i64.ser()` → `@Box__i64.ser`.
+  - **DONE (2026-07-09)**: added `sym_generic_type_args` registry (parallel
+    to `sym_list_elem_types`) + `extract_generic_type_args_from_te` /
+    `set`/`lookup_sym_generic_type_args` in `list_elem_types.vl`; populated
+    at param (`decl.vl`) + let/var/const (`stmt.vl`) decl; call-site branch
+    in `expr_calls.vl` after the List cases. Also fixed a surfacing gap:
+    mono'd generic struct field getters (`@Box__i64.__field_get_val`) were
+    declared-but-undefined → added `register_mono_struct_fields` (decl_types.vl)
+    wired into `mono_emit_pass3` Worklist 2 so the body's `self.val` field
+    access resolves via the typed-GEP path. Test `t743_generic_impl_user_struct`
+    passes (`box_of_i64.ser()` → "42"); t734-t742 (List generic-impl) + struct
+    field-access tests pass fresh (no regressions). **Known follow-up**: the
+    impl body still can't do `self.val.ser()` (method dispatch on a
+    field-access RESULT) — that's P0b.3 (chained-call dispatch); the test
+    body uses `__vela_i64_to_string(self.val)` directly. Also the mangled
+    struct's LLVM type falls back to `vela_make_struct_type_i64` (correct for
+    word-sized fields; non-word-sized typed-ABI fields would need the real
+    substituted struct type registered).
 
 - [ ] **P0b.2 Map<K,V> generic-impl dispatch**. Extends P0b.1 for two-type-arg
   generics. The call site derives type args `[key_type, val_type]` from the

@@ -11,6 +11,8 @@
 // stay below DEC-126's 800 LOC file cap while still growing.
 // Call sites use free-function form: set_sym_list_elem_type(ctx, name, t).
 
+fn vela_str_concat3(a: string, b: string, c: string) string
+
 // Extract `T` from a `List<T>` annotation. Returns "" for any other shape
 // (including `List<List<T>>`-style nested generics for now). Mirrors
 // extract_type_annotation but unwraps the first type-arg of a
@@ -122,6 +124,101 @@ pub fn lookup_fn_ret_list_elem_type(ctx: &CodegenCtx, fn_name: string) string {
         i = i - 1
         if ctx.fn_ret_names[i] == fn_name {
             return ctx.fn_ret_list_elem_types[i]
+        }
+    }
+    return ""
+}
+
+// ============================================================
+// P0b.1: symbol generic-type-args registry
+//
+// Parallel to sym_list_elem_types but general: for a sym declared with
+// ANY generic struct annotation `Foo<T>` (e.g. `Box<i64>`), holds the
+// joined type args using the mangle_type_key "__" separator ("i64";
+// for `Map<string,i64>` -> "string__i64"). Lets the call-site
+// generic-impl dispatch derive type args for non-List receivers. The
+// List<T> case keeps using sym_list_elem_types (it predates this
+// registry and also serves the typed-list codegen path).
+// ============================================================
+
+// Extract the joined type args from a `Foo<T1, T2, ...>` annotation.
+// Returns "" for non-Generic shapes (Named, Ref-to-Named, etc.). Refs are
+// unwrapped so `&Box<i64>` and `&mut Box<i64>` resolve the same as `Box<i64>`.
+// Each type arg is resolved to its base name (Named->name, Generic->name)
+// so `Box<List<i64>>` yields "List__i64" (the inner List keeps its own
+// mangled key; full nested-generic dispatch is a separate follow-up).
+pub fn extract_generic_type_args_from_te(te: &TypeExpr) string {
+    match te {
+        TypeExpr.Generic(g) => {
+            const args = GenericTypeExpr.__field_get_type_args(g)
+            const n = List.len(args)
+            if n == 0 { return "" }
+            const first = resolve_type_arg_base(&args[0])
+            if first == "" { return "" }
+            var out = first
+            var i: u64 = 1
+            for i < n {
+                const arg = resolve_type_arg_base(&args[i])
+                if arg == "" { return "" }
+                out = vela_str_concat3(out, "__", arg)
+                i = i + 1
+            }
+            return out
+        }
+        TypeExpr.Ref(r) => {
+            const inner = RefTypeExpr.__field_get_elem(r)
+            return extract_generic_type_args_from_te(&inner)
+        }
+        _ => { return "" }
+    }
+    return ""
+}
+
+// Resolve a single type-arg TypeExpr to its base name for mangling.
+// Named("i64") -> "i64"; Generic("List", [i64]) -> "List__i64" (so nested
+// generics compose into the mangled key). Returns "" for shapes we can't
+// mangle (e.g. a bare type param `T` inside a generic fn body -- those are
+// handled by the List__-style sym_type path, not this registry).
+fn resolve_type_arg_base(te: &TypeExpr) string {
+    match te {
+        TypeExpr.Named(n) => { return NamedTypeExpr.__field_get_name(n) }
+        TypeExpr.Generic(g) => {
+            const gname = GenericTypeExpr.__field_get_name(g)
+            const inner = extract_generic_type_args_from_te(te)
+            if inner == "" { return gname }
+            return vela_str_concat3(gname, "__", inner)
+        }
+        _ => { return "" }
+    }
+    return ""
+}
+
+// Wrapper taking the Option<TypeExpr> used at param/var decl sites.
+pub fn extract_generic_type_args_annotation(te_opt: &Option<TypeExpr>) string {
+    match te_opt {
+        Option.Some(te) => { return extract_generic_type_args_from_te(&te) }
+        Option.None => { return "" }
+    }
+    return ""
+}
+
+pub fn set_sym_generic_type_args(ctx: &mut CodegenCtx, name: string, args_joined: string) void {
+    var i = ctx.sym_names.len()
+    for i > 0 {
+        i = i - 1
+        if ctx.sym_names[i] == name {
+            ctx.sym_generic_type_args = list_set_at_str(ctx.sym_generic_type_args, i, args_joined)
+            return
+        }
+    }
+}
+
+pub fn lookup_sym_generic_type_args(ctx: &CodegenCtx, name: string) string {
+    var i = ctx.sym_names.len()
+    for i > 0 {
+        i = i - 1
+        if ctx.sym_names[i] == name {
+            return ctx.sym_generic_type_args[i]
         }
     }
     return ""
