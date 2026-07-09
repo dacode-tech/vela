@@ -182,14 +182,50 @@ The fixedpoint was previously proven at tag stage2-t8 when velac2 was built
 by velac2_frozen (seed); the bridge's codegen diverges from velac2_frozen's
 in some way that mis-compiles the lowerer.
 
+**Investigation (2026-07-09)**: a 12-field `FnDecl` repro (block_repro2.vl,
+body_block at index 8) crashed velac2_self; binary-search found the
+threshold is struct field **index ≥ 6** (index ≤ 5 works). HOWEVER, this
+turned out to be a SEPARATE bug (Challenge 9 below, name collision), NOT
+the lexer.vl cascade: lexer.vl doesn't define a user `FnDecl`, and a minimal
+`struct Lexer` + method compiles fine in velac2_self. So lexer.vl's crash
+needs a different, content-specific repro (likely triggered by lexer.vl's
+many methods / char-literal / for-iter patterns). The `lower_block → List.len`
+crash (bad ptr "dne_verx") is NOT yet minimal-reproduced.
+
 **Next steps**:
-- Isolate which `lower_*` function is mis-compiled (binary search: which
-  decl in lexer.vl triggers `lower_struct_decl` → `lower_block` crash).
+- Get a focused repro from lexer.vl's actual content (trim lexer.vl methods
+  one by one until the crash disappears; the surviving method's pattern is
+  the trigger).
 - Compare the IR velac2 (bridge-built) emits for hir/lower.vl vs what
-  velac2_frozen would emit (needs a non-stale frozen binary, or manual
-  inspection of the bridge's lower.vl .ll).
-- Candidate mis-compile areas: struct field access in the lowerer (the
-  bridge's i64-ABI field getters), or List param threading.
+  velac2_self would emit (the selfcompile_ll .ll is at
+  `bazel-out/.../selfcompile_ll/bootstrap_stage2_src_hir_lower.ll`).
+- Candidate mis-compile areas: the bridge's compilation of the real codegen's
+  enum-payload extraction or struct-field GEP for the lowerer's AST accesses.
+
+### 9. Name collision: user structs named after AST internal types — OPEN
+
+A user struct named `FnDecl` (or `Block`, etc.) with a field whose accessor
+name collides with velac2_self's internal AST accessor crashes velac2_self.
+Repro: `struct FnDecl { ...; body_block: Block }` (7 fields, body_block at
+index 6) → velac2_self segfaults. Renaming EITHER the struct (`MyFnDecl`) OR
+the field (`bb`) makes it compile fine. So the collision is specifically on
+the accessor `FnDecl.__field_get_body_block` (user field 6) shadowing
+velac2_self's internal AST `FnDecl.__field_get_body_block` (field 8).
+
+Confirmed: the AST accessor is emitted correctly (GEP index 8 in
+selfcompile/ast.ll), and the lowerer calls it via `@FnDecl.__field_get_body_block`.
+The collision mechanism is unclear (the user's accessor is in the OUTPUT
+.ll, the lowerer's call is in velac2_self's binary — they shouldn't
+collide at link), but the empirical result is solid and reproducible.
+Possibly an in-process LLVM symbol-resolution issue during velac2_self's
+own codegen pass.
+
+This is a velac2_self (real-codegen) bug, NOT the lexer.vl cascade (which
+has no user `FnDecl`). velac2 (bridge-built) compiles the repro fine (the
+bridge codegen doesn't manifest it). **Fix path**: namespace internal AST
+type accessors (e.g. `__vela_ast.FnDecl.__field_get_body_block`) OR detect
+the collision and mangle. Lower priority than Challenge 7 (only triggers
+when user code reuses AST type names, which is rare).
 
 ### 8. Bridge missing escape-sequence processing (t817/t818) — OPEN
 
