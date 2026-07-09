@@ -1134,7 +1134,7 @@ vela_test(
     name = "t810_json_tier2_scaffold",
     size = "small",
     src = "velac2/t810_json_tier2_scaffold.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib_json_tier2",
@@ -1146,7 +1146,7 @@ vela_test(
     name = "t811_json_structural",
     size = "small",
     src = "velac2/t811_json_structural.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib_json_tier2",
@@ -1158,7 +1158,7 @@ vela_test(
     name = "t812_json_tape",
     size = "small",
     src = "velac2/t812_json_tape.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib_json_tier2",
@@ -1170,7 +1170,7 @@ vela_test(
     name = "t813_json_tier2_parse",
     size = "small",
     src = "velac2/t813_json_tier2_parse.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib_json_tier2",
@@ -1182,7 +1182,7 @@ vela_test(
     name = "t814_json_conformance",
     size = "small",
     src = "velac2/t814_json_conformance.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib_json_tier2",
@@ -1194,7 +1194,7 @@ vela_test(
     name = "t815_json_kconfig",
     size = "small",
     src = "velac2/t815_json_kconfig.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib",
@@ -1206,7 +1206,7 @@ vela_test(
     name = "t816_json_bench_naive",
     size = "small",
     src = "velac2/t816_json_bench.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib",
@@ -1219,7 +1219,7 @@ vela_test(
     name = "t816_json_bench_simd",
     size = "small",
     src = "velac2/t816_json_bench.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib_json_tier2",
@@ -1232,7 +1232,7 @@ vela_test(
     name = "t817_json_emit",
     size = "small",
     src = "velac2/t817_json_emit.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib",
@@ -1244,7 +1244,7 @@ vela_test(
     name = "t818_json_roundtrip",
     size = "small",
     src = "velac2/t818_json_roundtrip.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib",
@@ -1256,7 +1256,7 @@ vela_test(
     name = "t820_mono_registry",
     size = "small",
     src = "velac2/t820_mono_registry.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib",
@@ -1268,7 +1268,7 @@ vela_test(
     name = "t821_mono_infer",
     size = "small",
     src = "velac2/t821_mono_infer.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib",
@@ -1280,7 +1280,7 @@ vela_test(
     name = "t822_mono_codegen",
     size = "small",
     src = "velac2/t822_mono_codegen.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib",
@@ -1292,7 +1292,7 @@ vela_test(
     name = "t823_mono_struct",
     size = "small",
     src = "velac2/t823_mono_struct.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib",
@@ -1304,7 +1304,7 @@ vela_test(
     name = "t824_mono_trait",
     size = "small",
     src = "velac2/t824_mono_trait.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib",
@@ -1326,7 +1326,7 @@ vela_test(
     name = "t701_vtable_mangle",
     size = "small",
     src = "velac2/t701_vtable_mangle.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib",
@@ -1339,7 +1339,7 @@ vela_test(
     name = "t702_mono_resolve_generic",
     size = "small",
     src = "velac2/t702_mono_resolve_generic.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib",
@@ -1351,7 +1351,7 @@ vela_test(
     name = "t825_json_serde",
     size = "small",
     src = "velac2/t825_json_serde.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib",
@@ -1556,7 +1556,7 @@ vela_test(
     name = "t830_simd_types",
     size = "small",
     src = "velac2/t830_simd_types.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     llvm_libs = ["core", "target", "analysis"],
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
@@ -1569,7 +1569,7 @@ vela_test(
     name = "t831_simd_ops",
     size = "small",
     src = "velac2/t831_simd_ops.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     llvm_libs = ["core", "target", "analysis"],
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
@@ -1582,7 +1582,7 @@ vela_test(
     name = "t832_simd_movemask",
     size = "small",
     src = "velac2/t832_simd_movemask.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     llvm_libs = ["core", "target", "analysis"],
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
@@ -1595,7 +1595,7 @@ vela_test(
     name = "t833_simd_scan",
     size = "small",
     src = "velac2/t833_simd_scan.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     llvm_libs = ["core", "target", "analysis"],
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
@@ -1608,7 +1608,7 @@ vela_test(
     name = "t834_simd_structural",
     size = "small",
     src = "velac2/t834_simd_structural.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib_json_tier2",
@@ -1620,7 +1620,7 @@ vela_test(
     name = "t835_simd_dispatch",
     size = "small",
     src = "velac2/t835_simd_dispatch.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib_json_tier2",
@@ -1632,7 +1632,7 @@ vela_test(
     name = "t840_bench_clock",
     size = "small",
     src = "velac2/t840_bench_clock.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stage2_test_runtime_objs",
     ],
@@ -1642,7 +1642,7 @@ vela_test(
     name = "t841_json_bench",
     size = "medium",
     src = "velac2/t841_json_bench.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib_json_tier2",
@@ -1654,7 +1654,7 @@ vela_test(
     name = "t842_json_bench_ffi",
     size = "medium",
     src = "velac2/t842_json_bench_ffi.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib_json_tier2",
@@ -1682,7 +1682,7 @@ vela_test(
     name = "t843_json_tier3_parse",
     size = "small",
     src = "velac2/t843_json_tier3_parse.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib_json_tier3",
@@ -1694,7 +1694,7 @@ vela_test(
     name = "t844_json_tier3_bench",
     size = "medium",
     src = "velac2/t844_json_tier3_bench.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib_json_tier3",
@@ -1706,7 +1706,7 @@ vela_test(
     name = "t845_json_indexed",
     size = "small",
     src = "velac2/t845_json_indexed.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib_json_tier3",
@@ -1718,7 +1718,7 @@ vela_test(
     name = "t847_json_scaling_bench",
     size = "medium",
     src = "velac2/t847_json_scaling_bench.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib_json_tier3",
@@ -1730,7 +1730,7 @@ vela_test(
     name = "t848_json_onepass",
     size = "small",
     src = "velac2/t848_json_onepass.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib_json_tier3",
@@ -1742,7 +1742,7 @@ vela_test(
     name = "t849_prof_unwind",
     size = "small",
     src = "velac2/t849_prof_unwind.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stage2_test_runtime_objs",
     ],
@@ -1752,7 +1752,7 @@ vela_test(
     name = "t850_prof_cpu",
     size = "small",
     src = "velac2/t850_prof_cpu.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stage2_test_runtime_objs",
     ],
@@ -1762,7 +1762,7 @@ vela_test(
     name = "t851_prof_accum",
     size = "small",
     src = "velac2/t851_prof_accum.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stage2_test_runtime_objs",
     ],
@@ -1772,7 +1772,7 @@ vela_test(
     name = "t852_prof_pprof",
     size = "small",
     src = "velac2/t852_prof_pprof.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stage2_test_runtime_objs",
     ],
@@ -1782,7 +1782,7 @@ vela_test(
     name = "t853_prof_cli",
     size = "small",
     src = "velac2/t853_prof_cli.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stage2_test_runtime_objs",
     ],
@@ -1792,7 +1792,7 @@ vela_test(
     name = "t854_prof_alloc",
     size = "small",
     src = "velac2/t854_prof_alloc.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stage2_test_runtime_objs",
     ],
@@ -1802,7 +1802,7 @@ vela_test(
     name = "t855_prof_effects",
     size = "small",
     src = "velac2/t855_prof_effects.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stage2_test_runtime_objs",
     ],
@@ -1814,7 +1814,7 @@ vela_test(
     name = "t858_json_bench_prof",
     size = "medium",
     src = "velac2/t858_json_bench_prof.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib_json_tier2",
@@ -1843,7 +1843,7 @@ vela_test(
     name = "t859_json_branchless",
     size = "small",
     src = "velac2/t859_json_branchless.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib_json_tier2",
@@ -1855,7 +1855,7 @@ vela_test(
     name = "t860_json_pool",
     size = "small",
     src = "velac2/t860_json_pool.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib_json_tier2",
@@ -1896,7 +1896,7 @@ vela_test(
 vela_dep_meta_test(
     name = "t915_svd_types",
     timeout = "short",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     lib_src = "//bootstrap/stage2:src/tools/svd/svd_types.vl",
     main_src = "velac2/t915_svd_types.vl",
     expect_ir = "ptr @svd_bit_range_text",
@@ -1906,7 +1906,7 @@ vela_dep_meta_test(
 vela_dep_meta_test(
     name = "t916_svd_codegen",
     timeout = "short",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     lib_src = "//bootstrap/stage2:src/tools/svd/svd_codegen.vl",
     main_src = "velac2/t916_svd_codegen.vl",
     expect_ir = "ptr @svd_gen_register",
@@ -2042,7 +2042,7 @@ vela_test(
     name = "t925_runqueue",
     size = "small",
     src = "velac2/t925_runqueue.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2061,7 +2061,7 @@ vela_test(
     name = "t926_executor_v2",
     size = "small",
     src = "velac2/t926_executor_v2.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2082,7 +2082,7 @@ vela_test(
     name = "t927_channel_v2",
     size = "small",
     src = "velac2/t927_channel_v2.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2102,7 +2102,7 @@ vela_test(
     name = "t928_timer_heap",
     size = "small",
     src = "velac2/t928_timer_heap.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2115,7 +2115,7 @@ vela_test(
     name = "t929_cancel",
     size = "small",
     src = "velac2/t929_cancel.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2136,7 +2136,7 @@ vela_test(
     name = "t930_async_integration",
     size = "small",
     src = "velac2/t930_async_integration.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2149,7 +2149,7 @@ vela_test(
     name = "bench_async",
     size = "medium",
     src = "velac2/bench_async.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2165,7 +2165,7 @@ vela_test(
     name = "bench_async_lto",
     size = "medium",
     src = "velac2/bench_async.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     optimize = True,
     lto_sources = ["//bootstrap/stage2:lto_async_runtime_ll"],
     runtime = [
@@ -2182,7 +2182,7 @@ vela_test(
     name = "t932_crypto_ct",
     size = "small",
     src = "velac2/t932_crypto_ct.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2193,7 +2193,7 @@ vela_test(
     name = "t933_crypto_endian",
     size = "small",
     src = "velac2/t933_crypto_endian.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2204,7 +2204,7 @@ vela_test(
     name = "t934_crypto_sha256",
     size = "medium",
     src = "velac2/t934_crypto_sha256.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2218,7 +2218,7 @@ vela_test(
     name = "t998_crypto_stdlib_sha256",
     size = "medium",
     src = "velac2/t998_crypto_stdlib_sha256.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2231,7 +2231,7 @@ vela_test(
     name = "t999_crypto_stdlib_hmac",
     size = "medium",
     src = "velac2/t999_crypto_stdlib_hmac.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2244,7 +2244,7 @@ vela_test(
     name = "t960_crypto_stdlib_sha512",
     size = "medium",
     src = "velac2/t960_crypto_stdlib_sha512.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2256,7 +2256,7 @@ vela_test(
     name = "t1000_crypto_stdlib_bigint",
     size = "medium",
     src = "velac2/t1000_crypto_stdlib_bigint.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2268,7 +2268,7 @@ vela_test(
     name = "t1001_crypto_stdlib_aes",
     size = "medium",
     src = "velac2/t1001_crypto_stdlib_aes.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2281,7 +2281,7 @@ vela_test(
     name = "t1002_crypto_stdlib_chacha20",
     size = "medium",
     src = "velac2/t1002_crypto_stdlib_chacha20.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2294,7 +2294,7 @@ vela_test(
     name = "t1003_crypto_stdlib_poly1305",
     size = "medium",
     src = "velac2/t1003_crypto_stdlib_poly1305.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2306,7 +2306,7 @@ vela_test(
     name = "t1004_crypto_stdlib_fe25519",
     size = "medium",
     src = "velac2/t1004_crypto_stdlib_fe25519.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2318,7 +2318,7 @@ vela_test(
     name = "t1005_crypto_stdlib_p256",
     size = "medium",
     src = "velac2/t1005_crypto_stdlib_p256.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2331,7 +2331,7 @@ vela_test(
     name = "t1006_crypto_stdlib_hkdf",
     size = "medium",
     src = "velac2/t1006_crypto_stdlib_hkdf.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2343,7 +2343,7 @@ vela_test(
     name = "t1007_crypto_stdlib_aead",
     size = "medium",
     src = "velac2/t1007_crypto_stdlib_aead.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2355,7 +2355,7 @@ vela_test(
     name = "t1008_crypto_stdlib_x25519",
     size = "medium",
     src = "velac2/t1008_crypto_stdlib_x25519.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2367,7 +2367,7 @@ vela_test(
     name = "t1009_crypto_stdlib_ed25519",
     size = "medium",
     src = "velac2/t1009_crypto_stdlib_ed25519.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2379,7 +2379,7 @@ vela_test(
     name = "t1010_crypto_stdlib_ecdsa",
     size = "medium",
     src = "velac2/t1010_crypto_stdlib_ecdsa.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2391,7 +2391,7 @@ vela_test(
     name = "t1011_crypto_stdlib_rsa",
     size = "medium",
     src = "velac2/t1011_crypto_stdlib_rsa.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2402,7 +2402,7 @@ vela_test(
     name = "t935_crypto_bigint",
     size = "medium",
     src = "velac2/t935_crypto_bigint.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2413,7 +2413,7 @@ vela_test(
     name = "t936_crypto_hmac",
     size = "medium",
     src = "velac2/t936_crypto_hmac.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2424,7 +2424,7 @@ vela_test(
     name = "t937_crypto_wipe",
     size = "medium",
     src = "velac2/t937_crypto_wipe.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2435,7 +2435,7 @@ vela_test(
     name = "t938_crypto_prng",
     size = "medium",
     src = "velac2/t938_crypto_prng.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2446,7 +2446,7 @@ vela_test(
     name = "t939_crypto_hkdf",
     size = "medium",
     src = "velac2/t939_crypto_hkdf.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2457,7 +2457,7 @@ vela_test(
     name = "t940_crypto_aes",
     size = "medium",
     src = "velac2/t940_crypto_aes.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2468,7 +2468,7 @@ vela_test(
     name = "t941_crypto_chacha20",
     size = "medium",
     src = "velac2/t941_crypto_chacha20.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2479,7 +2479,7 @@ vela_test(
     name = "t942_crypto_poly1305",
     size = "medium",
     src = "velac2/t942_crypto_poly1305.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2490,7 +2490,7 @@ vela_test(
     name = "t943_crypto_aes_ctr",
     size = "medium",
     src = "velac2/t943_crypto_aes_ctr.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2501,7 +2501,7 @@ vela_test(
     name = "t944_crypto_chacha20poly1305",
     size = "medium",
     src = "velac2/t944_crypto_chacha20poly1305.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2512,7 +2512,7 @@ vela_test(
     name = "t945_crypto_aes_ccm",
     size = "medium",
     src = "velac2/t945_crypto_aes_ccm.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2523,7 +2523,7 @@ vela_test(
     name = "t946_crypto_aes_gcm",
     size = "medium",
     src = "velac2/t946_crypto_aes_gcm.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2534,7 +2534,7 @@ vela_test(
     name = "t947_crypto_intrinsics",
     size = "small",
     src = "velac2/t947_crypto_intrinsics.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2545,7 +2545,7 @@ vela_test(
     name = "t948_crypto_p256_field",
     size = "medium",
     src = "velac2/t948_crypto_p256_field.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2556,7 +2556,7 @@ vela_test(
     name = "t949_crypto_p256_point",
     size = "medium",
     src = "velac2/t949_crypto_p256_point.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2567,7 +2567,7 @@ vela_test(
     name = "t950_crypto_ecdsa_verify",
     size = "medium",
     src = "velac2/t950_crypto_ecdsa_verify.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2578,7 +2578,7 @@ vela_test(
     name = "t951_crypto_ecdsa_sign",
     size = "medium",
     src = "velac2/t951_crypto_ecdsa_sign.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2589,7 +2589,7 @@ vela_test(
     name = "t952_crypto_curve25519_field",
     size = "medium",
     src = "velac2/t952_crypto_curve25519_field.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2600,7 +2600,7 @@ vela_test(
     name = "t953_crypto_x25519",
     size = "large",
     src = "velac2/t953_crypto_x25519.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2611,7 +2611,7 @@ vela_test(
     name = "t954_crypto_sha512",
     size = "large",
     src = "velac2/t954_crypto_sha512.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2622,7 +2622,7 @@ vela_test(
     name = "t955_crypto_ed25519",
     size = "large",
     src = "velac2/t955_crypto_ed25519.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2633,7 +2633,7 @@ vela_test(
     name = "t957_crypto_aead_decrypt",
     size = "large",
     src = "velac2/t957_crypto_aead_decrypt.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -2644,7 +2644,7 @@ vela_test(
     name = "t958_crypto_rsa",
     size = "large",
     src = "velac2/t958_crypto_rsa.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_test_runtime_objs",
@@ -3075,7 +3075,7 @@ vela_test(
     name = "t861_json_bench_10mb",
     size = "large",
     src = "velac2/t861_json_bench_10mb.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib_json_tier3",
@@ -3108,7 +3108,7 @@ vela_test(
     name = "t862_json_bench_inline",
     size = "large",
     src = "velac2/t861_json_bench_10mb.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib_json_tier3_opt",
@@ -5823,7 +5823,7 @@ vela_test(
     name = "t794_tui_ansi_backend",
     size = "small",
     src = "velac2/t794_tui_ansi_backend.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib",
@@ -5835,7 +5835,7 @@ vela_test(
     name = "t795_tui_app",
     size = "small",
     src = "velac2/t795_tui_app.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib",
@@ -5847,7 +5847,7 @@ vela_test(
     name = "t796_tui_menuconfig",
     size = "small",
     src = "velac2/t796_tui_menuconfig.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib",
@@ -5859,7 +5859,7 @@ vela_test(
     name = "t797_tui_integration",
     size = "small",
     src = "velac2/t797_tui_integration.vl",
-    compiler = "//bootstrap/stage2:velac2_frozen",
+    compiler = "//bootstrap/stage2:velac2",
     runtime = [
         "//bootstrap/stage2:stdlib_lib",
         "//bootstrap/stage2:stage2_lib",

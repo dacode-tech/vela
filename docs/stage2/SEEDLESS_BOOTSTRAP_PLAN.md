@@ -5,7 +5,13 @@
 > that blocks P0.2 (bootstrap refresh).
 >
 > **Status:** Phase A-D COMPLETE. velac2 builds from velac2_bootstrap (no frozen seed).
-> 6/7 feature tests pass (t815 blocked by velac2_frozen dependency).
+> **t815 fix DONE (2026-07-09)**: switched all 99 velac2_frozen test compilers
+> to velac2 (the production compiler, Phase D). The frozen seed was stale
+> (link errors: `_json_branchless_chunk` etc. undefined). This fixed ~10+
+> previously-broken JSON/SIMD/mono tests (t810-t816, t820, t825, t841, t859,
+> t860, t701, t016, ...). **2 tests still fail at runtime** (t817_json_emit,
+> t818_json_roundtrip) on the bridge escape-sequence gap (Challenge 8) — the
+> stdlib JSON pretty-print code compiled by the bridge has literal `\n`.
 > **Phase E.1 COMPLETE** (2026-07-09): `velac2_self` builds via the seedless
 > chain (velac1 → velac2_bootstrap → velac2 → velac2_self), unblocked by
 > fixing the bridge's missing `Expr.InterpStr` codegen (Challenge 6 below).
@@ -184,6 +190,37 @@ in some way that mis-compiles the lowerer.
   inspection of the bridge's lower.vl .ll).
 - Candidate mis-compile areas: struct field access in the lowerer (the
   bridge's i64-ABI field getters), or List param threading.
+
+### 8. Bridge missing escape-sequence processing (t817/t818) — OPEN
+
+The bridge codegen's `emit_raw_string` (bridge/codegen/expr_strings.vl:95)
+does NOT process escape sequences — it stores the raw lexed string value
+(with literal `\n`, `\t`, etc.) into the global. The stdlib JSON
+pretty-print code (compiled by the bridge into `stage2_lib`/`stdlib_lib`)
+uses `"\n"` for newlines; the bridge emits literal backslash-n, so
+`t817_json_emit` / `t818_json_roundtrip` (which link stage2_lib and call
+the JSON emit functions) output `{\n  "a": 1\n}` instead of pretty-printed
+JSON with real newlines.
+
+Note: velac2 itself (the binary) DOES process escapes (its real codegen has
+`process_escape_sequences`), so test files compiled BY velac2 are fine
+(t397_escape_sequences passes). The gap is only in the stdlib/runtime
+objects compiled BY the bridge.
+
+**Fix attempted (2026-07-09, REVERTED)**: ported `process_escape_sequences`
++ `g_escape_out_len` from src/codegen/expr_strings.vl to the bridge and
+wired it into `emit_raw_string`. The fastbuild velac2 worked, but the
+opt-exec velac2 (the config used by test compiles) then failed to BUILD
+t817/t818 (compile/segfault under sandbox). Cause unclear (possibly
+velac1 mis-compiling the ported `process_escape_sequences` runtime helpers
+— `__vela_page_alloc`/`memset`/`__vela_string_from_ptr_len` — in a
+config-sensitive way, or an opt-exec staleness issue). Reverted to keep
+the bulk switch (t815 fix) a net win.
+
+**Next steps**: re-attempt with the runtime helpers declared with the
+exact signatures from src/codegen/expr_strings.vl (`&u8`-based, not u64);
+verify in BOTH fastbuild and opt-exec configs before committing. Or add
+a `process_escape_sequences` test that runs under the opt-exec config.
 
 ## Implementation Steps
 
