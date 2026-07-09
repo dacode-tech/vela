@@ -131,7 +131,7 @@ broken and awkward. DEC-075's `choice` primitive (ported from Linux kconfig's
     word-sized fields; non-word-sized typed-ABI fields would need the real
     substituted struct type registered).
 
-- [ ] **P0b.2 Map<K,V> generic-impl dispatch**. Extends P0b.1 for two-type-arg
+- [x] **P0b.2 Map<K,V> generic-impl dispatch**. Extends P0b.1 for two-type-arg
   generics. The call site derives type args `[key_type, val_type]` from the
   receiver (using `lookup_sym_map_key_type` + `lookup_sym_map_val_type`; the
   val-type registry exists — the key-type registry may need adding). Mangles
@@ -140,6 +140,18 @@ broken and awkward. DEC-075's `choice` primitive (ported from Linux kconfig's
     (key-type registry if missing).
   - Test: `t7XX_generic_impl_map.vl` — `impl<V: Ser> Ser for Map<string,V>`
     (or `impl<K,V> ... for Map<K,V>`).
+  - **DONE (2026-07-09)**: required NO code changes — P0b.1's general
+    `sym_generic_type_args` registry already joins multi-arg type args
+    ("string__i64" for `Map<string,i64>`), so the call-site branch mangles
+    `Map__string__i64.method` directly. No separate key-type registry needed.
+    Test `t744_generic_impl_map` passes (`m.ser()` → "map_ser"; IR confirms
+    `@Map__string__i64.ser` is both called AND defined). t966-t969 (typed-map)
+    + t741/t743 pass fresh. **Known follow-up**: the impl body still can't
+    call `self.len()`/`self.get()` (the typed-Map interception checks
+    `sym_type=="Map"` but self's sym_type is the mangled `Map__string__i64`
+    in the mono body) — same mangled-sym_type limitation as List; a realistic
+    serde body iterating entries needs that case handled (or Map iteration
+    API support).
 
 - [ ] **P0b.3 Chained-call dispatch** (`obj.field.ser()`). Today the generic-
   impl dispatch is only in the `Expr.Field(fe)` + `Expr.Ident(id)` path (the

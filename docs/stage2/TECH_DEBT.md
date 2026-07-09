@@ -167,7 +167,9 @@ and broader generic-trait usage. Tracked in `docs/DEC/37.md`.
     added `sym_generic_type_args` registry + call-site dispatch in
     expr_calls.vl + `register_mono_struct_fields` for mono'd struct field
     getters. Test t743 passes. Body still can't do `self.val.ser()` (P0b.3).
-  - Map<K,V> generic-impl dispatch (needs both key + val types) — P0b.2.
+  - Map<K,V> generic-impl dispatch (needs both key + val types) — P0b.2 RESOLVED
+    (covered by P0b.1's general multi-arg registry; t744 passes). Body still
+    can't call self.len()/get() (mangled sym_type; separate follow-up).
   - Chained calls (`obj.field.ser()`) not routed through generic-impl dispatch — P0b.3.
   - `>>` tokenization: `wrapper<List<i64>>` needs a space (`> >`) because the
     lexer tokenizes `>>` as Shr (parser limitation, pre-existing).

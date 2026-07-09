@@ -1,0 +1,61 @@
+// t744_generic_impl_map.vl -- P0b.2: generic-impl dispatch for Map<K,V>
+// (two-type-arg generics).
+//
+// Extends P0b.1's general type-arg registry to multi-arg generics.
+// `m.ser()` where `m: Map<string, i64>` and `impl<V: Ser> Ser for
+// Map<string, V>` dispatches to @Map__string__i64.ser. The registry stores
+// the joined args ("string__i64"); the call site mangles
+// sym_type + "__" + args = "Map__string__i64" (matches mangle_type_key).
+//
+// Before P0b.1/P0b.2 the call-site dispatch was List-only; a Map receiver
+// fell through to the regular method path and auto-declared an undefined
+// @Map.ser. This test would fail to link.
+//
+// The impl body returns a constant: method dispatch on `self` inside a
+// mono'd Map body (e.g. self.len()) doesn't fire the typed-Map interception
+// because self's sym_type is the mangled "Map__string__i64" (not "Map") --
+// the mangled-sym_type case is a separate follow-up. The constant body still
+// proves the dispatch + Pass 3 body re-codegen (the @Map__string__i64.ser
+// symbol is created AND defined) + link succeed.
+//
+// EXPECT: PASS map_ser_dispatch
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn str_eq(a: string, b: string) bool
+
+fn report(name: string, ok: bool) void {
+    if ok {
+        println(__vela_string_concat("PASS ", name))
+    } else {
+        println(__vela_string_concat("FAIL ", name))
+    }
+}
+
+trait Ser {
+    fn ser(self: &Self) string
+}
+
+impl<V: Ser> Ser for Map<string, V> {
+    fn ser(self: &Map<string, V>) string {
+        return "map_ser"
+    }
+}
+
+impl Ser for i64 {
+    fn ser(self: &i64) string {
+        return "i64"
+    }
+}
+
+fn main() i64 {
+    // `m` is declared with a Map<string, i64> annotation -> sym_type="Map",
+    // sym_generic_type_args="string__i64". The init value (0) is a dummy
+    // handle; the constant body never reads self, so the null handle is
+    // harmless. What matters is the type annotation populating the registry.
+    var m: Map<string, i64> = 0
+    const s = m.ser()
+    report("map_ser_dispatch", str_eq(s, "map_ser"))
+
+    return 0
+}
