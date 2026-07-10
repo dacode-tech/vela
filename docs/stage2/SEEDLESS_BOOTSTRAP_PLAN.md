@@ -187,20 +187,51 @@ body_block at index 8) crashed velac2_self; binary-search found the
 threshold is struct field **index ≥ 6** (index ≤ 5 works). HOWEVER, this
 turned out to be a SEPARATE bug (Challenge 9 below, name collision), NOT
 the lexer.vl cascade: lexer.vl doesn't define a user `FnDecl`, and a minimal
-`struct Lexer` + method compiles fine in velac2_self. So lexer.vl's crash
-needs a different, content-specific repro (likely triggered by lexer.vl's
-many methods / char-literal / for-iter patterns). The `lower_block → List.len`
-crash (bad ptr "dne_verx") is NOT yet minimal-reproduced.
+`struct Lexer` + method compiles fine in velac2_self.
 
-**Next steps**:
-- Get a focused repro from lexer.vl's actual content (trim lexer.vl methods
-  one by one until the crash disappears; the surviving method's pattern is
-  the trigger).
-- Compare the IR velac2 (bridge-built) emits for hir/lower.vl vs what
-  velac2_self would emit (the selfcompile_ll .ll is at
-  `bazel-out/.../selfcompile_ll/bootstrap_stage2_src_hir_lower.ll`).
-- Candidate mis-compile areas: the bridge's compilation of the real codegen's
-  enum-payload extraction or struct-field GEP for the lowerer's AST accesses.
+**Root cause FOUND (2026-07-09, deeper)**: the lexer.vl crash IS reproduced
+by a minimal `struct Lexer { ...; fn m(...) {...} }` with ANY method — the
+trigger is the **struct-method path** (`lower_struct_decl`'s `for m in
+d.methods { self.lower_fn_decl(&m) }`). The bug: **`&for_iter_element`
+passes the alloca SLOT address instead of the element ptr**. In the i64
+ABI, the for-iter element `m` (a struct) is stored as a heap ptr in an
+alloca; `&m` should LOAD the alloca (return the heap ptr = `&FnDecl`), but
+the codegen returns the slot address. So `lower_fn_decl(d)` gets `&&FnDecl`
+(slot), and `FnDecl.__field_get_body_block(d)` GEPs field 8 of an 8-byte
+slot → reads adjacent stack → garbage ("dne_verx" ASCII) → `List.len` crash.
+
+**Confirmed at runtime** via a user repro: `for t in list { take_ref(&t) }`
+(struct element) prints the Thing *ptr* (105553178132512) instead of `val`
+(42) — `take_ref(d)` reads field 0 of the slot (the ptr), not `d.val`. This
+affects BOTH velac2 (bridge) and velac2_self (real codegen) — both emit
+`call f(ptr %t)` (slot) instead of the loaded ptr. velac2 doesn't CRASH on
+lexer.vl only because its stack layout happens to read a non-crashing
+value; velac2_self's reads a string ptr ("dne_verx") → segfault.
+
+**Codegen location**: the `&` (TokenKind.Amp) handler:
+- Real codegen (`src/codegen/expr.vl:846`): LOADS the alloca for ptr-typed
+  vars, but **gated on `abi_is_typed() != 0`** — so i64 ABI returns the
+  slot (`return alloca_ptr`). Removing the gate is the fix direction.
+- Bridge (`bridge/codegen/expr.vl:378`): just `return operand` (the
+  alloca) — needs the same load logic.
+
+**Fix attempted + REVERTED (too broad)**: removed the `abi_is_typed` gate
+(real) / added a load for `is_ptr_type` vars (bridge). This fixed struct
+elements BUT broke **enum** elements: in the i64 ABI, enums are stored
+inline (`{tag, payload}`, 16 bytes), so loading 8 bytes (i64) loses the
+payload → `MirBuilder.build_stmt` got a null/corrupted Stmt → segfault.
+Reverted; rebuild + tests verified clean.
+
+**Correct fix direction**: the `&` handler must load for **heap-struct**
+vars but NOT for **inline-enum** vars. Needs an enum-registry check
+(`is_enum_type(sym_type)` — the codegen has `enum_payload_types` /
+`lookup_enum`); load only when `is_ptr_type AND NOT is_enum_type`. Then
+re-verify both velac2 (foreref → 42) and velac2_self (lexer.vl compiles).
+Also re-attempt the bridge fix (needs the same enum guard; the bridge lacks
+`is_ptr_type`/`is_enum_type` — inline both, or expose them).
+
+**Status**: root cause precisely identified; fix needs the enum-vs-struct
+distinction (broad load breaks i64-ABI inline enums). Not yet fixed.
 
 ### 9. Name collision: user structs named after AST internal types — OPEN
 
