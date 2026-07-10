@@ -24,8 +24,24 @@
 > parser, expr, lower; fixedpoint_lexer/token/main tests pass; bootstrap_chain
 > passes all 6 compilers. (t661_async_countdown was a pre-existing crash,
 > unrelated.) t857_for_iter_ref regression test added.
-> **Phase E.3 DONE** (2026-07-09): full test suite. 458/525 pass. 53 failures,
-> **ALL pre-existing** (0 regressions from the for-iter fix).
+> **Phase E.3 DONE** (2026-07-09): full test suite. 458/525 pass initially;
+> the Challenge 8 escape fix fixed 5 more (t817/t818/t520/t535/t764), so
+> **463/525 pass**. 48 pre-existing failures remain, **ALL pre-existing**
+> (0 regressions from this session's fixes). Causes (investigated):
+> - **mod/build/cache/rbe/vendor/net** (29, t752-t784+t826): infrastructure-
+>   dependent (RBE, registry, HTTP, mod-build, vendoring need network/services
+>   or external tools; t752 toml_parse fails on "missing string key name").
+> - **async** (6, t509/t640/t660-t662/t668/t669): velac2 SEGFAULTS compiling
+>   async files (t660 FTB) — the bridge mis-compiles velac2's async codegen
+>   (same class as the InterpStr/escape gaps). Most impactful fixable cause.
+> - **json** (2): t507 FTB — velac2 parser `{"{"` parse bug ("unterminated
+>   interpolation", P-LIVE-036 class in velac2); t732 — f64_serialize (JSON
+>   f64 issue, not escape-related).
+> - **runtime-header** (4, t920_runtime_header_*): runtime header meta out of
+>   sync (function counts/names differ from actual runtime).
+> - **misc** (7): t201 — interpolation garbage (pointer values instead of
+>   numbers, an interp_to_string issue); t391/t392 — debug-info/EXPECT
+>   mismatch; t228/t521/t623 — various runtime/IO issues.
 > **Challenge 8 FIXED** (2026-07-09): bridge escape-sequence processing.
 > t817_json_emit + t818_json_roundtrip now PASS (were failing -- the stdlib
 > JSON pretty-print code compiled by the bridge had literal `\n`). Ported
