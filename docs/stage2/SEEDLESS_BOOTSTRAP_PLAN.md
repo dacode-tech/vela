@@ -315,6 +315,21 @@ exact signatures from src/codegen/expr_strings.vl (`&u8`-based, not u64);
 verify in BOTH fastbuild and opt-exec configs before committing. Or add
 a `process_escape_sequences` test that runs under the opt-exec config.
 
+**Update (2026-07-09, attempt 3 — REVERTED)**: re-ported
+`process_escape_sequences` to the bridge with `&u8` runtime declarations
+(matching the real codegen exactly). The bridge BUILDS, but when it runs
+(compiling a simple `var s = "x\ny"`), `process_escape_sequences` produces
+a **1-byte zero-initialized string** instead of the correct 3-byte
+"x<newline>y". So velac1 mis-compiles the bridge's `process_escape_sequences`
+(despite it being byte-identical to the real one in src/codegen/, which
+velac1 compiles correctly into velac2 -- t397 passes). The mis-compilation
+is context-sensitive: likely the `g_escape_out_len` module global (the
+bridge's global handling differs) OR the `__vela_page_alloc`/`memset`/
+`__vela_string_from_ptr_len` runtime calls in the bridge's link context.
+Reverted; build clean. **Needs**: diff the bridge-compiled IR for
+`process_escape_sequences` vs the real-compiled IR (in selfcompile_ll) to
+find the velac1 mis-compilation.
+
 ## Implementation Steps
 
 ### Phase A: Fix velac1 compatibility (source-level)
