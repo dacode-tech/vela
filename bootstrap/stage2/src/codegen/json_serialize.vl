@@ -208,6 +208,12 @@ pub fn emit_json_serialize(ctx: &mut CodegenCtx, d: &StructDecl) void {
 // ============================================================
 
 fn has_json_annotation(d: &StructDecl) bool {
+    // Guard: the async rewrite (async_synth.vl) creates frame StructDecls
+    // with annotations = null (uninitialized). Without this guard,
+    // List.len(null) segfaults (t660/t661/t662 async tests).
+    if d.annotations == 0 {
+        return false
+    }
     const ann_count = List.len(d.annotations)
     for i in 0..ann_count {
         if json_type_eq(d.annotations[i], "json") {
