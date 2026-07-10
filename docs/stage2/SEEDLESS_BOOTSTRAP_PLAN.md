@@ -220,18 +220,29 @@ value; velac2_self's reads a string ptr ("dne_verx") → segfault.
 elements BUT broke **enum** elements: in the i64 ABI, enums are stored
 inline (`{tag, payload}`, 16 bytes), so loading 8 bytes (i64) loses the
 payload → `MirBuilder.build_stmt` got a null/corrupted Stmt → segfault.
-Reverted; rebuild + tests verified clean.
 
-**Correct fix direction**: the `&` handler must load for **heap-struct**
-vars but NOT for **inline-enum** vars. Needs an enum-registry check
-(`is_enum_type(sym_type)` — the codegen has `enum_payload_types` /
-`lookup_enum`); load only when `is_ptr_type AND NOT is_enum_type`. Then
-re-verify both velac2 (foreref → 42) and velac2_self (lexer.vl compiles).
-Also re-attempt the bridge fix (needs the same enum guard; the bridge lacks
-`is_ptr_type`/`is_enum_type` — inline both, or expose them).
+A second attempt added an enum guard (`is_ptr_type AND
+lookup_enum_llvm_type == 0`): this fixed the enum case (MIR builder) BUT
+broke `async_synth.vl` (segfault during HIR) — the i64 ABI also has
+**inline structs** (not just inline enums), so loading them is wrong too.
+Reverted; rebuild + tests verified clean both times.
 
-**Status**: root cause precisely identified; fix needs the enum-vs-struct
-distinction (broad load breaks i64-ABI inline enums). Not yet fixed.
+**Why the fix is hard**: the `&` handler must LOAD for **heap-ptr** vars
+(structs stored as ptrs) but NOT for **inline** vars (i64-ABI inline
+structs AND inline enums). `is_ptr_type` returns true for all uppercase
+types (heap struct, inline struct, AND inline enum) — it can't distinguish
+heap-ptr from inline. A correct fix needs either (a) a representation flag
+on each sym recording heap-vs-inline, or (b) checking the LLVM type /
+sizeof, or (c) fixing the for-iter to store struct elements as the ptr
+directly (SSA-direct, no alloca) so `&element` = the ptr without a load.
+Option (c) is likely cleanest (the for-iter currently allocas the element,
+then `&element` returns the alloca; storing the ptr directly would make
+`&element` correct). All require more careful work than a quick `&`-handler
+patch.
+
+**Status**: root cause precisely identified and runtime-confirmed; the fix
+is non-trivial (needs heap-vs-inline distinction, not a simple type-name
+check). Not yet fixed.
 
 ### 9. Name collision: user structs named after AST internal types — OPEN
 
