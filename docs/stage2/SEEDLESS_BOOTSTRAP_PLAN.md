@@ -24,15 +24,18 @@
 > parser, expr, lower; fixedpoint_lexer/token/main tests pass; bootstrap_chain
 > passes all 6 compilers. (t661_async_countdown was a pre-existing crash,
 > unrelated.) t857_for_iter_ref regression test added.
-> **Phase E.3 DONE** (2026-07-09): full test suite (velac2_all + stage2_all +
-> bootstrap_chain + fixedpoint). 458/525 pass. 53 failures, **ALL pre-existing**
-> (verified by reverting the for-iter fix and re-running the 53 -- the failure
-> set is byte-identical; the for-iter fix caused 0 new regressions). Failure
-> categories: (a) mod/build/cache/rbe/vendor/network/http/registry tests (t752-
-> t784, ~30 -- need infrastructure/services); (b) async (t509/t520/t640/t660-
-> t669, ~8 -- pre-existing bridge async mis-compile); (c) JSON (t507/t732/
-> t817/t818, 4 -- t817/t818 = Challenge 8 escape gap); (d) runtime-header
-> (t920_runtime_header_*, 4); (e) misc (t201/t228/t391/t392/t521/t535/t623, 7).
+> **Phase E.3 DONE** (2026-07-09): full test suite. 458/525 pass. 53 failures,
+> **ALL pre-existing** (0 regressions from the for-iter fix).
+> **Challenge 8 FIXED** (2026-07-09): bridge escape-sequence processing.
+> t817_json_emit + t818_json_roundtrip now PASS (were failing -- the stdlib
+> JSON pretty-print code compiled by the bridge had literal `\n`). Ported
+> `process_escape_sequences` to the bridge's `emit_raw_string` (bridge/codegen/
+> expr_strings.vl), using u64 (not &u8) for the buffer (velac1 can't handle
+> &u8 pointer arithmetic) and `strlen(processed)` for the length (NOT a
+> module global -- velac1 mis-handles module globals, reading a stale/wrong
+> value; the real codegen uses a `g_escape_out_len` global but is compiled by
+> the BRIDGE, not velac1). 14/15 regression sample pass (t732 pre-existing
+> f64_serialize, unrelated); fixedpoint holds.
 
 ## Problem
 

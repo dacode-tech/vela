@@ -85,6 +85,93 @@ fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
 // String literals + interpolation
 // ============================================================
 
+// Challenge 8: escape-sequence processing for string literals. The bridge
+// compiles velac2's source (incl. stdlib) into velac2 + stage2_lib; without
+// escape processing the stdlib's "\n"/"\t" stayed literal backslash-n/t,
+// breaking JSON pretty-print (t817/t818). Ported from
+// src/codegen/expr_strings.vl but using u64 (not &u8) for the buffer and
+// strlen(processed) for the length (NOT a module global -- velac1 mis-handles
+// module globals, reading a stale/wrong value; the real codegen uses a
+// g_escape_out_len global but is compiled by the BRIDGE, not velac1).
+fn __vela_page_alloc(size: u64) u64
+fn memset(dst: u64, val: u64, len: u64) u64
+fn __vela_string_from_ptr_len(base: u64, len: u64) string
+
+pub fn process_escape_sequences(s: string) string {
+    const len = strlen(s)
+    if len == 0 {
+        return s
+    }
+    var out_len: u64 = 0
+    var i: u64 = 0
+    var changed = false
+    while i < len {
+        const ch = byte_at(s, i)
+        if ch == 92 and i + 1 < len {
+            const next = byte_at(s, i + 1)
+            if next == 110 or next == 116 or next == 114 or next == 92 or next == 34 or next == 48 or next == 123 or next == 125 {
+                out_len = out_len + 1
+                i = i + 2
+                changed = true
+                continue
+            }
+        }
+        out_len = out_len + 1
+        i = i + 1
+    }
+    if not changed {
+        return s
+    }
+    const buf = __vela_page_alloc(out_len + 1)
+    if buf == 0 {
+        eprintln("codegen: escape processing allocation failed")
+        return s
+    }
+    i = 0
+    var out_idx: u64 = 0
+    while i < len {
+        const ch = byte_at(s, i)
+        if ch == 92 and i + 1 < len {
+            const next = byte_at(s, i + 1)
+            if next == 110 {
+                memset(buf + out_idx, 10, 1)
+                out_idx = out_idx + 1
+                i = i + 2
+                continue
+            }
+            if next == 116 {
+                memset(buf + out_idx, 9, 1)
+                out_idx = out_idx + 1
+                i = i + 2
+                continue
+            }
+            if next == 114 {
+                memset(buf + out_idx, 13, 1)
+                out_idx = out_idx + 1
+                i = i + 2
+                continue
+            }
+            if next == 48 {
+                memset(buf + out_idx, 0, 1)
+                out_idx = out_idx + 1
+                i = i + 2
+                continue
+            }
+            if next == 92 or next == 34 or next == 123 or next == 125 {
+                memset(buf + out_idx, next, 1)
+                out_idx = out_idx + 1
+                i = i + 2
+                continue
+            }
+        }
+        memset(buf + out_idx, ch, 1)
+        out_idx = out_idx + 1
+        i = i + 1
+    }
+    memset(buf + out_len, 0, 1)
+    return __vela_string_from_ptr_len(buf, out_len)
+}
+
 pub fn codegen_string_lit(ctx: &mut CodegenCtx, e: &StringLitExpr) u64 {
     if e.raw == false and string_has_interpolation(e.value) {
         return codegen_interpolated_string(ctx, e.value)
@@ -93,8 +180,14 @@ pub fn codegen_string_lit(ctx: &mut CodegenCtx, e: &StringLitExpr) u64 {
 }
 
 pub fn emit_raw_string(ctx: &mut CodegenCtx, s: string) u64 {
-    const len = strlen(s)
-    return vela_make_lps_global(ctx.llvm_ctx, ctx.module, ctx.builder, s, len)
+    // Challenge 8: process escape sequences (\n -> newline, etc.) before
+    // emitting the global. Without this, stdlib string constants (compiled
+    // by the bridge into stage2_lib) carry literal backslash-n. Uses
+    // strlen(processed) for the length (the processed string is null-
+    // terminated) instead of a module global -- velac1 mis-handles module
+    // globals (reads a stale/wrong value).
+    const processed = process_escape_sequences(s)
+    return vela_make_lps_global(ctx.llvm_ctx, ctx.module, ctx.builder, processed, strlen(processed))
 }
 
 fn string_has_interpolation(s: string) bool {
