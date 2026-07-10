@@ -34,6 +34,15 @@
 > - **async** (6, t509/t640/t660-t662/t668/t669): velac2 SEGFAULTS compiling
 >   async files (t660 FTB) — the bridge mis-compiles velac2's async codegen
 >   (same class as the InterpStr/escape gaps). Most impactful fixable cause.
+>   **Update (2026-07-09)**: the segfault was `has_json_annotation` crashing
+>   on null annotations (async-rewrite-created frame structs have
+>   annotations=null). Fixed with a null guard (commit e4580da) -- t640_await_parse
+>   now PASSES. The remaining 5 (t509/t660/t661/t662/t668/t669) produce
+>   **wrong runtime output** (not segfault) -- e.g. t661 missing "poll 3:
+>   ready=7". The async executor (src/runtime/async/executor*.vl, in stage2_lib,
+>   bridge-compiled) produces incorrect polling results. Same class as the
+>   InterpStr/escape/for-iter bridge gaps but more complex (state machines,
+>   polling logic). Needs a focused investigation of the executor's codegen.
 > - **json** (2): t507 FTB — velac2 parser `{"{"` parse bug ("unterminated
 >   interpolation", P-LIVE-036 class in velac2); t732 — f64_serialize (JSON
 >   f64 issue, not escape-related).
