@@ -5,19 +5,25 @@
 > that blocks P0.2 (bootstrap refresh).
 >
 > **Status:** Phase A-D COMPLETE. velac2 builds from velac2_bootstrap (no frozen seed).
-> **t815 fix DONE (2026-07-09)**: switched all 99 velac2_frozen test compilers
-> to velac2 (the production compiler, Phase D). The frozen seed was stale
-> (link errors: `_json_branchless_chunk` etc. undefined). This fixed ~10+
-> previously-broken JSON/SIMD/mono tests (t810-t816, t820, t825, t841, t859,
-> t860, t701, t016, ...). **2 tests still fail at runtime** (t817_json_emit,
-> t818_json_roundtrip) on the bridge escape-sequence gap (Challenge 8) — the
-> stdlib JSON pretty-print code compiled by the bridge has literal `\n`.
+> **t815 fix DONE** (2026-07-09): switched all 99 velac2_frozen test compilers
+> to velac2. The frozen seed was stale (link errors). Fixed ~10+ tests.
+> 2 tests still fail at runtime (t817/t818) on the bridge escape-sequence gap
+> (Challenge 8).
 > **Phase E.1 COMPLETE** (2026-07-09): `velac2_self` builds via the seedless
-> chain (velac1 → velac2_bootstrap → velac2 → velac2_self), unblocked by
-> fixing the bridge's missing `Expr.InterpStr` codegen (Challenge 6 below).
-> **Phase E.2 BLOCKED**: velac2_self segfaults in `Lowerer.lower_block` on
-> lexer.vl — a cascading bridge mis-compile of the HIR lowerer (Challenge 7).
-> **Related:** STAGE21_PLAN.md (frozen seed design), PLUGGABLE_COMPONENTS_PLAN.md P0.2
+> chain, unblocked by the bridge `Expr.InterpStr` codegen fix (Challenge 6).
+> **Phase E.2 COMPLETE** (2026-07-09): the lexer.vl cascade crash is FIXED.
+> Root cause: the for-iter bound struct elements in an alloca and `&element`
+> returned the slot address (holding the ptr) instead of the ptr -- crashing
+> velac2_self's `lower_struct_decl` (`for m in d.methods { lower_fn_decl(&m) }`)
+> and mis-compiling user `for t in list { f(&t) }`. Fix: the for-iter now binds
+> the element SSA-direct (is_alloca=false, no alloca/store), so `&element` =
+> the element ptr (lookup_sym) and `item` uses = the ptr (codegen_ident, no
+> load) -- equivalent for normal uses, correct for `&item`. List.__index always
+> returns a ptr, so this works for all element kinds (struct/enum/primitive).
+> **Fixedpoint verified**: velac2 == velac2_self (byte-identical IR) for lexer,
+> parser, expr, lower; fixedpoint_lexer/token/main tests pass; bootstrap_chain
+> passes all 6 compilers. (t661_async_countdown was a pre-existing crash,
+> unrelated.) t857_for_iter_ref regression test added.
 
 ## Problem
 

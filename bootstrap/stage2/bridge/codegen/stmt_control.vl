@@ -166,9 +166,13 @@ fn codegen_for_iter(ctx: &mut CodegenCtx, iter: &ForIter, body: &Block) u64 {
     len_args.push(coll_val)
     const len_val = vela_build_call(b, len_ty, len_fn, len_args, "len")
 
-    // Index counter + loop variable (allocas before loop to avoid stack growth)
+    // Index counter (alloca before loop to avoid stack growth).
+    // E.2: the loop item is NO LONGER an alloca -- bound SSA-direct
+    // (is_alloca=false) to the List.__index element ptr, so `&item` = the
+    // ptr (lookup_sym) instead of the alloca slot. This fixes velac2_self's
+    // lower_struct_decl crash (`for m in d.methods { lower_fn_decl(&m) }`)
+    // and user `for t in list { f(&t) }`. See src/codegen/stmt_control.vl.
     const i_alloca = LLVMBuildAlloca(b, ctx.ty_i64, "__iter_i")
-    const item_alloca = LLVMBuildAlloca(b, ctx.ty_i64, iter.name)
     const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
     LLVMBuildStore(b, zero, i_alloca)
 
@@ -201,9 +205,10 @@ fn codegen_for_iter(ctx: &mut CodegenCtx, iter: &ForIter, body: &Block) u64 {
     idx_args.push(i_cur)
     const elem_val = vela_build_call(b, idx_ty, idx_fn, idx_args, "elem")
 
-    // Bind loop variable (alloca hoisted before loop)
-    LLVMBuildStore(b, elem_val, item_alloca)
-    ctx.define_sym(iter.name, item_alloca, true)
+    // Bind loop variable. E.2: SSA-direct (is_alloca=false) -- bind the
+    // element ptr itself, so `&item` = the ptr and `item` uses = the ptr
+    // (codegen_ident returns it without a load). No alloca/store.
+    ctx.define_sym(iter.name, elem_val, false)
 
     const _body_val = codegen_block(ctx, body)
     ctx.pop_scope()

@@ -283,9 +283,19 @@ fn codegen_for_iter(ctx: &mut CodegenCtx, iter: &ForIter, body: &Block) u64 {
         }
     }
 
-    // Index counter + loop variable (allocas before loop to avoid stack growth)
+    // Index counter (alloca before loop to avoid stack growth).
+    // E.2: the loop item is NO LONGER an alloca -- it's bound SSA-direct
+    // (is_alloca=false) to the List.__index element ptr. Previously the item
+    // was stored in an alloca and `&item` returned the alloca slot address
+    // (holding the ptr) instead of the ptr, which crashed velac2_self's
+    // lower_struct_decl (`for m in d.methods { lower_fn_decl(&m) }`) and
+    // mis-compiled user `for t in list { f(&t) }`. SSA-direct makes
+    // `&item` = the element ptr (via lookup_sym) AND `item` uses = the ptr
+    // (codegen_ident returns it without a load) -- equivalent to the old
+    // load for normal uses, but correct for `&item`. List.__index always
+    // returns a ptr (to a heap struct or inline enum element), so this
+    // works for all element kinds without a heap-vs-inline distinction.
     const i_alloca = LLVMBuildAlloca(b, codegen_target_ty_size(ctx), "__iter_i")
-    const item_alloca = LLVMBuildAlloca(b, codegen_target_ty_size(ctx), iter.name)
     const zero = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
     LLVMBuildStore(b, zero, i_alloca)
 
@@ -333,8 +343,10 @@ fn codegen_for_iter(ctx: &mut CodegenCtx, iter: &ForIter, body: &Block) u64 {
         }
     }
 
-    // Bind loop variable (alloca hoisted before loop)
-    LLVMBuildStore(b, elem_val, item_alloca)
+    // Bind loop variable. E.2: SSA-direct (is_alloca=false) -- bind the
+    // element ptr itself as the sym value, so `&item` = the ptr (lookup_sym)
+    // and `item` uses = the ptr (codegen_ident returns it without a load).
+    // No alloca/store needed; the element is immutable for the iteration.
     // P-LIVE-040: register element type so `iter.name.field` resolves via
     // the typed fast-path in codegen_field instead of the fragile field-name
     // string scan. Falls back to untyped define_sym when the element type
@@ -342,9 +354,9 @@ fn codegen_for_iter(ctx: &mut CodegenCtx, iter: &ForIter, body: &Block) u64 {
     // a registered ret-type elem-type).
     const elem_ty_name = infer_iter_elem_type(ctx, &iter.expr)
     if not __expr_str_eq(elem_ty_name, "") {
-        define_sym_typed(ctx, iter.name, item_alloca, true, elem_ty_name)
+        define_sym_typed(ctx, iter.name, elem_val, false, elem_ty_name)
     } else {
-        define_sym(ctx, iter.name, item_alloca, true)
+        define_sym(ctx, iter.name, elem_val, false)
     }
 
     const _body_val = codegen_block(ctx, body)

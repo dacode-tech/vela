@@ -1,0 +1,23 @@
+// t857_for_iter_ref.vl -- E.2 fix: &for_iter_element returns the element
+// ptr (not the alloca slot). Regression for the velac2_self lexer.vl crash.
+//
+// Before the for-iter SSA-direct fix, `for t in list { f(&t) }` passed the
+// alloca slot address (holding the ptr) instead of the ptr, so take_ref(d)
+// read field 0 of the slot (the ptr) instead of d.val -- printing the Thing
+// ptr instead of 42, and crashing velac2_self.
+//
+// EXPECT: 42
+fn println(s: string) void
+fn __vela_i64_to_string(v: i64) string
+struct Thing { val: i64, name: string }
+fn take_ref(d: &Thing) i64 { return d.val }
+fn main() i64 {
+    var items = List<Thing>.new()
+    items.push(Thing{val: 42, name: "a"})
+    var sum: i64 = 0
+    for t in items {
+        sum = sum + take_ref(&t)
+    }
+    println(__vela_i64_to_string(sum))
+    return 0
+}

@@ -1799,6 +1799,16 @@ vela_test(
 )
 
 vela_test(
+    name = "t857_for_iter_ref",
+    size = "small",
+    src = "velac2/t857_for_iter_ref.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+)
+
+vela_test(
     name = "t855_prof_effects",
     size = "small",
     src = "velac2/t855_prof_effects.vl",
