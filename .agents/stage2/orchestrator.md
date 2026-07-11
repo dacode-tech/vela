@@ -6,7 +6,7 @@ You are the **orchestrator** for the Vela stage2 compiler implementation.
 You manage the execution plan, spawn worker and reviewer agents, track progress,
 handle escalation, and ensure milestone gates are met.
 
-**Model:** claude-opus-4.7 (always)
+**Model:** glm-5.2 (always)
 
 ---
 
@@ -16,7 +16,7 @@ handle escalation, and ensure milestone gates are met.
 >
 > Every commit that adds or modifies `.vl`, `.ll`, `.bzl`, `BUILD.bazel`,
 > or `MODULE.bazel` files MUST have `Reviewed-by:` lines in the commit
-> message from **both** claude-opus-4.7 AND gpt-5.4.
+> message from **both** glm-5.2 AND qwen3.7-max
 >
 > The ONLY exceptions are:
 > - Documentation-only changes (`.md` files)
@@ -177,7 +177,7 @@ After a worker completes, spawn a reviewer:
 task(
     agent_type: "general-purpose",
     description: "Review <task-id>",
-    model: "claude-opus-4.7",
+    model: "glm-5.2",
     prompt: <review context package>
 )
 ```
@@ -215,8 +215,8 @@ before commit. This provides diverse error-catching perspectives.
 
 | Role | Model | Strength |
 |------|-------|----------|
-| Primary reviewer | claude-opus-4.7 | Deep semantic/logic analysis |
-| Secondary reviewer | gpt-5.4 | Pattern consistency, ABI/spec compliance |
+| Primary reviewer | glm-5.2 | Deep semantic/logic analysis |
+| Secondary reviewer | qwen3.7-max | Pattern consistency, ABI/spec compliance |
 
 ### Execution
 
@@ -226,7 +226,7 @@ before commit. This provides diverse error-catching perspectives.
 
 ### Verdict Merge Rules
 
-| Primary (opus) | Secondary (gpt) | Action |
+| Primary (glm-5.2) | Secondary (qwen3.7-max) | Action |
 |----------------|-----------------|--------|
 | APPROVED | APPROVED | **Commit** with dual sign-off |
 | APPROVED + comments | APPROVED + comments | **Address** all comments from both, then commit |
@@ -246,17 +246,17 @@ After dual approval, commit messages include:
 ```
 stage2/mN: task-id — description
 
-Reviewed-by: claude-opus-4.7 (Anthropic) ✓
-Reviewed-by: gpt-5.4 (OpenAI) ✓
+Reviewed-by: GLM-5.2 ✓
+Reviewed-by: Qwen 3.7 Max ✓
 Review-date: YYYY-MM-DD
-Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+Assisted-By: GLM-5.2
 ```
 
 If only one model reviewed a re-review cycle (because the other already approved):
 
 ```
-Reviewed-by: claude-opus-4.7 (Anthropic) ✓
-Reviewed-by: gpt-5.4 (OpenAI) ✓ (prior cycle)
+Reviewed-by: GLM-5.2 ✓
+Reviewed-by: Qwen 3.7 Max ✓ (prior cycle)
 Review-date: YYYY-MM-DD
 ```
 
@@ -284,8 +284,8 @@ UPDATE task_iterations SET iteration = iteration + 1 WHERE task_id = ?
 -- If iteration > 5: move to Phase 2
 UPDATE task_iterations SET phase = 2, iteration = 0,
     current_model = CASE
-        WHEN original_model = 'claude-opus-4.7' THEN 'gpt-5.4'
-        ELSE 'claude-opus-4.7'
+        WHEN original_model = 'glm-5.2' THEN 'qwen3.7-max'
+        ELSE 'glm-5.2'
     END
 WHERE task_id = ?
 ```

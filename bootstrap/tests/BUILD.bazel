@@ -6562,4 +6562,3 @@ vela_test(
         "//bootstrap/stage2:stage2_test_runtime_objs",
     ],
 )
-

@@ -83,7 +83,7 @@ and mark those as 'done' in SQL.
      WHERE td.todo_id = t.id AND dep.status != 'done'
    );
 3. Spawn up to 2 parallel workers (use task tool, agent_type: general-purpose)
-4. When worker completes → spawn DUAL reviewers (opus-4.7 + gpt-5.4 in parallel)
+4. When worker completes → spawn DUAL reviewers (glm-5.2 + qwen3.7-max in parallel)
 5. If BOTH APPROVED → commit code with dual sign-off, mark task done
 6. If one has comments → address feedback, re-review with that model only
 7. If one BLOCKS (fundamental rejection) while other approves → escalate to human
@@ -99,7 +99,7 @@ and mark those as 'done' in SQL.
 ```python
 task(
     agent_type="general-purpose",
-    model="<per EXECUTION_PLAN.md>",    # gpt-5.4 or claude-opus-4.7
+    model="<per EXECUTION_PLAN.md>",    # glm-5.2 or qwen3.7-max
     description="Implement <task-id>",
     prompt=f"""
 {read('.agents/stage2/implement.md')}
@@ -140,8 +140,8 @@ Spawn **both reviewers in parallel** for every task:
 # Primary reviewer
 task(
     agent_type="general-purpose",
-    model="claude-opus-4.7",            # primary: deep semantic review
-    description="Review <task-id> (opus)",
+    model="glm-5.2",            # primary: deep semantic review
+    description="Review <task-id> (glm-5.2)",
     prompt=f"""
 {read('.agents/stage2/reviewer.md')}
 
@@ -165,8 +165,8 @@ Phase: {phase}, Iteration: {iteration} of {max}
 # Secondary reviewer (in parallel)
 task(
     agent_type="general-purpose",
-    model="gpt-5.4",                    # secondary: pattern/consistency review
-    description="Review <task-id> (gpt)",
+    model="qwen3.7-max",                    # secondary: pattern/consistency review
+    description="Review <task-id> (qwen3.7-max)",
     prompt=f"""
 {read('.agents/stage2/reviewer.md')}
 
@@ -193,10 +193,10 @@ Phase: {phase}, Iteration: {iteration} of {max}
 ```
 stage2/mN: task-id — description
 
-Reviewed-by: claude-opus-4.7 (Anthropic) ✓
-Reviewed-by: gpt-5.4 (OpenAI) ✓
+Reviewed-by: GLM-5.2 ✓
+Reviewed-by: Qwen 3.7 Max ✓
 Review-date: YYYY-MM-DD
-Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+Assisted-By: GLM-5.2
 ```
 
 ---
@@ -205,7 +205,7 @@ Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 
 | Phase | Max Iterations | Model | Action on Exhaust |
 |-------|---------------|-------|-------------------|
-| 1 | 5 | Original model | Switch model (opus↔gpt-5.4) |
+| 1 | 5 | Original model | Switch model (glm-5.2↔qwen3.7-max) |
 | 2 | 3 | Switched model | Generate failure report, fresh worker |
 | 3 | 5+3 | Original → switch | Mark FAILED, save report |
 
@@ -219,18 +219,18 @@ Failed tasks → `.agents/stage2/failures/<task-id>.md` → require human interv
 
 | Task Type | Model |
 |-----------|-------|
-| Lexer, tokens, simple AST | gpt-5.4 |
-| Parser (basic) | gpt-5.4 |
-| Type checker, generics | claude-opus-4.7 |
-| HIR/MIR lowering | claude-opus-4.7 |
-| Codegen (basic IR) | gpt-5.4 |
-| Codegen (intrinsics, complex) | claude-opus-4.7 |
-| Stdlib (straightforward) | gpt-5.4 |
-| Runtime (allocators, panic) | claude-opus-4.7 |
-| Security (trust, sandbox) | claude-opus-4.7 |
-| Tools (fmt, lint) | gpt-5.4 |
-| ALL reviews (primary) | claude-opus-4.7 |
-| ALL reviews (secondary) | gpt-5.4 |
+| Lexer, tokens, simple AST | glm-5.2 |
+| Parser (basic) | glm-5.2 |
+| Type checker, generics | glm-5.2 |
+| HIR/MIR lowering | glm-5.2 |
+| Codegen (basic IR) | glm-5.2 |
+| Codegen (intrinsics, complex) | glm-5.2 |
+| Stdlib (straightforward) | glm-5.2 |
+| Runtime (allocators, panic) | glm-5.2 |
+| Security (trust, sandbox) | glm-5.2 |
+| Tools (fmt, lint) | glm-5.2 |
+| ALL reviews (primary) | glm-5.2 |
+| ALL reviews (secondary) | qwen3.7-max |
 
 ---
 

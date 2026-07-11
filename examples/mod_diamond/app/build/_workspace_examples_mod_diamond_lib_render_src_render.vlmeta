@@ -1,0 +1,2 @@
+# vlmeta v1
+fn	draw_text	void	i64	string

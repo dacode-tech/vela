@@ -920,16 +920,17 @@ JSON encoder/decoder per RFC 8259. Reference: Go `encoding/json`.
 
 ### Deferred to Stage 2.1 (requires velac2_self as seed)
 - [ ] `s221-json-emit` — JSON emitter (compact + pretty stringify)
-- [ ] `s221-json-serde` — Struct ↔ JSON (needs generics + trait dispatch)
+- [~] `s221-json-serde` — Struct ↔ JSON (needs generics + trait dispatch) — **part 1 done (commit 766c959)**: real `trait JsonSerializable` + i64/string/bool/f64/Foo impls + `json_parse_value` wrapper + roundtrip tests (t732/t733/t734). **Part 2 deferred**: generic `impl<T> JsonSerializable for List<T>` + `Foo.deserialize` (JsonObject navigation) — blocked on velac2 monomorphization gap (Gap A, see TECH_DEBT.md) + trait-signature document-handle threading (DEC-134 part 2).
 - [ ] `s221-json-simd` — SIMD JSON backend (NEON/AVX2, needs intrinsics)
 - [ ] `s221-verify` — Full roundtrip verification (needs emit)
 
 **Why deferred:** Emit is implementable under velac2_seed but would produce
 throwaway code once stage2.1 enables proper string handling and closures.
-Serde requires generic trait dispatch (`JsonSerializable<T>`) which
-velac2_seed cannot compile. SIMD needs LLVM intrinsic support. All three
-become straightforward once velac2_self replaces velac2_seed in the build
-chain (stage 2.1 milestone).
+Serde part 1 (non-generic impls) landed via DEC-134; part 2 (generic
+`impl<T> ... for List<T>`) requires the velac2 monomorphizer to substitute
+type params in trait-bounded generic method calls (Gap A) — a compiler
+follow-up tracked in DEC-134 + TECH_DEBT.md. SIMD needs LLVM intrinsic
+support.
 
 ### What exists (fully working)
 - `common.vl` (268 LOC) — Formatting helpers, escape/unescape, skip utilities

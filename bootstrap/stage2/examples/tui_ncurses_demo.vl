@@ -1,0 +1,506 @@
+// examples/tui_ncurses_demo.vl — Interactive ncurses TUI demo
+//
+// Demonstrates the std.tui library with ncurses backend:
+//   - Terminal init/shutdown
+//   - Render buffer with box drawing
+//   - Menu widget with toggle items
+//   - Event loop with keyboard navigation
+//
+// Run: bazel run //bootstrap/stage2:tui_demo
+// Controls: Up/Down=navigate, Space/Enter=toggle, q=quit
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_page_alloc(size: i64) i64
+fn strlen(s: string) u64
+fn __vela_i64_to_string(v: i64) string
+
+// ncurses FFI (from ncurses_ffi.ll)
+fn ncurses_initscr() i64
+fn ncurses_endwin() void
+fn ncurses_refresh() void
+fn ncurses_clear() void
+fn ncurses_move(row: i64, col: i64) void
+fn ncurses_addstr(s: string) void
+fn ncurses_mvaddstr(row: i64, col: i64, s: string) void
+fn ncurses_getch() i64
+fn ncurses_getmaxy() i64
+fn ncurses_getmaxx() i64
+fn ncurses_attron(attr: i64) void
+fn ncurses_attroff(attr: i64) void
+fn ncurses_noecho() void
+fn ncurses_cbreak() void
+fn ncurses_raw() void
+fn ncurses_keypad(flag: i64) void
+fn ncurses_curs_set(vis: i64) void
+fn ncurses_start_color() void
+fn ncurses_init_pair(pair: i64, fg: i64, bg: i64) void
+fn ncurses_has_colors() i64
+fn ncurses_color_pair(pair: i64) i64
+fn ncurses_nodelay(flag: i64) void
+
+// Buffer helpers (from tui_buffer_helpers.ll)
+fn __tui_buf_store(base: i64, offset: i64, val: i64) void
+fn __tui_buf_load(base: i64, offset: i64) i64
+fn __tui_str_byte(s: string, idx: i64) i64
+fn __tui_char_to_str(ch: i64) string
+
+fn scat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+// --- ncurses constants ---
+const NCURSES_A_NORMAL: i64 = 0
+const NCURSES_A_UNDERLINE: i64 = 131072
+const NCURSES_A_REVERSE: i64 = 262144
+const NCURSES_A_DIM: i64 = 1048576
+const NCURSES_A_BOLD: i64 = 2097152
+const NCURSES_A_COLOR: i64 = 65280
+const NCURSES_COLOR_BLACK: i64 = 0
+const NCURSES_COLOR_RED: i64 = 1
+const NCURSES_COLOR_GREEN: i64 = 2
+const NCURSES_COLOR_YELLOW: i64 = 3
+const NCURSES_COLOR_BLUE: i64 = 4
+const NCURSES_COLOR_CYAN: i64 = 6
+const NCURSES_COLOR_WHITE: i64 = 7
+
+// --- TUI constants ---
+const TUI_ATTR_NORMAL: i64 = 0
+const TUI_ATTR_BOLD: i64 = 1
+const TUI_ATTR_DIM: i64 = 2
+const TUI_ATTR_REVERSE: i64 = 4
+const TUI_KEY_UP: i64 = 256
+const TUI_KEY_DOWN: i64 = 257
+const TUI_KEY_ENTER: i64 = 10
+const TUI_KEY_ESC: i64 = 27
+const TUI_COLOR_DEFAULT: i64 = 0
+
+// --- Backend implementation (ncurses) ---
+
+fn backend_init() void {
+    ncurses_initscr()
+    ncurses_cbreak()
+    ncurses_noecho()
+    ncurses_keypad(1)
+    ncurses_curs_set(0)
+    if ncurses_has_colors() != 0 {
+        ncurses_start_color()
+        ncurses_init_pair(1, NCURSES_COLOR_RED, NCURSES_COLOR_BLACK)
+        ncurses_init_pair(2, NCURSES_COLOR_GREEN, NCURSES_COLOR_BLACK)
+        ncurses_init_pair(3, NCURSES_COLOR_YELLOW, NCURSES_COLOR_BLACK)
+        ncurses_init_pair(4, NCURSES_COLOR_BLUE, NCURSES_COLOR_BLACK)
+        ncurses_init_pair(6, NCURSES_COLOR_CYAN, NCURSES_COLOR_BLACK)
+        ncurses_init_pair(7, NCURSES_COLOR_WHITE, NCURSES_COLOR_BLACK)
+    }
+}
+
+fn backend_shutdown() void {
+    ncurses_curs_set(1)
+    ncurses_endwin()
+}
+
+fn ncurses_map_attr(attr: i64) i64 {
+    var result: i64 = NCURSES_A_NORMAL
+    if (attr / 1) - ((attr / 2) * 2) != 0 {
+        result = result + NCURSES_A_BOLD
+    }
+    if (attr / 2) - ((attr / 4) * 2) != 0 {
+        result = result + NCURSES_A_DIM
+    }
+    if (attr / 4) - ((attr / 8) * 2) != 0 {
+        result = result + NCURSES_A_REVERSE
+    }
+    if (attr / 8) - ((attr / 16) * 2) != 0 {
+        result = result + NCURSES_A_UNDERLINE
+    }
+    return result
+}
+
+fn ncurses_map_key(ch: i64) i64 {
+    if ch == 259 { return 256 }
+    if ch == 258 { return 257 }
+    if ch == 261 { return 258 }
+    if ch == 260 { return 259 }
+    if ch == 263 { return 127 }
+    if ch == -1 { return -1 }
+    return ch
+}
+
+fn b_set_attr(attr: i64) void {
+    const all_attrs: i64 = NCURSES_A_BOLD + NCURSES_A_DIM + NCURSES_A_REVERSE + NCURSES_A_UNDERLINE
+    ncurses_attroff(all_attrs)
+    const mapped = ncurses_map_attr(attr)
+    if mapped != 0 {
+        ncurses_attron(mapped)
+    }
+}
+
+fn b_set_color(pair: i64) void {
+    ncurses_attroff(NCURSES_A_COLOR)
+    if pair != 0 {
+        const cp = ncurses_color_pair(pair)
+        ncurses_attron(cp)
+    }
+}
+
+fn b_read_key() i64 {
+    const ch = ncurses_getch()
+    return ncurses_map_key(ch)
+}
+
+// --- Buffer (simplified inline) ---
+
+fn buf_new(width: i64, height: i64) i64 {
+    const total: i64 = width * height * 24
+    const ptr: i64 = __vela_page_alloc(total)
+    var i: i64 = 0
+    for i < width * height {
+        __tui_buf_store(ptr, i * 24, 32)
+        __tui_buf_store(ptr, i * 24 + 8, 0)
+        __tui_buf_store(ptr, i * 24 + 16, 0)
+        i = i + 1
+    }
+    return ptr
+}
+
+fn buf_set(ptr: i64, w: i64, h: i64, row: i64, col: i64, ch: i64, attr: i64, color: i64) void {
+    if row < 0 { return }
+    if col < 0 { return }
+    if row >= h { return }
+    if col >= w { return }
+    const off: i64 = (row * w + col) * 24
+    __tui_buf_store(ptr, off, ch)
+    __tui_buf_store(ptr, off + 8, attr)
+    __tui_buf_store(ptr, off + 16, color)
+}
+
+fn buf_write_str(ptr: i64, w: i64, h: i64, row: i64, col: i64, s: string, attr: i64, color: i64) void {
+    if row < 0 { return }
+    if row >= h { return }
+    const slen: i64 = strlen(s)
+    var i: i64 = 0
+    for i < slen {
+        const c: i64 = col + i
+        if c >= w { return }
+        if c >= 0 {
+            const ch: i64 = __tui_str_byte(s, i)
+            buf_set(ptr, w, h, row, c, ch, attr, color)
+        }
+        i = i + 1
+    }
+}
+
+fn buf_hline(ptr: i64, w: i64, h: i64, row: i64, col: i64, width: i64, ch: i64, attr: i64, color: i64) void {
+    var i: i64 = 0
+    for i < width {
+        buf_set(ptr, w, h, row, col + i, ch, attr, color)
+        i = i + 1
+    }
+}
+
+fn buf_vline(ptr: i64, w: i64, h: i64, row: i64, col: i64, height: i64, ch: i64, attr: i64, color: i64) void {
+    var i: i64 = 0
+    for i < height {
+        buf_set(ptr, w, h, row + i, col, ch, attr, color)
+        i = i + 1
+    }
+}
+
+fn buf_draw_box(ptr: i64, w: i64, h: i64, row: i64, col: i64, bh: i64, bw: i64, attr: i64, color: i64) void {
+    if bh < 2 { return }
+    if bw < 2 { return }
+    buf_set(ptr, w, h, row, col, 43, attr, color)
+    buf_set(ptr, w, h, row, col + bw - 1, 43, attr, color)
+    buf_set(ptr, w, h, row + bh - 1, col, 43, attr, color)
+    buf_set(ptr, w, h, row + bh - 1, col + bw - 1, 43, attr, color)
+    buf_hline(ptr, w, h, row, col + 1, bw - 2, 45, attr, color)
+    buf_hline(ptr, w, h, row + bh - 1, col + 1, bw - 2, 45, attr, color)
+    buf_vline(ptr, w, h, row + 1, col, bh - 2, 124, attr, color)
+    buf_vline(ptr, w, h, row + 1, col + bw - 1, bh - 2, 124, attr, color)
+}
+
+fn buf_flush(ptr: i64, w: i64, h: i64) void {
+    ncurses_clear()
+    var r: i64 = 0
+    for r < h {
+        var c: i64 = 0
+        var last_attr: i64 = -1
+        var last_color: i64 = -1
+        for c < w {
+            const off: i64 = (r * w + c) * 24
+            const ch: i64 = __tui_buf_load(ptr, off)
+            const attr: i64 = __tui_buf_load(ptr, off + 8)
+            const color: i64 = __tui_buf_load(ptr, off + 16)
+            if attr != last_attr {
+                b_set_attr(attr)
+                last_attr = attr
+                b_set_color(color)
+                last_color = color
+            }
+            if color != last_color {
+                b_set_color(color)
+                last_color = color
+            }
+            ncurses_move(r, c)
+            const cs: string = __tui_char_to_str(ch)
+            ncurses_addstr(cs)
+            c = c + 1
+        }
+        r = r + 1
+    }
+    b_set_attr(TUI_ATTR_NORMAL)
+    b_set_color(TUI_COLOR_DEFAULT)
+    ncurses_refresh()
+}
+
+fn buf_clear(ptr: i64, w: i64, h: i64) void {
+    var i: i64 = 0
+    for i < w * h {
+        __tui_buf_store(ptr, i * 24, 32)
+        __tui_buf_store(ptr, i * 24 + 8, 0)
+        __tui_buf_store(ptr, i * 24 + 16, 0)
+        i = i + 1
+    }
+}
+
+// --- Menu state (parallel arrays) ---
+
+const MAX_ITEMS: i64 = 16
+
+fn menu_init(labels: i64, kinds: i64, enabled: i64) void {
+    // Item 0: Build Target
+    __tui_buf_store(labels, 0, "x86_64 (default)")
+    __tui_buf_store(kinds, 0, 2)
+    __tui_buf_store(enabled, 0, 1)
+
+    // Item 1: ARM
+    __tui_buf_store(labels, 8, "aarch64")
+    __tui_buf_store(kinds, 8, 1)
+    __tui_buf_store(enabled, 8, 1)
+
+    // Item 2: WASM
+    __tui_buf_store(labels, 16, "wasm32")
+    __tui_buf_store(kinds, 16, 1)
+    __tui_buf_store(enabled, 16, 1)
+
+    // Item 3: RISC-V
+    __tui_buf_store(labels, 24, "riscv64")
+    __tui_buf_store(kinds, 24, 1)
+    __tui_buf_store(enabled, 24, 1)
+
+    // Item 4: separator (disabled)
+    __tui_buf_store(labels, 32, "---")
+    __tui_buf_store(kinds, 32, 0)
+    __tui_buf_store(enabled, 32, 0)
+
+    // Item 5: Debug mode
+    __tui_buf_store(labels, 40, "Debug symbols")
+    __tui_buf_store(kinds, 40, 2)
+    __tui_buf_store(enabled, 40, 1)
+
+    // Item 6: Optimizations
+    __tui_buf_store(labels, 48, "Optimizations (-O2)")
+    __tui_buf_store(kinds, 48, 1)
+    __tui_buf_store(enabled, 48, 1)
+
+    // Item 7: LTO
+    __tui_buf_store(labels, 56, "Link-time optimization")
+    __tui_buf_store(kinds, 56, 1)
+    __tui_buf_store(enabled, 56, 1)
+
+    // Item 8: separator
+    __tui_buf_store(labels, 64, "---")
+    __tui_buf_store(kinds, 64, 0)
+    __tui_buf_store(enabled, 64, 0)
+
+    // Item 9: TUI backend
+    __tui_buf_store(labels, 72, "ncurses backend")
+    __tui_buf_store(kinds, 72, 2)
+    __tui_buf_store(enabled, 72, 1)
+
+    // Item 10: ANSI fallback
+    __tui_buf_store(labels, 80, "ANSI fallback backend")
+    __tui_buf_store(kinds, 80, 1)
+    __tui_buf_store(enabled, 80, 1)
+}
+
+const ITEM_COUNT: i64 = 11
+
+fn render_menu(ptr: i64, w: i64, h: i64, labels: i64, kinds: i64, enabled: i64, cursor: i64, status: string) void {
+    buf_clear(ptr, w, h)
+
+    // Draw outer box
+    buf_draw_box(ptr, w, h, 0, 0, h, w, TUI_ATTR_NORMAL, 4)
+
+    // Title
+    const title: string = " Vela Build Configuration "
+    const tlen: i64 = strlen(title)
+    var tcol: i64 = (w - tlen) / 2
+    if tcol < 1 { tcol = 1 }
+    buf_write_str(ptr, w, h, 0, tcol, title, TUI_ATTR_BOLD, 6)
+
+    // Menu items
+    var i: i64 = 0
+    for i < ITEM_COUNT {
+        const row: i64 = i + 2
+        if row >= h - 3 { i = ITEM_COUNT }
+        if row < h - 3 {
+            const label: string = __tui_buf_load(labels, i * 8)
+            const kind: i64 = __tui_buf_load(kinds, i * 8)
+            const en: i64 = __tui_buf_load(enabled, i * 8)
+            var attr: i64 = TUI_ATTR_NORMAL
+            var color: i64 = TUI_COLOR_DEFAULT
+
+            if i == cursor {
+                attr = TUI_ATTR_REVERSE
+            }
+            if en == 0 {
+                if i != cursor {
+                    attr = TUI_ATTR_DIM
+                }
+            }
+
+            // Cursor indicator
+            if i == cursor {
+                buf_write_str(ptr, w, h, row, 2, ">", attr, 3)
+            }
+
+            // Toggle prefix
+            var prefix: string = "  "
+            if kind == 1 { prefix = "[ ] " }
+            if kind == 2 {
+                prefix = "[x] "
+                if en != 0 {
+                    if i != cursor {
+                        color = 2
+                    }
+                }
+            }
+
+            const display: string = scat(prefix, label)
+            buf_write_str(ptr, w, h, row, 4, display, attr, color)
+        }
+        i = i + 1
+    }
+
+    // Status bar
+    const sbar_row: i64 = h - 2
+    buf_hline(ptr, w, h, sbar_row - 1, 1, w - 2, 45, TUI_ATTR_DIM, TUI_COLOR_DEFAULT)
+    buf_write_str(ptr, w, h, sbar_row, 2, status, TUI_ATTR_NORMAL, TUI_COLOR_DEFAULT)
+
+    // Help line
+    buf_write_str(ptr, w, h, h - 1, 2, " Up/Down:nav  Space:toggle  q:quit ", TUI_ATTR_DIM, TUI_COLOR_DEFAULT)
+
+    buf_flush(ptr, w, h)
+}
+
+pub fn main() i64 {
+    backend_init()
+
+    const rows: i64 = ncurses_getmaxy()
+    const cols: i64 = ncurses_getmaxx()
+
+    // Clamp render area
+    var rw: i64 = cols
+    if rw > 60 { rw = 60 }
+    var rh: i64 = rows
+    if rh > 20 { rh = 20 }
+
+    const buf_ptr: i64 = buf_new(rw, rh)
+
+    // Menu state
+    const labels: i64 = __vela_page_alloc(MAX_ITEMS * 8)
+    const kinds: i64 = __vela_page_alloc(MAX_ITEMS * 8)
+    const enabled: i64 = __vela_page_alloc(MAX_ITEMS * 8)
+    menu_init(labels, kinds, enabled)
+
+    var cursor: i64 = 0
+    var status: string = "Ready"
+    var running: i64 = 1
+
+    render_menu(buf_ptr, rw, rh, labels, kinds, enabled, cursor, status)
+
+    for running != 0 {
+        const raw_key: i64 = b_read_key()
+
+        // Quit
+        if raw_key == 113 {
+            running = 0
+        }
+        if raw_key == 81 {
+            running = 0
+        }
+        if raw_key == 3 {
+            running = 0
+        }
+        if raw_key == -1 {
+            running = 0
+        }
+
+        // Navigate up
+        if raw_key == TUI_KEY_UP {
+            var next: i64 = cursor - 1
+            for next >= 0 {
+                const en: i64 = __tui_buf_load(enabled, next * 8)
+                if en == 1 {
+                    cursor = next
+                    next = -1
+                } else {
+                    next = next - 1
+                }
+            }
+            status = scat("Cursor: ", __vela_i64_to_string(cursor))
+            render_menu(buf_ptr, rw, rh, labels, kinds, enabled, cursor, status)
+        }
+
+        // Navigate down
+        if raw_key == TUI_KEY_DOWN {
+            var next: i64 = cursor + 1
+            for next < ITEM_COUNT {
+                const en: i64 = __tui_buf_load(enabled, next * 8)
+                if en == 1 {
+                    cursor = next
+                    next = ITEM_COUNT
+                } else {
+                    next = next + 1
+                }
+            }
+            status = scat("Cursor: ", __vela_i64_to_string(cursor))
+            render_menu(buf_ptr, rw, rh, labels, kinds, enabled, cursor, status)
+        }
+
+        // Toggle (space or enter)
+        if raw_key == 32 {
+            const kind: i64 = __tui_buf_load(kinds, cursor * 8)
+            if kind == 1 {
+                __tui_buf_store(kinds, cursor * 8, 2)
+                const lbl: string = __tui_buf_load(labels, cursor * 8)
+                status = scat("Enabled: ", lbl)
+            }
+            if kind == 2 {
+                __tui_buf_store(kinds, cursor * 8, 1)
+                const lbl: string = __tui_buf_load(labels, cursor * 8)
+                status = scat("Disabled: ", lbl)
+            }
+            render_menu(buf_ptr, rw, rh, labels, kinds, enabled, cursor, status)
+        }
+        if raw_key == TUI_KEY_ENTER {
+            const kind: i64 = __tui_buf_load(kinds, cursor * 8)
+            if kind == 1 {
+                __tui_buf_store(kinds, cursor * 8, 2)
+                const lbl: string = __tui_buf_load(labels, cursor * 8)
+                status = scat("Enabled: ", lbl)
+            }
+            if kind == 2 {
+                __tui_buf_store(kinds, cursor * 8, 1)
+                const lbl: string = __tui_buf_load(labels, cursor * 8)
+                status = scat("Disabled: ", lbl)
+            }
+            render_menu(buf_ptr, rw, rh, labels, kinds, enabled, cursor, status)
+        }
+    }
+
+    backend_shutdown()
+    println("Bye!")
+    return 0
+}
