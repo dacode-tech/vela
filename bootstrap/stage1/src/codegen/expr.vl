@@ -792,7 +792,10 @@ impl Emitter {
                     TokenKind.Eq => {
                         const left_kind = self.infer_expr_value_kind(__binaryexpr_left(b))
                         const right_kind = self.infer_expr_value_kind(__binaryexpr_right(b))
-                        if __expr_string_eq(left_kind, "string") and __expr_string_eq(right_kind, "string") {
+                        // Use str_eq if EITHER operand is a string (not just both).
+                        // This handles `name == "literal"` where the variable's
+                        // type might not be inferred as "string" (e.g., field access).
+                        if __expr_string_eq(left_kind, "string") or __expr_string_eq(right_kind, "string") {
                             // String content comparison via str_eq
                             if self.use_typed_abi {
                                 const lp = self.next_reg()
@@ -820,8 +823,7 @@ impl Emitter {
                     TokenKind.NotEq => {
                         const left_kind = self.infer_expr_value_kind(__binaryexpr_left(b))
                         const right_kind = self.infer_expr_value_kind(__binaryexpr_right(b))
-                        if __expr_string_eq(left_kind, "string") and __expr_string_eq(right_kind, "string") {
-                            // String content comparison via str_eq (inverted)
+                        if __expr_string_eq(left_kind, "string") or __expr_string_eq(right_kind, "string") {
                             if self.use_typed_abi {
                                 const lp = self.next_reg()
                                 self.emit("  %r{lp} = inttoptr i64 {left} to ptr")
