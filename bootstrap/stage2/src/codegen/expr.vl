@@ -848,14 +848,16 @@ fn codegen_unary(ctx: &mut CodegenCtx, e: &UnaryExpr) u64 {
             // stored in allocas, &var loads the pointer value (already a heap ptr).
             // For non-ptr types (i32, i64, etc.), return the raw alloca address.
             // For non-alloca syms (match bindings), just return the value.
+            // Unknown types ("") are treated as ptr types since most alloca vars
+            // in the i64 ABI hold heap pointers (async frames, struct instances).
             match e_x {
                 Expr.Ident(id) => {
                     const id_name = IdentExpr.__field_get_name(id)
                     const alloca_ptr = lookup_sym(ctx, id_name)
                     if alloca_ptr != 0 {
-                        if abi_is_typed() != 0 and sym_needs_load(ctx, id_name) {
+                        if sym_needs_load(ctx, id_name) {
                             const sym_type = lookup_sym_type(ctx, id_name)
-                            if is_ptr_type(sym_type) {
+                            if is_ptr_type(sym_type) or str_eq(sym_type, "") {
                                 const ld = LLVMBuildLoad2(b, ctx.ty_ptr, alloca_ptr, "ref")
                                 tbaa_tag_load_ptr(ld)
                                 return ld
@@ -985,5 +987,6 @@ test "ICMP predicates match LLVM" {
     assert_eq(ICMP_SGT, 38)
     assert_eq(ICMP_SLT, 40)
 }
+
 
 

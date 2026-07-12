@@ -396,7 +396,7 @@ impl Emitter {
                 if b.op == TokenKind.Plus {
                     const lk = self.infer_expr_value_kind(__binaryexpr_left(b))
                     const rk = self.infer_expr_value_kind(__binaryexpr_right(b))
-                    if lk == "string" or rk == "string" {
+                    if __expr_string_eq(lk, "string") or __expr_string_eq(rk, "string") {
                         return "string"
                     }
                     return lk
@@ -778,7 +778,7 @@ impl Emitter {
                     TokenKind.Plus => {
                         const left_kind = self.infer_expr_value_kind(__binaryexpr_left(b))
                         const right_kind = self.infer_expr_value_kind(__binaryexpr_right(b))
-                        if left_kind == "string" or right_kind == "string" {
+                        if __expr_string_eq(left_kind, "string") or __expr_string_eq(right_kind, "string") {
                             const concat_result = self.emit_string_concat_values(left, right)
                             self.emit("  %r{reg} = add i64 {concat_result}, 0")
                         } else {
@@ -1246,19 +1246,24 @@ impl Emitter {
         }
 
         self.emit("L{then_label}:")
+        self.last_was_terminator = false
         self.emit_block(__ifexpr_then_block(ie), self.get_fn_ret_type())
-        self.emit("  br label %L{end_label}")
+        if self.last_was_terminator == false { self.emit("  br label %L{end_label}") }
+            self.last_was_terminator = false
 
         match __ifexpr_else_branch(ie) {
             Option.Some(eb) => {
                 self.emit("L{else_label}:")
+                self.last_was_terminator = false
                 self.emit_expr(eb)
-                self.emit("  br label %L{end_label}")
+                if self.last_was_terminator == false { self.emit("  br label %L{end_label}") }
+            self.last_was_terminator = false
             }
             Option.None => {}
         }
 
         self.emit("L{end_label}:")
+        self.last_was_terminator = false
         return "0"
     }
 
@@ -1502,6 +1507,7 @@ impl Emitter {
                     }
                     self.emit("  br i1 %r{cmp_reg}, label %L{arm_label}, label %L{next_label}")
                     self.emit("L{arm_label}:")
+                    self.last_was_terminator = false
 
                     // Bind payload variable
                     const saved = self.save_scope()
@@ -1555,7 +1561,8 @@ impl Emitter {
                         }
                     }
                     self.emit_match_arm_body(arm_body)
-                    self.emit("  br label %L{end_label}")
+                    if self.last_was_terminator == false { self.emit("  br label %L{end_label}") }
+            self.last_was_terminator = false
                     self.restore_scope(saved)
                 }
 
@@ -1577,8 +1584,10 @@ impl Emitter {
                     }
                     self.emit("  br i1 %r{cmp_reg}, label %L{arm_label}, label %L{next_label}")
                     self.emit("L{arm_label}:")
+                    self.last_was_terminator = false
                     self.emit_match_arm_body(arm_body)
-                    self.emit("  br label %L{end_label}")
+                    if self.last_was_terminator == false { self.emit("  br label %L{end_label}") }
+            self.last_was_terminator = false
                 }
 
                 Expr.StringLit(_) => {
@@ -1589,8 +1598,10 @@ impl Emitter {
                     self.emit("  %r{cmp_reg} = icmp eq i32 %r{cmp_result}, 0")
                     self.emit("  br i1 %r{cmp_reg}, label %L{arm_label}, label %L{next_label}")
                     self.emit("L{arm_label}:")
+                    self.last_was_terminator = false
                     self.emit_match_arm_body(arm_body)
-                    self.emit("  br label %L{end_label}")
+                    if self.last_was_terminator == false { self.emit("  br label %L{end_label}") }
+            self.last_was_terminator = false
                 }
 
                 Expr.Ident(pat_id) => {
@@ -1598,13 +1609,16 @@ impl Emitter {
                     if __vela_ident_eq(pat_name, "_") {
                         self.emit("  br label %L{arm_label}")
                         self.emit("L{arm_label}:")
+                    self.last_was_terminator = false
                         self.emit_match_arm_body(arm_body)
-                        self.emit("  br label %L{end_label}")
+                        if self.last_was_terminator == false { self.emit("  br label %L{end_label}") }
+            self.last_was_terminator = false
                     } else {
                         const saved = self.save_scope()
                         self.push_scope()
                         self.emit("  br label %L{arm_label}")
                         self.emit("L{arm_label}:")
+                    self.last_was_terminator = false
                         var bind_type = "i64"
                         if __expr_string_eq(subject_kind, "string") {
                             bind_type = "string"
@@ -1614,7 +1628,8 @@ impl Emitter {
                         self.emit("  store i64 {subject}, i64* %r{bind_addr}")
                         self.scope_bind(pat_name, LocalVar.new("%r{bind_addr}", bind_type, false))
                         self.emit_match_arm_body(arm_body)
-                        self.emit("  br label %L{end_label}")
+                        if self.last_was_terminator == false { self.emit("  br label %L{end_label}") }
+            self.last_was_terminator = false
                         self.restore_scope(saved)
                     }
                 }
@@ -1625,8 +1640,10 @@ impl Emitter {
                     self.emit("  %r{cmp_reg} = icmp eq i64 {subject}, {pat_val}")
                     self.emit("  br i1 %r{cmp_reg}, label %L{arm_label}, label %L{next_label}")
                     self.emit("L{arm_label}:")
+                    self.last_was_terminator = false
                     self.emit_match_arm_body(arm_body)
-                    self.emit("  br label %L{end_label}")
+                    if self.last_was_terminator == false { self.emit("  br label %L{end_label}") }
+            self.last_was_terminator = false
                 }
 
                 Expr.BoolLit(_) => {
@@ -1635,8 +1652,10 @@ impl Emitter {
                     self.emit("  %r{cmp_reg} = icmp eq i64 %r{tag_reg}, {pat_val}")
                     self.emit("  br i1 %r{cmp_reg}, label %L{arm_label}, label %L{next_label}")
                     self.emit("L{arm_label}:")
+                    self.last_was_terminator = false
                     self.emit_match_arm_body(arm_body)
-                    self.emit("  br label %L{end_label}")
+                    if self.last_was_terminator == false { self.emit("  br label %L{end_label}") }
+            self.last_was_terminator = false
                 }
 
                 _ => {
@@ -1645,18 +1664,22 @@ impl Emitter {
                     self.emit("  %r{cmp_reg} = icmp eq i64 %r{tag_reg}, {pat_val}")
                     self.emit("  br i1 %r{cmp_reg}, label %L{arm_label}, label %L{next_label}")
                     self.emit("L{arm_label}:")
+                    self.last_was_terminator = false
                     self.emit_match_arm_body(arm_body)
-                    self.emit("  br label %L{end_label}")
+                    if self.last_was_terminator == false { self.emit("  br label %L{end_label}") }
+            self.last_was_terminator = false
                 }
             }
 
             if arm_idx < num_arms - 1 {
                 self.emit("L{next_label}:")
+                self.last_was_terminator = false
             }
             arm_idx += 1
         }
 
         self.emit("L{end_label}:")
+        self.last_was_terminator = false
         return "0"
     }
 

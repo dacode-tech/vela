@@ -472,6 +472,7 @@ pub struct Emitter {
     fn_param_vals: List<string>
     pending_func_types: string
     module_const_names: List<string>
+    last_was_terminator: bool
 
     pub fn new(emit_tests: bool, typed_abi: bool) Emitter {
         return Emitter{
@@ -503,6 +504,7 @@ pub struct Emitter {
             fn_param_vals: List<string>.new(),
             pending_func_types: "",
             module_const_names: List<string>.new(),
+            last_was_terminator: false,
         }
     }
 
@@ -1197,7 +1199,10 @@ pub struct Emitter {
                 self.emit("  %r{conv} = bitcast double %r{typed_reg} to i64")
                 return conv
             }
-            return typed_reg
+            // Fallback: convert typed_reg to i64 (all types fit in 8 bytes)
+            const conv = self.next_reg()
+            self.emit("  %r{conv} = ptrtoint ptr %r{typed_reg} to i64")
+            return conv
         }
         const reg = self.next_reg()
         self.emit("  %r{reg} = load i64, i64* {v_reg}")
@@ -1975,10 +1980,10 @@ pub struct Emitter {
     fn type_size(self: &Emitter, te: TypeExpr) u32 {
         // Simplified — return size in bytes for LLVM IR layout
         const ll = self.type_expr_to_llvm(te)
-        if ll == "i8" or ll == "i1" { return 1 }
-        if ll == "i16" { return 2 }
-        if ll == "i32" { return 4 }
-        if ll == "i64" or ll == "double" or ll == "i8*" { return 8 }
+        if __local_string_eq(ll, "i8") or __local_string_eq(ll, "i1") { return 1 }
+        if __local_string_eq(ll, "i16") { return 2 }
+        if __local_string_eq(ll, "i32") { return 4 }
+        if __local_string_eq(ll, "i64") or __local_string_eq(ll, "double") or __local_string_eq(ll, "ptr") { return 8 }
         return 8 // pointer-sized default
     }
 
@@ -1986,26 +1991,26 @@ pub struct Emitter {
         var out = "i64"
         match te {
             TypeExpr.Named(n) => {
-                if n.name == "i8" or n.name == "u8" or n.name == "byte" {
+                if __local_string_eq(n.name, "i8") or __local_string_eq(n.name, "u8") or __local_string_eq(n.name, "byte") {
                     out = "i8"
-                } else if n.name == "i16" or n.name == "u16" {
+                } else if __local_string_eq(n.name, "i16") or __local_string_eq(n.name, "u16") {
                     out = "i16"
-                } else if n.name == "i32" or n.name == "u32" {
+                } else if __local_string_eq(n.name, "i32") or __local_string_eq(n.name, "u32") {
                     out = "i32"
-                } else if n.name == "i64" or n.name == "u64" {
+                } else if __local_string_eq(n.name, "i64") or __local_string_eq(n.name, "u64") {
                     out = "i64"
-                } else if n.name == "f32" {
+                } else if __local_string_eq(n.name, "f32") {
                     out = "float"
-                } else if n.name == "f64" {
+                } else if __local_string_eq(n.name, "f64") {
                     out = "double"
-                } else if n.name == "bool" {
+                } else if __local_string_eq(n.name, "bool") {
                     out = "i1"
-                } else if n.name == "string" {
-                    out = "i8*"
-                } else if n.name == "void" {
+                } else if __local_string_eq(n.name, "string") {
+                    out = "ptr"
+                } else if __local_string_eq(n.name, "void") {
                     out = "void"
                 } else {
-                    out = "%{n.name}*" // struct pointer
+                    out = "ptr" // struct pointer
                 }
             }
             TypeExpr.Ref(_) => {

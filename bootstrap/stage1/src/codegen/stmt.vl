@@ -266,6 +266,7 @@ impl Emitter {
                         }
                     }
                 }
+                self.last_was_terminator = true
             }
 
             Stmt.VarDecl(vd) => {
@@ -280,7 +281,7 @@ impl Emitter {
                         match __vardecl_value(vd) {
                             Option.Some(v) => {
                                 ll_type = self.infer_expr_value_kind(v)
-                                if ll_type.len() == 0 or ll_type == "i64" {
+                                if ll_type.len() == 0 or __stmt_string_eq(ll_type, "i64") {
                                     const guessed = __infer_init_type_name(v)
                                     if guessed.len() > 0 {
                                         ll_type = guessed
@@ -327,7 +328,7 @@ impl Emitter {
                     Option.None => {
                         const cd_value = __constdecl_value(cd)
                         ll_type = self.infer_expr_value_kind(cd_value)
-                        if ll_type.len() == 0 or ll_type == "i64" {
+                        if ll_type.len() == 0 or __stmt_string_eq(ll_type, "i64") {
                             const guessed = __infer_init_type_name(cd_value)
                             if guessed.len() > 0 {
                                 ll_type = guessed
@@ -492,6 +493,7 @@ impl Emitter {
                 const target = self.get_break_label()
                 if target > 0 {
                     self.emit("  br label %L{target}")
+                    self.last_was_terminator = true
                 }
             }
 
@@ -499,6 +501,7 @@ impl Emitter {
                 const target = self.get_continue_label()
                 if target > 0 {
                     self.emit("  br label %L{target}")
+                    self.last_was_terminator = true
                 }
             }
 
