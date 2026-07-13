@@ -153,14 +153,16 @@ pub fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
             }
             if enum_ty != 0 and ctx.enum_type_has_payload(match_enum_type) {
                 is_payload_enum = true
-                // Null guard: if subject is 0 (P-LIVE-020 cross-module const = 0),
-                // fall back to mask extraction to avoid null-pointer GEP crash.
-                const zero = LLVMConstInt(ctx.ty_i64, 0, 0)
-                const is_null = LLVMBuildICmp(b, 32, subject, zero, "is.null")
+                // Small-value guard: if subject < 256, it's a raw tag constant
+                // (e.g. RecvResult.Empty = 1, RecvResult.Closed = 2) from a
+                // no-payload variant. Use mask extraction. If subject >= 256,
+                // it's a heap-allocated tagged-union pointer → dereference.
+                const threshold = LLVMConstInt(ctx.ty_i64, 256, 0)
+                const is_small = LLVMBuildICmp(b, 36, subject, threshold, "is.small")
                 const gep_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "tag.gep")
-                const null_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "tag.null")
+                const null_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "tag.small")
                 const done_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "tag.done")
-                LLVMBuildCondBr(b, is_null, null_bb, gep_bb)
+                LLVMBuildCondBr(b, is_small, null_bb, gep_bb)
                 // GEP path: extract tag from heap-allocated enum struct
                 LLVMPositionBuilderAtEnd(b, gep_bb)
                 const subject_ptr = LLVMBuildIntToPtr(b, subject, ctx.ty_ptr, "subj.ptr")
@@ -168,7 +170,7 @@ pub fn codegen_match(ctx: &mut CodegenCtx, e: &MatchExpr) u64 {
                 const tag_i8 = LLVMBuildLoad2(b, ctx.ty_i8, tag_gep, "tag.i8")
                 const tag_ext = LLVMBuildZExt(b, tag_i8, ctx.ty_i64, "tag.ext")
                 LLVMBuildBr(b, done_bb)
-                // Null path: use mask (old ABI compat for P-LIVE-020 zero constants)
+                // Small path: use mask (raw tag constant or P-LIVE-020 zero)
                 LLVMPositionBuilderAtEnd(b, null_bb)
                 const mask = LLVMConstInt(ctx.ty_i64, 255, 0)
                 const tag_mask = LLVMBuildAnd(b, subject, mask, "tag.mask")
