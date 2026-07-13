@@ -379,8 +379,11 @@ pub fn detect_struct_type(expr: &Expr) string {
 pub fn detect_expr_type(ctx: &CodegenCtx, expr: &Expr) string {
     const st = detect_struct_type(expr)
     if str_eq(st, "") == false { return st }
-    // For Call expressions, try looking up the called function's return type
+    // Literal/interpolated exprs carry their type inherently.
     match expr {
+        Expr.InterpStr(_) => { return "string" }
+        Expr.FloatLit(_) => { return "f64" }
+        // For Call expressions, try looking up the called function's return type
         Expr.Call(ce) => {
             const callee = CallExpr.__field_get_func(ce)
             match callee {

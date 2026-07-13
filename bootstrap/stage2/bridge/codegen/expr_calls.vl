@@ -282,11 +282,17 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 }
                 _ => {
                     // Chained field call: obj.expr.method(args)
+                    const recv_expr = FieldExpr.__field_get_x(fe)
+                    // String receiver: use bare method name (runtime convention
+                    // @method(self, args)) so v.prerelease.len() → @len not @List.len.
+                    if expr_is_string(ctx, &recv_expr) {
+                        const sfn = get_or_declare_fn(ctx, fe_field, List.len(e.args) + 1)
+                        return codegen_method_call_expr(ctx, sfn, &recv_expr, e)
+                    }
                     // Try heuristic for known stdlib methods
                     const chain_guess = guess_receiver_type(ctx, fe_field, List.len(e.args))
                     if str_eq(chain_guess, "") == false {
                         const chain_mfn = resolve_guessed_method(ctx, chain_guess, fe_field, List.len(e.args) + 1)
-                        const recv_expr = FieldExpr.__field_get_x(fe)
                         return codegen_method_call_expr(ctx, chain_mfn, &recv_expr, e)
                     }
                     // Fallback: auto-declare as standalone fn

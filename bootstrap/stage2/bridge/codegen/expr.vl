@@ -206,6 +206,8 @@ pub fn expr_is_string(ctx: &CodegenCtx, expr: &Expr) bool {
             if str_eq(fname, "lexeme") { return true }
             if str_eq(fname, "name") { return true }
             if str_eq(fname, "value") { return true }
+            if str_eq(fname, "prerelease") { return true }
+            if str_eq(fname, "build_meta") { return true }
             return false
         }
         _ => { return false }
