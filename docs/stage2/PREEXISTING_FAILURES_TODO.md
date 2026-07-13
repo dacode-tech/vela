@@ -1,23 +1,23 @@
 # Pre-existing Test Failures — Investigation & Fix Plan
 
 > **Created:** 2026-07-13
-> **Context:** After fixing the async executor `&`-handler (4 async tests fixed),
-> 7 pre-existing failures remain. This document captures the investigation results
-> and planned next steps for a follow-up session.
+> **Updated:** 2026-07-13 — ALL 7 macOS ARM64 failures FIXED
 >
-> **Test results:** 217 pass, 7 fail (pre-existing), 0 regressions (macOS ARM64)
+> **Test results:** 224 pass, 0 fail (macOS ARM64)
+> All 7 pre-existing failures have been resolved. The Linux ARM64 Docker
+> bridge segfault and Linux AMD64 QEMU limitation remain (platform-specific).
 
 ---
 
-## Commits Made (5)
+## Summary of Fixes (7 commits)
 
-| Commit | Description | Status |
-|--------|-------------|--------|
-| `f92c25d` | velac1 codegen fixes: Bug 1 (emit_typed_load fallback), Bug 3 (==→__local_string_eq), Bug 4 (match arm double terminator) + stage2 &-handler | ✅ Working |
-| `abea93e` | Async &-handler: inverted primitive check (primitives→alloca, else→load) | ✅ 4 async tests pass |
-| `e8c9d43` | == OR fix (use str_eq when EITHER operand is string) | ❌ Reverted — caused bridge crash |
-| `a50221a` | Revert == OR fix | ✅ Bridge stable |
-| `3914803` | InterpStr fix in detect_expr_type | ✅ In velac2 codegen (needs seed refresh) |
+| Commit | Test(s) Fixed | Root Cause |
+|--------|-------------|------------|
+| `00fe68d` | t201_version | Bridge `detect_expr_type` missing InterpStr/FloatLit cases + string field method dispatch (`v.prerelease.len()` → `@len` not `@List.len`) |
+| `6420500` | t521_mmio | Bridge `expr_is_string` missing `field_name`/`register_name`/`bitfield_name` → `==` on string fields fell through to pointer comparison |
+| `0a7ca66` | t732_json_serde | f64 calling-convention mismatch: bridge declared `__vela_f64_to_string(i64)` but runtime defines `(double)` → added i64-ABI shim |
+| `c7b2068` | t623_marshal | Bridge `parse_int_value` only parsed decimal digits — hex literals `0xFF` parsed as `0` → added hex parsing |
+| `de531c3` | t509, t668, t669 | Field-access scan picked wrong struct (TaskGroup over ChildTask) → fewest-fields heuristic; match codegen dereferenced small enum tags as pointers → `< 256` check |
 
 ---
 
@@ -101,97 +101,94 @@ type names ("i64", "i32", etc.) — these are string literals that match exactly
 
 ---
 
-## 7 Pre-existing Failures (macOS ARM64)
+## 7 Pre-existing Failures — ALL FIXED (macOS ARM64)
 
-### t201_version — InterPStr type detection (FIXED in codegen, needs seed refresh)
+### t201_version — FIXED (commit 00fe68d)
 - **Symptom:** `next_patch 1.2.3: 105553158734472+4374798664` (should be `1.2.4`)
-- **Root cause:** `detect_expr_type` missing `Expr.InterpStr` → var typed as "i64"
-  → `__vela_i64_to_string` called on string pointer → decimal address output
-- **Fix applied:** InterpStr case added to `detect_expr_type` in `src/codegen/stmt.vl`
-- **Remaining:** Frozen seed's `format_version` still has the bug.
-  **Need to refresh seed** with fixed velac2.
-- **How to refresh seed:**
-  1. Build velac2 with the fix: `bazel build //bootstrap/stage2:velac2`
-  2. Use velac2 to recompile src/tools/mod/version.vl → new .ll
-  3. Replace `bootstrap/stage2/seed/bootstrap_stage2_src_tools_mod_version.ll`
-  4. OR: refresh ALL seed files (see `seed_ll_pass1` rule in BUILD.bazel)
+- **Root cause:** The bridge's `detect_expr_type` (bridge/codegen/stmt.vl) was
+  missing the `Expr.InterpStr` case that src/codegen/stmt.vl already had. This
+  caused `var result = "{v.major}..."` to be typed as i64 instead of string.
+  Additionally, `v.prerelease.len()` resolved to `@List.len` (list length)
+  instead of `@len` (string length) because the chained-field-call branch
+  used `guess_receiver_type` (which defaults `.len()` to List) without
+  checking if the receiver is a string.
+- **Note:** The doc previously said this needed a "seed refresh" but commit
+  `cff0bff` flipped `compiler_ll` from `velac2_frozen` to `velac2_bootstrap`
+  (seedless bootstrap), so the frozen seed is no longer used for `stage2_lib`.
+  The real fix belongs in the bridge codegen.
 
-### t521_mmio — Missing implementation (validate_modify_op is a stub)
+### t521_mmio — FIXED (commit 6420500)
 - **Symptom:** `modify duplicate rejected: no` (should be `yes`)
-- **Root cause:** `validate_modify_op` is a forward declaration with no implementation.
-  The linker uses a stub that returns "" (empty string). The duplicate check
-  `str_eq(dup_err, "") == 0` → `str_eq("", "") == 0` → `1 == 0` → false → "no".
-- **Fix needed:** Implement `validate_modify_op` in the stdlib0 runtime (`.ll` file)
-  OR in a stage2 runtime shim. The function should check for duplicate field names
-  in `TestMmioFieldAssign` list and return an error string if duplicates found.
-- **File:** Look in `bootstrap/stage1/stdlib0/` for the runtime shim, or create one.
+- **Root cause:** `validate_modify_op` (src/types/mmio.vl:311) uses `==` on
+  `.field_name` (a string). The bridge's `expr_is_string` didn't recognize
+  `field_name` as a string field → `==` fell through to pointer comparison →
+  duplicate field names not detected (different string objects have different
+  pointers).
+- **Fix:** Added `field_name`, `register_name`, `bitfield_name` to the bridge's
+  known string field lists (`expr_is_string` and `interp_guess_field_type`).
 
-### t732_json_serde_primitives — f64 serialization
-- **Symptom:** `FAIL f64_serialize` (all other cases pass: i64, string, bool, roundtrips)
-- **Root cause:** `x.serialize()` produces a different string than
-  `__vela_f64_to_string(3.14)`. Likely an f64 bitcast issue in the json serialize
-  codegen or the `__vela_f64_to_string` runtime function.
-- **Investigation needed:**
-  1. Check `codegen_float_lit` (src/codegen/expr.vl:215) — uses `LLVMBuildBitCast`
-  2. Check json serialize for f64 (src/codegen/json_serialize.vl)
-  3. Check `__vela_f64_to_string` in stdlib0 runtime
-  4. Compare actual vs expected output for the f64 case
+### t732_json_serde_primitives — FIXED (commit 0a7ca66)
+- **Symptom:** `FAIL f64_serialize` — `x.serialize()` != `__vela_f64_to_string(3.14)`
+- **Root cause:** The bridge (velac2_bootstrap) uses the everything-is-i64 ABI:
+  it declares `__vela_f64_to_string` as `i64(i64)` and passes the f64 value
+  bitcast to i64 in a general-purpose register (x0). But the runtime function
+  is defined as `ptr(double)` and reads the value from d0 (floating-point
+  register). This calling-convention mismatch meant `f64.serialize()` produced
+  garbage while the test's direct `__vela_f64_to_string(3.14)` call (velac2-
+  compiled, typed ABI) was correct.
+- **Fix:** Added `__vela_f64_to_string_i64(i64)` shim to the runtime (both
+  stage1 and stage2 copies of f64_format.ll) that bitcasts i64→double, delegates
+  to the real function, and ptrtoints the result back to i64. Updated
+  serializable.vl, emit.vl, emit_v2.vl to call the i64 shim.
 
-### t623_marshal_encode_decode — Marshal encoding wrong values
-- **Symptom:** Several cases produce wrong values:
-  - `case_b bytes_encode: 210` (should be 0/ok)
-  - `case_f decode_bytes: 605` (should be 0/ok)
-  - `case_g i64_bits: 700` (should be 0/ok)
-  - `case_h byte_len_overflow: 801` (should be 0/ok)
-  - `case_j batch_mixed: 1009` (should be 0/ok)
-- **Root cause:** Marshal encoding functions in stdlib0 runtime have bugs.
-  The wrong values (210, 605, 700, 801, 1009) look like encoded error codes
-  or garbage from mis-compiled runtime functions.
-- **Investigation needed:**
-  1. Find the marshal encoding functions in stdlib0 runtime
-  2. Check if they use `==` for string comparison (same Bug 3)
-  3. Check if the return values are error codes or garbage
+### t623_marshal_encode_decode — FIXED (commit c7b2068)
+- **Symptom:** 5 cases (b,f,g,h,j) producing wrong values (210, 605, 700, 801, 1009)
+- **Root cause:** The bridge's `parse_int_value` (bridge/codegen/expr_match.vl)
+  only parsed decimal digits (0-9) and silently ignored all other characters
+  including the `0x` prefix and hex digits A-F. This meant:
+  - `0xFFFFFFFFFFFFFFFF` → 0 (not -1)
+  - `0x8000000000000000` → 8000000000000000 (decimal, not hex 2^63)
+  - `0xFF` → 0 (not 255)
+  - `0xAB` → 0 (not 171)
+- **Fix:** Detect `0x`/`0X` prefix and parse subsequent hex digits (0-9, a-f,
+  A-F) with base-16 accumulation. LLVM mul wraps around so full 64-bit
+  patterns like `0xFFFFFFFFFFFFFFFF` are produced correctly.
 
-### t509_taskgroup, t668_async_taskgroup_smoke, t669_async_channel_smoke — Non-deterministic
-- **Symptom:** Tests show "PASS" in output but Bazel reports "FAILED".
-  The output differs between runs (race conditions in async task groups/channels).
-- **Root cause:** Likely race conditions in the async runtime. The tests produce
-  different output on each run (timing-dependent).
-- **Investigation needed:**
-  1. Run each test multiple times to confirm non-determinism
-  2. Check if the async runtime uses `==` for string comparison (Bug 3)
-  3. Check if the race is from a codegen bug or a genuine timing issue
-  4. These might be genuinely non-deterministic (hard to fix)
+### t509_taskgroup, t668_async_taskgroup_smoke, t669_async_channel_smoke — FIXED (commit de531c3)
+- **Symptoms:**
+  - t509: `pending count: 1` (should be 3), state=Running (should be Done)
+  - t668: wrong task group state transitions
+  - t669: SIGSEGV (exit 139) after `channel_try_recv` on empty channel
+- **Root causes (two bugs):**
+  1. **Field-access struct scan** (expr_compound.vl): the general field-access
+     fallback scanned the struct registry last-to-first, picking the LAST struct
+     with a matching field name. When both ChildTask (5 fields) and TaskGroup
+     (10 fields) have a "state" field, TaskGroup won → `child.state` read offset
+     8 (index) instead of offset 16 (state). So child 0 looked Pending (index=0),
+     children 1,2 looked Completed/Failed (index=1,2).
+     **Fix:** Scan ALL matching structs and pick the one with the FEWEST fields
+     — list elements are typically smaller than containers.
+  2. **Match tag extraction** (expr_match.vl): the match codegen checked
+     `is_null` (== 0) to decide between dereferencing (heap pointer) and masking
+     (raw tag). No-payload enum variants like `RecvResult.Empty` return i64 1
+     (the tag), which is non-null → dereferenced as pointer → SIGSEGV.
+     **Fix:** Check `< 256` (unsigned) instead of `== 0` — raw tags are 0-255,
+     heap pointers are > 4GB on macOS ARM64.
 
 ---
 
-## Linux ARM64 Docker — Bridge segfault (pre-existing)
+## Remaining Platform-Specific Issues
 
+### Linux ARM64 Docker — Bridge segfault (unfixed)
 - **Symptom:** `velac2_bootstrap` segfaults when compiling ANY src/ file on Linux ARM64.
   Crash is during parsing ("velac2: [1/2] parsing...").
-- **GDB backtrace:**
-  ```
-  #0  __GI_strcmp at ../sysdeps/aarch64/strcmp.S:136
-  #1  str_eq()
-  #2  Parser.parse_decl()    ← calls str_eq(ann, "feature") with garbage pointer
-  #3  Parser.parse_file()
-  #4  __vela_user_main()
-  #5  __vela_bootstrap_main()
-  #6  main()
-  ```
 - **Root cause:** velac1's field-access codegen returns a garbage pointer on Linux
   ARM64. The `parse_simple_annotation()` function returns a string (from a field
   access on the parser struct). The garbage pointer is valid on macOS (mapped memory)
   but invalid on Linux (unmapped) → `strcmp` crashes.
-- **NOT from our changes:** The crash happens with and without our velac1 fixes.
-- **Investigation needed:**
-  1. Check velac1's codegen for struct field access (how `__field_get_*` generates GEP)
-  2. Check if the struct layout is different on Linux vs macOS
-  3. Check if `parse_simple_annotation` returns a field value that's garbage
-  4. The `==` OR fix was an attempt to fix this but caused a different crash
-     (str_eq called with i64 values from `+` concatenation)
+- **Status:** Not fixed. The macOS fixes above may or may not help on Linux.
 
-## Linux AMD64 Docker — Linker error (pre-existing)
+### Linux AMD64 Docker — Linker error (not a code bug)
 - **Symptom:** `clang: error: linker command failed with exit code 1`
 - **Root cause:** The AMD64 Docker image runs under QEMU emulation on the ARM64
   host. QEMU emulation is slow and has issues with linking. This is NOT a code bug.
