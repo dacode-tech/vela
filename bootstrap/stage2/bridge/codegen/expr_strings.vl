@@ -435,6 +435,9 @@ fn interp_guess_field_type(field_name: string) string {
     if str_eq(field_name, "syscall_name") { return "string" }
     if str_eq(field_name, "prerelease") { return "string" }
     if str_eq(field_name, "build_meta") { return "string" }
+    if str_eq(field_name, "field_name") { return "string" }
+    if str_eq(field_name, "register_name") { return "string" }
+    if str_eq(field_name, "bitfield_name") { return "string" }
     return "i64"
 }
 
