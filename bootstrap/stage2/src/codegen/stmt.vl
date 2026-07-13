@@ -827,6 +827,7 @@ pub fn detect_expr_type(ctx: &CodegenCtx, expr: &Expr) string {
 
     match expr {
         Expr.StringLit(_) => { return "string" }
+        Expr.InterpStr(_) => { return "string" }
         Expr.FloatLit(_) => { return "f64" }
         Expr.Ident(id) => {
             // Check if variable is already typed
