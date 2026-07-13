@@ -48,3 +48,15 @@ copy:
     call void @free(ptr %tmpbuf)
     ret ptr %result
 }
+
+; i64-ABI shim: velac2_bootstrap (bridge) compiles f64 parameters as i64
+; (everything-is-i64 ABI). This shim bitcasts the i64 to double and delegates
+; to the real __vela_f64_to_string(double), returning i64 (ptrtoint ptr -> i64)
+; so bridge-compiled code (stage2_lib) can call f64_to_string correctly.
+define i64 @__vela_f64_to_string_i64(i64 %val) {
+entry:
+    %d = bitcast i64 %val to double
+    %result.ptr = call ptr @__vela_f64_to_string(double %d)
+    %result.i64 = ptrtoint ptr %result.ptr to i64
+    ret i64 %result.i64
+}

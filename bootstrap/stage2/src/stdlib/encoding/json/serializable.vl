@@ -51,7 +51,7 @@
 //  require allocation.
 
 // --- runtime / sibling-module forward declarations ---
-fn __vela_f64_to_string(val: f64) string
+fn __vela_f64_to_string_i64(val: i64) string
 
 // json/common.vl
 fn json_format_string(val: string) string
@@ -118,7 +118,7 @@ impl JsonSerializable for bool {
 
 impl JsonSerializable for f64 {
     fn serialize(self: &f64) string {
-        return __vela_f64_to_string(self)
+        return __vela_f64_to_string_i64(self)
     }
     fn deserialize(json: &JsonValue) f64 {
         return jv_as_float(json)

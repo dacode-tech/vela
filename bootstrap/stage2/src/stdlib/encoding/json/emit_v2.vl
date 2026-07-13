@@ -7,7 +7,7 @@
 // All pub fns use json_build2_ prefix (H-S2-001).
 
 fn __vela_string_concat(a: string, b: string) string
-fn __vela_f64_to_string(val: f64) string
+fn __vela_f64_to_string_i64(val: i64) string
 fn __vela_i64_to_string(n: i64) string
 fn strlen(s: string) i64
 fn byte_at(s: string, idx: u64) u64
@@ -139,7 +139,7 @@ pub fn json_build2_number(buf: &mut DualBuffer, val: i64) void {
 
 pub fn json_build2_float(buf: &mut DualBuffer, val: f64) void {
     json2_emit_comma(buf)
-    const s = __vela_f64_to_string(val)
+    const s = __vela_f64_to_string_i64(val)
     dual_buf_write_bytes(buf, s)
     json2_set_comma(buf, 1)
     return
