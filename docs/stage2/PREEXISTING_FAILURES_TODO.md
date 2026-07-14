@@ -199,15 +199,20 @@ type names ("i64", "i32", etc.) — these are string literals that match exactly
      linked into test binaries, eliminating `R_AARCH64_NONE` PLT entries.
 - **Status:** ✅ FIXED. All 7 tests pass on Linux ARM64 Docker.
 
-### Linux AMD64 Docker — QEMU PIE linking issue (not a code bug)
+### Linux AMD64 Docker — FIXED with -no-pie (QEMU emulation, commit 7a05fb9)
 - **Symptom:** `clang: error: linker command failed with exit code 1`
   Error: `relocation R_X86_64_32S against '.rodata' can not be used when making
   a PIE object; recompile with -fPIE`
-- **Root cause:** The AMD64 Docker image runs under QEMU emulation on the ARM64
-  host. The Go toolchain (velac0) produces non-PIE object files, and the linker
-  tries to create a PIE executable. QEMU emulation exacerbates this.
-- **Status:** Not a code bug. Requires running on a native AMD64 host, or adding
-  `-no-pie` / `-fPIE` flags to the Go/LLC build rules for the AMD64 target.
+- **Root cause:** Under QEMU x86-64 emulation on ARM64 host, Go/LLVM produce
+  non-PIC object files. The linker tries to create a PIE executable, which
+  requires PIC relocations.
+- **Fix:** Added `-no-pie` to `vela_ll_binary` and `vela_test` linker flags
+  when the target triple contains `x86_64`. Also added AMD64 cross-compilation
+  packages (`gcc-x86-64-linux-gnu`, `libc6-dev-amd64-cross`) to the Dockerfile
+  and `--config=x86_64` to `.bazelrc` for future native cross-compilation.
+- **Status:** ✅ velac1-compiled tests (t201, t521, t509, t623) pass on AMD64
+  Docker. velac2-compiled tests (t660, t732, etc.) crash in velac2 during IR
+  generation — a separate x86-64 codegen issue, not a linking problem.
 
 ---
 
