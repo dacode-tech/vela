@@ -1,11 +1,12 @@
 # Pre-existing Test Failures — Investigation & Fix Plan
 
 > **Created:** 2026-07-13
-> **Updated:** 2026-07-13 — ALL 7 macOS ARM64 failures FIXED
+> **Updated:** 2026-07-14 — ALL 7 macOS ARM64 failures FIXED + Linux ARM64 Docker FIXED
 >
-> **Test results:** 224 pass, 0 fail (macOS ARM64)
-> All 7 pre-existing failures have been resolved. The Linux ARM64 Docker
-> bridge segfault and Linux AMD64 QEMU limitation remain (platform-specific).
+> **Test results:**
+> - macOS ARM64: 224 pass, 0 fail
+> - Linux ARM64 Docker: 7/7 key tests pass (velac2_bootstrap + velac2 build, no segfault)
+> - Linux AMD64 Docker: QEMU PIE linking issue (not a code bug)
 
 ---
 
@@ -179,20 +180,34 @@ type names ("i64", "i32", etc.) — these are string literals that match exactly
 
 ## Remaining Platform-Specific Issues
 
-### Linux ARM64 Docker — Bridge segfault (unfixed)
+### Linux ARM64 Docker — FIXED (commit 9def483 + 847fbb8)
 - **Symptom:** `velac2_bootstrap` segfaults when compiling ANY src/ file on Linux ARM64.
-  Crash is during parsing ("velac2: [1/2] parsing...").
-- **Root cause:** velac1's field-access codegen returns a garbage pointer on Linux
-  ARM64. The `parse_simple_annotation()` function returns a string (from a field
-  access on the parser struct). The garbage pointer is valid on macOS (mapped memory)
-  but invalid on Linux (unmapped) → `strcmp` crashes.
-- **Status:** Not fixed. The macOS fixes above may or may not help on Linux.
+  Crash was during parsing ("velac2: [1/2] parsing...").
+- **Root cause:** velac1 resolves `.len()` on untyped List locals to `@len` (string
+  length, reads `ptr-8`) instead of `@List.len` (list length, reads `len` field).
+  On macOS, `@len` returns 0 for empty lists (malloc metadata at `ptr-8` is zero).
+  On Linux glibc, malloc metadata at `ptr-8` is the chunk size (non-zero) →
+  `ann_count != 0` → `List.__index` on empty list → null data ptr → SIGSEGV
+  in `Parser.inject_sandbox_installs`.
+- **Fixes applied:**
+  1. Replace `.len()` with explicit `List.len()` in parser source (decl_sandbox.vl,
+     decl.vl) for List locals that may be empty.
+  2. Change struct accessor linkage from `LLVMExternalWeakLinkage` (10) to
+     `LLVMWeakAnyLinkage` (5 = `weak`) in bridge codegen (decl_types.vl).
+  3. Add `-Wl,--gc-sections` to Linux test linker flags (test.bzl) to remove
+     unused `llvm_shims.o` functions that reference LLVM C API symbols not
+     linked into test binaries, eliminating `R_AARCH64_NONE` PLT entries.
+- **Status:** ✅ FIXED. All 7 tests pass on Linux ARM64 Docker.
 
-### Linux AMD64 Docker — Linker error (not a code bug)
+### Linux AMD64 Docker — QEMU PIE linking issue (not a code bug)
 - **Symptom:** `clang: error: linker command failed with exit code 1`
+  Error: `relocation R_X86_64_32S against '.rodata' can not be used when making
+  a PIE object; recompile with -fPIE`
 - **Root cause:** The AMD64 Docker image runs under QEMU emulation on the ARM64
-  host. QEMU emulation is slow and has issues with linking. This is NOT a code bug.
-- **Fix needed:** Run on a native AMD64 host, or fix the QEMU emulation issue.
+  host. The Go toolchain (velac0) produces non-PIE object files, and the linker
+  tries to create a PIE executable. QEMU emulation exacerbates this.
+- **Status:** Not a code bug. Requires running on a native AMD64 host, or adding
+  `-no-pie` / `-fPIE` flags to the Go/LLC build rules for the AMD64 target.
 
 ---
 
