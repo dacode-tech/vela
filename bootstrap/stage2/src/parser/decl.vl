@@ -117,7 +117,7 @@ impl Parser {
             var size_assert: i64 = 0
             if has_annotations {
                 var ai: u64 = 0
-                const ann_count = self.pending_annotations.len()
+                const ann_count = List.len(self.pending_annotations)
                 for ai < ann_count {
                     if str_eq(self.pending_annotations[ai], "packed") == 1 {
                         is_packed = true
@@ -298,7 +298,7 @@ impl Parser {
 
     // Warn if annotations are present on an unsupported declaration kind, then clear.
     fn warn_unsupported_annotations(self: &mut Parser, kind: string) void {
-        if self.pending_annotations.len() > 0 {
+        if List.len(self.pending_annotations) > 0 {
             self.error(self.cur_pos(), "annotations are not supported on this declaration")
             self.pending_annotations = List<string>.new()
         }
@@ -502,7 +502,7 @@ impl Parser {
                         break
                     }
                     tuple_steps += 1
-                    if types.len() > 0 {
+                    if List.len(types) > 0 {
                         self.expect(TokenKind.Comma)
                         if self.check(TokenKind.RParen) {
                             break
@@ -671,7 +671,7 @@ impl Parser {
         var annotations = List<string>.new()
         var seen_isolated = false
         var seen_capabilities = false
-        const ann_count = raw_anns.len()
+        const ann_count = List.len(raw_anns)
         var ai: u64 = 0
         for ai < ann_count {
             const ann = raw_anns[ai]
