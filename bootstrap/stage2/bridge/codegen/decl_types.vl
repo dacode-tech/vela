@@ -102,7 +102,7 @@ pub fn emit_field_getter(ctx: &mut CodegenCtx, sname: string, fname: string, idx
     if LLVMGetNamedFunction(ctx.module, getter_name) != 0 { return }
     const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
     const fn_val = LLVMAddFunction(ctx.module, getter_name, fn_ty)
-    LLVMSetLinkage(fn_val, 10)
+    LLVMSetLinkage(fn_val, 5)
     const bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "entry")
     const prev_bb = LLVMGetInsertBlock(ctx.builder)
     LLVMPositionBuilderAtEnd(ctx.builder, bb)
@@ -120,7 +120,7 @@ pub fn emit_field_setter(ctx: &mut CodegenCtx, sname: string, fname: string, idx
     if LLVMGetNamedFunction(ctx.module, setter_name) != 0 { return }
     const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
     const fn_val = LLVMAddFunction(ctx.module, setter_name, fn_ty)
-    LLVMSetLinkage(fn_val, 10)
+    LLVMSetLinkage(fn_val, 5)
     const bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "entry")
     const prev_bb = LLVMGetInsertBlock(ctx.builder)
     LLVMPositionBuilderAtEnd(ctx.builder, bb)
@@ -211,7 +211,7 @@ pub fn codegen_enum_decl(ctx: &mut CodegenCtx, d: &EnumDecl) void {
                     if fn_val == 0 {
                         fn_val = LLVMAddFunction(ctx.module, ctor_name, fn_ty)
                     }
-                    LLVMSetLinkage(fn_val, 10)
+                    LLVMSetLinkage(fn_val, 5)
                     const bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "entry")
                     const prev_bb = LLVMGetInsertBlock(ctx.builder)
                     LLVMPositionBuilderAtEnd(ctx.builder, bb)
@@ -231,7 +231,7 @@ pub fn codegen_enum_decl(ctx: &mut CodegenCtx, d: &EnumDecl) void {
                     if fn_val == 0 {
                         fn_val = LLVMAddFunction(ctx.module, ctor_name, fn_ty)
                     }
-                    LLVMSetLinkage(fn_val, 10)
+                    LLVMSetLinkage(fn_val, 5)
                     const bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "entry")
                     const prev_bb = LLVMGetInsertBlock(ctx.builder)
                     LLVMPositionBuilderAtEnd(ctx.builder, bb)
@@ -260,7 +260,7 @@ pub fn codegen_enum_decl(ctx: &mut CodegenCtx, d: &EnumDecl) void {
         if existing != 0 {
             const has_body = LLVMCountBasicBlocks(existing)
             if has_body > 0 { continue }
-            LLVMSetLinkage(existing, 10)
+            LLVMSetLinkage(existing, 5)
             const bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, existing, "entry")
             LLVMPositionBuilderAtEnd(ctx.builder, bb)
             const tag = LLVMConstInt(ctx.ty_i64, i, 0)
@@ -269,7 +269,7 @@ pub fn codegen_enum_decl(ctx: &mut CodegenCtx, d: &EnumDecl) void {
         }
         const fn_ty = LLVMFunctionType(ctx.ty_i64, 0, 0, 0)
         const fn_val = LLVMAddFunction(ctx.module, ctor_name, fn_ty)
-        LLVMSetLinkage(fn_val, 10)
+        LLVMSetLinkage(fn_val, 5)
         const bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "entry")
         LLVMPositionBuilderAtEnd(ctx.builder, bb)
         const tag = LLVMConstInt(ctx.ty_i64, i, 0)

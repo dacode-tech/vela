@@ -153,7 +153,7 @@ def _vela_test_impl(ctx):
             '_VELA_LINK_FLAGS="-Wl,-undefined,dynamic_lookup"; ' + \
             'else ' + \
             '_VELA_GROUP_START="-Wl,--start-group" _VELA_GROUP_END="-Wl,--end-group" ' + \
-            '_VELA_LINK_FLAGS="-Wl,--unresolved-symbols=ignore-in-object-files"; ' + \
+            '_VELA_LINK_FLAGS="-Wl,--unresolved-symbols=ignore-in-object-files -Wl,--gc-sections"; ' + \
             'fi; '
 
     # Append extra linker flags (e.g., -L/path -llib for FFI benchmarks)
