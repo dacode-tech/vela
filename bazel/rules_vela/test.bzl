@@ -146,6 +146,7 @@ def _vela_test_impl(ctx):
         link_cmd_parts.append(obj_out.path)
         link_cmd_parts.extend([obj.path for obj in runtime_objs])
         link_cmd_parts.append("$_VELA_GROUP_END")
+        link_cmd_parts.append("$_VELA_CROSS_FLAGS")
         link_cmd_parts.append("$_VELA_LINK_FLAGS")
         link_detect = \
             'if [ "$(uname)" = "Darwin" ]; then ' + \
@@ -153,8 +154,11 @@ def _vela_test_impl(ctx):
             '_VELA_LINK_FLAGS="-Wl,-undefined,dynamic_lookup"; ' + \
             'else ' + \
             '_VELA_GROUP_START="-Wl,--start-group" _VELA_GROUP_END="-Wl,--end-group" ' + \
-            '_VELA_LINK_FLAGS="-Wl,--unresolved-symbols=ignore-in-object-files -Wl,--gc-sections"; ' + \
-            'fi; '
+            '_VELA_LINK_FLAGS="-Wl,--unresolved-symbols=ignore-in-object-files -Wl,--gc-sections ' + ("-no-pie" if llvm.target_triple and "x86_64" in llvm.target_triple else "") + '"; ' + \
+            'fi; ' + \
+            'if [ -n "${VELA_CROSS_TARGET:-}" ]; then ' + \
+            '_VELA_CROSS_FLAGS="--target=$VELA_CROSS_TARGET --sysroot=${VELA_CROSS_SYSROOT:-} -fuse-ld=lld"; ' + \
+            'else _VELA_CROSS_FLAGS=""; fi; '
 
     # Append extra linker flags (e.g., -L/path -llib for FFI benchmarks)
     for opt in ctx.attr.linkopts:

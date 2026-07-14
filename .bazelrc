@@ -26,6 +26,16 @@ build:macos --copt=-mmacosx-version-min=11.0
 build:macos --linkopt=-mmacosx-version-min=11.0
 
 # ============================================================
+# Cross-compilation: build for AMD64 (x86_64) from an ARM64 host
+# ============================================================
+# Requires: gcc-x86-64-linux-gnu + libc6-dev-amd64-cross installed
+# (included in the vela-builder Docker image since 2026-07-14).
+# Usage: bazel build //bootstrap/stage2:velac2 --config=x86_64
+# The .o files are AMD64; the binary runs under qemu-x86_64-static.
+build:x86_64 --action_env=VELA_CROSS_TARGET=x86_64-unknown-linux-gnu
+build:x86_64 --action_env=VELA_CROSS_SYSROOT=/usr/x86_64-linux-gnu
+
+# ============================================================
 # Resource limits — prevent runaway processes from crashing the system
 # ============================================================
 

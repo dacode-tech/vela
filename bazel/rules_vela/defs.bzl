@@ -609,6 +609,10 @@ def _vela_ll_binary_impl(ctx):
     # Link all .o files
     output = ctx.actions.declare_file(ctx.attr.name)
     link_args = ["-o", output.path]
+    # On x86-64 Linux under QEMU, Go produces non-PIC objects that fail
+    # PIE linking (R_X86_64_32S). Add -no-pie when target is x86_64.
+    if llvm.target_triple and "x86_64" in llvm.target_triple:
+        link_args.append("-no-pie")
     link_args.extend(ctx.attr.linker_flags)
     link_args.extend([obj.path for obj in obj_files])
 
@@ -619,14 +623,14 @@ def _vela_ll_binary_impl(ctx):
             for ch in comp.elems():
                 if not (ch.isalpha() or ch.isdigit() or ch == "-"):
                     fail("llvm_libs component %r contains invalid character %r" % (comp, ch))
-        link_cmd = "{clang} {args} $({llvm_config} --ldflags --libs {components} --system-libs || {{ echo 'ERROR: llvm-config failed' >&2; false; }})".format(
+        link_cmd = "{clang} ${{VELA_CROSS_TARGET:+--target=$VELA_CROSS_TARGET --sysroot=$VELA_CROSS_SYSROOT -fuse-ld=lld}} {args} $({llvm_config} --ldflags --libs {components} --system-libs || {{ echo 'ERROR: llvm-config failed' >&2; false; }})".format(
             clang = llvm.clang,
             args = " ".join(link_args),
             llvm_config = llvm.llvm_config,
             components = " ".join(ctx.attr.llvm_libs),
         )
     else:
-        link_cmd = "{clang} {args}".format(
+        link_cmd = "{clang} ${{VELA_CROSS_TARGET:+--target=$VELA_CROSS_TARGET --sysroot=$VELA_CROSS_SYSROOT -fuse-ld=lld}} {args}".format(
             clang = llvm.clang,
             args = " ".join(link_args),
         )

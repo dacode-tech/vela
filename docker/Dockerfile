@@ -64,6 +64,8 @@ RUN for tool in llc clang clang++ llvm-config llvm-ar llvm-dis opt ld.lld; do \
 #   binutils-avr        — avr-ld (AVR bare-metal linker)
 #   binutils-riscv64-linux-gnu  — riscv64-linux-gnu-ld (works for bare-metal with linker script)
 #   binutils-aarch64-linux-gnu  — aarch64-linux-gnu-ld (works for bare-metal with linker script)
+#   gcc-x86-64-linux-gnu        — x86_64-linux-gnu-gcc (AMD64 cross-compiler/linker)
+#   libc6-dev-amd64-cross       — AMD64 sysroot (libc, crt1.o, etc.)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     qemu-system-arm \
     qemu-system-misc \
@@ -73,6 +75,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     binutils-avr \
     binutils-riscv64-linux-gnu \
     binutils-aarch64-linux-gnu \
+    gcc-x86-64-linux-gnu \
+    libc6-dev-amd64-cross \
     && rm -rf /var/lib/apt/lists/*
 
 # Symlink cross-linkers to names expected by qemu.bzl
