@@ -738,53 +738,12 @@ fn parse_bin(s: string, start: i64) i64 {
     return result
 }
 
+// Float string parser: uses libc strtod via a runtime shim to avoid broken
+// f64 arithmetic in the bridge's i64 ABI (where f64 mul/div are compiled as
+// i64 mul/sdiv, causing overflow/division-by-zero on x86-64).
+fn __vela_strtod(s: string) f64
+
 // Simple decimal float parser: handles "3.14", "-2.5", etc.
 pub fn parse_float_literal(s: string) f64 {
-    const len = s.len()
-    if len == 0 {
-        return 0.0
-    }
-    var start: i64 = 0
-    var negative = false
-    if s[0] == 45 {
-        negative = true
-        start = 1
-    }
-
-    var int_part: f64 = 0.0
-    var i = start
-    for i < len {
-        const ch = s[i]
-        if ch == 46 {
-            i = i + 1
-            break
-        }
-        if ch == 95 {
-            // skip underscore
-        } else {
-            if ch >= 48 and ch <= 57 {
-                int_part = int_part * 10.0 + (ch - 48)
-            }
-        }
-        i = i + 1
-    }
-
-    var frac_part: f64 = 0.0
-    var frac_div: f64 = 10.0
-    for i < len {
-        const ch = s[i]
-        if ch == 95 {
-            // skip
-        } else {
-            if ch >= 48 and ch <= 57 {
-                frac_part = frac_part + (ch - 48) / frac_div
-                frac_div = frac_div * 10.0
-            }
-        }
-        i = i + 1
-    }
-
-    var result = int_part + frac_part
-    if negative { result = 0.0 - result }
-    return result
+    return __vela_strtod(s)
 }

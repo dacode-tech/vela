@@ -60,3 +60,12 @@ entry:
     %result.i64 = ptrtoint ptr %result.ptr to i64
     ret i64 %result.i64
 }
+
+; strtod shim: parse a C string to f64, return as i64 bit pattern.
+declare double @strtod(ptr, ptr)
+define i64 @__vela_strtod(ptr %s) {
+entry:
+    %d = call double @strtod(ptr %s, ptr null)
+    %i = bitcast double %d to i64
+    ret i64 %i
+}

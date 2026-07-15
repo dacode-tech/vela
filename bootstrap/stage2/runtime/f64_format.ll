@@ -51,7 +51,7 @@ copy:
 
 ; i64-ABI shim: velac2_bootstrap (bridge) compiles f64 parameters as i64
 ; (everything-is-i64 ABI). This shim bitcasts the i64 to double and delegates
-; to the real __vela_f64_to_string(double), returning i64 (ptrtoint ptr -> i64)
+; to the real __vela_f64_to_string(double), returning i64 (ptrtoint ptr → i64)
 ; so bridge-compiled code (stage2_lib) can call f64_to_string correctly.
 define i64 @__vela_f64_to_string_i64(i64 %val) {
 entry:
@@ -59,4 +59,16 @@ entry:
     %result.ptr = call ptr @__vela_f64_to_string(double %d)
     %result.i64 = ptrtoint ptr %result.ptr to i64
     ret i64 %result.i64
+}
+
+; strtod shim: parse a C string to f64, return as i64 bit pattern.
+; Used by parse_float_literal to avoid broken f64 arithmetic in the
+; bridge's i64 ABI (where f64 mul/div are compiled as i64 mul/sdiv,
+; causing overflow/division-by-zero on x86-64).
+declare double @strtod(ptr, ptr)
+define i64 @__vela_strtod(ptr %s) {
+entry:
+    %d = call double @strtod(ptr %s, ptr null)
+    %i = bitcast double %d to i64
+    ret i64 %i
 }

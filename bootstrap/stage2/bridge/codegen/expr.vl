@@ -141,10 +141,18 @@ fn codegen_int_lit(ctx: &CodegenCtx, e: &IntLitExpr) u64 {
     return LLVMConstInt(ctx.ty_i64, val, 0)
 }
 
+fn LLVMConstRealOfString(ty: u64, s: string) u64
+fn LLVMConstBitCast(val: u64, ty: u64) u64
+
 fn codegen_float_lit(ctx: &CodegenCtx, e: &FloatLitExpr) u64 {
-    // Float codegen requires LLVMConstReal with bitcast (stage2.1)
-    // For now, store as integer zero placeholder
-    return LLVMConstInt(ctx.ty_i64, 0, 0)
+    // Parse the float literal string via LLVM's own parser, then bitcast
+    // to i64. This avoids the chicken-and-egg with parse_float_literal
+    // (which uses 10.0 float literals compiled by this function).
+    // Previously returned 0 for all floats → division by zero → SIGFPE
+    // on x86-64 (ARM64 silently returns 0).
+    const val = FloatLitExpr.__field_get_value(e)
+    const real = LLVMConstRealOfString(ctx.ty_f64, val)
+    return LLVMConstBitCast(real, ctx.ty_i64)
 }
 
 fn codegen_bool_lit(ctx: &CodegenCtx, e: &BoolLitExpr) u64 {
