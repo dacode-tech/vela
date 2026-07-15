@@ -73,6 +73,7 @@ fn build_frame_struct(fn_name: string, fd: &FnDecl, await_count: i64,
         endianness: 0,
         alignment: 0,
         size_assert: 0,
+        annotations: List<string>.new(),
     })
 }
 
