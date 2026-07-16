@@ -3,6 +3,7 @@
 ; Length is at (ptr - 8), i.e., getelementptr i64, ptr %s, i64 -1.
 
 declare i64 @strlen(ptr)
+declare i64 @atoll(ptr)
 declare i32 @memcmp(ptr, ptr, i64)
 declare ptr @malloc(i64)
 declare ptr @memcpy(ptr, ptr, i64)
@@ -122,4 +123,48 @@ cmp:
     ret i64 %r
 ret_false:
     ret i64 0
+}
+
+; __vela_string_to_i64: parse a Vela string as a decimal integer.
+; Uses libc atoll (Vela strings are null-terminated).
+define i64 @__vela_string_to_i64(ptr %s) {
+    %r = call i64 @atoll(ptr %s)
+    ret i64 %r
+}
+
+; __vela_json_unquote: strip surrounding double-quotes from a JSON string token.
+; If the string starts and ends with '"', returns a new string with quotes removed.
+; Otherwise returns the original string unchanged.
+define ptr @__vela_json_unquote(ptr %s) {
+    %len_ptr = getelementptr i64, ptr %s, i64 -1
+    %len = load i64, ptr %len_ptr
+    %too_short = icmp slt i64 %len, 2
+    br i1 %too_short, label %ret_orig, label %check_first
+
+check_first:
+    %first = load i8, ptr %s
+    %is_quote = icmp eq i8 %first, 34
+    br i1 %is_quote, label %check_last, label %ret_orig
+
+check_last:
+    %last_idx = sub i64 %len, 1
+    %last_ptr = getelementptr i8, ptr %s, i64 %last_idx
+    %last = load i8, ptr %last_ptr
+    %is_end_quote = icmp eq i8 %last, 34
+    br i1 %is_end_quote, label %unquote, label %ret_orig
+
+unquote:
+    %new_len = sub i64 %len, 2
+    %src = getelementptr i8, ptr %s, i64 1
+    %alloc = add i64 %new_len, 9
+    %buf = call ptr @malloc(i64 %alloc)
+    store i64 %new_len, ptr %buf
+    %data = getelementptr i8, ptr %buf, i64 8
+    call ptr @memcpy(ptr %data, ptr %src, i64 %new_len)
+    %term = getelementptr i8, ptr %data, i64 %new_len
+    store i8 0, ptr %term
+    ret ptr %data
+
+ret_orig:
+    ret ptr %s
 }

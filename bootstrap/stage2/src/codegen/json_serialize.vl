@@ -266,3 +266,157 @@ fn json_type_eq(a: string, b: string) bool {
     }
     return true
 }
+
+// ============================================================
+// JSON Deserialize: auto-generate <Struct>_json_deserialize
+// ============================================================
+//
+// Generates: <StructName>_json_deserialize(json_str: ptr) → ptr
+// Parses the JSON string, extracts each field by key, converts to the
+// field's type, and populates a heap-allocated struct. This is the
+// Go json.Unmarshal equivalent — triggered by the @json annotation.
+//
+// Supported field types:
+//   - string → __vela_json_unquote (strip surrounding quotes)
+//   - i64    → __vela_string_to_i64 (parse decimal)
+//   - f64    → __vela_strtod (parse float)
+//   - bool   → str_eq(token, "true") → 0 or 1
+//   - Other @json struct → <Type>_json_deserialize(token) recursively
+
+fn LLVMBuildICmp(b: u64, pred: u64, l: u64, r: u64, name: string) u64
+fn LLVMBuildCondBr(b: u64, cond: u64, then_bb: u64, else_bb: u64) u64
+fn LLVMBuildMalloc(b: u64, ty: u64, name: string) u64
+fn LLVMBuildStore(b: u64, val: u64, ptr: u64) u64
+fn LLVMBuildLoad2(b: u64, ty: u64, ptr: u64, name: string) u64
+fn LLVMBuildIntToPtr(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildPtrToInt(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildBr(b: u64, dest: u64) u64
+fn LLVMConstInt(ty: u64, val: u64, sign: u64) u64
+fn vela_make_struct_type_i64(ctx: u64, count: u64) u64
+fn vela_build_struct_gep(b: u64, ty: u64, ptr: u64, idx: u64, name: string) u64
+fn vela_str_concat3(a: string, b: string, c: string) string
+
+pub fn emit_json_deserialize(ctx: &mut CodegenCtx, d: &StructDecl) void {
+    if not has_json_annotation(d) { return }
+
+    const fn_name = __vela_string_concat(d.name, "_json_deserialize")
+
+    const existing = LLVMGetNamedFunction(ctx.module, fn_name)
+    if existing != 0 {
+        if LLVMCountBasicBlocks(existing) != 0 { return }
+    }
+
+    const ty_native = codegen_target_ty_size(ctx)
+    const fn1_ty = vela_make_fn_type_i64(ty_native, ty_native, 1, 0)
+    const fn_val = if existing != 0 { existing } else {
+        LLVMAddFunction(ctx.module, fn_name, fn1_ty)
+    }
+    LLVMSetLinkage(fn_val, 0)
+
+    const bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "entry")
+    const prev_bb = LLVMGetInsertBlock(ctx.builder)
+    LLVMPositionBuilderAtEnd(ctx.builder, bb)
+
+    const json_str = LLVMGetParam(fn_val, 0)
+
+    // Declare runtime helpers
+    const parse_fn = ensure_fn_declared(ctx, "json_pool_parse_fast", 1)
+    const get_fn = ensure_fn_declared(ctx, "json_pool_object_get", 3)
+    const unquote_fn = ensure_fn_declared(ctx, "__vela_json_unquote", 1)
+    const str_to_i64_fn = ensure_fn_declared(ctx, "__vela_string_to_i64", 1)
+    const strtod_fn = ensure_fn_declared(ctx, "__vela_strtod", 1)
+    const str_eq_fn = ensure_fn_declared(ctx, "str_eq", 2)
+    const void_ret = LLVMVoidTypeInContext(ctx.llvm_ctx)
+    const void1_ty = vela_make_fn_type_i64(void_ret, ty_native, 1, 0)
+
+    // pool = json_pool_parse_fast(json_str)
+    var parse_args = List<u64>.new()
+    parse_args.push(json_str)
+    const pool = vela_build_call(ctx.builder, fn1_ty, parse_fn, parse_args, "pool")
+
+    // if pool == 0, return 0 (parse failure)
+    const zero = LLVMConstInt(ty_native, 0, 0)
+    const is_null = LLVMBuildICmp(ctx.builder, 32, pool, zero, "null")
+    const fail_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "fail")
+    const ok_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "ok")
+    LLVMBuildCondBr(ctx.builder, is_null, fail_bb, ok_bb)
+
+    // fail: return 0
+    LLVMPositionBuilderAtEnd(ctx.builder, fail_bb)
+    LLVMBuildRet(ctx.builder, zero)
+
+    // ok: allocate struct and populate fields
+    LLVMPositionBuilderAtEnd(ctx.builder, ok_bb)
+
+    const field_count = List.len(d.fields)
+    const struct_ty = vela_make_struct_type_i64(ctx.llvm_ctx, field_count)
+    // Heap-allocate the struct so it survives the function return.
+    // Stack allocation (alloca) would create a dangling pointer.
+    const struct_ptr = LLVMBuildMalloc(ctx.builder, struct_ty, "result")
+
+    // For each field: extract value from JSON, convert, store
+    for fi in 0..field_count {
+        const fname = FieldDecl.__field_get_name(d.fields[fi])
+        const fte = FieldDecl.__field_get_type_expr(d.fields[fi])
+        const ftype = resolve_param_type_name(&fte)
+
+        // token = json_pool_object_get(json_str, pool, fname)
+        const key_str = emit_raw_string(ctx, fname)
+        var get_args = List<u64>.new()
+        get_args.push(json_str)
+        get_args.push(pool)
+        get_args.push(key_str)
+        const token = vela_build_call(ctx.builder, fn1_ty, get_fn, get_args, "tok")
+
+        // Convert token to field type and store
+        if json_type_eq(ftype, "string") {
+            // val = __vela_json_unquote(token)
+            var uq_args = List<u64>.new()
+            uq_args.push(token)
+            const val = vela_build_call(ctx.builder, fn1_ty, unquote_fn, uq_args, "s")
+            const gep = vela_build_struct_gep(ctx.builder, struct_ty, struct_ptr, fi, "f")
+            LLVMBuildStore(ctx.builder, val, gep)
+        } else if json_type_eq(ftype, "i64") {
+            // val = __vela_string_to_i64(token)
+            var i_args = List<u64>.new()
+            i_args.push(token)
+            const val = vela_build_call(ctx.builder, fn1_ty, str_to_i64_fn, i_args, "i")
+            const gep = vela_build_struct_gep(ctx.builder, struct_ty, struct_ptr, fi, "f")
+            LLVMBuildStore(ctx.builder, val, gep)
+        } else if json_type_eq(ftype, "bool") {
+            // val = str_eq(token, "true") → 0 or 1
+            const true_str = emit_raw_string(ctx, "true")
+            var b_args = List<u64>.new()
+            b_args.push(token)
+            b_args.push(true_str)
+            const val = vela_build_call(ctx.builder, fn1_ty, str_eq_fn, b_args, "b")
+            const gep = vela_build_struct_gep(ctx.builder, struct_ty, struct_ptr, fi, "f")
+            LLVMBuildStore(ctx.builder, val, gep)
+        } else if json_type_eq(ftype, "f64") {
+            // val = __vela_strtod(token)
+            var f_args = List<u64>.new()
+            f_args.push(token)
+            const val = vela_build_call(ctx.builder, fn1_ty, strtod_fn, f_args, "d")
+            const gep = vela_build_struct_gep(ctx.builder, struct_ty, struct_ptr, fi, "f")
+            LLVMBuildStore(ctx.builder, val, gep)
+        } else if is_json_struct_type(ftype) {
+            // Nested @json struct: call <Type>_json_deserialize(token)
+            const nested_fn_name = __vela_string_concat(ftype, "_json_deserialize")
+            const nested_fn = LLVMGetNamedFunction(ctx.module, nested_fn_name)
+            if nested_fn != 0 {
+                var n_args = List<u64>.new()
+                n_args.push(token)
+                const val = vela_build_call(ctx.builder, fn1_ty, nested_fn, n_args, "n")
+                const gep = vela_build_struct_gep(ctx.builder, struct_ty, struct_ptr, fi, "f")
+                LLVMBuildStore(ctx.builder, val, gep)
+            }
+        }
+        // Unsupported types: leave as 0 (default-initialized)
+    }
+
+    // Return struct as i64 (ptrtoint)
+    const result = LLVMBuildPtrToInt(ctx.builder, struct_ptr, ty_native, "ret")
+    LLVMBuildRet(ctx.builder, result)
+
+    if prev_bb != 0 { LLVMPositionBuilderAtEnd(ctx.builder, prev_bb) }
+}

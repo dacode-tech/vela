@@ -1707,6 +1707,18 @@ vela_test(
 )
 
 vela_test(
+    name = "t874_json_struct_roundtrip",
+    size = "small",
+    src = "velac2/t874_json_struct_roundtrip.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stdlib_lib",
+        "//bootstrap/stage2:stage2_lib_json_tier3",
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+)
+
+vela_test(
     name = "t843_json_tier3_parse",
     size = "small",
     src = "velac2/t843_json_tier3_parse.vl",

@@ -66,8 +66,9 @@ fn vela_make_named_struct_typed(ctx: u64, name: string, types_list: u64, packed:
 fn endian_swap_on_load(ctx: &mut CodegenCtx, val: u64, sname: string, field_ty: u64) u64
 fn endian_swap_on_store(ctx: &mut CodegenCtx, val: u64, sname: string, field_ty: u64) u64
 
-// @json: codegen serialize function (from json_serialize.vl)
+// @json: codegen serialize/deserialize functions (from json_serialize.vl)
 fn emit_json_serialize(ctx: &mut CodegenCtx, d: &StructDecl) void
+fn emit_json_deserialize(ctx: &mut CodegenCtx, d: &StructDecl) void
 
 // Type resolution (from decl.vl)
 fn resolve_type_expr_to_llvm(ctx: &CodegenCtx, te: &TypeExpr) u64
@@ -263,8 +264,9 @@ pub fn codegen_struct_decl(ctx: &mut CodegenCtx, d: &StructDecl) void {
         ctx.current_impl_type = ""
     }
 
-    // @json: emit <StructName>_json_serialize function
+    // @json: emit <StructName>_json_serialize and _json_deserialize functions
     emit_json_serialize(ctx, d)
+    emit_json_deserialize(ctx, d)
 }
 
 // Generate @Struct.__field_get_field(i64 %self) → i64  (i64 ABI)
