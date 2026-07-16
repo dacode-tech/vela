@@ -1679,6 +1679,34 @@ vela_test(
 )
 
 vela_test(
+    name = "t860_json_fair_bench",
+    size = "medium",
+    src = "velac2/t860_json_fair_bench.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stdlib_lib",
+        "//bootstrap/stage2:stage2_lib_json_tier3",
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+        "//bootstrap/stage2:s2rt_json_ffi_bridge",
+        "//bootstrap/stage2:s2rt_json_ffi_bridge_simdjson",
+    ],
+    linkopts = select({
+        "@platforms//os:macos": [
+            "-L/opt/homebrew/lib",
+            "-lcjson",
+            "-lyyjson",
+            "-lc++",
+        ],
+        "//conditions:default": [
+            "-lcjson",
+            "-lyyjson",
+            "-lstdc++",
+        ],
+    }),
+    tags = ["manual", "benchmark"],
+)
+
+vela_test(
     name = "t843_json_tier3_parse",
     size = "small",
     src = "velac2/t843_json_tier3_parse.vl",

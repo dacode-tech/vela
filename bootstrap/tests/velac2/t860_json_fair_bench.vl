@@ -1,0 +1,227 @@
+// t860_json_fair_bench.vl — Fair DOM-parse benchmark with accuracy verification.
+//
+// Compares Vela FULL DOM parse (tier3 pool) vs C FULL DOM parse (yyjson/simdjson)
+// on identical payloads, AND verifies the parsed field values match.
+//
+// EXPECT: exit:0
+
+fn println(s: string) void
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: i64) string
+fn __vela_clock_ns() i64
+fn strlen(s: string) u64
+fn str_eq(a: string, b: string) i64
+
+// Vela JSON tier3 pool parser
+fn json_pool_parse_fast(input: string) i64
+fn json_pool_object_get(input: string, pool: i64, key: string) string
+fn json_pool_object_count(pool: i64) i64
+
+// C FFI timing bridges
+fn bench_ffi_yyjson_parse(data: string, len: i64, iters: i64) i64
+fn bench_ffi_simdjson_parse(data: string, len: i64, iters: i64) i64
+
+// C FFI accuracy bridges
+fn ffi_yyjson_get_string(data: string, len: i64, key: string) string
+fn ffi_yyjson_get_int(data: string, len: i64, key: string) i64
+fn ffi_yyjson_get_bool(data: string, len: i64, key: string) i64
+fn ffi_simdjson_get_string(data: string, len: i64, key: string) string
+fn ffi_simdjson_get_int(data: string, len: i64, key: string) i64
+fn ffi_simdjson_get_bool(data: string, len: i64, key: string) i64
+
+fn cat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+fn i2s(n: i64) string {
+    return __vela_i64_to_string(n)
+}
+
+fn payload() string {
+    return "\{\"name\":\"Alice\",\"age\":30,\"active\":true,\"city\":\"Paris\",\"team\":\"core\"}"
+}
+
+// --- Vela accuracy test ---
+
+fn verify_vela_parse(data: string) i64 {
+    const pool = json_pool_parse_fast(data)
+    if pool == 0 {
+        println("FAIL: vela parse returned null pool")
+        return 1
+    }
+
+    const count = json_pool_object_count(pool)
+    if count != 5 {
+        println(cat(cat("FAIL: vela object_count=", i2s(count)), " expected 5"))
+        return 1
+    }
+
+    // json_pool_object_get returns raw JSON tokens (with quotes for strings)
+    const name = json_pool_object_get(data, pool, "name")
+    if str_eq(name, "\"Alice\"") != 1 {
+        println("FAIL: vela name mismatch")
+        return 1
+    }
+
+    const age = json_pool_object_get(data, pool, "age")
+    if str_eq(age, "30") != 1 {
+        println(cat("FAIL: vela age mismatch: ", age))
+        return 1
+    }
+
+    const active = json_pool_object_get(data, pool, "active")
+    if str_eq(active, "true") != 1 {
+        println(cat("FAIL: vela active mismatch: ", active))
+        return 1
+    }
+
+    const city = json_pool_object_get(data, pool, "city")
+    if str_eq(city, "\"Paris\"") != 1 {
+        println("FAIL: vela city mismatch")
+        return 1
+    }
+
+    const team = json_pool_object_get(data, pool, "team")
+    if str_eq(team, "\"core\"") != 1 {
+        println("FAIL: vela team mismatch")
+        return 1
+    }
+
+    println("PASS: vela parse accuracy (5 fields verified)")
+    return 0
+}
+
+// --- yyjson accuracy test ---
+
+fn verify_yyjson_parse(data: string, len: i64) i64 {
+    const name = ffi_yyjson_get_string(data, len, "name")
+    if str_eq(name, "Alice") != 1 {
+        println(cat("FAIL: yyjson name mismatch: ", name))
+        return 1
+    }
+    const age = ffi_yyjson_get_int(data, len, "age")
+    if age != 30 {
+        println(cat("FAIL: yyjson age mismatch: ", i2s(age)))
+        return 1
+    }
+    const active = ffi_yyjson_get_bool(data, len, "active")
+    if active != 1 {
+        println(cat("FAIL: yyjson active mismatch: ", i2s(active)))
+        return 1
+    }
+    println("PASS: yyjson parse accuracy (3 fields verified)")
+    return 0
+}
+
+// --- simdjson accuracy test ---
+
+fn verify_simdjson_parse(data: string, len: i64) i64 {
+    const name = ffi_simdjson_get_string(data, len, "name")
+    if str_eq(name, "Alice") != 1 {
+        println(cat("FAIL: simdjson name mismatch: ", name))
+        return 1
+    }
+    const age = ffi_simdjson_get_int(data, len, "age")
+    if age != 30 {
+        println(cat("FAIL: simdjson age mismatch: ", i2s(age)))
+        return 1
+    }
+    const active = ffi_simdjson_get_bool(data, len, "active")
+    if active != 1 {
+        println(cat("FAIL: simdjson active mismatch: ", i2s(active)))
+        return 1
+    }
+    println("PASS: simdjson parse accuracy (3 fields verified)")
+    return 0
+}
+
+// --- Vela DOM parse timing ---
+
+fn bench_vela_dom(data: string, iters: i64) i64 {
+    const start = __vela_clock_ns()
+    var i = 0
+    var sink = 0
+    for i < iters {
+        const pool = json_pool_parse_fast(data)
+        sink = sink + json_pool_object_count(pool)
+        i = i + 1
+    }
+    const end = __vela_clock_ns()
+    if sink < 0 { println("unreachable") }
+    return end - start
+}
+
+// --- Reporting ---
+
+fn report(label: string, len: i64, iters: i64, elapsed_ns: i64) void {
+    var ns_per_iter: i64 = 0
+    if iters > 0 { ns_per_iter = elapsed_ns / iters }
+    var throughput_mb: i64 = 0
+    if elapsed_ns > 0 { throughput_mb = (len * iters * 1000) / elapsed_ns }
+    var s = cat(label, "  size=")
+    s = cat(s, i2s(len))
+    s = cat(s, "B  iters=")
+    s = cat(s, i2s(iters))
+    s = cat(s, "  mean=")
+    s = cat(s, i2s(ns_per_iter))
+    s = cat(s, "ns  throughput=")
+    s = cat(s, i2s(throughput_mb))
+    s = cat(s, "MB/s")
+    println(s)
+}
+
+fn report_speedup(label: string, base_ns: i64, test_ns: i64) void {
+    if test_ns > 0 {
+        const pct: i64 = (base_ns * 100) / test_ns
+        var s = cat(label, ": ")
+        s = cat(s, i2s(pct / 100))
+        s = cat(s, ".")
+        s = cat(s, i2s(pct % 100))
+        println(s)
+    }
+}
+
+fn main() i32 {
+    const data = payload()
+    const len: i64 = strlen(data)
+
+    println("=== Fair JSON DOM Parse Benchmark (with accuracy) ===")
+    println(cat(cat("payload_size=", i2s(len)), "B"))
+    println("")
+
+    // Phase 1: Accuracy verification
+    println("--- Phase 1: Accuracy Verification ---")
+    if verify_vela_parse(data) != 0 { return 1 }
+    if verify_yyjson_parse(data, len) != 0 { return 1 }
+    if verify_simdjson_parse(data, len) != 0 { return 1 }
+    println("")
+
+    // Phase 2: Fair throughput comparison (full DOM parse)
+    println("--- Phase 2: Fair DOM Parse Throughput ---")
+    const iters: i64 = 5000
+
+    // Warmup
+    var w = 0
+    for w < 50 {
+        const pool = json_pool_parse_fast(data)
+        const y = bench_ffi_yyjson_parse(data, len, 1)
+        const s = bench_ffi_simdjson_parse(data, len, 1)
+        w = w + 1
+    }
+
+    const t_vela = bench_vela_dom(data, iters)
+    const t_yyjson = bench_ffi_yyjson_parse(data, len, iters)
+    const t_simdjson = bench_ffi_simdjson_parse(data, len, iters)
+
+    report("vela_dom  ", len, iters, t_vela)
+    report("yyjson    ", len, iters, t_yyjson)
+    report("simdjson  ", len, iters, t_simdjson)
+    println("")
+
+    // Phase 3: Speedup summary (relative to vela_dom)
+    println("--- Phase 3: Speedup vs vela_dom ---")
+    report_speedup("yyjson   ", t_vela, t_yyjson)
+    report_speedup("simdjson ", t_vela, t_simdjson)
+
+    return 0
+}
