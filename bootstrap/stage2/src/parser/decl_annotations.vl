@@ -209,6 +209,49 @@ impl Parser {
             }
             return name
         }
+        // @json(name: "id", rename_all: "camelCase", omit_empty: true) -- J4/J5/J6.
+        // Field-level: encodes as "json:name=<value>" or "json:omit_empty".
+        // Struct-level: encodes as "json:rename_all=<value>".
+        // Bare @json (no args) still returns "json".
+        if str_eq(name, "json") == 1 {
+            if self.check(TokenKind.LParen) {
+                self.advance()
+                var rename = ""
+                var rename_all = ""
+                var omit_empty = false
+                for not self.check(TokenKind.RParen) and not self.at_end() {
+                    if self.check(TokenKind.Ident) {
+                        const key = self.advance_lexeme()
+                        if self.check(TokenKind.Colon) { self.advance() }
+                        if self.check(TokenKind.StringLit) {
+                            const val = self.parse_string_content()
+                            if str_eq(key, "name") == 1 {
+                                rename = val
+                            } else if str_eq(key, "rename_all") == 1 {
+                                rename_all = val
+                            }
+                        } else if self.check(TokenKind.KwTrue) {
+                            self.advance()
+                            if str_eq(key, "omit_empty") == 1 {
+                                omit_empty = true
+                            }
+                        }
+                    }
+                    if self.check(TokenKind.Comma) { self.advance() }
+                }
+                if self.check(TokenKind.RParen) { self.advance() }
+                if strlen(rename) > 0 {
+                    return __vela_string_concat("json:name=", rename)
+                }
+                if strlen(rename_all) > 0 {
+                    return __vela_string_concat("json:rename_all=", rename_all)
+                }
+                if omit_empty {
+                    return "json:omit_empty"
+                }
+            }
+            return name
+        }
         // Skip optional parenthesized args (future: parse structured args)
         if self.check(TokenKind.LParen) {
             self.advance()

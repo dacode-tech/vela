@@ -171,6 +171,7 @@ pub struct FieldDecl {
     pos: Pos
     type_expr: TypeExpr
     default_value: Option<Expr>
+    annotations: List<string>
 }
 
 pub struct EnumDecl {

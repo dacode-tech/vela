@@ -667,6 +667,7 @@ llc_object(
     "simd_feature_gate.ll",
     "json_pool_write.ll",
     "json_pool.ll",
+    "json_inline_buf.ll",
     "dual_buffer_helpers.ll",
     "f64_format.ll",
     "crypto_intrinsics.ll",
@@ -989,6 +990,7 @@ filegroup(
         ":s2rt_simd_feature_gate",
         ":s2rt_json_pool_write",
         ":s2rt_json_pool",
+        ":s2rt_json_inline_buf",
         ":s2rt_dual_buffer_helpers",
         ":s2rt_f64_format",
         ":s2rt_bench_clock",
@@ -1045,6 +1047,7 @@ filegroup(
         ":s2rt_simd_feature_gate",
         ":s2rt_json_pool_write",
         ":s2rt_json_pool",
+        ":s2rt_json_inline_buf",
         ":s2rt_dual_buffer_helpers",
         ":s2rt_f64_format",
         ":s2rt_bench_clock",
@@ -1105,6 +1108,7 @@ filegroup(
         ":s2rt_simd_feature_gate",
         ":s2rt_json_pool_write",
         ":s2rt_json_pool",
+        ":s2rt_json_inline_buf",
         ":s2rt_dual_buffer_helpers",
         ":s2rt_f64_format",
         ":s2rt_prof_unwind",
@@ -1121,7 +1125,8 @@ filegroup(
     visibility = ["//bootstrap:__subpackages__"],
 )
 # Excludes runtime .o files that are already merged into the optimized archive
-# (tui_buffer_helpers, simd_intrinsics, simd_json_scan, simd_json_branchless, json_pool_write).
+# (tui_buffer_helpers, simd_intrinsics, simd_json_scan, simd_json_branchless,
+#  json_pool_write, json_pool, dual_buffer_helpers, json_inline_buf).
 filegroup(
     name = "stage2_test_runtime_objs_opt",
     srcs = [":s2rt_" + mod.replace("/", "_") for mod in _STAGE2_RUNTIME_NOENTRY] + [
@@ -1146,10 +1151,9 @@ filegroup(
         ":s2rt_fs_helpers_platform",
         ":s2rt_net_helpers",
         # NOT included: tui_buffer_helpers, simd_intrinsics, simd_json_scan,
-        # simd_json_branchless, json_pool_write — merged into optimized archive
+        # simd_json_branchless, json_pool_write, json_pool,
+        # dual_buffer_helpers, json_inline_buf — merged into optimized archive
         ":s2rt_simd_feature_gate",
-        ":s2rt_json_pool",
-        ":s2rt_dual_buffer_helpers",
         ":s2rt_f64_format",
         ":s2rt_bench_clock",
         ":s2rt_prof_unwind",
@@ -1199,6 +1203,7 @@ filegroup(
         ":s2rt_simd_feature_gate",
         ":s2rt_json_pool_write",
         ":s2rt_json_pool",
+        ":s2rt_json_inline_buf",
         ":s2rt_dual_buffer_helpers",
         ":s2rt_f64_format",
         ":s2rt_bench_clock",
@@ -1334,6 +1339,9 @@ vela_archive(
         "runtime/tui_buffer_helpers.ll",
         "runtime/simd_json_scan.ll",
         "runtime/simd_json_branchless.ll",
+        "runtime/json_pool.ll",
+        "runtime/dual_buffer_helpers.ll",
+        "runtime/json_inline_buf.ll",
     ],
     exclude = [
         "src_main",

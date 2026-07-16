@@ -4,6 +4,7 @@
 // Reuses existing simd_json_scan.ll via structural_simd.vl (no new .ll files).
 
 fn __vela_page_alloc(size: i64) i64
+fn __vela_json_inline_buf_ptr() i64
 fn __tui_buf_store(buf: i64, offset: i64, value: i64) void
 fn __tui_buf_load(buf: i64, offset: i64) i64
 fn __tui_str_byte(s: string, idx: i64) i64
@@ -447,6 +448,149 @@ pub fn json_indexed_pool_build(input: string, si_handle: i64) i64 {
 }
 
 // =====================================================================
+// Shared build loop: walk structural index and populate pool.
+// Extracted from json_pool_parse_fast / json_pool_parse_ws to avoid
+// triplication with json_parse_inline (J2).
+// =====================================================================
+
+fn __json_build_from_si(input: string, si_handle: i64, pool: i64, ctx: i64, depth_ptr: i64, si_count: i64, input_len: i64) i64 {
+    // Empty input or no structural chars → top-level scalar
+    if si_count == 0 {
+        __json_parse_scalar_fast(input, pool, 0, input_len)
+        __json_pool_set_root(pool, 0)
+        return pool
+    }
+
+    // Check for top-level scalar
+    const first_ch: i64 = __json_si_get_byte(si_handle, 0, input)
+    if first_ch != 123 {
+        if first_ch != 91 {
+            if first_ch != 34 {
+                const first_pos: i64 = __json_si_get_pos(si_handle, 0)
+                __json_parse_scalar_fast(input, pool, 0, first_pos)
+                __json_pool_set_root(pool, 0)
+                return pool
+            }
+        }
+    }
+
+    // Walk structural index and build pool using Y2 combined ops
+    var si: i64 = 0
+
+    for si < si_count {
+        const ch: i64 = __json_si_get_byte(si_handle, si, input)
+
+        if ch == 123 {
+            __json_open_container(pool, ctx, depth_ptr, IDX_T_OBJECT())
+            si = si + 1
+
+        } else if ch == 125 {
+            __json_close_container(pool, ctx, depth_ptr, IDX_T_OBJECT())
+            si = si + 1
+
+        } else if ch == 91 {
+            __json_open_container(pool, ctx, depth_ptr, IDX_T_ARRAY())
+            si = si + 1
+            if si < si_count {
+                const next_ch: i64 = __json_si_get_byte(si_handle, si, input)
+                if next_ch == 93 {
+                    const pos: i64 = __json_si_get_pos(si_handle, si - 1)
+                    const next_pos: i64 = __json_si_get_pos(si_handle, si)
+                    const gap_start: i64 = idx_skip_ws(input, pos + 1, next_pos)
+                    if gap_start < next_pos {
+                        __json_parse_scalar_fast(input, pool, pos + 1, next_pos)
+                        const d: i64 = __json_depth_load(depth_ptr) - 1
+                        __json_ctx_inc_count(ctx, d)
+                    }
+                } else if next_ch != 34 {
+                    if next_ch != 123 {
+                        if next_ch != 91 {
+                            const pos: i64 = __json_si_get_pos(si_handle, si - 1)
+                            const next_pos: i64 = __json_si_get_pos(si_handle, si)
+                            __json_parse_scalar_fast(input, pool, pos + 1, next_pos)
+                            const d: i64 = __json_depth_load(depth_ptr) - 1
+                            __json_ctx_inc_count(ctx, d)
+                        }
+                    }
+                }
+            }
+
+        } else if ch == 93 {
+            __json_close_container(pool, ctx, depth_ptr, IDX_T_ARRAY())
+            si = si + 1
+
+        } else if ch == 34 {
+            const open_pos: i64 = __json_si_get_pos(si_handle, si)
+            si = si + 1
+            if si >= si_count {
+                __json_pool_push(pool, idx_make_tag(IDX_T_STRING(), 0), open_pos + 1)
+                si = si_count
+            } else {
+                const close_pos: i64 = __json_si_get_pos(si_handle, si)
+                const str_start: i64 = open_pos + 1
+                const str_len: i64 = close_pos - open_pos - 1
+                si = si + 1
+                var is_key_val: i64 = 0
+                if si < si_count {
+                    const peek_ch: i64 = __json_si_get_byte(si_handle, si, input)
+                    if peek_ch == 58 { is_key_val = 1 }
+                }
+                __json_push_string(pool, ctx, depth_ptr, str_start, str_len, is_key_val)
+            }
+
+        } else if ch == 58 {
+            si = si + 1
+            if si < si_count {
+                const next_ch: i64 = __json_si_get_byte(si_handle, si, input)
+                if next_ch != 34 {
+                    if next_ch != 123 {
+                        if next_ch != 91 {
+                            const pos: i64 = __json_si_get_pos(si_handle, si - 1)
+                            const next_pos: i64 = __json_si_get_pos(si_handle, si)
+                            __json_parse_scalar_fast(input, pool, pos + 1, next_pos)
+                            const depth: i64 = __json_depth_load(depth_ptr)
+                            if depth > 0 {
+                                __json_ctx_inc_count(ctx, depth - 1)
+                            }
+                        }
+                    }
+                }
+            }
+
+        } else if ch == 44 {
+            si = si + 1
+            if si < si_count {
+                const next_ch: i64 = __json_si_get_byte(si_handle, si, input)
+                if next_ch != 34 {
+                    if next_ch != 123 {
+                        if next_ch != 91 {
+                            const depth: i64 = __json_depth_load(depth_ptr)
+                            if depth > 0 {
+                                const parent_idx: i64 = __json_ctx_get_node(ctx, depth - 1)
+                                const parent_tag: i64 = __json_pool_get_tag(pool, parent_idx)
+                                const parent_type: i64 = parent_tag % 256
+                                if parent_type == IDX_T_ARRAY() {
+                                    const pos: i64 = __json_si_get_pos(si_handle, si - 1)
+                                    const next_pos: i64 = __json_si_get_pos(si_handle, si)
+                                    __json_parse_scalar_fast(input, pool, pos + 1, next_pos)
+                                    __json_ctx_inc_count(ctx, depth - 1)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+        } else {
+            si = si + 1
+        }
+    }
+
+    __json_pool_set_root(pool, 0)
+    return pool
+}
+
+// =====================================================================
 // Public API: SIMD scan + indexed build in one call
 // Single-allocation variant: ONE mmap for entire workspace.
 // Layout: [si_handle | pool | ctx_stack | depth_i64]
@@ -495,149 +639,7 @@ pub fn json_pool_parse_fast(input: string) i64 {
     // Initialize depth
     __json_depth_store(depth_ptr, 0)
 
-    // Empty input or no structural chars → top-level scalar
-    if si_count == 0 {
-        __json_parse_scalar_fast(input, pool, 0, input_len)
-        __json_pool_set_root(pool, 0)
-        return pool
-    }
-
-    // Check for top-level scalar
-    const first_ch: i64 = __json_si_get_byte(si_handle, 0, input)
-    if first_ch != 123 {
-        if first_ch != 91 {
-            if first_ch != 34 {
-                const first_pos: i64 = __json_si_get_pos(si_handle, 0)
-                __json_parse_scalar_fast(input, pool, 0, first_pos)
-                __json_pool_set_root(pool, 0)
-                return pool
-            }
-        }
-    }
-
-    // Walk structural index and build pool using Y2 combined ops
-    var si: i64 = 0
-
-    for si < si_count {
-        const ch: i64 = __json_si_get_byte(si_handle, si, input)
-
-        if ch == 123 {
-            // '{' -- open object (1 combined call replaces 3)
-            __json_open_container(pool, ctx, depth_ptr, IDX_T_OBJECT())
-            si = si + 1
-
-        } else if ch == 125 {
-            // '}' -- close object (1 combined call replaces ~7)
-            __json_close_container(pool, ctx, depth_ptr, IDX_T_OBJECT())
-            si = si + 1
-
-        } else if ch == 91 {
-            // '[' -- open array (1 combined call replaces 3)
-            __json_open_container(pool, ctx, depth_ptr, IDX_T_ARRAY())
-            si = si + 1
-            // Look ahead for bare scalars in array
-            if si < si_count {
-                const next_ch: i64 = __json_si_get_byte(si_handle, si, input)
-                if next_ch == 93 {
-                    const pos: i64 = __json_si_get_pos(si_handle, si - 1)
-                    const next_pos: i64 = __json_si_get_pos(si_handle, si)
-                    const gap_start: i64 = idx_skip_ws(input, pos + 1, next_pos)
-                    if gap_start < next_pos {
-                        __json_parse_scalar_fast(input, pool, pos + 1, next_pos)
-                        const d: i64 = __json_depth_load(depth_ptr) - 1
-                        __json_ctx_inc_count(ctx, d)
-                    }
-                } else if next_ch != 34 {
-                    if next_ch != 123 {
-                        if next_ch != 91 {
-                            const pos: i64 = __json_si_get_pos(si_handle, si - 1)
-                            const next_pos: i64 = __json_si_get_pos(si_handle, si)
-                            __json_parse_scalar_fast(input, pool, pos + 1, next_pos)
-                            const d: i64 = __json_depth_load(depth_ptr) - 1
-                            __json_ctx_inc_count(ctx, d)
-                        }
-                    }
-                }
-            }
-
-        } else if ch == 93 {
-            // ']' -- close array (1 combined call replaces ~7)
-            __json_close_container(pool, ctx, depth_ptr, IDX_T_ARRAY())
-            si = si + 1
-
-        } else if ch == 34 {
-            // '"' -- string or key
-            const open_pos: i64 = __json_si_get_pos(si_handle, si)
-            si = si + 1
-            if si >= si_count {
-                __json_pool_push(pool, idx_make_tag(IDX_T_STRING(), 0), open_pos + 1)
-                si = si_count
-            } else {
-                const close_pos: i64 = __json_si_get_pos(si_handle, si)
-                const str_start: i64 = open_pos + 1
-                const str_len: i64 = close_pos - open_pos - 1
-                si = si + 1
-                var is_key_val: i64 = 0
-                if si < si_count {
-                    const peek_ch: i64 = __json_si_get_byte(si_handle, si, input)
-                    if peek_ch == 58 { is_key_val = 1 }
-                }
-                // 1 combined call replaces push + maybe inc_count (2-4 calls → 1)
-                __json_push_string(pool, ctx, depth_ptr, str_start, str_len, is_key_val)
-            }
-
-        } else if ch == 58 {
-            // ':' -- colon separator
-            si = si + 1
-            if si < si_count {
-                const next_ch: i64 = __json_si_get_byte(si_handle, si, input)
-                if next_ch != 34 {
-                    if next_ch != 123 {
-                        if next_ch != 91 {
-                            const pos: i64 = __json_si_get_pos(si_handle, si - 1)
-                            const next_pos: i64 = __json_si_get_pos(si_handle, si)
-                            __json_parse_scalar_fast(input, pool, pos + 1, next_pos)
-                            const depth: i64 = __json_depth_load(depth_ptr)
-                            if depth > 0 {
-                                __json_ctx_inc_count(ctx, depth - 1)
-                            }
-                        }
-                    }
-                }
-            }
-
-        } else if ch == 44 {
-            // ',' -- comma separator
-            si = si + 1
-            if si < si_count {
-                const next_ch: i64 = __json_si_get_byte(si_handle, si, input)
-                if next_ch != 34 {
-                    if next_ch != 123 {
-                        if next_ch != 91 {
-                            const depth: i64 = __json_depth_load(depth_ptr)
-                            if depth > 0 {
-                                const parent_idx: i64 = __json_ctx_get_node(ctx, depth - 1)
-                                const parent_tag: i64 = __json_pool_get_tag(pool, parent_idx)
-                                const parent_type: i64 = parent_tag % 256
-                                if parent_type == IDX_T_ARRAY() {
-                                    const pos: i64 = __json_si_get_pos(si_handle, si - 1)
-                                    const next_pos: i64 = __json_si_get_pos(si_handle, si)
-                                    __json_parse_scalar_fast(input, pool, pos + 1, next_pos)
-                                    __json_ctx_inc_count(ctx, depth - 1)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-        } else {
-            si = si + 1
-        }
-    }
-
-    __json_pool_set_root(pool, 0)
-    return pool
+    return __json_build_from_si(input, si_handle, pool, ctx, depth_ptr, si_count, input_len)
 }
 
 // =====================================================================
@@ -721,138 +723,71 @@ pub fn json_pool_parse_ws(input: string, ws: i64) i64 {
 
     // Build pool from structural index
     const si_count: i64 = json_structural_count_simd(si_handle)
+    return __json_build_from_si(input, si_handle, pool, ctx, depth_ptr, si_count, input_len)
+}
 
-    if si_count == 0 {
-        __json_parse_scalar_fast(input, pool, 0, input_len)
-        __json_pool_set_root(pool, 0)
-        return pool
+// =====================================================================
+// Public API: Inline fast path for small JSON (J2)
+// Uses a static BSS buffer (no mmap) for inputs <= 4 KB.
+// Falls back to json_pool_parse_fast for larger inputs.
+// NOT thread-safe: the static buffer is shared across calls.
+// A returned pool is invalidated by the next json_parse_inline call.
+// =====================================================================
+
+pub fn json_parse_inline(input: string) i64 {
+    const len_u: u64 = strlen(input)
+    const input_len: i64 = len_u
+
+    // Guard: i32 positions overflow above 2GB input
+    if input_len > 2147483647 {
+        return 0
     }
 
-    // Check for top-level scalar
-    const first_ch: i64 = __json_si_get_byte(si_handle, 0, input)
-    if first_ch != 123 {
-        if first_ch != 91 {
-            if first_ch != 34 {
-                const first_pos: i64 = __json_si_get_pos(si_handle, 0)
-                __json_parse_scalar_fast(input, pool, 0, first_pos)
-                __json_pool_set_root(pool, 0)
-                return pool
-            }
-        }
+    // Inline threshold: inputs <= 4 KB use static BSS buffer (no mmap)
+    const INLINE_THRESHOLD: i64 = 4096
+    if input_len > INLINE_THRESHOLD {
+        return json_pool_parse_fast(input)
     }
 
-    // SYNC: keep in sync with json_pool_parse_fast build loop
-    var si: i64 = 0
+    // Get static buffer (96 KB BSS, zero-cost)
+    const buf: i64 = __vela_json_inline_buf_ptr()
+    const INLINE_BUF_SIZE: i64 = 98304
 
-    for si < si_count {
-        const ch: i64 = __json_si_get_byte(si_handle, si, input)
+    // Layout: [si_handle | pool | ctx | depth]
+    const si_cap: i64 = input_len + 1
+    const si_size: i64 = 8 + (si_cap * 4)
+    const si_handle: i64 = buf
 
-        if ch == 123 {
-            __json_open_container(pool, ctx, depth_ptr, IDX_T_OBJECT())
-            si = si + 1
+    // Initialize structural handle (count = 0)
+    __tui_buf_store(si_handle, 0, 0)
 
-        } else if ch == 125 {
-            __json_close_container(pool, ctx, depth_ptr, IDX_T_OBJECT())
-            si = si + 1
+    // Run SIMD structural scan into static buffer
+    json_structural_scan_simd_into(input, si_handle)
+    const si_count: i64 = json_structural_count_simd(si_handle)
 
-        } else if ch == 91 {
-            __json_open_container(pool, ctx, depth_ptr, IDX_T_ARRAY())
-            si = si + 1
-            if si < si_count {
-                const next_ch: i64 = __json_si_get_byte(si_handle, si, input)
-                if next_ch == 93 {
-                    const pos: i64 = __json_si_get_pos(si_handle, si - 1)
-                    const next_pos: i64 = __json_si_get_pos(si_handle, si)
-                    const gap_start: i64 = idx_skip_ws(input, pos + 1, next_pos)
-                    if gap_start < next_pos {
-                        __json_parse_scalar_fast(input, pool, pos + 1, next_pos)
-                        const d: i64 = __json_depth_load(depth_ptr) - 1
-                        __json_ctx_inc_count(ctx, d)
-                    }
-                } else if next_ch != 34 {
-                    if next_ch != 123 {
-                        if next_ch != 91 {
-                            const pos: i64 = __json_si_get_pos(si_handle, si - 1)
-                            const next_pos: i64 = __json_si_get_pos(si_handle, si)
-                            __json_parse_scalar_fast(input, pool, pos + 1, next_pos)
-                            const d: i64 = __json_depth_load(depth_ptr) - 1
-                            __json_ctx_inc_count(ctx, d)
-                        }
-                    }
-                }
-            }
+    // Size DOM pool to actual structural count
+    var pool_cap: i64 = si_count + 1
+    if pool_cap < 64 { pool_cap = 64 }
+    const pool_size: i64 = IDX_POOL_HEADER() + (pool_cap * IDX_NODE_SIZE())
 
-        } else if ch == 93 {
-            __json_close_container(pool, ctx, depth_ptr, IDX_T_ARRAY())
-            si = si + 1
+    const ctx_size: i64 = IDX_STACK_MAX() * 24
+    const depth_size: i64 = 8
 
-        } else if ch == 34 {
-            const open_pos: i64 = __json_si_get_pos(si_handle, si)
-            si = si + 1
-            if si >= si_count {
-                __json_pool_push(pool, idx_make_tag(IDX_T_STRING(), 0), open_pos + 1)
-                si = si_count
-            } else {
-                const close_pos: i64 = __json_si_get_pos(si_handle, si)
-                const str_start: i64 = open_pos + 1
-                const str_len: i64 = close_pos - open_pos - 1
-                si = si + 1
-                var is_key_val: i64 = 0
-                if si < si_count {
-                    const peek_ch: i64 = __json_si_get_byte(si_handle, si, input)
-                    if peek_ch == 58 { is_key_val = 1 }
-                }
-                __json_push_string(pool, ctx, depth_ptr, str_start, str_len, is_key_val)
-            }
+    const dom_total: i64 = pool_size + ctx_size + depth_size
 
-        } else if ch == 58 {
-            si = si + 1
-            if si < si_count {
-                const next_ch: i64 = __json_si_get_byte(si_handle, si, input)
-                if next_ch != 34 {
-                    if next_ch != 123 {
-                        if next_ch != 91 {
-                            const pos: i64 = __json_si_get_pos(si_handle, si - 1)
-                            const next_pos: i64 = __json_si_get_pos(si_handle, si)
-                            __json_parse_scalar_fast(input, pool, pos + 1, next_pos)
-                            const depth: i64 = __json_depth_load(depth_ptr)
-                            if depth > 0 {
-                                __json_ctx_inc_count(ctx, depth - 1)
-                            }
-                        }
-                    }
-                }
-            }
-
-        } else if ch == 44 {
-            si = si + 1
-            if si < si_count {
-                const next_ch: i64 = __json_si_get_byte(si_handle, si, input)
-                if next_ch != 34 {
-                    if next_ch != 123 {
-                        if next_ch != 91 {
-                            const depth: i64 = __json_depth_load(depth_ptr)
-                            if depth > 0 {
-                                const parent_idx: i64 = __json_ctx_get_node(ctx, depth - 1)
-                                const parent_tag: i64 = __json_pool_get_tag(pool, parent_idx)
-                                const parent_type: i64 = parent_tag % 256
-                                if parent_type == IDX_T_ARRAY() {
-                                    const pos: i64 = __json_si_get_pos(si_handle, si - 1)
-                                    const next_pos: i64 = __json_si_get_pos(si_handle, si)
-                                    __json_parse_scalar_fast(input, pool, pos + 1, next_pos)
-                                    __json_ctx_inc_count(ctx, depth - 1)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-        } else {
-            si = si + 1
-        }
+    // If total workspace exceeds static buffer, fall back to heap
+    if si_size + dom_total > INLINE_BUF_SIZE {
+        return json_pool_parse_fast(input)
     }
 
-    __json_pool_set_root(pool, 0)
-    return pool
+    // Carve out regions from static buffer
+    const pool: i64 = buf + si_size
+    const ctx: i64 = pool + pool_size
+    const depth_ptr: i64 = ctx + ctx_size
+
+    // Initialize pool header and depth
+    __json_pool_init(pool, pool_cap, input_len)
+    __json_depth_store(depth_ptr, 0)
+
+    return __json_build_from_si(input, si_handle, pool, ctx, depth_ptr, si_count, input_len)
 }

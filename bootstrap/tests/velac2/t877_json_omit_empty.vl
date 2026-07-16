@@ -1,0 +1,72 @@
+// t877_json_omit_empty.vl — Test @json(omit_empty: true) field skipping.
+//
+// Verifies that fields with zero values are omitted from serialized JSON
+// when @json(omit_empty: true) is set on the field.
+//
+// EXPECT: exit:0
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) i64
+fn __vela_string_concat(a: string, b: string) string
+
+@json
+pub struct Profile {
+    name: string
+    @json(omit_empty: true)
+    nickname: string
+    @json(omit_empty: true)
+    age: i64
+    @json(omit_empty: true)
+    score: i64
+}
+
+fn Profile_json_serialize(self: i64) string
+fn Profile_json_deserialize(json_str: string) i64
+
+fn cat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+fn main() i32 {
+    // Step 1: Serialize with some zero values
+    // nickname="" (empty), age=0, score=42
+    // Expected: only name and score appear (nickname and age are zero → omitted)
+    const json_in = "\{\"name\":\"Alice\",\"score\":42}"
+    println(cat("Input JSON: ", json_in))
+
+    const p = Profile_json_deserialize(json_in)
+    if p == 0 {
+        println("FAIL: deserialize returned null")
+        return 1
+    }
+    println("PASS: deserialize succeeded")
+
+    const json_out = Profile_json_serialize(p)
+    println(cat("Output JSON: ", json_out))
+
+    // nickname (empty) and age (0) should be omitted
+    // name and score should be present
+    if str_eq(json_out, "\{\"name\":\"Alice\",\"score\":42}") != 1 {
+        println("FAIL: omit_empty did not skip zero fields")
+        println(cat("Got: ", json_out))
+        return 1
+    }
+    println("PASS: omit_empty skipped zero-valued fields")
+
+    // Step 2: Set all fields to non-zero and verify all are present
+    const json_full = "\{\"name\":\"Bob\",\"nickname\":\"Bobby\",\"age\":25,\"score\":100}"
+    const p2 = Profile_json_deserialize(json_full)
+    if p2 == 0 {
+        println("FAIL: deserialize full returned null")
+        return 1
+    }
+    const json_out2 = Profile_json_serialize(p2)
+    if str_eq(json_out2, "\{\"name\":\"Bob\",\"nickname\":\"Bobby\",\"age\":25,\"score\":100}") != 1 {
+        println("FAIL: non-zero fields should all be present")
+        println(cat("Got: ", json_out2))
+        return 1
+    }
+    println("PASS: non-zero fields all present")
+
+    return 0
+}

@@ -111,18 +111,16 @@ pub fn emit_json_serialize(ctx: &mut CodegenCtx, d: &StructDecl) void {
 
     // For each field: key + value
     const field_count = List.len(d.fields)
+    const rename_all = json_struct_rename_all(d)
+    const zero = LLVMConstInt(ty_native, 0, 0)
 
     for fi in 0..field_count {
         const fname = FieldDecl.__field_get_name(d.fields[fi])
         const fte = FieldDecl.__field_get_type_expr(d.fields[fi])
         const ftype = resolve_param_type_name(&fte)
-
-        // json_build2_key(buf_ptr, "fname")
-        const key_str = emit_raw_string(ctx, fname)
-        var key_args = List<u64>.new()
-        key_args.push(buf_ptr)
-        key_args.push(key_str)
-        vela_build_call(ctx.builder, void2_ty, build2_key_fn, key_args, "")
+        const fannotations = FieldDecl.__field_get_annotations(d.fields[fi])
+        const json_key = json_field_key_with_rename(fannotations, fname, rename_all)
+        const has_omit = json_field_has_omit_empty(fannotations)
 
         // field_val = getter(self)
         const getter_name = vela_str_concat3(d.name, ".__field_get_", fname)
@@ -130,6 +128,33 @@ pub fn emit_json_serialize(ctx: &mut CodegenCtx, d: &StructDecl) void {
         var get_args = List<u64>.new()
         get_args.push(self_param)
         const field_val = vela_build_call(ctx.builder, fn1_ty, getter_fn, get_args, "f.val")
+
+        // J6: omit_empty — skip zero-valued fields
+        var omit_next_bb: u64 = 0
+        if has_omit {
+            var is_zero: u64 = 0
+            if json_type_eq(ftype, "string") {
+                const buf_load_fn = ensure_fn_declared(ctx, "__tui_buf_load", 2)
+                var sl_args = List<u64>.new()
+                sl_args.push(field_val)
+                sl_args.push(zero)
+                const len_val = vela_build_call(ctx.builder, fn2_ty, buf_load_fn, sl_args, "slen")
+                is_zero = LLVMBuildICmp(ctx.builder, 32, len_val, zero, "empty")
+            } else {
+                is_zero = LLVMBuildICmp(ctx.builder, 32, field_val, zero, "zero")
+            }
+            const emit_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "emit")
+            omit_next_bb = LLVMAppendBasicBlockInContext(ctx.llvm_ctx, fn_val, "next")
+            LLVMBuildCondBr(ctx.builder, is_zero, omit_next_bb, emit_bb)
+            LLVMPositionBuilderAtEnd(ctx.builder, emit_bb)
+        }
+
+        // json_build2_key(buf_ptr, "json_key")
+        const key_str = emit_raw_string(ctx, json_key)
+        var key_args = List<u64>.new()
+        key_args.push(buf_ptr)
+        key_args.push(key_str)
+        vela_build_call(ctx.builder, void2_ty, build2_key_fn, key_args, "")
 
         // Dispatch by field type
         if json_type_eq(ftype, "string") {
@@ -153,11 +178,9 @@ pub fn emit_json_serialize(ctx: &mut CodegenCtx, d: &StructDecl) void {
             bool_args.push(field_val)
             vela_build_call(ctx.builder, void2_ty, build2_bool_fn, bool_args, "")
         } else if is_json_struct_type(ftype) {
-            // Check if nested type actually has a serialize function
             const nested_fn_name = __vela_string_concat(ftype, "_json_serialize")
             const nested_fn_existing = LLVMGetNamedFunction(ctx.module, nested_fn_name)
             if nested_fn_existing != 0 {
-                // Nested @json struct: call <Type>_json_serialize(field_val)
                 var nested_args = List<u64>.new()
                 nested_args.push(field_val)
                 const nested_json = vela_build_call(ctx.builder, fn1_ty, nested_fn_existing, nested_args, "s.nested")
@@ -166,7 +189,6 @@ pub fn emit_json_serialize(ctx: &mut CodegenCtx, d: &StructDecl) void {
                 raw_args.push(nested_json)
                 vela_build_call(ctx.builder, void2_ty, build2_raw_fn, raw_args, "")
             } else {
-                // PascalCase type without @json -- emit null
                 const null_str2 = emit_raw_string(ctx, "null")
                 var null_args = List<u64>.new()
                 null_args.push(buf_ptr)
@@ -174,12 +196,17 @@ pub fn emit_json_serialize(ctx: &mut CodegenCtx, d: &StructDecl) void {
                 vela_build_call(ctx.builder, void2_ty, build2_raw_fn, null_args, "")
             }
         } else {
-            // Unsupported type: emit as raw null
             const null_str = emit_raw_string(ctx, "null")
             var unk_args = List<u64>.new()
             unk_args.push(buf_ptr)
             unk_args.push(null_str)
             vela_build_call(ctx.builder, void2_ty, build2_raw_fn, unk_args, "")
+        }
+
+        // J6: close omit_empty conditional block
+        if has_omit {
+            LLVMBuildBr(ctx.builder, omit_next_bb)
+            LLVMPositionBuilderAtEnd(ctx.builder, omit_next_bb)
         }
     }
 
@@ -216,7 +243,11 @@ fn has_json_annotation(d: &StructDecl) bool {
     }
     const ann_count = List.len(d.annotations)
     for i in 0..ann_count {
-        if json_type_eq(d.annotations[i], "json") {
+        const ann = d.annotations[i]
+        if json_type_eq(ann, "json") {
+            return true
+        }
+        if json_str_starts_with(ann, "json:") {
             return true
         }
     }
@@ -265,6 +296,146 @@ fn json_type_eq(a: string, b: string) bool {
         if byte_at(a, i) != byte_at(b, i) { return false }
     }
     return true
+}
+
+fn json_str_starts_with(s: string, prefix: string) bool {
+    const slen = strlen(s)
+    const plen = strlen(prefix)
+    if slen < plen { return false }
+    var i: u64 = 0
+    for i < plen {
+        if byte_at(s, i) != byte_at(prefix, i) { return false }
+        i += 1
+    }
+    return true
+}
+
+// J4: Extract JSON key for a field. If the field has a @json(name: "id")
+// annotation, returns the renamed key. Otherwise returns the field name.
+fn json_field_key(annotations: List<string>, field_name: string) string {
+    if annotations == 0 { return field_name }
+    const ann_count = List.len(annotations)
+    for i in 0..ann_count {
+        const ann = annotations[i]
+        if json_str_starts_with(ann, "json:name=") {
+            const prefix_len: u64 = 10
+            return ann.slice(prefix_len, strlen(ann))
+        }
+    }
+    return field_name
+}
+
+// J5: Convert snake_case to camelCase (user_id → userId).
+fn json_upper_char(ch: u64) string {
+    if ch == 97 { return "A" }
+    if ch == 98 { return "B" }
+    if ch == 99 { return "C" }
+    if ch == 100 { return "D" }
+    if ch == 101 { return "E" }
+    if ch == 102 { return "F" }
+    if ch == 103 { return "G" }
+    if ch == 104 { return "H" }
+    if ch == 105 { return "I" }
+    if ch == 106 { return "J" }
+    if ch == 107 { return "K" }
+    if ch == 108 { return "L" }
+    if ch == 109 { return "M" }
+    if ch == 110 { return "N" }
+    if ch == 111 { return "O" }
+    if ch == 112 { return "P" }
+    if ch == 113 { return "Q" }
+    if ch == 114 { return "R" }
+    if ch == 115 { return "S" }
+    if ch == 116 { return "T" }
+    if ch == 117 { return "U" }
+    if ch == 118 { return "V" }
+    if ch == 119 { return "W" }
+    if ch == 120 { return "X" }
+    if ch == 121 { return "Y" }
+    if ch == 122 { return "Z" }
+    return "?"
+}
+
+fn json_to_camel_case(name: string) string {
+    const len = strlen(name)
+    if len == 0 { return name }
+    var result = ""
+    var seg_start: u64 = 0
+    var first_seg = true
+    var i: u64 = 0
+    for i <= len {
+        var at_sep = false
+        if i < len {
+            if byte_at(name, i) == 95 { at_sep = true }
+        } else {
+            at_sep = true
+        }
+        if at_sep {
+            if i > seg_start {
+                if first_seg {
+                    result = name.slice(seg_start, i)
+                    first_seg = false
+                } else {
+                    const first_ch = byte_at(name, seg_start)
+                    result = __vela_string_concat(result, json_upper_char(first_ch))
+                    if seg_start + 1 < i {
+                        result = __vela_string_concat(result, name.slice(seg_start + 1, i))
+                    }
+                }
+            }
+            seg_start = i + 1
+        }
+        i += 1
+    }
+    return result
+}
+
+// J5: Extract struct-level rename_all mode from struct annotations.
+// Returns "" if no rename_all annotation is present.
+fn json_struct_rename_all(d: &StructDecl) string {
+    if d.annotations == 0 { return "" }
+    const ann_count = List.len(d.annotations)
+    for i in 0..ann_count {
+        const ann = d.annotations[i]
+        if json_str_starts_with(ann, "json:rename_all=") {
+            const prefix_len: u64 = 16
+            return ann.slice(prefix_len, strlen(ann))
+        }
+    }
+    return ""
+}
+
+// J5: Apply rename_all transformation to a field name.
+// If the field has its own @json(name: ...) override, that takes precedence.
+fn json_field_key_with_rename(annotations: List<string>, field_name: string, rename_all: string) string {
+    // Field-level name override takes precedence
+    if annotations != 0 {
+        const ann_count = List.len(annotations)
+        for i in 0..ann_count {
+            if json_str_starts_with(annotations[i], "json:name=") {
+                const prefix_len: u64 = 10
+                return annotations[i].slice(prefix_len, strlen(annotations[i]))
+            }
+        }
+    }
+    // Apply struct-level rename_all
+    if json_type_eq(rename_all, "camelCase") {
+        return json_to_camel_case(field_name)
+    }
+    // "snake_case" or "" → no-op
+    return field_name
+}
+
+// J6: Check if a field has the omit_empty annotation.
+fn json_field_has_omit_empty(annotations: List<string>) bool {
+    if annotations == 0 { return false }
+    const ann_count = List.len(annotations)
+    for i in 0..ann_count {
+        if json_type_eq(annotations[i], "json:omit_empty") {
+            return true
+        }
+    }
+    return false
 }
 
 // ============================================================
@@ -355,13 +526,16 @@ pub fn emit_json_deserialize(ctx: &mut CodegenCtx, d: &StructDecl) void {
     const struct_ptr = LLVMBuildMalloc(ctx.builder, struct_ty, "result")
 
     // For each field: extract value from JSON, convert, store
+    const rename_all = json_struct_rename_all(d)
     for fi in 0..field_count {
         const fname = FieldDecl.__field_get_name(d.fields[fi])
         const fte = FieldDecl.__field_get_type_expr(d.fields[fi])
         const ftype = resolve_param_type_name(&fte)
+        const fannotations = FieldDecl.__field_get_annotations(d.fields[fi])
+        const json_key = json_field_key_with_rename(fannotations, fname, rename_all)
 
-        // token = json_pool_object_get(json_str, pool, fname)
-        const key_str = emit_raw_string(ctx, fname)
+        // token = json_pool_object_get(json_str, pool, json_key)
+        const key_str = emit_raw_string(ctx, json_key)
         var get_args = List<u64>.new()
         get_args.push(json_str)
         get_args.push(pool)

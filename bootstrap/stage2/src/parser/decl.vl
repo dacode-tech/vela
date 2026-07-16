@@ -348,6 +348,16 @@ impl Parser {
                 self.advance()
             }
 
+            // J4: Parse field-level annotations (e.g. @json(name: "id"))
+            var field_annotations = List<string>.new()
+            for self.check(TokenKind.At) and not self.at_end() {
+                const ann = self.parse_simple_annotation()
+                if str_eq(ann, "") == 0 {
+                    field_annotations.push(ann)
+                }
+                self.skip_newlines()
+            }
+
             if self.check(TokenKind.KwFn) {
                 methods.push(self.parse_fn_decl(member_pub, Option<string>.None))
             } else if self.is_effect_ident() and self.peek_kind() == TokenKind.KwFn {
@@ -393,6 +403,7 @@ impl Parser {
                     pos: field_pos,
                     type_expr: field_type,
                     default_value: default_value,
+                    annotations: field_annotations,
                 })
                 if is_embed {
                     embeds.push(actual_name)

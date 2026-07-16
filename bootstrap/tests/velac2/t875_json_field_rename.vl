@@ -1,0 +1,65 @@
+// t875_json_field_rename.vl — Test @json(name: "id") field renaming.
+//
+// Verifies that field-level @json(name: "id") annotation renames the JSON key
+// in both serialize and deserialize directions.
+//
+// EXPECT: exit:0
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) i64
+fn __vela_string_concat(a: string, b: string) string
+
+@json
+pub struct User {
+    @json(name: "id")
+    user_id: i64
+    name: string
+}
+
+fn User_json_serialize(self: i64) string
+fn User_json_deserialize(json_str: string) i64
+
+fn cat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+fn main() i32 {
+    // Step 1: Deserialize JSON with renamed key "id"
+    const json_in = "\{\"id\":42,\"name\":\"Alice\"}"
+    println(cat("Input JSON: ", json_in))
+
+    const user = User_json_deserialize(json_in)
+    if user == 0 {
+        println("FAIL: deserialize returned null")
+        return 1
+    }
+    println("PASS: deserialize with renamed key succeeded")
+
+    // Step 2: Serialize — verify the JSON uses "id" not "user_id"
+    const json_out = User_json_serialize(user)
+    println(cat("Output JSON: ", json_out))
+
+    // The serialized JSON must contain "id" not "user_id"
+    if str_eq(json_out, "\{\"id\":42,\"name\":\"Alice\"}") != 1 {
+        println("FAIL: serialized JSON does not match expected output")
+        println(cat("Expected: \{\"id\":42,\"name\":\"Alice\"\}"))
+        println(cat("Got:      ", json_out))
+        return 1
+    }
+    println("PASS: serialize uses renamed key 'id'")
+
+    // Step 3: Roundtrip — re-deserialize and verify value preserved
+    const user2 = User_json_deserialize(json_out)
+    if user2 == 0 {
+        println("FAIL: re-deserialize returned null")
+        return 1
+    }
+    const json_out2 = User_json_serialize(user2)
+    if str_eq(json_out, json_out2) != 1 {
+        println("FAIL: roundtrip mismatch")
+        return 1
+    }
+    println("PASS: roundtrip preserved values")
+
+    return 0
+}

@@ -108,6 +108,7 @@ pub fn mk_field_decl(name: string, pos: Pos) FieldDecl {
         name: name, pos: pos,
         type_expr: mk_named_type("i64", pos),
         default_value: Option<Expr>.None,
+        annotations: List<string>.new(),
     }
 }
 

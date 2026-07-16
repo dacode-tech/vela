@@ -1719,6 +1719,54 @@ vela_test(
 )
 
 vela_test(
+    name = "t875_json_field_rename",
+    size = "small",
+    src = "velac2/t875_json_field_rename.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stdlib_lib",
+        "//bootstrap/stage2:stage2_lib_json_tier3",
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+)
+
+vela_test(
+    name = "t876_json_rename_all",
+    size = "small",
+    src = "velac2/t876_json_rename_all.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stdlib_lib",
+        "//bootstrap/stage2:stage2_lib_json_tier3",
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+)
+
+vela_test(
+    name = "t877_json_omit_empty",
+    size = "small",
+    src = "velac2/t877_json_omit_empty.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stdlib_lib",
+        "//bootstrap/stage2:stage2_lib_json_tier3",
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+)
+
+vela_test(
+    name = "t879_json_conformance",
+    size = "small",
+    src = "velac2/t879_json_conformance.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stdlib_lib",
+        "//bootstrap/stage2:stage2_lib_json_tier3",
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+)
+
+vela_test(
     name = "t843_json_tier3_parse",
     size = "small",
     src = "velac2/t843_json_tier3_parse.vl",

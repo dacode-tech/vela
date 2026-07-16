@@ -1,0 +1,63 @@
+// t876_json_rename_all.vl — Test @json(rename_all: "camelCase") struct renaming.
+//
+// Verifies that struct-level @json(rename_all: "camelCase") converts all
+// snake_case field names to camelCase in both serialize and deserialize.
+//
+// EXPECT: exit:0
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) i64
+fn __vela_string_concat(a: string, b: string) string
+
+@json(rename_all: "camelCase")
+pub struct Config {
+    user_id: i64
+    display_name: string
+    is_active: bool
+}
+
+fn Config_json_serialize(self: i64) string
+fn Config_json_deserialize(json_str: string) i64
+
+fn cat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+fn main() i32 {
+    // Step 1: Deserialize JSON with camelCase keys
+    const json_in = "\{\"userId\":1,\"displayName\":\"test\",\"isActive\":true}"
+    println(cat("Input JSON: ", json_in))
+
+    const cfg = Config_json_deserialize(json_in)
+    if cfg == 0 {
+        println("FAIL: deserialize returned null")
+        return 1
+    }
+    println("PASS: deserialize with camelCase keys succeeded")
+
+    // Step 2: Serialize — verify the JSON uses camelCase keys
+    const json_out = Config_json_serialize(cfg)
+    println(cat("Output JSON: ", json_out))
+
+    if str_eq(json_out, "\{\"userId\":1,\"displayName\":\"test\",\"isActive\":true}") != 1 {
+        println("FAIL: serialized JSON does not match expected output")
+        println(cat("Got: ", json_out))
+        return 1
+    }
+    println("PASS: serialize uses camelCase keys")
+
+    // Step 3: Roundtrip
+    const cfg2 = Config_json_deserialize(json_out)
+    if cfg2 == 0 {
+        println("FAIL: re-deserialize returned null")
+        return 1
+    }
+    const json_out2 = Config_json_serialize(cfg2)
+    if str_eq(json_out, json_out2) != 1 {
+        println("FAIL: roundtrip mismatch")
+        return 1
+    }
+    println("PASS: roundtrip preserved values")
+
+    return 0
+}

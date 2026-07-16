@@ -556,6 +556,80 @@ pub fn json_pool_object_get(input: string, pool: i64, key: string) string {
     return ""
 }
 
+// --- Typed accessors (J1): return pool payload directly, no string alloc ---
+
+pub fn json_pool_object_get_int(input: string, pool: i64, key: string) i64 {
+    const root_tag: i64 = pool_root_tag(pool)
+    if tag_type(root_tag) != T_OBJECT() { return 0 }
+    const count: i64 = tag_aux(root_tag)
+    const first: i64 = pool_payload(pool, __tui_buf_load(pool, 24))
+    var i: i64 = 0
+    var ci: i64 = first
+    for i < count {
+        const klen: i64 = tag_aux(pool_tag(pool, ci))
+        const kpos: i64 = pool_payload(pool, ci)
+        const k: string = input.slice(kpos, kpos + klen)
+        if str_eq(k, key) == 1 {
+            const val_idx: i64 = ci + 1
+            if tag_type(pool_tag(pool, val_idx)) == T_NUMBER() {
+                return pool_payload(pool, val_idx)
+            }
+            return 0
+        }
+        ci = pool_skip_subtree(pool, ci + 1)
+        i = i + 1
+    }
+    return 0
+}
+
+pub fn json_pool_object_get_bool(input: string, pool: i64, key: string) i64 {
+    const root_tag: i64 = pool_root_tag(pool)
+    if tag_type(root_tag) != T_OBJECT() { return 0 }
+    const count: i64 = tag_aux(root_tag)
+    const first: i64 = pool_payload(pool, __tui_buf_load(pool, 24))
+    var i: i64 = 0
+    var ci: i64 = first
+    for i < count {
+        const klen: i64 = tag_aux(pool_tag(pool, ci))
+        const kpos: i64 = pool_payload(pool, ci)
+        const k: string = input.slice(kpos, kpos + klen)
+        if str_eq(k, key) == 1 {
+            const val_idx: i64 = ci + 1
+            if tag_type(pool_tag(pool, val_idx)) == T_BOOL() {
+                return pool_payload(pool, val_idx)
+            }
+            return 0
+        }
+        ci = pool_skip_subtree(pool, ci + 1)
+        i = i + 1
+    }
+    return 0
+}
+
+pub fn json_pool_object_get_float(input: string, pool: i64, key: string) i64 {
+    const root_tag: i64 = pool_root_tag(pool)
+    if tag_type(root_tag) != T_OBJECT() { return 0 }
+    const count: i64 = tag_aux(root_tag)
+    const first: i64 = pool_payload(pool, __tui_buf_load(pool, 24))
+    var i: i64 = 0
+    var ci: i64 = first
+    for i < count {
+        const klen: i64 = tag_aux(pool_tag(pool, ci))
+        const kpos: i64 = pool_payload(pool, ci)
+        const k: string = input.slice(kpos, kpos + klen)
+        if str_eq(k, key) == 1 {
+            const val_idx: i64 = ci + 1
+            if tag_type(pool_tag(pool, val_idx)) == T_NUMBER() {
+                return pool_payload(pool, val_idx)
+            }
+            return 0
+        }
+        ci = pool_skip_subtree(pool, ci + 1)
+        i = i + 1
+    }
+    return 0
+}
+
 pub fn json_pool_object_count(pool: i64) i64 {
     const root_tag: i64 = pool_root_tag(pool)
     if tag_type(root_tag) != T_OBJECT() { return 0 }
