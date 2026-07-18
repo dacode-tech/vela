@@ -1,9 +1,9 @@
 # J7 Implementation Plan: Generic `impl<T> JsonSerializable for List<T>`
 
 > **Created:** 2026-07-17  
-> **Status:** Planning — three tracks ordered by dependency.  
+> **Status:** Tracks 1 & 2 implemented (commit 769a47e, 2026-07-18). Track 3 (seed refresh) pending — blocked by velac2_self segfault.  
 > **Parent:** `docs/stage2/JSON_IMPROVEMENT_PLAN.md` Task J7 (line 372)  
-> **Supersedes:** The J7 blocker note in the improvement plan (Gap A is now
+> **Supersedes:** The J7 blocker note in the improvement plan (Gap A is now  
 > resolved in source; the real blocker is the frozen seed, not the codegen).
 
 ---

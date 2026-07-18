@@ -82,7 +82,7 @@ simdjson (860 MB/s) — the gap is entirely in DOM building (166 vs 860 MB/s).
 | Field renaming `#[json{ name }]` | ❌ Not done  | DEC-001     |
 | `rename_all: "camelCase"`        | ❌ Not done  | DEC-001     |
 | `omit_empty`                     | ❌ Not done  | DEC-001     |
-| Generic `impl<T> for List<T>`    | ❌ Blocked   | DEC-134 Gap A |
+| Generic `impl<T> for List<T>`    | ✅ Tracks 1 & 2 done (Track 3 seed refresh pending) | J7 plan |
 
 ### Runtime Helpers (already available)
 
