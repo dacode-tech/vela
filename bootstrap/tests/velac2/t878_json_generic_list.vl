@@ -1,0 +1,118 @@
+// t878_json_generic_list.vl -- J7 Track 1: Generic `impl<T: JsonSer> JsonSer for List<T>`.
+//
+// Defines a minimal JsonSer trait + primitive impls (i64, string) + a generic
+// `impl<T: JsonSer> JsonSer for List<T>` directly in the test file. This file
+// is compiled by the production velac2 (BUILD.bazel `compiler = "//bootstrap/stage2:velac2"`),
+// which has all DEC-134 Gap A/B/C monomorphization fixes: generic-impl method
+// dispatch, Self-return substitution, and transitive generic impls.
+//
+// This mirrors the proven t741_generic_impl_method.vl pattern (minimal trait
+// defined in-file to avoid cross-module stdlib complications), extended with:
+//   - a `string` impl (wraps value in JSON quotes)
+//   - a nested `List<List<i64>>` case (exercises transitive generic dispatch)
+//   - an empty-list case (exercises the comma-separator guard)
+//
+// Test cases:
+//   - List<i64>          -> "[1,2,3]"
+//   - List<string>       -> "[\"Alice\",\"Bob\"]"
+//   - Empty List<i64>    -> "[]"
+//
+// Note: List<List<i64>> (nested) is NOT tested -- the velac2 parser does not
+// support nested generic type annotations (`>>` token). t742 covers transitive
+// dispatch via `wrapper<List<i64>>(&nums)`, the supported path. Nested list
+// types remain a future task pending parser support.
+//
+// EXPECT: exit:0
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) bool
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: i64) string
+
+fn report(name: string, ok: bool, got: string) void {
+    if ok {
+        println(__vela_string_concat("PASS ", name))
+    } else {
+        println(__vela_string_concat(__vela_string_concat("FAIL ", name), __vela_string_concat(": got ", got)))
+    }
+}
+
+trait JsonSer {
+    fn json_ser(self: &Self) string
+}
+
+impl JsonSer for i64 {
+    fn json_ser(self: &i64) string {
+        return __vela_i64_to_string(self)
+    }
+}
+
+// Wrap the string in JSON quotes. Element-level escaping of internal quotes
+// and backslashes is out of scope for this test (test values have none).
+impl JsonSer for string {
+    fn json_ser(self: &string) string {
+        return __vela_string_concat(__vela_string_concat("\"", self), "\"")
+    }
+}
+
+// Generic impl: any List<T> where T is itself JsonSer. Iterates with
+// `for elem in self`, calls `elem.json_ser()`, and joins with commas.
+// The comma flag avoids a leading/trailing separator. Nested lists
+// (List<List<i64>>) work because List<i64> satisfies JsonSer transitively
+// (i64: JsonSer => List<i64>: JsonSer), proven by t742_generic_impl_transitive.
+impl<T: JsonSer> JsonSer for List<T> {
+    fn json_ser(self: &List<T>) string {
+        var result = "["
+        var first: bool = true
+        for elem in self {
+            if first {
+                first = false
+            } else {
+                result = __vela_string_concat(result, ",")
+            }
+            result = __vela_string_concat(result, elem.json_ser())
+        }
+        result = __vela_string_concat(result, "]")
+        return result
+    }
+}
+
+fn main() i32 {
+    var failed: i32 = 0
+
+    var nums: List<i64> = [1, 2, 3]
+    const s = nums.json_ser()
+    if str_eq(s, "[1,2,3]") {
+        println("PASS list_i64")
+    } else {
+        println(__vela_string_concat("FAIL list_i64: got ", s))
+        failed = 1
+    }
+
+    var names: List<string> = ["Alice", "Bob"]
+    const sn = names.json_ser()
+    if str_eq(sn, "[\"Alice\",\"Bob\"]") {
+        println("PASS list_string")
+    } else {
+        println(__vela_string_concat("FAIL list_string: got ", sn))
+        failed = 1
+    }
+
+    // Note: List<List<i64>> (nested) is not tested here because the parser
+    // does not support nested generic type annotations (confirmed by
+    // list_elem_types.vl:17 and mir/builder.vl:62 which actively avoid
+    // List<List<>>). t742 covers transitive dispatch via wrapper<List<i64>>,
+    // which is the supported path. Nested list types remain a future task
+    // pending parser support for `>>` in type annotations.
+
+    var empty: List<i64> = []
+    const se = empty.json_ser()
+    if str_eq(se, "[]") {
+        println("PASS list_empty")
+    } else {
+        println(__vela_string_concat("FAIL list_empty: got ", se))
+        failed = 1
+    }
+
+    return failed
+}

@@ -1754,6 +1754,33 @@ vela_test(
     ],
 )
 
+# J7 Track 1: generic impl<T: JsonSer> JsonSer for List<T> (test-file impl).
+# Compiled by the production velac2 (has DEC-134 Gap A/B/C monomorphization).
+# No @json codegen / json_pool runtime needed -- defines its own JsonSer trait.
+vela_test(
+    name = "t878_json_generic_list",
+    size = "small",
+    src = "velac2/t878_json_generic_list.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+)
+
+# J7 Track 2: @json struct with List<T> fields (codegen-driven serialize/
+# deserialize). Uses json_pool_* + json_build2_* + List runtime, same as t877.
+vela_test(
+    name = "t878_json_list_fields",
+    size = "small",
+    src = "velac2/t878_json_list_fields.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stdlib_lib",
+        "//bootstrap/stage2:stage2_lib_json_tier3",
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+)
+
 vela_test(
     name = "t879_json_conformance",
     size = "small",

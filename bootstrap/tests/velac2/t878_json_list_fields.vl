@@ -1,0 +1,154 @@
+// t878_json_list_fields.vl -- J7 Track 2: @json struct with List<T> fields.
+//
+// Tests the codegen-driven List<T> serialize/deserialize added to
+// json_serialize.vl. The codegen (compiled by velac2_frozen into velac2)
+// generates IR that calls List.len / List.__index (serialize) and
+// List.new / List.push (deserialize), dispatching each element by type.
+// This file is compiled by the production velac2, which has the new
+// List dispatch codegen.
+//
+// The Item struct is declared FIRST so its Item_json_serialize /
+// Item_json_deserialize functions are registered before Cart's codegen
+// runs (the nested-element path uses LLVMGetNamedFunction to find them).
+//
+// Test cases:
+//   - @json struct with List<i64> field: roundtrip serialize/deserialize
+//   - @json struct with List<string> field: roundtrip
+//   - @json struct with List<Item> field (nested @json struct): roundtrip
+//   - Empty list field: serialize -> [], deserialize -> empty list
+//
+// EXPECT: exit:0
+
+fn println(s: string) void
+fn str_eq(a: string, b: string) i64
+fn __vela_string_concat(a: string, b: string) string
+
+// Nested @json struct -- element type for the Cart test. Declared first
+// so its serialize/deserialize fns exist when Cart's codegen runs.
+@json
+pub struct Item {
+    id: i64
+    label: string
+}
+
+fn Item_json_serialize(self: i64) string
+fn Item_json_deserialize(json_str: string) i64
+
+@json
+pub struct Team {
+    name: string
+    members: List<i64>
+}
+
+fn Team_json_serialize(self: i64) string
+fn Team_json_deserialize(json_str: string) i64
+
+@json
+pub struct Tags {
+    name: string
+    tags: List<string>
+}
+
+fn Tags_json_serialize(self: i64) string
+fn Tags_json_deserialize(json_str: string) i64
+
+@json
+pub struct Cart {
+    cart_id: i64
+    items: List<Item>
+}
+
+fn Cart_json_serialize(self: i64) string
+fn Cart_json_deserialize(json_str: string) i64
+
+fn cat(a: string, b: string) string {
+    return __vela_string_concat(a, b)
+}
+
+fn main() i32 {
+    var failed: i32 = 0
+
+    // Test 1: List<i64> roundtrip
+    const team_json = "\{\"name\":\"Eng\",\"members\":[1,2,3]}"
+    const t = Team_json_deserialize(team_json)
+    if t == 0 {
+        println("FAIL list_i64: deserialize returned null")
+        failed = 1
+    } else {
+        const out = Team_json_serialize(t)
+        if str_eq(out, team_json) == 1 {
+            println("PASS list_i64_roundtrip")
+        } else {
+            println(cat("FAIL list_i64_roundtrip: ", out))
+            failed = 1
+        }
+    }
+
+    // Test 2: List<string> roundtrip
+    const tags_json = "\{\"name\":\"proj\",\"tags\":[\"alpha\",\"beta\"]}"
+    const tg = Tags_json_deserialize(tags_json)
+    if tg == 0 {
+        println("FAIL list_string: deserialize returned null")
+        failed = 1
+    } else {
+        const out = Tags_json_serialize(tg)
+        if str_eq(out, tags_json) == 1 {
+            println("PASS list_string_roundtrip")
+        } else {
+            println(cat("FAIL list_string_roundtrip: ", out))
+            failed = 1
+        }
+    }
+
+    // Test 3: List<Item> (nested @json struct) roundtrip
+    const cart_json = "\{\"cart_id\":7,\"items\":[\{\"id\":1,\"label\":\"a\"},\{\"id\":2,\"label\":\"b\"}]}"
+    const c = Cart_json_deserialize(cart_json)
+    if c == 0 {
+        println("FAIL list_struct: deserialize returned null")
+        failed = 1
+    } else {
+        const out = Cart_json_serialize(c)
+        if str_eq(out, cart_json) == 1 {
+            println("PASS list_struct_roundtrip")
+        } else {
+            println(cat("FAIL list_struct_roundtrip: ", out))
+            failed = 1
+        }
+    }
+
+    // Test 4: Empty list roundtrip (serialize -> [], deserialize -> empty list)
+    const empty_json = "\{\"name\":\"Empty\",\"members\":[]}"
+    const e = Team_json_deserialize(empty_json)
+    if e == 0 {
+        println("FAIL list_empty: deserialize returned null")
+        failed = 1
+    } else {
+        const out = Team_json_serialize(e)
+        if str_eq(out, empty_json) == 1 {
+            println("PASS list_empty_roundtrip")
+        } else {
+            println(cat("FAIL list_empty_roundtrip: ", out))
+            failed = 1
+        }
+    }
+
+    // Test 5: Missing list field — null-guard path (sub_pool == 0).
+    // The "members" field is absent; deserialize should produce an empty
+    // list, and re-serialize should emit "members":[].
+    const missing_json = "\{\"name\":\"NoList\"}"
+    const m = Team_json_deserialize(missing_json)
+    if m == 0 {
+        println("FAIL list_missing: deserialize returned null")
+        failed = 1
+    } else {
+        const out = Team_json_serialize(m)
+        if str_eq(out, "\{\"name\":\"NoList\",\"members\":[]}") == 1 {
+            println("PASS list_missing_field")
+        } else {
+            println(cat("FAIL list_missing_field: ", out))
+            failed = 1
+        }
+    }
+
+    return failed
+}

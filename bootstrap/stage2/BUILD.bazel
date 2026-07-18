@@ -223,6 +223,7 @@ _SRC_ONLY_EXCLUDES = [
     # @json: json_serialize.vl emits serializer functions for @json structs;
     # depends on CodegenCtx methods and emit_raw_string not in bridge.
     "src/codegen/json_serialize.vl",
+    "src/codegen/json_deserialize.vl",
     # DEC-094: dyn_dispatch.vl uses CodegenCtx methods (register_impl_vtable,
     # get_trait_method_names, etc.) not available in bridge/codegen.vl.
     "src/codegen/dyn_dispatch.vl",
