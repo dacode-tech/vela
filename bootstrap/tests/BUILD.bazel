@@ -1362,8 +1362,8 @@ vela_test(
 # s221-json-serde (DEC-134 part 1): exercises the stdlib `JsonSerializable`
 # trait impls in serializable.vl (via stage2_lib) + JsonValue from json.vl
 # (via stdlib_lib). Uses velac2 (production) which supports the `&dyn` syntax
-# the tests rely on for Foo dispatch. velac2_frozen cannot be used here: it
-# predates `&dyn Trait` syntax. Gap B (string.serialize bare-name resolution)
+# the tests rely on for Foo dispatch. The legacy velac2_bootstrap (bridge)
+# cannot be used here: it predates `&dyn Trait` syntax. Gap B (string.serialize bare-name resolution)
 # and Gap C (f64.deserialize i64-return) codegen fixes are RESOLVED: t732 now
 # uses direct trait calls for all 4 primitive types (no &dyn or accessor
 # workarounds). t735 exercises the string direct-dispatch fix in isolation.

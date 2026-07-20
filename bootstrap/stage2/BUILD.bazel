@@ -1,14 +1,10 @@
-# Stage2 velac2 compiler — self-hosted via frozen seed (Stage 2.1 complete)
+# Stage2 velac2 compiler — seedless bootstrap (frozen seed removed).
 #
-# Default build path (post-Stage-2.1):
-#   seed/*.ll (frozen) → velac2_frozen → compiles src/ → velac2
+# Default build path (seedless, since 2026-07-09 Phase A-D):
+#   velac1 compiles (src/ + bridge/) → velac2_bootstrap → compiles src/ → velac2
+#   No frozen seed; compiler_ll and stdlib_ll_raw both use velac2_bootstrap.
 #
-# Legacy bridge path (TEST-ONLY, retained for bootstrap_chain):
-#   velac1 compiles (src/ + bridge/) → velac2_bootstrap
-#   Only the bootstrap_chain test builds velac2_bootstrap; all production
-#   targets (compiler_ll, stdlib_ll_raw) use velac2_frozen.
-#
-# Full bootstrap chain (unchanged, exercised by bootstrap_chain test):
+# Full bootstrap chain (exercised by bootstrap_chain test):
 #   velac0 → velac1 → velac1_self → velac2_bootstrap → velac2 → velac2_self
 #
 # The bridge/ directory contains ONLY the files where src/ uses features
@@ -36,9 +32,9 @@
 #   codegen/test_gen.vl, codegen/typed_abi.vl
 #
 # Usage:
-#   bazel build //bootstrap/stage2:velac2           # default (frozen-based)
+#   bazel build //bootstrap/stage2:velac2           # production compiler
 #   bazel build //bootstrap/stage2:velac2_self      # self-hosting verification
-#   bazel build //bootstrap/stage2:velac2_bootstrap      # legacy bridge compiler (test-only)
+#   bazel build //bootstrap/stage2:velac2_bootstrap # legacy bridge compiler (test-only)
 
 load("//bazel/rules_vela:defs.bzl", "llc_object", "vela_archive", "vela_func_types_manifest", "vela_library", "vela_ll_binary", "vela_runtime_header_meta")
 load("//bazel/rules_vela:inject.bzl", "vela_inject_declarations")
@@ -193,7 +189,7 @@ _SRC_ONLY_EXCLUDES = [
     # (sym/struct_field/fn_ret_list_elem_types) added in Phase 4. The bridge
     # codegen.vl used by the velac1-built velac2_bootstrap does not expose those
     # fields, so exclude this file from the legacy bootstrap_chain build.
-    # The production velac2 (compiler_ll, built by velac2_frozen) sees it.
+    # The production velac2 (compiler_ll, built by velac2_bootstrap) sees it.
     "src/codegen/list_elem_types.vl",
     # DEC-133 Phase 2: typed list codegen (references prim_byte_size, get_or_declare_fn)
     "src/codegen/list_typed.vl",
@@ -237,8 +233,8 @@ _BRIDGE_SRCS = glob(
 
 # ============================================================
 # Legacy bootstrap (manual) — retained for bootstrap_chain test only.
-# These targets use velac1 as the compiler; post Stage 2.1, production
-# builds use velac2_frozen (see compiler_ll below). Tagged `manual` to
+# These targets use velac1 as the compiler; production builds use
+# velac2_bootstrap (see compiler_ll above). Tagged `manual` to
 # exclude from `bazel build //...` wildcards.
 # ============================================================
 
@@ -285,42 +281,11 @@ vela_ll_binary(
 )
 
 # ============================================================
-# Frozen seed: pre-compiled LLVM IR from a verified self-hosted build.
-# The .ll files in seed/ were produced by velac2_self (selfcompile_ll)
-# and verified as byte-identical to velac2 output (177/177 fixed point).
-# Default production compiler for all stage2 .vl → .ll paths since
-# Stage 2.1 (see commits e3b9020, 58a6db0). Secondary-path bugs that
-# previously blocked the swap (--emit hir truncation, enum-tag printing)
-# were fixed in p30-hir and p30-catB.
-# To refresh: see docs/stage2/STAGE21_PLAN.md §7.
-# ============================================================
-
-filegroup(
-    name = "frozen_seed_ll",
-    srcs = glob(["seed/*.ll"], allow_empty = False),
-)
-
-vela_inject_declarations(
-    name = "frozen_injected",
-    srcs = [":frozen_seed_ll"],
-    runtime = [":runtime_ll"],
-)
-
-vela_ll_binary(
-    name = "velac2_frozen",
-    srcs = [":frozen_injected"],
-    linker_flags = ["-lc"],
-    llvm_libs = ["core", "target", "analysis"],
-    visibility = ["//visibility:public"],
-)
-
-# ============================================================
-# Production compiler: velac2_frozen compiles src/ → velac2
+# Production compiler: velac2_bootstrap compiles src/ → velac2
 # src/ uses idiomatic Vela (not, ==, [i]) — requires velac2+ compiler.
-# Stage 2.1 swap (p30-catB + p30-hir): compiler_ll now builds from
-# frozen .ll seed instead of velac1→velac2_bootstrap. velac2_bootstrap remains
-# available as a target — exercised explicitly by the bootstrap_chain test.
-# stdlib_ll_raw was flipped to velac2_frozen in p4-stdlib.
+# Seedless bootstrap (Phase A-D complete 2026-07-09): no frozen seed;
+# velac2_bootstrap (built by velac1 via the bridge) compiles src/ directly.
+# velac2_bootstrap is also exercised by the bootstrap_chain test.
 # ============================================================
 
 vela_library(
@@ -489,7 +454,7 @@ filegroup(
 # ------------------------------------------------------------
 # For each runtime *.ll shim, a hand-authored *.vl header declares
 # its public surface in Vela source types. We compile each header
-# with velac2_frozen --emit-meta-dir to produce a .vlmeta sidecar
+# with velac2_bootstrap --emit-meta-dir to produce a .vlmeta sidecar
 # and bundle them as runtime_meta on compiler_ll so production
 # compiles know the true Vela types of runtime shims (not the
 # fallback i64). The .ll generated from the header is discarded;
@@ -1416,7 +1381,7 @@ vela_ll_binary(
 # ============================================================
 # Triple build: velac2_v3 — velac2_self compiles its own sources
 # If selfcompile_ll == v3_ll → compiler is a fixed point.
-# Chain: velac2_frozen → velac2 → velac2_self → velac2_v3
+# Chain: velac2_bootstrap → velac2 → velac2_self → velac2_v3
 #        (A→B, B→C) and we verify B==C via .ll comparison.
 # Tagged "manual" — only built for explicit fixed-point tests.
 # ============================================================
@@ -1454,7 +1419,7 @@ vela_ll_binary(
 # Production binary: `vela`
 # Same self-hosted compiler, named for distribution.
 # Usage: bazel build //bootstrap/stage2:vela
-# Chain: velac2_frozen → velac2 → velac2_self → vela (copy)
+# Chain: velac2_bootstrap → velac2 → velac2_self → vela (copy)
 # ============================================================
 
 genrule(
@@ -1669,8 +1634,8 @@ genrule(
     name = "tui_demo_ll",
     srcs = ["examples/tui_ncurses_demo.vl"],
     outs = ["tui_demo_out/tui_ncurses_demo.ll"],
-    cmd = "$(location :velac2_frozen) $(SRCS) > $@",
-    tools = [":velac2_frozen"],
+    cmd = "$(location :velac2) $(SRCS) > $@",
+    tools = [":velac2"],
 )
 
 filegroup(
