@@ -1,0 +1,601 @@
+// runtime/async/executor_mt.vl -- Multi-threaded work-stealing executor.
+//
+// Implements a multi-threaded executor with per-worker lock-free run queues
+// (work-stealing), a shared TaskSlot pool, and a global overflow queue.
+// Phase 1: spin-yield parking (no condvar/mutex shims).
+//
+// Memory layout (120 bytes -- extended from spec's 96, see deviations):
+//   [0]   n_workers      (i64)
+//   [8]   queues_ptr     (i64 -- pointer to N queue ptrs, each 2080 bytes)
+//   [16]  slots_ptr      (i64 -- pointer to shared TaskSlot array, 40 bytes each)
+//   [24]  max_tasks      (i64)
+//   [32]  next_id        (i64 -- atomic, CAS-incremented)
+//   [40]  completed      (i64 -- atomic)
+//   [48]  active         (i64 -- atomic)
+//   [56]  shutdown       (i64 -- atomic, 0=run, 1=drain)
+//   [64]  global_q_head  (i64 -- atomic, under spinlock)
+//   [72]  global_q_tail  (i64 -- atomic, under spinlock)
+//   [80]  thread_handles (i64 -- pointer to N pthread_t values)
+//   [88]  worker_ctx_arr (i64 -- pointer to N WorkerCtx structs)
+//   [96]  tls_key        (i64 -- TLS key for worker ctx)          [ADDED]
+//   [104] global_q_buf   (i64 -- pointer to global overflow ring)  [ADDED]
+//   [112] global_q_lock  (i64 -- spinlock for global queue)        [ADDED]
+//
+// TaskSlot (40 bytes), poll protocol, states: identical to executor_v2.vl.
+// Workers share the same slot pool (direct addressing: slot = slots + (id-1)*40).
+//
+// Phase 1 constraints:
+//   - Park: spin 64 iters, then sched_yield. No condvar/mutex shims.
+//   - Waker: always 0 (no wakeups; tasks are Ready-passthrough in tests).
+//   - Cancellation: not implemented.
+//   - max_slots cap: spawn returns 0 if task_id exceeds max_slots.
+//   - next_id not rolled back on failure (documented).
+//
+// Deviations from ASYNC_V2_PLAN.md section 2:
+//   1. Header extended 96->120 bytes: added tls_key [96], global_q_buf [104],
+//      global_q_lock [112]. The spec's 96-byte header has no slots for the
+//      TLS key (needed for spawn to find calling worker's queue), the global
+//      queue buffer pointer, or the global queue spinlock.
+//   2. worker_loop (mt_worker_main) is pub fn (not private): velac2 gives
+//      non-pub fn InternalLinkage, making it invisible to the mt_shims.ll
+//      provider that returns its function pointer. velac2 cannot take
+//      function addresses from Vela source (no &fn syntax), so a tiny .ll
+//      shim (mt_shims.ll) provides ptrtoint ptr @mt_worker_main to i64.
+//   3. Queue ops inlined (mt_runq_*), not calling queue.vl pub fns.
+//      Mirrors executor_v2.vl pattern (avoids cross-module link issues).
+//   4. Global overflow queue: bounded 4096-slot ring buffer with spinlock
+//      (not lock-free MPSC). Simpler, correct, sufficient for Phase 1.
+
+// ============================================================
+// Extern declarations
+// ============================================================
+
+fn calloc(count: i64, size: i64) i64
+fn __vela_call_poll_fn(fn_ptr: i64, task_data: i64, waker_ptr: i64) i64
+
+// Atomic operations (from atomic_shims.ll)
+fn __vela_atomic_load_u64(ptr_raw: i64, ordering: i64) i64
+fn __vela_atomic_store_u64(ptr_raw: i64, val: i64, ordering: i64) void
+fn __vela_atomic_cmpxchg_u64(ptr_raw: i64, expected: i64, desired: i64, succ: i64, fail: i64) i64
+
+// Thread operations (from thread_shims.ll)
+fn __vela_thread_create(start_fn: i64, arg: i64) i64
+fn __vela_thread_join(thread_handle: i64) i64
+fn __vela_thread_yield() void
+
+// TLS operations (from thread_shims.ll)
+fn __vela_tls_key_create() i64
+fn __vela_tls_key_delete(key: i64) void
+fn __vela_tls_set(key: i64, value: i64) void
+fn __vela_tls_get(key: i64) i64
+
+// Worker function pointer provider (from mt_shims.ll)
+fn __vela_mt_get_worker_ptr() i64
+
+// ============================================================
+// Constants
+// ============================================================
+
+// Memory ordering
+const ORD_RELAXED: i64 = 0
+const ORD_ACQUIRE: i64 = 1
+const ORD_RELEASE: i64 = 2
+const ORD_ACQ_REL: i64 = 3
+
+// Queue geometry (duplicated from queue.vl for standalone compilation)
+const RUNQ_SIZE: i64 = 256
+const RUNQ_MASK: i64 = 255
+const RUNQ_OFF_HEAD: i64 = 0
+const RUNQ_OFF_TAIL: i64 = 8
+const RUNQ_OFF_NEXT: i64 = 16
+const RUNQ_OFF_BUF: i64 = 32
+const RUNQ_ALLOC_SIZE: i64 = 2080
+
+// Executor header offsets
+const EXEC_OFF_N_WORKERS: i64 = 0
+const EXEC_OFF_QUEUES_PTR: i64 = 8
+const EXEC_OFF_SLOTS_PTR: i64 = 16
+const EXEC_OFF_MAX: i64 = 24
+const EXEC_OFF_NEXT_ID: i64 = 32
+const EXEC_OFF_COMPLETED: i64 = 40
+const EXEC_OFF_ACTIVE: i64 = 48
+const EXEC_OFF_SHUTDOWN: i64 = 56
+const EXEC_OFF_GLOBAL_Q_HEAD: i64 = 64
+const EXEC_OFF_GLOBAL_Q_TAIL: i64 = 72
+const EXEC_OFF_THREAD_HANDLES: i64 = 80
+const EXEC_OFF_WORKER_CTX_ARR: i64 = 88
+const EXEC_OFF_TLS_KEY: i64 = 96
+const EXEC_OFF_GLOBAL_Q_BUF: i64 = 104
+const EXEC_OFF_GLOBAL_Q_LOCK: i64 = 112
+const EXEC_HEADER_SIZE: i64 = 120
+
+// WorkerCtx offsets (24 bytes)
+const WCTX_OFF_EXEC_PTR: i64 = 0
+const WCTX_OFF_OWN_IDX: i64 = 8
+const WCTX_OFF_OWN_QUEUE: i64 = 16
+const WCTX_SIZE: i64 = 24
+
+// TaskSlot offsets (40 bytes)
+const SLOT_OFF_ID: i64 = 0
+const SLOT_OFF_POLL_FN: i64 = 8
+const SLOT_OFF_TASK_DATA: i64 = 16
+const SLOT_OFF_STATE: i64 = 24
+const SLOT_OFF_RESULT: i64 = 32
+const SLOT_SIZE: i64 = 40
+
+// Task states
+const STATE_UNUSED: i64 = 0
+const STATE_READY: i64 = 1
+const STATE_RUNNING: i64 = 2
+const STATE_DONE: i64 = 3
+const STATE_CANCELLED: i64 = 4
+
+// Global overflow queue
+const GLOBAL_Q_CAP: i64 = 4096
+const GLOBAL_Q_MASK: i64 = 4095
+
+// Park strategy
+const SPIN_ITERATIONS: i64 = 64
+
+// Safety limit
+const MAX_WORKERS: i64 = 64
+
+
+// ============================================================
+// Internal helpers: raw memory access
+// ============================================================
+
+fn mem_load(ptr: i64) i64 {
+    return __vela_atomic_load_u64(ptr, ORD_RELAXED)
+}
+
+fn mem_store(ptr: i64, val: i64) void {
+    __vela_atomic_store_u64(ptr, val, ORD_RELAXED)
+}
+
+fn atomic_exchange(ptr: i64, new_val: i64) i64 {
+    var old = __vela_atomic_load_u64(ptr, ORD_ACQUIRE)
+    for true {
+        const ok = __vela_atomic_cmpxchg_u64(ptr, old, new_val, ORD_ACQ_REL, ORD_ACQUIRE)
+        if ok == 1 {
+            return old
+        }
+        old = __vela_atomic_load_u64(ptr, ORD_ACQUIRE)
+    }
+    return old
+}
+
+// mt_atomic_inc atomically increments the i64 at ptr and returns the old value.
+fn mt_atomic_inc(ptr: i64) i64 {
+    var old = __vela_atomic_load_u64(ptr, ORD_ACQUIRE)
+    for true {
+        const ok = __vela_atomic_cmpxchg_u64(ptr, old, old + 1, ORD_ACQ_REL, ORD_ACQUIRE)
+        if ok == 1 {
+            return old
+        }
+        old = __vela_atomic_load_u64(ptr, ORD_ACQUIRE)
+    }
+    return old
+}
+
+// mt_atomic_dec atomically decrements the i64 at ptr and returns the old value.
+fn mt_atomic_dec(ptr: i64) i64 {
+    var old = __vela_atomic_load_u64(ptr, ORD_ACQUIRE)
+    for true {
+        const ok = __vela_atomic_cmpxchg_u64(ptr, old, old - 1, ORD_ACQ_REL, ORD_ACQUIRE)
+        if ok == 1 {
+            return old
+        }
+        old = __vela_atomic_load_u64(ptr, ORD_ACQUIRE)
+    }
+    return old
+}
+
+// ============================================================
+// Queue operations (inlined from queue.vl, prefixed mt_runq_)
+// ============================================================
+
+fn mt_runq_new() i64 {
+    return calloc(1, RUNQ_ALLOC_SIZE)
+}
+
+fn mt_runq_push(q: i64, task_id: i64) bool {
+    const tail = mem_load(q + RUNQ_OFF_TAIL)
+    const head = __vela_atomic_load_u64(q + RUNQ_OFF_HEAD, ORD_ACQUIRE)
+    const count = tail - head
+    if count >= RUNQ_SIZE {
+        return false
+    }
+    const slot_idx = tail & RUNQ_MASK
+    const slot_ptr = q + RUNQ_OFF_BUF + slot_idx * 8
+    mem_store(slot_ptr, task_id)
+    __vela_atomic_store_u64(q + RUNQ_OFF_TAIL, tail + 1, ORD_RELEASE)
+    return true
+}
+
+fn mt_runq_pop(q: i64) i64 {
+    for true {
+        const head = __vela_atomic_load_u64(q + RUNQ_OFF_HEAD, ORD_ACQUIRE)
+        const tail = mem_load(q + RUNQ_OFF_TAIL)
+        if tail == head {
+            return 0
+        }
+        const slot_idx = head & RUNQ_MASK
+        const slot_ptr = q + RUNQ_OFF_BUF + slot_idx * 8
+        const task_id = mem_load(slot_ptr)
+        const ok = __vela_atomic_cmpxchg_u64(q + RUNQ_OFF_HEAD, head, head + 1, ORD_ACQ_REL, ORD_ACQUIRE)
+        if ok == 1 {
+            return task_id
+        }
+    }
+    return 0
+}
+
+fn mt_runq_get_next(q: i64) i64 {
+    return atomic_exchange(q + RUNQ_OFF_NEXT, 0)
+}
+
+fn mt_runq_steal_half(victim: i64, thief: i64) i64 {
+    const v_head = __vela_atomic_load_u64(victim + RUNQ_OFF_HEAD, ORD_ACQUIRE)
+    const v_tail = __vela_atomic_load_u64(victim + RUNQ_OFF_TAIL, ORD_ACQUIRE)
+    const available = v_tail - v_head
+    if available <= 0 {
+        return 0
+    }
+    var n = available / 2
+    if n == 0 {
+        n = 1
+    }
+    if n > 128 {
+        n = 128
+    }
+    const t_tail = mem_load(thief + RUNQ_OFF_TAIL)
+    const t_head = __vela_atomic_load_u64(thief + RUNQ_OFF_HEAD, ORD_ACQUIRE)
+    const t_space = RUNQ_SIZE - (t_tail - t_head)
+    if n > t_space {
+        n = t_space
+    }
+    if n <= 0 {
+        return 0
+    }
+    var i: i64 = 0
+    for i < n {
+        const src_idx = (v_head + i) & RUNQ_MASK
+        const src_ptr = victim + RUNQ_OFF_BUF + src_idx * 8
+        const task_id = mem_load(src_ptr)
+        const dst_idx = (t_tail + i) & RUNQ_MASK
+        const dst_ptr = thief + RUNQ_OFF_BUF + dst_idx * 8
+        mem_store(dst_ptr, task_id)
+        i = i + 1
+    }
+    const new_v_head = v_head + n
+    const cas_ok = __vela_atomic_cmpxchg_u64(victim + RUNQ_OFF_HEAD, v_head, new_v_head, ORD_ACQ_REL, ORD_ACQUIRE)
+    if cas_ok == 0 {
+        return 0
+    }
+    __vela_atomic_store_u64(thief + RUNQ_OFF_TAIL, t_tail + n, ORD_RELEASE)
+    return n
+}
+
+fn mt_runq_is_empty(q: i64) bool {
+    const next = __vela_atomic_load_u64(q + RUNQ_OFF_NEXT, ORD_ACQUIRE)
+    if next != 0 {
+        return false
+    }
+    const head = __vela_atomic_load_u64(q + RUNQ_OFF_HEAD, ORD_ACQUIRE)
+    const tail = __vela_atomic_load_u64(q + RUNQ_OFF_TAIL, ORD_ACQUIRE)
+    return head == tail
+}
+
+// ============================================================
+// Global overflow queue (bounded ring buffer with spinlock)
+// ============================================================
+
+fn mt_lock(lock_ptr: i64) void {
+    for true {
+        const ok = __vela_atomic_cmpxchg_u64(lock_ptr, 0, 1, ORD_ACQ_REL, ORD_ACQUIRE)
+        if ok == 1 {
+            return
+        }
+        var spin: i64 = 0
+        for spin < SPIN_ITERATIONS {
+            spin = spin + 1
+        }
+    }
+}
+
+fn mt_unlock(lock_ptr: i64) void {
+    __vela_atomic_store_u64(lock_ptr, 0, ORD_RELEASE)
+}
+
+fn mt_global_q_push(exec: i64, task_id: i64) bool {
+    mt_lock(exec + EXEC_OFF_GLOBAL_Q_LOCK)
+    const head = mem_load(exec + EXEC_OFF_GLOBAL_Q_HEAD)
+    const tail = mem_load(exec + EXEC_OFF_GLOBAL_Q_TAIL)
+    const buf = mem_load(exec + EXEC_OFF_GLOBAL_Q_BUF)
+    if tail - head >= GLOBAL_Q_CAP {
+        mt_unlock(exec + EXEC_OFF_GLOBAL_Q_LOCK)
+        return false
+    }
+    const idx = tail & GLOBAL_Q_MASK
+    mem_store(buf + idx * 8, task_id)
+    mem_store(exec + EXEC_OFF_GLOBAL_Q_TAIL, tail + 1)
+    mt_unlock(exec + EXEC_OFF_GLOBAL_Q_LOCK)
+    return true
+}
+
+fn mt_global_q_pop(exec: i64) i64 {
+    mt_lock(exec + EXEC_OFF_GLOBAL_Q_LOCK)
+    const head = mem_load(exec + EXEC_OFF_GLOBAL_Q_HEAD)
+    const tail = mem_load(exec + EXEC_OFF_GLOBAL_Q_TAIL)
+    const buf = mem_load(exec + EXEC_OFF_GLOBAL_Q_BUF)
+    if head == tail {
+        mt_unlock(exec + EXEC_OFF_GLOBAL_Q_LOCK)
+        return 0
+    }
+    const idx = head & GLOBAL_Q_MASK
+    const task_id = mem_load(buf + idx * 8)
+    mem_store(exec + EXEC_OFF_GLOBAL_Q_HEAD, head + 1)
+    mt_unlock(exec + EXEC_OFF_GLOBAL_Q_LOCK)
+    return task_id
+}
+
+fn mt_global_q_is_empty(exec: i64) bool {
+    const head = __vela_atomic_load_u64(exec + EXEC_OFF_GLOBAL_Q_HEAD, ORD_ACQUIRE)
+    const tail = __vela_atomic_load_u64(exec + EXEC_OFF_GLOBAL_Q_TAIL, ORD_ACQUIRE)
+    return head == tail
+}
+
+// ============================================================
+// Slot address computation
+// ============================================================
+
+fn mt_slot_addr(exec: i64, task_id: i64) i64 {
+    const slots_ptr = mem_load(exec + EXEC_OFF_SLOTS_PTR)
+    const offset = (task_id - 1) * SLOT_SIZE
+    return slots_ptr + offset
+}
+
+// ============================================================
+// Task execution helper
+// ============================================================
+
+fn mt_run_task(exec: i64, task_id: i64) void {
+    const slot = mt_slot_addr(exec, task_id)
+    mem_store(slot + SLOT_OFF_STATE, STATE_RUNNING)
+    const poll_fn = mem_load(slot + SLOT_OFF_POLL_FN)
+    const task_data = mem_load(slot + SLOT_OFF_TASK_DATA)
+    const result = __vela_call_poll_fn(poll_fn, task_data, 0)
+    mem_store(slot + SLOT_OFF_RESULT, result)
+    mem_store(slot + SLOT_OFF_STATE, STATE_DONE)
+    mt_atomic_inc(exec + EXEC_OFF_COMPLETED)
+    mt_atomic_dec(exec + EXEC_OFF_ACTIVE)
+}
+
+
+// ============================================================
+// Worker loop (pub for .ll shim linkage; not public API)
+// ============================================================
+
+pub fn mt_worker_main(ctx_ptr: i64) i64 {
+    const exec_ptr = mem_load(ctx_ptr + WCTX_OFF_EXEC_PTR)
+    const tls_key = mem_load(exec_ptr + EXEC_OFF_TLS_KEY)
+    __vela_tls_set(tls_key, ctx_ptr)
+
+    const own_idx = mem_load(ctx_ptr + WCTX_OFF_OWN_IDX)
+    const own_q = mem_load(ctx_ptr + WCTX_OFF_OWN_QUEUE)
+    const n_workers = mem_load(exec_ptr + EXEC_OFF_N_WORKERS)
+    const queues_ptr = mem_load(exec_ptr + EXEC_OFF_QUEUES_PTR)
+
+    var spin_count: i64 = 0
+
+    for true {
+        const shutdown = __vela_atomic_load_u64(exec_ptr + EXEC_OFF_SHUTDOWN, ORD_ACQUIRE)
+
+        // Quick exit on shutdown with empty queues
+        if shutdown == 1 {
+            if mt_runq_is_empty(own_q) {
+                if mt_global_q_is_empty(exec_ptr) {
+                    return 0
+                }
+            }
+        }
+
+        // Step 1: check runnext (priority slot) first, then pop local queue.
+        // Order mirrors executor_v2.vl:234-238 and Go's P-local runnext design.
+        var task_id = mt_runq_get_next(own_q)
+        if task_id == 0 {
+            task_id = mt_runq_pop(own_q)
+        }
+
+        // Step 2: if no local task, try stealing
+        if task_id == 0 {
+            var stole: i64 = 0
+            var si: i64 = 0
+            for si < n_workers {
+                const victim_idx = (own_idx + 1 + si) % n_workers
+                if victim_idx != own_idx {
+                    const victim_q = mem_load(queues_ptr + victim_idx * 8)
+                    const n = mt_runq_steal_half(victim_q, own_q)
+                    if n > 0 {
+                        stole = 1
+                        si = n_workers
+                    }
+                }
+                si = si + 1
+            }
+            if stole != 0 {
+                task_id = mt_runq_get_next(own_q)
+                if task_id == 0 {
+                    task_id = mt_runq_pop(own_q)
+                }
+            }
+        }
+
+        // Step 3: if still no task, try global overflow queue
+        if task_id == 0 {
+            task_id = mt_global_q_pop(exec_ptr)
+        }
+
+        // Step 4: execute or park
+        if task_id != 0 {
+            mt_run_task(exec_ptr, task_id)
+            spin_count = 0
+        } else {
+            spin_count = spin_count + 1
+            if spin_count >= SPIN_ITERATIONS {
+                spin_count = 0
+                __vela_thread_yield()
+            }
+        }
+    }
+    return 0
+}
+
+// ============================================================
+// Push helper: try local queue, fall back to global
+// ============================================================
+
+fn mt_try_push(exec: i64, task_id: i64) bool {
+    const tls_key = mem_load(exec + EXEC_OFF_TLS_KEY)
+    const ctx_ptr = __vela_tls_get(tls_key)
+    if ctx_ptr != 0 {
+        const own_q = mem_load(ctx_ptr + WCTX_OFF_OWN_QUEUE)
+        const ok = mt_runq_push(own_q, task_id)
+        if ok != 0 {
+            return true
+        }
+    }
+    return mt_global_q_push(exec, task_id)
+}
+
+// ============================================================
+// Public API
+// ============================================================
+
+pub fn executor_mt_new(n_workers: i64, max_slots: i64) i64 {
+    var nw = n_workers
+    if nw < 1 {
+        nw = 1
+    }
+    if nw > MAX_WORKERS {
+        nw = MAX_WORKERS
+    }
+
+    const exec = calloc(1, EXEC_HEADER_SIZE)
+    if exec == 0 {
+        return 0
+    }
+
+    // Allocate queues (array of N pointers, each to a 2080-byte RunQueue)
+    const queues_arr = calloc(nw, 8)
+    var i: i64 = 0
+    for i < nw {
+        const q = mt_runq_new()
+        mem_store(queues_arr + i * 8, q)
+        i = i + 1
+    }
+
+    // Allocate shared slots
+    const slots = calloc(max_slots, SLOT_SIZE)
+
+    // Allocate thread handles
+    const thread_handles = calloc(nw, 8)
+
+    // Allocate worker ctx array and initialize each WorkerCtx
+    const worker_ctx_arr = calloc(nw, WCTX_SIZE)
+    i = 0
+    for i < nw {
+        const ctx_ptr = worker_ctx_arr + i * WCTX_SIZE
+        mem_store(ctx_ptr + WCTX_OFF_EXEC_PTR, exec)
+        mem_store(ctx_ptr + WCTX_OFF_OWN_IDX, i)
+        const q = mem_load(queues_arr + i * 8)
+        mem_store(ctx_ptr + WCTX_OFF_OWN_QUEUE, q)
+        i = i + 1
+    }
+
+    // Allocate global queue buffer
+    const global_q_buf = calloc(GLOBAL_Q_CAP, 8)
+
+    // Create TLS key
+    const tls_key = __vela_tls_key_create()
+
+    // Store header fields
+    mem_store(exec + EXEC_OFF_N_WORKERS, nw)
+    mem_store(exec + EXEC_OFF_QUEUES_PTR, queues_arr)
+    mem_store(exec + EXEC_OFF_SLOTS_PTR, slots)
+    mem_store(exec + EXEC_OFF_MAX, max_slots)
+    mem_store(exec + EXEC_OFF_NEXT_ID, 1)
+    mem_store(exec + EXEC_OFF_COMPLETED, 0)
+    mem_store(exec + EXEC_OFF_ACTIVE, 0)
+    mem_store(exec + EXEC_OFF_SHUTDOWN, 0)
+    mem_store(exec + EXEC_OFF_GLOBAL_Q_HEAD, 0)
+    mem_store(exec + EXEC_OFF_GLOBAL_Q_TAIL, 0)
+    mem_store(exec + EXEC_OFF_THREAD_HANDLES, thread_handles)
+    mem_store(exec + EXEC_OFF_WORKER_CTX_ARR, worker_ctx_arr)
+    mem_store(exec + EXEC_OFF_TLS_KEY, tls_key)
+    mem_store(exec + EXEC_OFF_GLOBAL_Q_BUF, global_q_buf)
+    mem_store(exec + EXEC_OFF_GLOBAL_Q_LOCK, 0)
+
+    // Spawn worker threads
+    const worker_fn = __vela_mt_get_worker_ptr()
+    i = 0
+    for i < nw {
+        const ctx_ptr = worker_ctx_arr + i * WCTX_SIZE
+        const handle = __vela_thread_create(worker_fn, ctx_ptr)
+        mem_store(thread_handles + i * 8, handle)
+        i = i + 1
+    }
+
+    return exec
+}
+
+pub fn executor_mt_spawn(exec: i64, poll_fn: i64, task_data: i64) i64 {
+    const task_id = mt_atomic_inc(exec + EXEC_OFF_NEXT_ID)
+    const max_tasks = mem_load(exec + EXEC_OFF_MAX)
+    if task_id > max_tasks {
+        return 0
+    }
+
+    const slot = mt_slot_addr(exec, task_id)
+    mem_store(slot + SLOT_OFF_ID, task_id)
+    mem_store(slot + SLOT_OFF_POLL_FN, poll_fn)
+    mem_store(slot + SLOT_OFF_TASK_DATA, task_data)
+    mem_store(slot + SLOT_OFF_STATE, STATE_READY)
+    mem_store(slot + SLOT_OFF_RESULT, 0)
+
+    mt_atomic_inc(exec + EXEC_OFF_ACTIVE)
+
+    // Push to queue: local (if on worker) then global fallback
+    const pushed = mt_try_push(exec, task_id)
+    if pushed == 0 {
+        mem_store(slot + SLOT_OFF_STATE, STATE_UNUSED)
+        mt_atomic_dec(exec + EXEC_OFF_ACTIVE)
+        return 0
+    }
+    return task_id
+}
+
+pub fn executor_mt_run(exec: i64) void {
+    for true {
+        const active = __vela_atomic_load_u64(exec + EXEC_OFF_ACTIVE, ORD_ACQUIRE)
+        if active <= 0 {
+            return
+        }
+        __vela_thread_yield()
+    }
+}
+
+pub fn executor_mt_drop(exec: i64) void {
+    __vela_atomic_store_u64(exec + EXEC_OFF_SHUTDOWN, 1, ORD_RELEASE)
+    const n_workers = mem_load(exec + EXEC_OFF_N_WORKERS)
+    const thread_handles = mem_load(exec + EXEC_OFF_THREAD_HANDLES)
+    var i: i64 = 0
+    for i < n_workers {
+        const handle = mem_load(thread_handles + i * 8)
+        __vela_thread_join(handle)
+        i = i + 1
+    }
+    const tls_key = mem_load(exec + EXEC_OFF_TLS_KEY)
+    __vela_tls_key_delete(tls_key)
+}
