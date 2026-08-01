@@ -1,0 +1,242 @@
+// runtime/async/stream.vl -- Async generator runtime types (DEC-135 §4).
+//
+// Provides the runtime support for async generators (`async gen fn ... yield`).
+// The compiler's async_gen_synth.vl lowers each `async gen fn` into:
+//   1. A GenFrame struct (GenFrameHeader + captured args/locals)
+//   2. A constructor fn (allocates + initializes the frame)
+//   3. A poll_gen_* fn (advances the state machine, yields values)
+//
+// Stream<T> is erased to i64 at runtime (pointer to a GenFrame), mirroring
+// the Task<T> erasure pattern from DEC-020. Type recovery happens at the
+// use site via the synthesis.
+//
+// Memory ordering: gen frames are single-consumer (DEC-135 §5.1), so the
+// relaxed atomic mem_load/mem_store helpers are sufficient for field access.
+// The atomics are used purely as raw u64 load/store (no cross-thread sync
+// in Phase 1); they match executor_mt.vl's pattern so the same .ll shims
+// resolve at link time.
+//
+// Poll calling convention (contract with async_gen_synth.vl):
+//   poll_gen_*(frame: i64, waker: i64) -> i64
+//   Returns GEN_STATUS_YIELDED (1) when a value was yielded:
+//     - frame.gen_done (offset 8) is false
+//     - frame.yield_value (offset 16) holds the yielded value
+//   Returns GEN_STATUS_DONE (0) when the stream is exhausted:
+//     - frame.gen_done (offset 8) is true
+//   This adapts executor_v2's "0=Pending, non-zero=Ready" to generators:
+//   0=done, 1=yielded. The full GenPollResult {value, done} cannot be
+//   returned as a single i64 without losing the value's top bit or the
+//   ability to yield 0; the frame fields carry the actual data. The
+//   16-byte GenPollResult struct + helpers below are a convenience
+//   abstraction for callers that materialize a result into a separate
+//   buffer (e.g., for cross-function handoff).
+//
+// Phase 1 constraints (DEC-135 §6):
+//   - Single consumer, no runtime check.
+//   - stream_close sets gen_done=true; frame memory is not freed (arena
+//     drop or leak until arena drop).
+//   - stream_iter allocates 24 bytes via calloc; not freed in Phase 1.
+
+// ============================================================
+// Extern declarations
+// ============================================================
+
+fn calloc(count: i64, size: i64) i64
+fn __vela_call_poll_fn(fn_ptr: i64, task_data: i64, waker_ptr: i64) i64
+fn __vela_atomic_load_u64(ptr_raw: i64, ordering: i64) i64
+fn __vela_atomic_store_u64(ptr_raw: i64, val: i64, ordering: i64) void
+
+// ============================================================
+// Constants
+// ============================================================
+
+const ORD_RELAXED: i64 = 0
+const ORD_ACQUIRE: i64 = 1
+const ORD_RELEASE: i64 = 2
+
+// GenFrameHeader layout (first 24 bytes of every generator frame).
+// The synthesis (async_gen_synth.vl) emits frames starting with this
+// header; generator-specific captured args/locals follow at offset 24.
+// Duplicated in async_gen_synth.vl -- keep in sync (mirrors executor_mt.vl's
+// duplication of queue geometry from queue.vl).
+const GENFRAME_OFF_RESUME_POINT: i64 = 0
+const GENFRAME_OFF_GEN_DONE: i64 = 8
+const GENFRAME_OFF_YIELD_VALUE: i64 = 16
+const GENFRAME_HEADER_SIZE: i64 = 24
+
+// GenPollResult layout (16 bytes) -- a materialized {value, done} pair.
+// Separate from the frame header; used when a caller wants to copy a
+// result out of the frame into its own buffer.
+const GENPOLL_OFF_VALUE: i64 = 0
+const GENPOLL_OFF_DONE: i64 = 8
+const GENPOLL_SIZE: i64 = 16
+
+// StreamIter layout (24 bytes) -- drives `for v in stream` lowering.
+const ITER_OFF_STREAM: i64 = 0
+const ITER_OFF_DONE: i64 = 8
+const ITER_OFF_VALUE: i64 = 16
+const ITER_SIZE: i64 = 24
+
+// Poll status codes (return value of poll_gen_* via __vela_call_poll_fn).
+const GEN_STATUS_DONE: i64 = 0
+const GEN_STATUS_YIELDED: i64 = 1
+
+// Safety cap for stream_drain to prevent infinite loops on buggy or
+// non-terminating generators (Phase 1 has no timeout/wake integration).
+const MAX_DRAIN: i64 = 1048576
+
+// ============================================================
+// Internal helpers: raw memory access (mirrors executor_mt.vl)
+// ============================================================
+
+fn mem_load(ptr: i64) i64 {
+    return __vela_atomic_load_u64(ptr, ORD_RELAXED)
+}
+
+fn mem_store(ptr: i64, val: i64) void {
+    __vela_atomic_store_u64(ptr, val, ORD_RELAXED)
+}
+
+// ============================================================
+// GenPollResult helpers (operate on a 16-byte struct at result_ptr)
+// ============================================================
+
+pub fn gen_poll_yielded(result_ptr: i64, value: i64) void {
+    mem_store(result_ptr + GENPOLL_OFF_VALUE, value)
+    mem_store(result_ptr + GENPOLL_OFF_DONE, 0)
+}
+
+pub fn gen_poll_done(result_ptr: i64) void {
+    mem_store(result_ptr + GENPOLL_OFF_VALUE, 0)
+    mem_store(result_ptr + GENPOLL_OFF_DONE, 1)
+}
+
+pub fn gen_poll_value(result_ptr: i64) i64 {
+    return mem_load(result_ptr + GENPOLL_OFF_VALUE)
+}
+
+pub fn gen_poll_is_done(result_ptr: i64) bool {
+    return mem_load(result_ptr + GENPOLL_OFF_DONE) != 0
+}
+
+// ============================================================
+// Stream<T> (opaque i64 = pointer to GenFrame)
+//
+// Note: `stream_next(stream)` from DEC §4 is NOT a runtime fn here —
+// the codegen lowers it directly to `poll_gen_*(frame, waker)` per
+// DEC §3.4. This file provides the low-level helpers the synthesis
+// calls; the `Stream<T>` type itself is just the i64 frame pointer.
+//
+// IMPORTANT: generator poll fns return a status code (0=DONE, 1=YIELDED),
+// NOT a result value like executor task poll fns (executor_mt.vl). Do
+// NOT register generator poll fns with the executor — they use the
+// same __vela_call_poll_fn shim but with different return semantics.
+// ============================================================
+
+pub fn stream_new(frame_ptr: i64) i64 {
+    return frame_ptr
+}
+
+pub fn stream_close(stream: i64) void {
+    if stream == 0 {
+        return
+    }
+    mem_store(stream + GENFRAME_OFF_GEN_DONE, 1)
+}
+
+pub fn stream_is_done(stream: i64) bool {
+    if stream == 0 {
+        return true
+    }
+    return mem_load(stream + GENFRAME_OFF_GEN_DONE) != 0
+}
+
+// ============================================================
+// StreamIter (24 bytes) -- drives `for v in stream` lowering
+// ============================================================
+
+pub fn stream_iter(stream: i64) i64 {
+    const iter = calloc(1, ITER_SIZE)
+    if iter == 0 {
+        return 0
+    }
+    mem_store(iter + ITER_OFF_STREAM, stream)
+    mem_store(iter + ITER_OFF_DONE, 0)
+    mem_store(iter + ITER_OFF_VALUE, 0)
+    return iter
+}
+
+pub fn stream_iter_next(iter: i64, poll_fn: i64, waker: i64) bool {
+    if iter == 0 {
+        return false
+    }
+    if mem_load(iter + ITER_OFF_DONE) != 0 {
+        return false
+    }
+    const stream = mem_load(iter + ITER_OFF_STREAM)
+    if stream == 0 {
+        mem_store(iter + ITER_OFF_DONE, 1)
+        return false
+    }
+    if stream_is_done(stream) {
+        mem_store(iter + ITER_OFF_DONE, 1)
+        return false
+    }
+    const status = __vela_call_poll_fn(poll_fn, stream, waker)
+    if status != GEN_STATUS_YIELDED {
+        mem_store(iter + ITER_OFF_DONE, 1)
+        return false
+    }
+    const value = mem_load(stream + GENFRAME_OFF_YIELD_VALUE)
+    mem_store(iter + ITER_OFF_VALUE, value)
+    return true
+}
+
+pub fn stream_iter_value(iter: i64) i64 {
+    if iter == 0 {
+        return 0
+    }
+    return mem_load(iter + ITER_OFF_VALUE)
+}
+
+pub fn stream_iter_is_done(iter: i64) bool {
+    if iter == 0 {
+        return true
+    }
+    return mem_load(iter + ITER_OFF_DONE) != 0
+}
+
+// ============================================================
+// stream_drain -- poll until done, write values to sink, return count
+//
+// sink_ptr is the base of a caller-allocated i64 array with sufficient
+// capacity (caller is responsible for bounds). Pass 0 to drain-and-discard
+// (e.g., to exhaust a stream for side effects). MAX_DRAIN caps the count
+// to guard against non-terminating generators.
+// ============================================================
+
+pub fn stream_drain(stream: i64, poll_fn: i64, waker: i64, sink_ptr: i64) i64 {
+    if stream == 0 {
+        return 0
+    }
+    if stream_is_done(stream) {
+        return 0
+    }
+    var count: i64 = 0
+    for count < MAX_DRAIN {
+        if stream_is_done(stream) {
+            break
+        }
+        const status = __vela_call_poll_fn(poll_fn, stream, waker)
+        if status != GEN_STATUS_YIELDED {
+            mem_store(stream + GENFRAME_OFF_GEN_DONE, 1)
+            break
+        }
+        const value = mem_load(stream + GENFRAME_OFF_YIELD_VALUE)
+        if sink_ptr != 0 {
+            mem_store(sink_ptr + count * 8, value)
+        }
+        count = count + 1
+    }
+    return count
+}
