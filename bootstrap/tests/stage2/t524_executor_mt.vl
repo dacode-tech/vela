@@ -1,0 +1,341 @@
+// Test: Multi-threaded executor (runtime/async/executor_mt.vl, DEC-024)
+//
+// Verifies the multi-threaded work-stealing executor across four scenarios
+// per docs/stage2/ASYNC_V2_PLAN.md section 2.4:
+//   1. Basic: 100 tasks on 4 workers, all complete, sum correct
+//   2. Work stealing: 400 tasks from main thread (global queue), distributed
+//      across workers via the global overflow queue + steal path
+//   3. Shutdown join: executor_mt_drop sets shutdown=1 and joins all threads
+//   4. Stress: 10K tasks on 8 workers, no double-execution (completed == N)
+//
+// The executor pub API (executor_mt_new/spawn/run/drop) is linked from
+// stage2_lib (runtime/async/executor_mt.vl, compiled by velac2_frozen).
+// Test poll fn providers come from :test_executor_provider (.ll).
+// Executor state (completed, active, shutdown) and per-slot results are
+// read via raw offset arithmetic mirroring executor_mt.vl's memory layout.
+//
+// EXPECT: === t524_executor_mt ===
+// EXPECT: --- t524_basic_4workers ---
+// EXPECT: basic n_workers: 4
+// EXPECT: basic spawned: 100
+// EXPECT: basic completed: 100
+// EXPECT: basic active: 0
+// EXPECT: basic sum: 4950
+// EXPECT: basic result 1: 0
+// EXPECT: basic result 50: 49
+// EXPECT: basic result 100: 99
+// EXPECT: PASS: t524_basic_4workers
+// EXPECT: --- t524_work_stealing ---
+// EXPECT: steal n_workers: 4
+// EXPECT: steal spawned: 400
+// EXPECT: steal completed: 400
+// EXPECT: steal active: 0
+// EXPECT: steal sum: 79800
+// EXPECT: steal result 1: 0
+// EXPECT: steal result 200: 199
+// EXPECT: steal result 400: 399
+// EXPECT: PASS: t524_work_stealing
+// EXPECT: --- t524_shutdown_join ---
+// EXPECT: shutdown n_workers: 8
+// EXPECT: shutdown spawned: 50
+// EXPECT: shutdown completed: 50
+// EXPECT: shutdown active: 0
+// EXPECT: shutdown flag: 1
+// EXPECT: PASS: t524_shutdown_join
+// EXPECT: --- t524_stress_10k_8workers ---
+// EXPECT: stress n_workers: 8
+// EXPECT: stress spawned: 10000
+// EXPECT: stress completed: 10000
+// EXPECT: stress active: 0
+// EXPECT: stress sum: 49995000
+// EXPECT: PASS: t524_stress_10k_8workers
+// EXPECT: PASS
+
+fn println(s: string) void
+fn calloc(count: i64, size: i64) i64
+
+fn __vela_atomic_load_u64(ptr_raw: i64, ordering: i64) i64
+fn __vela_atomic_store_u64(ptr_raw: i64, val: i64, ordering: i64) void
+
+// Multi-threaded executor pub API (from stage2_lib: executor_mt.vl)
+fn executor_mt_new(n_workers: i64, max_slots: i64) i64
+fn executor_mt_spawn(exec: i64, poll_fn: i64, task_data: i64) i64
+fn executor_mt_run(exec: i64) void
+fn executor_mt_drop(exec: i64) void
+
+// Test poll fn providers (from test_executor_provider.ll)
+fn get_test_exec_poll_passthrough_ptr() i64
+fn get_test_exec_poll_ready_42_ptr() i64
+
+// ============================================================
+// Constants -- mirror executor_mt.vl header/slot offsets.
+// Prefixed T524_ to avoid duplicate-symbol clash with
+// executor_mt.vl's constants (both linked via stage2_lib).
+// ============================================================
+
+const T524_ORD_RELAXED: i64 = 0
+
+const T524_EXEC_OFF_N_WORKERS: i64 = 0
+const T524_EXEC_OFF_SLOTS_PTR: i64 = 16
+const T524_EXEC_OFF_COMPLETED: i64 = 40
+const T524_EXEC_OFF_ACTIVE: i64 = 48
+const T524_EXEC_OFF_SHUTDOWN: i64 = 56
+
+const T524_SLOT_OFF_RESULT: i64 = 32
+const T524_SLOT_SIZE: i64 = 40
+
+// ============================================================
+// Helpers
+// ============================================================
+
+fn t524_load(ptr: i64) i64 {
+    return __vela_atomic_load_u64(ptr, T524_ORD_RELAXED)
+}
+
+// t524_read_result reads the result field of TaskSlot for task_id.
+// Slots are direct-addressed: slot = slots_ptr + (task_id - 1) * 40.
+fn t524_read_result(exec: i64, task_id: i64) i64 {
+    const slots_ptr = t524_load(exec + T524_EXEC_OFF_SLOTS_PTR)
+    const slot = slots_ptr + (task_id - 1) * T524_SLOT_SIZE
+    return t524_load(slot + T524_SLOT_OFF_RESULT)
+}
+
+// ============================================================
+// Test 1: 100 tasks on 4 workers, all complete, sum correct
+//
+// Each task uses passthrough poll fn (returns task_data = 0..99).
+// task_id N (1..100) stores result = N-1. Sum = 0+1+..+99 = 4950.
+// ============================================================
+
+fn test_basic_4workers() void {
+    println("--- t524_basic_4workers ---")
+    const exec = executor_mt_new(4, 200)
+    const poll_fn = get_test_exec_poll_passthrough_ptr()
+    const n_workers = t524_load(exec + T524_EXEC_OFF_N_WORKERS)
+    println("basic n_workers: {n_workers}")
+    var spawned: i64 = 0
+    var i: i64 = 0
+    for i < 100 {
+        const tid = executor_mt_spawn(exec, poll_fn, i)
+        if tid != 0 {
+            spawned = spawned + 1
+        }
+        i = i + 1
+    }
+    println("basic spawned: {spawned}")
+    // Block until active == 0 (all tasks complete).
+    executor_mt_run(exec)
+    const completed = t524_load(exec + T524_EXEC_OFF_COMPLETED)
+    const active = t524_load(exec + T524_EXEC_OFF_ACTIVE)
+    println("basic completed: {completed}")
+    println("basic active: {active}")
+    // Sum of results for task_ids 1..100.
+    var sum: i64 = 0
+    var tid: i64 = 1
+    for tid < 101 {
+        sum = sum + t524_read_result(exec, tid)
+        tid = tid + 1
+    }
+    println("basic sum: {sum}")
+    const r1 = t524_read_result(exec, 1)
+    println("basic result 1: {r1}")
+    const r50 = t524_read_result(exec, 50)
+    println("basic result 50: {r50}")
+    const r100 = t524_read_result(exec, 100)
+    println("basic result 100: {r100}")
+    var ok: i64 = 0
+    if spawned == 100 {
+        if completed == 100 {
+            if active == 0 {
+                if sum == 4950 {
+                    ok = 1
+                }
+            }
+        }
+    }
+    if ok == 1 {
+        println("PASS: t524_basic_4workers")
+    } else {
+        println("FAIL: t524_basic_4workers")
+    }
+    executor_mt_drop(exec)
+}
+
+// ============================================================
+// Test 2: Work stealing -- 400 tasks from main thread (global queue)
+//
+// Spawning from the main thread (no TLS worker ctx) pushes to the
+// global overflow queue. Workers pop from the global queue and/or
+// steal from each other. The sum + completed count proves no tasks
+// were lost or double-executed.
+// task_data = 0..399. Sum = 0+1+..+399 = 79800.
+// ============================================================
+
+fn test_work_stealing() void {
+    println("--- t524_work_stealing ---")
+    const exec = executor_mt_new(4, 500)
+    const poll_fn = get_test_exec_poll_passthrough_ptr()
+    const n_workers = t524_load(exec + T524_EXEC_OFF_N_WORKERS)
+    println("steal n_workers: {n_workers}")
+    var spawned: i64 = 0
+    var i: i64 = 0
+    for i < 400 {
+        const tid = executor_mt_spawn(exec, poll_fn, i)
+        if tid != 0 {
+            spawned = spawned + 1
+        }
+        i = i + 1
+    }
+    println("steal spawned: {spawned}")
+    executor_mt_run(exec)
+    const completed = t524_load(exec + T524_EXEC_OFF_COMPLETED)
+    const active = t524_load(exec + T524_EXEC_OFF_ACTIVE)
+    println("steal completed: {completed}")
+    println("steal active: {active}")
+    var sum: i64 = 0
+    var tid: i64 = 1
+    for tid < 401 {
+        sum = sum + t524_read_result(exec, tid)
+        tid = tid + 1
+    }
+    println("steal sum: {sum}")
+    const r1 = t524_read_result(exec, 1)
+    println("steal result 1: {r1}")
+    const r200 = t524_read_result(exec, 200)
+    println("steal result 200: {r200}")
+    const r400 = t524_read_result(exec, 400)
+    println("steal result 400: {r400}")
+    var ok: i64 = 0
+    if spawned == 400 {
+        if completed == 400 {
+            if active == 0 {
+                if sum == 79800 {
+                    ok = 1
+                }
+            }
+        }
+    }
+    if ok == 1 {
+        println("PASS: t524_work_stealing")
+    } else {
+        println("FAIL: t524_work_stealing")
+    }
+    executor_mt_drop(exec)
+}
+
+// ============================================================
+// Test 3: Shutdown join -- executor_mt_drop joins all threads
+//
+// Uses ready_42 poll fn (returns 42 for all tasks). After run,
+// calls executor_mt_drop which sets shutdown=1 and joins all 8
+// worker threads. If drop hangs, the test times out (failure).
+// ============================================================
+
+fn test_shutdown_join() void {
+    println("--- t524_shutdown_join ---")
+    const exec = executor_mt_new(8, 100)
+    const poll_fn = get_test_exec_poll_ready_42_ptr()
+    const n_workers = t524_load(exec + T524_EXEC_OFF_N_WORKERS)
+    println("shutdown n_workers: {n_workers}")
+    var spawned: i64 = 0
+    var i: i64 = 0
+    for i < 50 {
+        const tid = executor_mt_spawn(exec, poll_fn, 0)
+        if tid != 0 {
+            spawned = spawned + 1
+        }
+        i = i + 1
+    }
+    println("shutdown spawned: {spawned}")
+    executor_mt_run(exec)
+    const completed = t524_load(exec + T524_EXEC_OFF_COMPLETED)
+    const active = t524_load(exec + T524_EXEC_OFF_ACTIVE)
+    println("shutdown completed: {completed}")
+    println("shutdown active: {active}")
+    // Drop: set shutdown=1, join all 8 threads, delete TLS key.
+    executor_mt_drop(exec)
+    const shutdown = t524_load(exec + T524_EXEC_OFF_SHUTDOWN)
+    println("shutdown flag: {shutdown}")
+    var ok: i64 = 0
+    if spawned == 50 {
+        if completed == 50 {
+            if active == 0 {
+                if shutdown == 1 {
+                    ok = 1
+                }
+            }
+        }
+    }
+    if ok == 1 {
+        println("PASS: t524_shutdown_join")
+    } else {
+        println("FAIL: t524_shutdown_join")
+    }
+}
+
+// ============================================================
+// Test 4: Stress -- 10K tasks, 8 workers, no double-execute
+//
+// mt_run_task does mt_atomic_inc(completed) per execute. If a task
+// is double-executed, completed > 10000. So completed == 10000
+// proves no double-execution. Sum = 0+1+..+9999 = 49995000.
+// ============================================================
+
+fn test_stress_10k_8workers() void {
+    println("--- t524_stress_10k_8workers ---")
+    const exec = executor_mt_new(8, 10000)
+    const poll_fn = get_test_exec_poll_passthrough_ptr()
+    const n_workers = t524_load(exec + T524_EXEC_OFF_N_WORKERS)
+    println("stress n_workers: {n_workers}")
+    var spawned: i64 = 0
+    var i: i64 = 0
+    for i < 10000 {
+        const tid = executor_mt_spawn(exec, poll_fn, i)
+        if tid != 0 {
+            spawned = spawned + 1
+        }
+        i = i + 1
+    }
+    println("stress spawned: {spawned}")
+    executor_mt_run(exec)
+    const completed = t524_load(exec + T524_EXEC_OFF_COMPLETED)
+    const active = t524_load(exec + T524_EXEC_OFF_ACTIVE)
+    println("stress completed: {completed}")
+    println("stress active: {active}")
+    var sum: i64 = 0
+    var tid: i64 = 1
+    for tid < 10001 {
+        sum = sum + t524_read_result(exec, tid)
+        tid = tid + 1
+    }
+    println("stress sum: {sum}")
+    var ok: i64 = 0
+    if spawned == 10000 {
+        if completed == 10000 {
+            if active == 0 {
+                if sum == 49995000 {
+                    ok = 1
+                }
+            }
+        }
+    }
+    if ok == 1 {
+        println("PASS: t524_stress_10k_8workers")
+    } else {
+        println("FAIL: t524_stress_10k_8workers")
+    }
+    executor_mt_drop(exec)
+}
+
+// ============================================================
+// Main
+// ============================================================
+
+fn main() void {
+    println("=== t524_executor_mt ===")
+    test_basic_4workers()
+    test_work_stealing()
+    test_shutdown_join()
+    test_stress_10k_8workers()
+    println("PASS")
+}

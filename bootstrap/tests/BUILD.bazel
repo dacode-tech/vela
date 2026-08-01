@@ -312,6 +312,23 @@ vela_test(
     ],
 ) for t in _STAGE2_TESTS]
 
+# DEC-024 s28-mt-tests: Multi-threaded work-stealing executor.
+# Verifies executor_mt_new/spawn/run/drop across 4 scenarios:
+# 100 tasks/4 workers (basic), 400 tasks/4 workers (work stealing),
+# shutdown join (8 workers), 10K tasks/8 workers (stress, no double-execute).
+# Links :test_executor_provider for the poll fn shims (passthrough, ready_42).
+vela_test(
+    name = "t524_executor_mt",
+    size = "small",
+    src = "stage2/t524_executor_mt.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stage2_lib",
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+        ":test_executor_provider",
+    ],
+)
+
 # Tier 1 JSON test (requires object/array navigation; skipped in tier 0)
 vela_test(
     name = "t449_json_objects",
