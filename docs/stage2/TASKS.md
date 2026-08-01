@@ -1092,6 +1092,51 @@ proven at tag stage2-t8 and will be re-verified after typed seed migration.
 
 ---
 
+## S2.28 — Async v2 (Multi-Threaded Executor + Async Generators + Perf Harness)
+
+> **Plan doc**: [`ASYNC_V2_PLAN.md`](ASYNC_V2_PLAN.md) (full design + risks + execution order)
+> **Depends on**: S2.24 ✅, S2.27 ✅
+> **Goal**: Wire the existing work-stealing queue into a real
+> `MultiThreadExecutor`; add `async gen fn → Stream<T>` generators; ship a
+> defensible perf harness comparing Vela vs Go/C++/Rust on async workloads.
+> Resolves STATUS.md §7 P1 #1 (multi-threaded executor).
+
+### Track A: Multi-Threaded Work-Stealing Executor
+- [ ] `s28-mt-executor` — `runtime/async/executor_mt.vl`: MultiThreadExecutor (N workers, shared slots, global overflow queue, TLS worker ctx, spin-yield park Phase 1) — wires existing `runq_steal_half` `[opus]`
+- [ ] `s28-mt-tests` — `tests/stage2/t524_executor_mt.vl`: 100 tasks / 4 workers correctness; steal verification; shutdown join; 10K/8-worker stress (no double-execute) `[opus]`
+
+### Track B: Async Generators (`async gen fn → Stream<T>`)
+- [ ] `s28-gen-design` — `docs/DEC/125.md` (new DEC) + `ASYNC_V2_PLAN.md` §3 — manual, human review `[orchestrator]`
+- [ ] `s28-gen-runtime` — `runtime/async/stream.vl`: GenPollResult, Stream<T>, stream_next, stream_drain, StreamIter `[opus]`
+- [ ] `s28-gen-synth` — `ast/async_gen_synth.vl`: AST synthesis (frame + ctor + poll_gen), mirrors async_synth.vl; reuses async_ast_helpers.vl `[opus]`
+- [ ] `s28-gen-tests` — `tests/stage2/t525_async_generator.vl`: counter, fibonacci, range, nested generator `[opus]`
+
+### Track C: Perf Harness + Plan
+- [ ] `s28-perf-plan` — `docs/stage2/ASYNC_PERF_PLAN.md`: W1-W4 workloads, fairness rules, metrics, targets, reproduction `[orchestrator]`
+- [ ] `s28-perf-mt` — `bench/async_comparison/spawn_bench_mt.{vl,cpp,go,rs}`: W2 multi-threaded scaling (1/2/4/8 workers) `[opus]`
+- [ ] `s28-perf-runner` — `bench/async_comparison/run.sh` + Bazel genrule: builds all 4 langs, runs, writes results.md table `[opus]`
+- [ ] `s28-perf-gen` — `bench/async_comparison/gen_bench.{vl,rs,cpp,go}`: W4 generator iteration (1M values) — after Track B `[opus]`
+
+### Track D: Wiring + Status
+- [ ] `s28-bench-mt-test` — `bootstrap/tests/velac2/bench_spawn_mt.vl` + `BUILD.bazel` target `[opus]`
+- [ ] `s28-status-update` — Update `STATUS.md` §3 (MT executor ✅, Stream row), §7 (drop P1 #1), §8 (add new docs) `[orchestrator]`
+- [ ] `s28-tag` — `git tag stage2-s28` after gate `[orchestrator]`
+
+### Gate
+- [ ] `s28-gate-executor` — `t524_executor_mt` passes macOS + Docker 6GB
+- [ ] `s28-gate-generators` — `t525_async_generator` passes (single-file)
+- [ ] `s28-gate-perf` — `run.sh` produces results table; Vela within 2.5× of Rust ST
+- [ ] `s28-gate-selfhost` — velac2 still self-hosts (no regressions)
+- [ ] `s28-tag` — Tagged `stage2-s28`
+
+### In-flight (uncommitted, needs dual review before commit)
+- `bench/async_comparison/spawn_bench.{vl,cpp,go,rs}` — single-threaded W1 (4 langs)
+- `bootstrap/tests/velac2/bench_spawn.vl` — Vela test wrapper
+- `bootstrap/tests/BUILD.bazel` — `vela_test(name="bench_spawn")` target
+- `.agents/config/agent-rules.yaml` + `.agents/skills/stage2/SKILL.md` + `.agents/stage2/{orchestrator,reviewer}.md` — model name `zai/` prefixing (docs/config, exempt)
+
+---
+
 ## Phase 2 Summary
 
 | Stage | Tasks | Track | Focus |
