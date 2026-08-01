@@ -60,9 +60,11 @@ impl Parser {
                                                                                     if str_eq(name, "align") == false {
                                                                                         if str_eq(name, "size") == false {
                                                                                             if str_eq(name, "json") == false {
-                                                                                                if str_eq(name, "platform") == false {
-                                                                                                    self.error(at_pos, "unknown annotation")
-                                                                                                }
+                                                                if str_eq(name, "platform") == false {
+                                                                    if str_eq(name, "generator") == false {
+                                                                        self.error(at_pos, "unknown annotation")
+                                                                    }
+                                                                }
                                                                                             }
                                                                                         }
                                                                                     }

@@ -2330,6 +2330,20 @@ vela_test(
     visibility = ["//visibility:public"],
 )
 
+# DEC-135 Async generators: @generator fn → GenFrame + ctor + poll_gen
+vela_test(
+    name = "t525_async_generator",
+    size = "small",
+    src = "stage2/t525_async_generator.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stdlib_lib",
+        "//bootstrap/stage2:stage2_lib",
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+    visibility = ["//visibility:public"],
+)
+
 # LTO variant: whole-program optimization merges atomic/call shims + bench clock
 # with the test .ll, enabling cross-module inlining (~7x speedup).
 vela_test(

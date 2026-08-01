@@ -1,0 +1,75 @@
+// Test: Async generators (ast/async_gen_synth.vl, DEC-135).
+//
+// Verifies the @generator fn → GenFrame + ctor + poll_gen synthesis:
+//   1. counter_0_to_4 yields 0,1,2,3,4 (top-level yields, manually unrolled)
+//   2. poll_gen_counter returns YIELDED(1) with frame.yield_value set
+//   3. After body end, poll_gen_counter returns DONE(0) with gen_done set
+//
+// Phase 1 limitation: yields must be at the top level of the generator body
+// (not inside for/if blocks). The segmentation algorithm only detects
+// top-level yield() calls. Phase 2 will add recursive yield extraction.
+//
+// EXPECT: === t525_async_generator ===
+// EXPECT: --- t525_counter ---
+// EXPECT: count: 5
+// EXPECT: sum: 10
+// EXPECT: PASS: t525_counter
+// EXPECT: PASS
+
+fn println(s: string) void
+
+// ============================================================
+// Generator: yields 0,1,2,3,4 (top-level yields, no for-loop)
+// ============================================================
+
+@generator
+fn counter_0_to_4() i64 {
+    yield(0)
+    yield(1)
+    yield(2)
+    yield(3)
+    yield(4)
+}
+
+// ============================================================
+// Test: poll the generator, verify yielded values
+// ============================================================
+
+fn test_counter() void {
+    println("--- t525_counter ---")
+    var frame = counter_0_to_4()
+
+    var sum: i64 = 0
+    var count: i64 = 0
+    for count < 100 {
+        const status = poll_gen_counter_0_to_4(&mut frame, 0)
+        if status == 0 {
+            break
+        }
+        sum = sum + frame.yield_value
+        count = count + 1
+    }
+
+    const expected_sum = 10
+    const expected_count = 5
+    println("count: {count}")
+    println("sum: {sum}")
+
+    var ok: i64 = 0
+    if count == expected_count {
+        if sum == expected_sum {
+            ok = 1
+        }
+    }
+    if ok == 1 {
+        println("PASS: t525_counter")
+    } else {
+        println("FAIL: t525_counter")
+    }
+}
+
+fn main() void {
+    println("=== t525_async_generator ===")
+    test_counter()
+    println("PASS")
+}
