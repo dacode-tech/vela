@@ -1,0 +1,360 @@
+// AST-level async generator synthesis (DEC-135).
+//
+// Replaces every `@generator fn foo(...)` in the decl list with a three-way
+// decomposition (GenFrame struct + ctor + poll_gen fn), and rewrites every
+// bare `foo(args)` call elsewhere to `new_foo_frame(args)` so callers hold
+// the stream handle (GenFrame pointer).
+//
+// Reuses async_synth.vl's naming scheme (ast_frame_struct_name,
+// ast_ctor_fn_name) so the recursive rewrite_sync_block walker from
+// async_rewrite.vl works for generators too. Only the poll fn name differs
+// (poll_gen_foo vs poll_foo) to avoid collision if both async + gen fns
+// exist (they can't share a name, but the poll fn names are distinct).
+//
+// Phase 1 simplifications (documented per DEC-135 §6):
+//   - `@generator` annotation (not `async gen` effect keyword) — no parser change
+//   - `yield(e)` call syntax (not `yield e` keyword) — no new token
+//   - No lifted locals (over-capture: locals stay on stack, not in frame)
+//   - Frame uses flat resume_point (no StateMachine struct)
+//   - Poll returns i64 status (0=DONE, 1=YIELDED), not GenPollResult struct
+//   - gen_done typed as i64 (0/1), not bool
+//
+// Tests are in task s28-gen-tests (tests/stage2/t525_async_generator.vl).
+use token { Pos, TokenKind }
+use types { str_eq }
+use ast {
+    Decl, FnDecl, StructDecl, FieldDecl, Param, TypeParam, WhereClause,
+    Stmt, ExprStmt, ReturnStmt, AssignStmt, VarDeclStmt, ConstDeclStmt,
+    Block, Expr, IdentExpr, IntLitExpr,
+    BinaryExpr, CallExpr, FieldExpr,
+    StructLitExpr, FieldInit,
+    TypeExpr, NamedTypeExpr, RefTypeExpr,
+    mk_ident, mk_int_lit, mk_call, mk_field, mk_frame_field, mk_eq,
+    ast_mk_assign, mk_const_decl, mk_return, mk_named_type, mk_ref_mut_type,
+    mk_if_block, mk_expr_stmt, mk_field_init, mk_field_decl,
+    ast_frame_struct_name, ast_ctor_fn_name, ast_arg_field_name,
+    names_contains, copy_expr,
+    rewrite_sync_block,
+}
+
+// Generator-specific: only the poll fn name differs from async_synth.
+fn gen_poll_fn_name(fn_name: string) string { return "poll_gen_{fn_name}" }
+
+const GEN_STATUS_DONE: i64 = 0
+const GEN_STATUS_YIELDED: i64 = 1
+
+// ============================================================
+// Generator detection
+// ============================================================
+
+fn is_generator_fn(fd: &FnDecl) bool {
+    for a in fd.annotations {
+        if str_eq(a, "generator") { return true }
+    }
+    return false
+}
+
+fn collect_generator_names(decls: &List<Decl>) List<string> {
+    var names = List<string>.new()
+    for d in decls {
+        match d {
+            Decl.Fn(fd) => {
+                if is_generator_fn(&fd) {
+                    names.push(fd.name)
+                }
+            }
+            _ => {}
+        }
+    }
+    return names
+}
+
+// ============================================================
+// Yield detection — `yield(e)` is a CallExpr with callee "yield"
+// ============================================================
+
+fn extract_yield_arg(e: &Expr) Option<Expr> {
+    match e {
+        Expr.Call(c) => {
+            match c.func {
+                Expr.Ident(id) => {
+                    if str_eq(id.name, "yield") {
+                        if c.args.len() == 1 {
+                            return Option<Expr>.Some(copy_expr(&c.args[0]))
+                        }
+                    }
+                }
+                _ => {}
+            }
+            return Option<Expr>.None
+        }
+        _ => { return Option<Expr>.None }
+    }
+}
+
+fn classify_yield_stmt(s: &Stmt) Option<Expr> {
+    match s {
+        Stmt.Expr(es) => {
+            const e = ExprStmt.__field_get_expr(es)
+            return extract_yield_arg(&e)
+        }
+        Stmt.ConstDecl(cd) => {
+            const v = ConstDeclStmt.__field_get_value(cd)
+            return extract_yield_arg(&v)
+        }
+        Stmt.VarDecl(vd) => {
+            const vopt = VarDeclStmt.__field_get_value(vd)
+            match vopt {
+                Option.Some(v) => { return extract_yield_arg(&v) }
+                Option.None => { return Option<Expr>.None }
+            }
+        }
+        _ => { return Option<Expr>.None }
+    }
+}
+
+// ============================================================
+// Frame struct — uses ast_frame_struct_name (same as async_synth)
+// so rewrite_sync_block produces the correct ctor call.
+// Phase 1: no lifted locals, flat resume_point, gen_done as i64.
+// ============================================================
+
+fn build_gen_frame_struct(fn_name: string, fd: &FnDecl, pos: Pos) Decl {
+    var fields = List<FieldDecl>.new()
+    fields.push(mk_field_decl("resume_point", pos))
+    fields.push(mk_field_decl("gen_done", pos))
+    fields.push(mk_field_decl("yield_value", pos))
+    for p in fd.params {
+        const pname = Param.__field_get_name(p)
+        const ppos = Param.__field_get_pos(p)
+        fields.push(mk_field_decl(ast_arg_field_name(pname), ppos))
+    }
+    return Decl.Struct(StructDecl{
+        is_pub: fd.is_pub,
+        pos: pos,
+        name: ast_frame_struct_name(fn_name),
+        type_params: List<TypeParam>.new(),
+        fields: fields,
+        methods: List<FnDecl>.new(),
+        embeds: List<string>.new(),
+        packed: false,
+        endianness: 0,
+        alignment: 0,
+        size_assert: 0,
+        annotations: List<string>.new(),
+    })
+}
+
+// ============================================================
+// Constructor — uses ast_ctor_fn_name (same as async_synth)
+// ============================================================
+
+fn build_gen_ctor_fn(fn_name: string, fd: &FnDecl, pos: Pos) Decl {
+    const frame_name = ast_frame_struct_name(fn_name)
+    var params = List<Param>.new()
+    for p in fd.params {
+        params.push(Param{
+            name: Param.__field_get_name(p),
+            pos: Param.__field_get_pos(p),
+            type_expr: Param.__field_get_type_expr(p),
+            default_value: Param.__field_get_default_value(p),
+        })
+    }
+    var field_inits = List<FieldInit>.new()
+    field_inits.push(mk_field_init("resume_point", mk_int_lit(0, pos), pos))
+    field_inits.push(mk_field_init("gen_done", mk_int_lit(0, pos), pos))
+    field_inits.push(mk_field_init("yield_value", mk_int_lit(0, pos), pos))
+    for p in fd.params {
+        const pname = Param.__field_get_name(p)
+        const ppos = Param.__field_get_pos(p)
+        field_inits.push(mk_field_init(
+            ast_arg_field_name(pname), mk_ident(pname, ppos), ppos))
+    }
+    const struct_lit = Expr.StructLiteral(StructLitExpr{
+        type_name: frame_name,
+        type_pos: pos,
+        lb_pos: pos,
+        fields: field_inits,
+        spread: Option<Expr>.None,
+        rb_pos: pos,
+    })
+    var stmts = List<Stmt>.new()
+    stmts.push(mk_return(struct_lit, pos))
+    const body_block = Block{ stmts: stmts, lb_pos: pos, rb_pos: pos }
+    return Decl.Fn(FnDecl{
+        is_pub: fd.is_pub,
+        pos: pos,
+        name: ast_ctor_fn_name(fn_name),
+        type_params: List<TypeParam>.new(),
+        params: params,
+        ret_type: Option<TypeExpr>.Some(mk_named_type(frame_name, pos)),
+        where_clauses: List<WhereClause>.new(),
+        has_body: true,
+        body_block: body_block,
+        body: Option<Block>.Some(body_block),
+        effect: Option<string>.None,
+        annotations: List<string>.new(),
+    })
+}
+
+// ============================================================
+// Poll body segmentation
+// ============================================================
+
+fn emit_yield_boundary(seg_stmts: &mut List<Stmt>, k: i64,
+                        yield_expr: Expr, pos: Pos) void {
+    seg_stmts.push(ast_mk_assign(
+        mk_frame_field("yield_value", pos), yield_expr, pos))
+    seg_stmts.push(ast_mk_assign(
+        mk_frame_field("resume_point", pos),
+        mk_int_lit(k + 1, pos), pos))
+    seg_stmts.push(mk_return(mk_int_lit(GEN_STATUS_YIELDED, pos), pos))
+}
+
+fn emit_gen_done(seg_stmts: &mut List<Stmt>, pos: Pos) void {
+    seg_stmts.push(ast_mk_assign(
+        mk_frame_field("gen_done", pos), mk_int_lit(1, pos), pos))
+    seg_stmts.push(mk_return(mk_int_lit(GEN_STATUS_DONE, pos), pos))
+}
+
+fn build_gen_poll_body(body: &Block, pos: Pos) List<Stmt> {
+    var out_stmts = List<Stmt>.new()
+    var cur_seg = List<Stmt>.new()
+    var cur_k: i64 = 0
+
+    for s in body.stmts {
+        match classify_yield_stmt(&s) {
+            Option.Some(yield_expr) => {
+                emit_yield_boundary(&mut cur_seg, cur_k, yield_expr, pos)
+                const cond_k = mk_eq(
+                    mk_frame_field("resume_point", pos),
+                    mk_int_lit(cur_k, pos), pos)
+                out_stmts.push(mk_if_block(cond_k, cur_seg, pos))
+                cur_seg = List<Stmt>.new()
+                cur_k = cur_k + 1
+                continue
+            }
+            Option.None => {}
+        }
+        match s {
+            Stmt.Return(rs) => {
+                emit_gen_done(&mut cur_seg, rs.pos)
+            }
+            _ => {
+                cur_seg.push(s)
+            }
+        }
+    }
+
+    // Trailing segment: implicit body end → set gen_done + return DONE.
+    // Per DEC §5.4: "implicit body end — marks gen_done = true".
+    if cur_seg.len() > 0 {
+        emit_gen_done(&mut cur_seg, pos)
+        const cond_last = mk_eq(
+            mk_frame_field("resume_point", pos),
+            mk_int_lit(cur_k, pos), pos)
+        out_stmts.push(mk_if_block(cond_last, cur_seg, pos))
+    } else {
+        // Body ended with an explicit return in the last segment.
+        // Emit a final unreachable return DONE for completeness.
+        var final_seg = List<Stmt>.new()
+        emit_gen_done(&mut final_seg, pos)
+        const cond_last = mk_eq(
+            mk_frame_field("resume_point", pos),
+            mk_int_lit(cur_k, pos), pos)
+        out_stmts.push(mk_if_block(cond_last, final_seg, pos))
+    }
+    return out_stmts
+}
+
+// ============================================================
+// Poll function
+// ============================================================
+
+fn build_gen_poll_fn(fn_name: string, fd: &FnDecl,
+                     body: &Block, pos: Pos) Decl {
+    const frame_name = ast_frame_struct_name(fn_name)
+    var params = List<Param>.new()
+    params.push(Param{
+        name: "frame", pos: pos,
+        type_expr: mk_ref_mut_type(frame_name, pos),
+        default_value: Option<Expr>.None,
+    })
+    params.push(Param{
+        name: "waker", pos: pos,
+        type_expr: mk_named_type("i64", pos),
+        default_value: Option<Expr>.None,
+    })
+    const out_stmts = build_gen_poll_body(body, pos)
+    const body_block = Block{ stmts: out_stmts, lb_pos: pos, rb_pos: pos }
+    return Decl.Fn(FnDecl{
+        is_pub: fd.is_pub,
+        pos: pos,
+        name: gen_poll_fn_name(fn_name),
+        type_params: List<TypeParam>.new(),
+        params: params,
+        ret_type: Option<TypeExpr>.Some(mk_named_type("i64", pos)),
+        where_clauses: List<WhereClause>.new(),
+        has_body: true,
+        body_block: body_block,
+        body: Option<Block>.Some(body_block),
+        effect: Option<string>.None,
+        annotations: List<string>.new(),
+    })
+}
+
+// ============================================================
+// Driver — mirrors async_synth's run_async_synth.
+// Uses rewrite_sync_block (fully recursive) for caller rewrites.
+// ============================================================
+
+pub fn run_async_gen_synth(decls: &mut List<Decl>) void {
+    var snapshot = List<Decl>.new()
+    for d in decls {
+        snapshot.push(d)
+    }
+    decls.clear()
+
+    const gen_names = collect_generator_names(&snapshot)
+    if gen_names.len() == 0 {
+        for d in snapshot {
+            decls.push(d)
+        }
+        return
+    }
+
+    for d in snapshot {
+        match d {
+            Decl.Fn(fd) => {
+                if is_generator_fn(&fd) {
+                    const fn_name = fd.name
+                    const pos = fd.pos
+                    // Rewrite generator body: replace gen_fn calls with
+                    // ctor calls (for nested generators, DEC §5.5).
+                    const rewritten = rewrite_sync_block(&fd.body_block, &gen_names)
+                    decls.push(build_gen_frame_struct(fn_name, &fd, pos))
+                    decls.push(build_gen_ctor_fn(fn_name, &fd, pos))
+                    decls.push(build_gen_poll_fn(fn_name, &fd, &rewritten, pos))
+                    continue
+                }
+                // Non-generator fn: rewrite gen_fn calls to ctor calls.
+                if fd.has_body {
+                    const rb = rewrite_sync_block(&fd.body_block, &gen_names)
+                    var new_fd = FnDecl{
+                        is_pub: fd.is_pub, pos: fd.pos, name: fd.name,
+                        type_params: fd.type_params, params: fd.params,
+                        ret_type: fd.ret_type, where_clauses: fd.where_clauses,
+                        has_body: fd.has_body, body_block: rb,
+                        body: Option<Block>.Some(rb),
+                        effect: fd.effect, annotations: fd.annotations,
+                    }
+                    decls.push(Decl.Fn(new_fd))
+                    continue
+                }
+                decls.push(d)
+            }
+            _ => { decls.push(d) }
+        }
+    }
+    return
+}

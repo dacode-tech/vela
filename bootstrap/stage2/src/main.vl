@@ -6,7 +6,7 @@ use parser { Parser }
 use codegen { CodegenCtx, codegen_decls, codegen_target_is_bare_metal }
 use enum_registry { register_all_enum_types }
 use checker { Checker }
-use ast { Decl, File, run_async_synth }
+use ast { Decl, File, run_async_synth, run_async_gen_synth }
 use lower { Lowerer }
 use desugar { HirDesugar }
 use hir { HirDecl, FnHirDecl, StructHirDecl, EnumHirDecl, ImplHirDecl, TraitHirDecl }
@@ -604,6 +604,7 @@ fn compile_multi(argc: i32, emit_dir: string, triple: string, typed_abi: bool, t
         // downstream codegen (which consumes AST directly) can emit a
         // working state machine. See src/ast/async_synth.vl.
         run_async_synth(&mut fdecls)
+        run_async_gen_synth(&mut fdecls)
         codegen_decls(&mut fctx, &fdecls)
         if fctx.errors > 0 {
             error_count = error_count + 1
@@ -832,6 +833,7 @@ fn main() void {
     // synthesis AST (Option A of the async-codegen-emit task spec).
     // See src/ast/async_synth.vl.
     run_async_synth(&mut decls)
+    run_async_gen_synth(&mut decls)
 
     // HIR lowering (when --emit hir or --dump-hir is passed)
     if opts.emit_mode == "hir" {
