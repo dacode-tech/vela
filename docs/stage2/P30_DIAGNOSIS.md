@@ -1,8 +1,12 @@
 # P30 — Diagnosis of ptr-ABI Secondary Path Failures
 
+> **📦 ARCHIVED 2026-07-21:** This diagnosis treated `velac2_frozen` and
+> the ptr-ABI secondary path as the current build configuration. The frozen
+> seed is now deleted (seedless bootstrap). The analysis below is retained
+> as a historical record. See [`STATUS.md`](STATUS.md) for current state.
+>
 > Worker: **p30-diag**  
-> Status: Diagnosis complete — no fixes applied  
-> BUILD.bazel: reverted (`compiler = ":velac2_seed"`)
+> Status: Diagnosis complete — no fixes applied (historical)
 
 ## 1. Scope
 

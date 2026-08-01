@@ -1,8 +1,14 @@
 # velac2 Source-Code Hazards (post-Stage2.1)
 
-> Scope: hazards that affect stage2 source code compiled by `velac2_frozen`
-> (the default path after Stage 2.1). These are distinct from the frozen
-> `pitfalls-live.md` (which applied only to velac1-compiled code).
+> Scope: hazards that affect stage2 source code compiled by `velac2_bootstrap`
+> (the seedless bootstrap path; built by velac1 via the bridge codegen).
+> These are distinct from the frozen `pitfalls-live.md` (which applied only
+> to velac1-compiled code).
+>
+> **Note (2026-07-21):** This file previously scoped to `velac2_frozen`
+> (the frozen-seed compiler). `velac2_frozen` is deleted; the current
+> compiler path is `velac2_bootstrap → velac2`. The hazards below still
+> apply — they're about velac1/bridge codegen limitations, not the seed.
 >
 > Add entries here when a new hazard is discovered during stage2 source work.
 

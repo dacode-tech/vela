@@ -12,6 +12,13 @@
 >
 > **Status:** Planning. DEC-075 `choice` section written; implementation not
 > started. This doc tracks the task breakdown.
+>
+> **Note (2026-07-21):** P0.2/P0.3 below reference "seed refresh" and
+> `velac2_frozen`. These are **obsolete** — the frozen seed is deleted
+> (seedless bootstrap). The real blocker for P0.3 (moving `impl<T>
+> JsonSerializable for List<T>` into `serializable.vl`) is the bridge
+> codegen's lack of generic impl support, not the seed. See
+> [`STATUS.md`](STATUS.md) and [`J7_GENERIC_LIST_PLAN.md`](J7_GENERIC_LIST_PLAN.md).
 
 ## Why (the problem this solves)
 

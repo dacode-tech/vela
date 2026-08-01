@@ -11,6 +11,11 @@
 > - User-facing documentation or error messages
 > - Any code that will be compiled by stage2 itself (M10+)
 >
+> **Note (2026-07-21):** P-LIVE entries referencing "seed refresh" (P-LIVE-052,
+> etc.) are obsolete — the frozen seed is deleted (seedless bootstrap, commit
+> `d8b5e5f`). The velac1 codegen limitations described here still apply to the
+> bridge path (velac2_bootstrap). See `docs/stage2/STATUS.md`.
+>
 > ### Status after Stage 2.1 (2026-04-17)
 >
 > **The default build path no longer uses velac1.** `compiler_ll` and

@@ -2,7 +2,14 @@
 
 > Created: 2026-04-11
 > Updated: 2026-04-17
-> Status: **PHASE 4 IN PROGRESS** (seed swap live, final cleanup underway)
+> **SUPERSEDED 2026-07-21:** The frozen-seed model described in this doc
+> has been **fully replaced** by the seedless bootstrap (Phase A–E of
+> `SEEDLESS_BOOTSTRAP_PLAN.md`). The `seed/` directory and `velac2_frozen`
+> target are deleted (commit `d8b5e5f`). This document is retained as a
+> **historical record** of the Stage 2.1 transition. For current status,
+> see [`STATUS.md`](STATUS.md).
+>
+> Status (at time of writing): **PHASE 4 IN PROGRESS** (seed swap live, final cleanup underway)
 > Goal: Replace velac1→velac2_seed as the **default build path** with a frozen seed
 
 ---

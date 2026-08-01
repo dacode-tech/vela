@@ -1,5 +1,9 @@
 # Typed ABI Default Activation Plan
 
+> **Updated 2026-07-21:** T.6 (seed refresh) is superseded — the frozen seed
+> is deleted (seedless bootstrap). Typed ABI is an opt-in flag, not yet
+> default. See [`STATUS.md`](STATUS.md) §7 (P3: Typed ABI as default).
+
 ## Goal
 
 Make `--typed-abi` the default codegen mode for velac2, eliminating the i64 ABI

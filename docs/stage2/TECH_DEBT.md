@@ -1,9 +1,13 @@
 # Vela Stage2 — Tech Debt & Bootstrap Completion Plan
 
 > Created: 2025-03-15
-> Updated: 2026-04-17 (post-Stage-2.1 Phase 3 unblock)
-> Status: Active — Phases A–D complete, Stage 2.1 Phase 3 landed (default path no longer uses velac1)
+> Updated: 2026-07-21 (seedless bootstrap — frozen seed removed)
+> Status: Active — Phases A–D complete; seedless bootstrap landed (seed/ deleted, velac2_frozen removed)
 > Last tag: stage2-m1 (192/193 velac2 tests pass; 1 pre-existing t386 timeout)
+>
+> **Note:** The "Current Architecture" diagram below may still reference
+> `velac2_frozen` and `seed/`. These are **stale** — the current path is
+> `velac2_bootstrap → velac2` (no seed). See [`STATUS.md`](STATUS.md).
 
 ---
 

@@ -1,0 +1,419 @@
+# Stage 2 — Status & Unfinished Work
+
+> **Last updated:** 2026-07-21
+> **Purpose:** Single-source-of-truth for what's done, what's broken, and what's
+> next. This is the **TOC (table of contents)** for all stage2 work — every
+> detailed plan doc links from here, and every status change flows back here.
+> **Maintained by:** the stage2 orchestrator (or any developer). Update when
+> status changes. Exempt from dual-model review (docs-only change).
+
+---
+
+## Maintenance Protocol — Read This First
+
+### How this doc relates to the detailed docs
+
+```
+STATUS.md (this file)
+  ├── §1–§5: Area summaries (bootstrap, compiler, async, JSON, platform)
+  │         Each links to detailed plan docs.
+  ├── §6: Known test failures (links to PREEXISTING_FAILURES_TODO.md)
+  ├── §7: Unfinished work — prioritized (P0→P3) with links
+  └── §8: Documentation index — every .md file with ✅/⚠️/📦 status
+```
+
+**STATUS.md is the index.** The detailed docs (`SEEDLESS_BOOTSTRAP_PLAN.md`,
+`ASYNC_LOWERING_DESIGN.md`, `JSON_IMPROVEMENT_PLAN.md`, etc.) are the
+*implementation records*. When a feature is implemented, both the detail
+doc and STATUS.md should be updated in the same commit.
+
+### Status legend
+
+| Marker | Meaning | Action |
+|--------|---------|--------|
+| ✅ | Done / current / passing | No action needed. |
+| ⚠️ | Stale or partially done | Update the doc (see below) or finish the work. |
+| ❌ | Not implemented / broken | Implement or fix (see §7 for priorities). |
+| 📦 | Historical / archived | Add a superseded banner; don't delete. |
+
+### When you complete a task (implement a feature, fix a bug, etc.)
+
+1. **Update the detailed doc** for that area (e.g.,
+   `JSON_IMPROVEMENT_PLAN.md` for JSON work, `ASYNC_LOWERING_DESIGN.md`
+   for async). Check the box, update the status line, add the commit hash.
+2. **Update STATUS.md** — the relevant §1–§5 area summary and, if the
+   doc's status changed, the §8 documentation index table.
+3. **Update the "Last updated" date** in the STATUS.md header.
+4. **Commit both together** — `docs(stage2): update <area> status — <task>`.
+   Reference the implementation commit in the doc.
+
+### When you supersede a doc (e.g., a plan is replaced by a newer approach)
+
+Add a **superseded banner** at the top of the old doc, following the
+pattern established in `STAGE21_PLAN.md`:
+
+```markdown
+> **SUPERSEDED YYYY-MM-DD:** <one-line reason>. See [`<NEW_DOC>.md`](<NEW_DOC>.md)
+> for the current approach. This document is retained as a historical record.
+```
+
+Then mark the doc as 📦 in the §8 index.
+
+### When you discover a new pre-existing test failure
+
+1. Add a row to **§6 (Known Test Failures)** with the test name, platform,
+   root cause, and fix path.
+2. Add details to [`PREEXISTING_FAILURES_TODO.md`](PREEXISTING_FAILURES_TODO.md).
+3. If the failure blocks other work, add it to **§7 (Unfinished Work)**.
+
+### When you update a stale (⚠️) doc to current
+
+1. Fix the stale content (e.g., replace `velac2_frozen` references with
+   `velac2_bootstrap`, update chain diagrams).
+2. Change the doc's status in **§8** from ⚠️ to ✅.
+3. Commit: `docs(stage2): refresh <doc> — seedless status`.
+
+### Feature tracking conventions
+
+- **Commit hashes**: include in the detailed doc's status line (e.g.,
+  "Done: commit `769a47e`"). This lets `git log --grep` find them.
+- **Test names**: reference by full target (e.g., `t878_json_list_fields`).
+  STATUS.md §6 and `PREEXISTING_FAILURES_TODO.md` are the homes for these.
+- **Follow-up TODOs**: use `<!-- TODO: <description> -->` comments in the
+  detailed docs; collect them in §7 (Unfinished Work) with a link.
+
+---
+
+## Quick Facts
+
+| Metric | Value |
+|--------|-------|
+| Source files | 154 `.vl` + 9 `.ll` runtime |
+| Source LOC | ~67K (`.vl` only) |
+| Test files | 250+ (velac2/) |
+| Tests passing (macOS arm64) | 223 / 231 (`stage2_all`) |
+| Bootstrap | ✅ Seedless — no frozen seed |
+| Self-host | ✅ velac2 compiles itself |
+| Triple build | ✅ Fixed point proven |
+| HIR validation | ✅ 153/153 |
+| MIR analysis | ✅ 153/153 (macOS + Linux ARM64) |
+| Async runtime | ✅ Single-threaded executor_v2 + channel_v2 |
+| Cross-compilation | ✅ ARM64, x86-64, WASM, AVR |
+
+---
+
+## 1. Bootstrap Chain (✅ Complete)
+
+```
+velac0 (Go, in git)
+  ↓ compiles
+velac1 (Vela stage1, in git)
+  ↓ compiles (src/ + bridge/)
+velac2_bootstrap (bridge codegen, Bazel artifact)
+  ↓ compiles src/ (full codegen)
+velac2 (production compiler, Bazel artifact)
+  ↓ compiles src/ again
+velac2_self (self-host proof, Bazel artifact)
+```
+
+**No frozen seed.** The `seed/` directory and `velac2_frozen` target were
+removed (commit `d8b5e5f`). `velac2_bootstrap` (built by velac1 via the bridge)
+compiles `src/` directly.
+
+- **Done:** Seedless bootstrap Phases A–E (`SEEDLESS_BOOTSTRAP_PLAN.md`)
+- **Done:** `bootstrap_chain` test passes (all 6 compilers)
+- **Done:** Fixedpoint verified (velac2 == velac2_self for core files)
+- **Remaining:** Phase F cleanup is mostly done; a few stale doc references
+  remain (see §6 below)
+
+**Key docs:**
+- [`SEEDLESS_BOOTSTRAP_PLAN.md`](SEEDLESS_BOOTSTRAP_PLAN.md) — design + phases
+- [`BOOTSTRAP.md`](../../bootstrap/BOOTSTRAP.md) — 3-stage overview
+- [`SELFHOST_ROADMAP.md`](SELFHOST_ROADMAP.md) — self-host completion
+
+---
+
+## 2. Compiler (✅ Self-Hosted)
+
+| Capability | Status | Details |
+|-----------|--------|---------|
+| Lexer + Parser | ✅ | Full Vela syntax |
+| Type checker | ✅ | With narrowing, secret, trait bounds |
+| HIR lowering | ✅ | 153/153 files pass `--hir` |
+| MIR analysis | ✅ | Borrow, escape, lifetime, DCE passes |
+| Codegen (LLVM IR) | ✅ | i64 ABI default; typed ABI optional |
+| Self-host | ✅ | velac2 compiles itself (fixed point) |
+| Triple build | ✅ | velac2_self == velac2_v3 (byte-identical) |
+| Bridge codegen | ⚠️ | 13-file simplified overlay; has codegen gaps (async, interp) |
+
+**Known bridge codegen gaps** (affect velac2_bootstrap, not velac2):
+- Async executor mis-compiles polling logic (wrong runtime output)
+- `Expr.InterpStr` was fixed; escape sequences partially fixed (reverted)
+- For-iter `&element` slot-vs-ptr was fixed (SSA-direct binding)
+
+**Key docs:**
+- [`BRIDGE_ELIMINATION.md`](BRIDGE_ELIMINATION.md) — plan to retire bridge
+- [`HIR_COVERAGE_AUDIT.md`](HIR_COVERAGE_AUDIT.md) — HIR marker coverage
+- [`TECH_DEBT.md`](TECH_DEBT.md) — known issues + priorities
+
+---
+
+## 3. Async / Concurrency (⚠️ Single-Threaded Only)
+
+| Component | Status | File(s) |
+|-----------|--------|---------|
+| executor_v2 (indirect dispatch) | ✅ Working | `runtime/async/executor_v2.vl` |
+| channel_v2 (bounded MPSC) | ✅ Working | `runtime/async/channel_v2.vl` |
+| timer (min-heap) | ✅ Working | `runtime/async/timer.vl` |
+| taskgroup (structured concurrency) | ✅ Working | `runtime/async/taskgroup.vl` |
+| select (multiplexing) | ✅ Data model | `runtime/channel/select.vl` |
+| run queue (work-stealing) | ✅ Implemented | `runtime/async/queue.vl` |
+| **multi-threaded executor** | ❌ **Not implemented** | — |
+| `async fn` → state machine | ✅ AST synthesis | `ast/async_synth.vl`, `ast/async_rewrite.vl` |
+| HIR async markers | ⚠️ Orphaned | `hir/lower_async.vl` (codegen doesn't consume) |
+| `await ??` error propagation | ❌ Poison externs | — |
+
+**Benchmarks (100K tasks, single-threaded):**
+
+| Runtime | Time | Per-task | Tasks/sec | Peak RSS |
+|---------|------|----------|-----------|----------|
+| Vela executor_v2 | 5ms | 51ns | 19.5M | 2.0 MB |
+| Rust (std mpsc) | 2ms | 21ns | 46.2M | 2.1 MB |
+| C++ (std::async) | 21ms | 211ns | 4.7M | 3.7 MB |
+| Go (GOMAXPROCS=1) | 67ms | 678ns | 1.5M | 1.0 MB |
+
+**Next steps:** Implement multi-threaded work-stealing executor (the queue
+infrastructure `runq_steal_half` is ready, but no executor calls it).
+
+**Key docs:**
+- [`ASYNC_LOWERING_DESIGN.md`](ASYNC_LOWERING_DESIGN.md) — async transformation design
+- [`EXECUTION_PLAN.md`](EXECUTION_PLAN.md) — M5 milestone tasks
+
+---
+
+## 4. JSON / Encoding (✅ Core Done)
+
+| Feature | Status | Test |
+|---------|--------|------|
+| Tier 3 pool parser | ✅ | t843, t845 |
+| DualBuffer builder (json_build2_*) | ✅ | t872, t873 |
+| @json auto serialize/deserialize | ✅ | t830 |
+| Field renaming (`#[json{name}]`) | ✅ | t875 |
+| `rename_all: "camelCase"` | ✅ | t876 |
+| `omit_empty` | ✅ | t877 |
+| `List<T>` serialize/deserialize (codegen) | ✅ | t878 (list_fields) |
+| `impl<T: JsonSer> JsonSer for List<T>` (trait) | ✅ | t878 (generic_list) |
+| `impl<T> JsonSerializable for List<T>` in stdlib | ❌ Blocked | Bridge can't compile generic impls |
+| f64 float formatting | ❌ Pre-existing | t871 (produces `5.21e-310`) |
+| Conformance suite | ✅ | t879 |
+
+**Key docs:**
+- [`JSON_IMPROVEMENT_PLAN.md`](JSON_IMPROVEMENT_PLAN.md) — J1–J8 task list
+- [`J7_GENERIC_LIST_PLAN.md`](J7_GENERIC_LIST_PLAN.md) — List<T> impl plan
+- [`JSON_DESIGN.md`](JSON_DESIGN.md) — architecture
+
+---
+
+## 5. Cross-Platform / Cross-Compilation (⚠️ AMD64 Issues)
+
+| Platform | Build | Tests | Notes |
+|----------|-------|-------|-------|
+| macOS arm64 (native) | ✅ | 223/231 pass | 1 pre-existing (t871 f64) |
+| Linux ARM64 (Docker) | ✅ | 105/231 pass | PLT reloc linking issues |
+| Linux AMD64 (Docker) | ✅ | 188/231 pass | 1 real crash (t972 platform), rest linking |
+| WASM | ✅ | t921 | Memory model + WASI |
+| AVR | ✅ | t919, t920 | 8-bit target, I32 ops |
+| bare-metal ARM/RISC-V | ✅ | t922 | MMIO, interrupt vectors |
+
+**Known issues:**
+- `t972_platform` SIGSEGV on non-darwin/aarch64 — `@platform` body skipped on
+  mismatch but `main()` calls it unconditionally. Test design issue, not codegen.
+- "unexpected PLT reloc type 0x00" on Docker — dynamic linker issue, not codegen.
+- `s2rt_isolated_dispatch_shims` target removed (DEC-039) but filegroup refs
+  not cleaned up — causes ~120 test skips in Docker arm64.
+
+**Key docs:**
+- [`TARGETS.md`](TARGETS.md) — target platforms
+- [`AVR_CROSS_COMPILATION.md`](AVR_CROSS_COMPILATION.md) — AVR roadmap
+
+---
+
+## 6. Known Test Failures (Pre-Existing)
+
+| Test | Platform | Root Cause | Fix Path |
+|------|----------|------------|----------|
+| t871_json_build_float | All | f64 formatting: produces `5.21e-310` instead of negative number | `__vela_f64_to_string` codegen bug |
+| t972_platform | Linux | `@platform` body skipped on mismatch; `main()` calls it → SIGSEGV | Tag test as darwin/aarch64-only |
+| pub_fn_no_new_dupes_test | All | Duplicate `pub fn` names (json_extract_string, tui_backend_*) across tier1/tier3, ncurses/ansi | Add to allowlist or rename |
+| ~120 tests skipped (Docker arm64) | Linux | `s2rt_isolated_dispatch_shims` target removed (DEC-039), refs not cleaned | Remove dead filegroup refs |
+| t621/t634/t636/t637 | Linux | Isolated worker / process spawn — container environment | Linux-specific runtime |
+| t849/t850 | Linux | Test output format mismatch (`key: value` not `PASS`) | Fix EXPECT comments |
+| t651/t651b/t653 | Docker | PLT reloc linking issue | Docker linker config |
+
+**Key doc:**
+- [`PREEXISTING_FAILURES_TODO.md`](PREEXISTING_FAILURES_TODO.md) — detailed investigation
+
+---
+
+## 7. Unfinished Work — Priority Order
+
+### P0: Cleanup (mechanical)
+1. **Fix `s2rt_isolated_dispatch_shims` broken refs** — remove dead filegroup
+   references in `BUILD.bazel` (causes 120 test skips)
+2. **Tag `t972_platform` as darwin/aarch64-only** — add `tags = ["darwin_arm64"]`
+   or conditional test logic
+3. **Update stale docs** — 18 files still reference frozen seed as current
+   (see §8 below for the list)
+
+### P1: Feature gaps
+1. **Multi-threaded work-stealing executor** — queue infrastructure ready,
+   no executor calls `runq_steal_half`. Blocks production async concurrency.
+2. **`await ??` error propagation** — currently poison externs (link fails).
+   Needs Result-type support in async lowering.
+3. **Move `impl<T> JsonSerializable for List<T>` into `serializable.vl`** —
+   requires bridge codegen to support generic impls (or bridge retirement)
+4. **f64 formatting fix** — `__vela_f64_to_string` produces wrong output for
+   negative/decimal numbers (t871)
+
+### P2: Robustness
+1. **Bridge codegen gaps** — async executor mis-compiles polling logic;
+   escape-sequence processing reverted. Blocks bridge retirement.
+2. **velac2_self full fixedpoint** — currently verified for core files only
+   (lexer/parser/expr/lower). Need ALL 153 source files.
+3. **AMD64 codegen audit** — t972 crash is a test issue, but AMD64 hasn't
+   been comprehensively tested for codegen correctness.
+
+### P3: Future
+1. **Bridge retirement** — once velac2_self reaches full fixedpoint, the
+   bridge/ overlay (13 files, ~4K LOC) can be deleted
+2. **HIR async marker consumption** — codegen doesn't consume
+   `HirAwaitPoint`/`Suspend`/`Resume`; currently using AST synthesis instead
+3. **Typed ABI as default** — currently i64 ABI default; typed ABI is opt-in
+
+---
+
+## 8. Documentation Index
+
+### Status & planning
+| Doc | Last updated | Status |
+|-----|-------------|--------|
+| **This file** (`STATUS.md`) | 2026-07-21 | ✅ Current |
+| `SEEDLESS_BOOTSTRAP_PLAN.md` | 2026-07-10 | ✅ Current (completion record) |
+| `SELFHOST_ROADMAP.md` | 2026-04-19 | ⚠️ Stale (frozen-seed chain diagram) |
+| `TECH_DEBT.md` | 2026-07-09 | ⚠️ Stale (frozen-seed architecture) |
+| `ROADMAP.md` | 2026-04-17 | ⚠️ Stale (frozen-seed phases) |
+| `EXECUTION_PLAN.md` | 2026-04-19 | ✅ M1–M10 task decomposition |
+| `TASKS.md` | 2026-07-11 | ⚠️ Stale (Stage 2.2 "frozen seed") |
+| `FEATURES.md` | 2026-03-07 | ✅ DEC matrix |
+| `DEC_ROADMAP.md` | 2026-06-03 | ✅ DEC implementation status |
+
+### Bootstrap
+| Doc | Status |
+|-----|--------|
+| `../../bootstrap/BOOTSTRAP.md` | ✅ Current (seedless banner) |
+| `STAGE21_PLAN.md` | ⚠️ Stale (entire doc is superseded frozen-seed plan) |
+| `P02_SEED_CONSILIUM.md` | 📦 Historical (pre-2026-07-09 analysis) |
+| `P30_DIAGNOSIS.md` | ⚠️ Stale (treats velac2_frozen as current) |
+| `BRIDGE_ELIMINATION.md` | ⚠️ Stale (blocked on seed/bridge ABI) |
+| `TYPED_ABI_ACTIVATION.md` | ✅ Partially disclaimed |
+| `CLEANUP_PLAN.md` | ⚠️ Minor stale |
+
+### Async
+| Doc | Status |
+|-----|--------|
+| `ASYNC_LOWERING_DESIGN.md` | ✅ Current |
+| `HIR_COVERAGE_AUDIT.md` | ✅ Current |
+
+### JSON
+| Doc | Status |
+|-----|--------|
+| `JSON_IMPROVEMENT_PLAN.md` | ⚠️ Track 3 framing stale |
+| `J7_GENERIC_LIST_PLAN.md` | ⚠️ Track 3 framing stale |
+| `JSON_DESIGN.md` | ✅ Current |
+| `P1_2_JSON_TIERS.md` | ✅ Current |
+
+### Testing & failures
+| Doc | Status |
+|-----|--------|
+| `PREEXISTING_FAILURES_TODO.md` | ⚠️ Missing t871/t972/s2rt; has stale seed-refresh recipe |
+| `TESTING.md` | ✅ Current |
+| `BENCHMARKS.md` | ✅ Current |
+
+### Architecture & design
+| Doc | Status |
+|-----|--------|
+| `OVERVIEW.md` | ⚠️ Stale (frozen-seed header) |
+| `SOURCE_TREE.md` | ✅ Current |
+| `INTERFACES.md` | ✅ Current |
+| `STAGE3_DEFERRED.md` | ✅ Current |
+| `CROSS_MODULE_META.md` | ✅ Current |
+
+### Platform & tools
+| Doc | Status |
+|-----|--------|
+| `TARGETS.md` | ✅ Current |
+| `AVR_CROSS_COMPILATION.md` | ✅ Current |
+| `TOOLCHAIN.md` | ✅ Current |
+| `SECURITY.md` | ✅ Current |
+| `STDLIB.md` | ✅ Current |
+
+### Agent infrastructure
+| Doc | Status |
+|-----|--------|
+| `.agents/stage2/pitfalls-live.md` | ⚠️ Stale (velac2_frozen references) |
+| `.agents/knowledge/patterns/velac2-source-hazards.md` | ⚠️ Stale (velac2_frozen scope) |
+| `.agents/skills/stage2/SKILL.md` | ✅ Current |
+
+---
+
+## 9. Maintenance Checklist
+
+See the **Maintenance Protocol** at the top of this file for the full
+workflow. Quick reference:
+
+### When a task completes
+- [ ] Update the **detailed doc** (check box, status line, commit hash)
+- [ ] Update **STATUS.md** §1–§5 area summary
+- [ ] Update **STATUS.md** §8 doc index if the doc's status changed (⚠️→✅)
+- [ ] Update the **"Last updated"** date in the header
+- [ ] Commit both: `docs(stage2): update <area> status — <task>`
+
+### When a doc is superseded
+- [ ] Add a **superseded banner** at the top of the old doc
+- [ ] Mark it as 📦 in §8
+- [ ] Point to the replacement doc
+
+### When a new test failure is discovered
+- [ ] Add a row to **§6** (test name, platform, root cause, fix path)
+- [ ] Add investigation details to `PREEXISTING_FAILURES_TODO.md`
+- [ ] If it blocks other work, add to **§7**
+
+### Stale doc cleanup tracker
+
+The following ⚠️ docs need updating to reflect the seedless bootstrap.
+Strike through as they're fixed:
+
+- [x] `bootstrap/BOOTSTRAP.md` — updated 2026-07-21
+- [x] `docs/stage2/STAGE21_PLAN.md` — superseded banner added 2026-07-21
+- [ ] `docs/stage2/OVERVIEW.md` — frozen-seed header
+- [ ] `docs/stage2/TECH_DEBT.md` — frozen-seed architecture diagram
+- [ ] `docs/stage2/ROADMAP.md` — frozen-seed phase table
+- [ ] `docs/stage2/SELFHOST_ROADMAP.md` — frozen-seed chain diagram
+- [ ] `docs/stage2/TASKS.md` — Stage 2.2 "frozen seed bridges the gap"
+- [ ] `.agents/knowledge/patterns/velac2-source-hazards.md` — velac2_frozen scope
+- [ ] `.agents/stage2/pitfalls-live.md` — seed refresh workflow obsolete
+- [ ] `docs/stage2/PREEXISTING_FAILURES_TODO.md` — drop seed-refresh recipe; add t871/t972/s2rt
+- [ ] `docs/stage2/J7_GENERIC_LIST_PLAN.md` — reframe Track 3 away from seed refresh
+- [ ] `docs/stage2/JSON_IMPROVEMENT_PLAN.md` — reframe Track 3
+- [ ] `docs/stage2/PLUGGABLE_COMPONENTS_PLAN.md` — drop seed-refresh action items
+- [ ] `docs/stage2/P30_DIAGNOSIS.md` — mark as historical
+- [ ] `docs/stage2/BRIDGE_ELIMINATION.md` — update blocker status
+- [ ] `docs/stage2/PRODUCTION_ROADMAP.md` — drop "seed needs refresh" entries
+- [ ] `docs/stage2/TYPED_ABI_ACTIVATION.md` — light touch (already disclaimed)
+- [ ] `docs/stage2/CLEANUP_PLAN.md` — minor status update
+- [ ] `docs/stage2/P02_SEED_CONSILIUM.md` — add archived header note
+- [ ] `docs/stage2/README.md` — add STATUS.md to the index
+
+**Priority:** P0 items in §7 should be done first. The stale doc cleanup is
+mechanical but important for new contributors — stale docs cause confusion
+about which build path is active.

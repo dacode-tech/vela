@@ -2,10 +2,15 @@
 
 > Single source of truth for all remaining work: tech debt, live pitfalls,
 > cross-compilation, ABI migration, stdlib, and deferred features.
+>
+> **Updated:** 2026-07-21 (seedless bootstrap — frozen seed removed)
+> **For current status, see [`STATUS.md`](STATUS.md)** — this roadmap's
+> §3 "Stage 2.1: Frozen Seed Bootstrap" phase table is stale; the frozen
+> seed has been superseded by the seedless bootstrap (`SEEDLESS_BOOTSTRAP_PLAN.md`).
 
-**Updated:** 2026-04-16
-**Current state:** 183 source files, ~47K LOC, 368/370 tests passing,
-self-hosted, triple-build fixed-point verified, typed ABI active,
+**Updated:** 2026-07-21
+**Current state:** 154 source files, ~67K LOC, 223/231 `stage2_all` tests passing,
+self-hosted, triple-build fixed-point verified, seedless bootstrap (no frozen seed),
 all milestones M0–M10 complete.
 
 ---

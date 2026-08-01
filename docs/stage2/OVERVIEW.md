@@ -1,9 +1,15 @@
 # Stage 2 — Architecture Overview
 
-**Status:** Stage 2.1 Phase 3 LANDED (default build path no longer uses velac1)
-**Compiled by (default path):** `velac2_frozen` (rebuilt from checked-in `bootstrap/stage2/seed/*.ll`)
-**Compiled by (bootstrap_chain test):** stage1 (velac1) → `velac2_seed`
-**Self-hosts:** Yes — fixed-point proven; see `STAGE21_PLAN.md`
+> **Updated 2026-07-21:** The default build path is now **seedless** —
+> `velac2_bootstrap` (built by velac1 via the bridge) compiles `src/`
+> directly. The frozen seed (`seed/` directory, `velac2_frozen` target) is
+> deleted (commit `d8b5e5f`). For current status, see
+> [`STATUS.md`](STATUS.md). The frozen-seed references below are historical.
+
+**Status:** Seedless bootstrap complete (Phase A–E of `SEEDLESS_BOOTSTRAP_PLAN.md`)
+**Compiled by (default path):** `velac2_bootstrap` (bridge codegen, velac1-compiled)
+**Compiled by (bootstrap_chain test):** velac0 → velac1 → velac2_bootstrap → velac2 → velac2_self
+**Self-hosts:** Yes — fixed-point proven; see `SEEDLESS_BOOTSTRAP_PLAN.md`
 **Binary name:** `vela` (production compiler; see `bootstrap/stage2/BUILD.bazel`)
 
 > **Note on terminology.** This doc's original "Phase 2.1 / Phase 3" bootstrap

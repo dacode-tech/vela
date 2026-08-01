@@ -1,5 +1,12 @@
 # P0.2 Seed Refresh — Multi-Model Consilium
 
+> **📦 ARCHIVED 2026-07-21:** This consilium analyzed the seed-refresh
+> avalanche risk in March 2026. The frozen seed has since been **deleted**
+> entirely (seedless bootstrap, commit `d8b5e5f`). The analysis below is
+> retained as a historical record of the decision process that led to the
+> seedless approach. See [`SEEDLESS_BOOTSTRAP_PLAN.md`](SEEDLESS_BOOTSTRAP_PLAN.md)
+> and [`STATUS.md`](STATUS.md) for the current state.
+>
 > **Date**: 2026-03-25  
 > **Models consulted**: GPT-5.4 (OpenAI), GPT-5.3-Codex (OpenAI), Claude Opus 4.6 (Anthropic)  
 > **Context**: P0.1 (string content equality) committed as `4a29fd3`. Seed refresh has

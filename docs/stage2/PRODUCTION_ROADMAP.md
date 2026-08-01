@@ -2,6 +2,10 @@
 
 > Tracks what's needed to grow velac2 into a production-ready single `vela` binary
 > with compilation, LSP, linting, formatting, module management, and more.
+>
+> **Updated 2026-07-21:** P0.2 correctly records seed deletion. P0.3 entries
+> referencing "seed needs refresh" are stale — the seed is deleted. See
+> [`STATUS.md`](STATUS.md) for current state.
 
 **Last updated:** 2026-05-04
 **Current state:** 153 source files, 68K LOC, 185/185 tests passing, typed ABI default

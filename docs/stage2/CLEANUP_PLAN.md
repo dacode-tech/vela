@@ -1,5 +1,8 @@
 # Stage2 Cleanup Plan
 
+> **Updated 2026-07-21:** Frozen seed removed (seedless bootstrap). The
+> "velac2_seed" references below are stale. See [`STATUS.md`](STATUS.md).
+
 Comprehensive cleanup plan for the Vela compiler codebase. Tracks .ll elimination,
 match conversion, char literals, file splits, and stage2 runtime rewrites.
 

@@ -1,12 +1,17 @@
 # Pre-existing Test Failures — Investigation & Fix Plan
 
 > **Created:** 2026-07-13
-> **Updated:** 2026-07-14 — ALL 7 macOS ARM64 failures FIXED + Linux ARM64 Docker FIXED
+> **Updated:** 2026-07-21 — added t871/t972/s2rt; removed stale seed-refresh recipe
 >
-> **Test results:**
-> - macOS ARM64: 224 pass, 0 fail
-> - Linux ARM64 Docker: 7/7 key tests pass (velac2_bootstrap + velac2 build, no segfault)
-> - Linux AMD64 Docker: QEMU PIE linking issue (not a code bug)
+> **Current test results (post-seedless bootstrap, commit d8b5e5f):**
+> - macOS ARM64: 223/231 `stage2_all` pass (1 pre-existing: t871 f64)
+> - Linux ARM64 Docker: 105/231 pass (PLT reloc linking, Linux runtime)
+> - Linux AMD64 Docker: 188/231 pass (1 real: t972 platform SIGSEGV, rest linking)
+> - **No regressions from seed removal.** See [`STATUS.md`](STATUS.md) §6.
+>
+> **Note:** The "Refresh frozen seed" recipe previously in this doc is
+> **obsolete** — the frozen seed is deleted (seedless bootstrap). Do not
+> attempt seed refresh.
 
 ---
 
@@ -19,6 +24,63 @@
 | `0a7ca66` | t732_json_serde | f64 calling-convention mismatch: bridge declared `__vela_f64_to_string(i64)` but runtime defines `(double)` → added i64-ABI shim |
 | `c7b2068` | t623_marshal | Bridge `parse_int_value` only parsed decimal digits — hex literals `0xFF` parsed as `0` → added hex parsing |
 | `de531c3` | t509, t668, t669 | Field-access scan picked wrong struct (TaskGroup over ChildTask) → fewest-fields heuristic; match codegen dereferenced small enum tags as pointers → `< 256` check |
+
+---
+
+## Current Pre-Existing Failures (2026-07-21)
+
+These failures exist on the current tree and are **not caused by the seed
+removal**. They are tracked for future fix work.
+
+### t871_json_build_float — f64 formatting (all platforms)
+
+- **Symptom:** `json_build2_float` produces `5.21501946893318e-310` instead
+  of a negative number for the "negative" test case.
+- **Root cause:** `__vela_f64_to_string` codegen mishandles negative
+  f64 values under the i64 ABI (the f64 is bit-cast to i64, but the sign
+  bit / exponent extraction is wrong).
+- **Fix path:** Audit `__vela_f64_to_string` in
+  `bootstrap/stage2/runtime/f64_format.ll` — the i64→f64 bit-cast and
+  sign extraction logic. Compare with the `dtoa` reference.
+- **Blocks:** Nothing (cosmetic — JSON float output is wrong, but integer
+  and string JSON are fine).
+
+### t972_platform — @platform body skipped on mismatch (Linux)
+
+- **Symptom:** SIGSEGV (exit 139) on Linux. The test calls
+  `platform_native()` which is annotated `@platform(os: "darwin", arch: "aarch64")`.
+  On Linux, `fn_platform_mismatch()` returns true → body is skipped (external
+  declaration only) → calling the undefined function crashes.
+- **Root cause:** Test design issue, not a codegen bug. `main()` calls
+  platform-specific functions unconditionally.
+- **Fix path:** Either (a) tag the test as `darwin_arm64`-only in
+  `BUILD.bazel`, or (b) add conditional logic in `main()` that only calls
+  matching platform functions.
+- **Blocks:** Nothing.
+
+### s2rt_isolated_dispatch_shims — broken filegroup refs (all platforms)
+
+- **Symptom:** ~120 tests skipped with "NO STATUS" in Docker arm64.
+- **Root cause:** The `s2rt_isolated_dispatch_shims` target was removed
+  (DEC-039, `pf-4d-A`) but filegroup references in `BUILD.bazel` (lines
+  ~1034, 1088, 1133, 1184) were never cleaned up.
+- **Fix path:** Remove the dead `:s2rt_isolated_dispatch_shims` references
+  from the filegroups in `bootstrap/stage2/BUILD.bazel`.
+- **Blocks:** ~120 tests can't build/run in Docker until fixed.
+
+### pub_fn_no_new_dupes_test — duplicate pub fn names (all platforms)
+
+- **Symptom:** Test fails listing `json_extract_string`,
+  `json_parse_value_at`, `json_skip_array`, `json_skip_object`,
+  `tui_backend_*` as duplicates not in the allowlist.
+- **Root cause:** These `pub fn` names are defined in both
+  `tier1/parse.vl` and `tier3/parse.vl` (and tui backends) — same-name
+  functions across JSON tiers and TUI backends.
+- **Fix path:** Either (a) add them to the allowlist in
+  `BUILD.bazel:pub_fn_dup_test`, or (b) rename one definition to be
+  module-scoped (e.g. `tier3_json_extract_string`).
+- **Blocks:** `bazel test //bootstrap/...` (cascade-skips all tests after
+  this failure). Use `bazel test //bootstrap/tests:stage2_all` instead.
 
 ---
 

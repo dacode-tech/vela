@@ -1,6 +1,13 @@
 # Bridge Elimination Analysis
 
-## Status: BLOCKED on seed/bridge ABI layout sensitivity (P-LIVE-039 class)
+> **Updated 2026-07-21:** The frozen seed is deleted (seedless bootstrap).
+> The "BLOCKED on seed/bridge ABI" status below is partially stale — the
+> seed is no longer a factor, but the bridge codegen gaps (async, escape
+> sequences, for-iter `&element`) remain. See [`STATUS.md`](STATUS.md) §2
+> and §7 (P2: Bridge codegen gaps). The bridge is still needed because
+> velac1 can't compile all of `src/` directly.
+
+## Status: Bridge still needed; seed/bridge ABI sensitivity class partially resolved
 
 ## Background
 
