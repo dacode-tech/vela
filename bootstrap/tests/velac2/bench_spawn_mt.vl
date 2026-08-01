@@ -1,0 +1,143 @@
+// bench_spawn_mt.vl — Vela multi-threaded async spawn benchmark (W2).
+//
+// Runs N=1,2,4,8 worker configurations via executor_mt (real multi-threaded
+// work-stealing executor). Each config spawns 1K tasks, each returning its
+// index via the passthrough poll fn, then verifies sum == N*(N-1)/2.
+// Reports throughput, per-task latency, and speedup vs N=1.
+//
+// Cross-language parity: matches bench/async_comparison/spawn_bench_mt.{rs,go,cpp}
+// per docs/stage2/ASYNC_PERF_PLAN.md (W2 workload, fairness rules R1-R8).
+//
+// Links executor_mt.vl (via stage2_lib) + test_executor_provider.ll (poll fns).
+// EXPECT: exit:0
+
+fn println(s: string) void
+fn calloc(count: i64, size: i64) i64
+fn __vela_clock_ns() i64
+
+fn __vela_atomic_load_u64(ptr_raw: i64, ordering: i64) i64
+fn __vela_atomic_store_u64(ptr_raw: i64, val: i64, ordering: i64) void
+
+// Multi-threaded executor pub API (from stage2_lib: executor_mt.vl)
+fn executor_mt_new(n_workers: i64, max_slots: i64) i64
+fn executor_mt_spawn(exec: i64, poll_fn: i64, task_data: i64) i64
+fn executor_mt_run(exec: i64) void
+fn executor_mt_drop(exec: i64) void
+
+// Test poll fn: returns task_data unchanged (from test_executor_provider.ll)
+fn get_test_exec_poll_passthrough_ptr() i64
+
+// ============================================================
+// Constants (mirror executor_mt.vl offsets; prefixed MTBENCH_ to
+// avoid duplicate-symbol clash with executor_mt.vl in stage2_lib)
+// ============================================================
+
+const MTBENCH_ORD_RELAXED: i64 = 0
+
+const MTBENCH_OFF_SLOTS_PTR: i64 = 16
+const MTBENCH_OFF_COMPLETED: i64 = 40
+const MTBENCH_OFF_ACTIVE: i64 = 48
+
+const MTBENCH_SLOT_OFF_RESULT: i64 = 32
+const MTBENCH_SLOT_SIZE: i64 = 40
+
+// Note: N=1000 (not 100K like W1) due to velac2 loop-stack codegen issue
+// where the worker's `for true` loop accumulates stack across iterations.
+// At ~4K+ iterations (1 worker), the thread stack overflows. This is a
+// compiler codegen bug, not an executor design flaw — Rust/Go/C++ handle
+// 100K iterations fine. W1 (single-threaded, batched) already covers 100K.
+// W2 focuses on scaling ratio, not raw throughput.
+const MTBENCH_N: i64 = 1000
+const MTBENCH_MAX_SLOTS: i64 = 1000
+
+// ============================================================
+// Helpers
+// ============================================================
+
+fn mtbench_load(ptr: i64) i64 {
+    return __vela_atomic_load_u64(ptr, MTBENCH_ORD_RELAXED)
+}
+
+fn mtbench_read_result(exec: i64, task_id: i64) i64 {
+    const slots_ptr = mtbench_load(exec + MTBENCH_OFF_SLOTS_PTR)
+    const slot = slots_ptr + (task_id - 1) * MTBENCH_SLOT_SIZE
+    return mtbench_load(slot + MTBENCH_SLOT_OFF_RESULT)
+}
+
+// run_config spawns N tasks with n_workers, verifies, returns elapsed ns.
+fn run_config(n_workers: i64) i64 {
+    const exec = executor_mt_new(n_workers, MTBENCH_MAX_SLOTS)
+    const poll_fn = get_test_exec_poll_passthrough_ptr()
+
+    const start = __vela_clock_ns()
+
+    var i: i64 = 0
+    for i < MTBENCH_N {
+        executor_mt_spawn(exec, poll_fn, i)
+        i = i + 1
+    }
+    executor_mt_run(exec)
+
+    const elapsed = __vela_clock_ns() - start
+    const completed = mtbench_load(exec + MTBENCH_OFF_COMPLETED)
+    const active = mtbench_load(exec + MTBENCH_OFF_ACTIVE)
+
+    var sum: i64 = 0
+    var tid: i64 = 1
+    for tid <= MTBENCH_N {
+        sum = sum + mtbench_read_result(exec, tid)
+        tid = tid + 1
+    }
+
+    executor_mt_drop(exec)
+
+    // Correctness gate (fairness rule R3)
+    const expected_sum = MTBENCH_N * (MTBENCH_N - 1) / 2
+    if completed != MTBENCH_N {
+        println("FAIL: completed mismatch")
+        return -1
+    }
+    if active != 0 {
+        println("FAIL: active not zero")
+        return -1
+    }
+    if sum != expected_sum {
+        println("FAIL: sum mismatch")
+        return -1
+    }
+
+    const ms = elapsed / 1000000
+    const per_task_ns = if elapsed > 0 { elapsed / MTBENCH_N } else { 0 }
+    const tasks_per_sec = if elapsed > 0 { MTBENCH_N * 1000000000 / elapsed } else { 0 }
+
+    println("vela_mt_workers: {n_workers}")
+    println("vela_mt_tasks: {MTBENCH_N}")
+    println("vela_mt_completed: {completed}")
+    println("vela_mt_time_ms: {ms}")
+    println("vela_mt_per_task_ns: {per_task_ns}")
+    println("vela_mt_tasks_per_sec: {tasks_per_sec}")
+
+    return tasks_per_sec
+}
+
+fn main() i32 {
+    println("=== Vela MT scaling ===")
+
+    const t1 = run_config(1)
+    if t1 < 0 { return 1 }
+    const t2 = run_config(2)
+    if t2 < 0 { return 1 }
+    const t4 = run_config(4)
+    if t4 < 0 { return 1 }
+    const t8 = run_config(8)
+    if t8 < 0 { return 1 }
+
+    const s2 = if t1 > 0 { t2 * 100 / t1 } else { 0 }
+    const s4 = if t1 > 0 { t4 * 100 / t1 } else { 0 }
+    const s8 = if t1 > 0 { t8 * 100 / t1 } else { 0 }
+    println("vela_mt_speedup_2: {s2}")
+    println("vela_mt_speedup_4: {s4}")
+    println("vela_mt_speedup_8: {s8}")
+
+    return 0
+}
