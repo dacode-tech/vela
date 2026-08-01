@@ -2284,6 +2284,20 @@ vela_test(
     visibility = ["//visibility:public"],
 )
 
+# Cross-language async spawn benchmark (Go/Rust/C++ in bench/async_comparison/)
+vela_test(
+    name = "bench_spawn",
+    size = "small",
+    src = "velac2/bench_spawn.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stdlib_lib",
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+        ":test_executor_provider",
+    ],
+    visibility = ["//visibility:public"],
+)
+
 # LTO variant: whole-program optimization merges atomic/call shims + bench clock
 # with the test .ll, enabling cross-module inlining (~7x speedup).
 vela_test(

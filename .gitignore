@@ -19,3 +19,10 @@ bazel-vela
 # Docker BuildBarn volumes (local state, not committed)
 docker/buildbarn/data/
 core
+
+# Compiled cross-language bench binaries (only source is committed)
+bench/async_comparison/spawn_bench_cpp
+bench/async_comparison/spawn_bench_go
+bench/async_comparison/spawn_bench_rs
+bench/async_comparison/spawn_bench_vl
+bench/async_comparison/results.md

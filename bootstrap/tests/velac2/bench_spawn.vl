@@ -1,0 +1,216 @@
+// bench_spawn.vl — Vela async spawn benchmark (W1 single-threaded workload).
+//
+// Spawns N=100K tasks via an inlined executor_v2 (real single-threaded
+// executor with indirect poll dispatch). Each task returns its index via
+// the passthrough poll fn. Verifies completed count AND sum to catch
+// silent task loss from runq overflow.
+//
+// Cross-language parity: matches bench/async_comparison/spawn_bench.{rs,go,cpp}
+// which all verify sum == N*(N-1)/2.
+//
+// Runq capacity constraint: the lock-free ring buffer holds 255 tasks, so
+// the spawn batch size MUST be <= 255. Tasks beyond runq capacity are
+// silently dropped by runq_push. We use BATCH=200 to stay safely under.
+//
+// EXPECT: exit:0
+
+fn println(s: string) void
+fn __vela_i64_to_string(n: i64) string
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_clock_ns() i64
+fn calloc(count: i64, size: i64) i64
+
+// Indirect call shim
+fn __vela_call_poll_fn(fn_ptr: i64, task_data: i64, waker_ptr: i64) i64
+
+// Atomic operations (from atomic_shims.ll)
+fn __vela_atomic_load_u64(ptr_raw: i64, ordering: i64) i64
+fn __vela_atomic_store_u64(ptr_raw: i64, val: i64, ordering: i64) void
+
+// Test poll fn: returns task_data unchanged (for sum-verified benches)
+fn get_test_exec_poll_passthrough_ptr() i64
+
+// ============================================================
+// Constants (mirrors executor_v2.vl; inlined for standalone build)
+// ============================================================
+
+const ORD_RELAXED: i64 = 0
+const ORD_ACQUIRE: i64 = 1
+const ORD_RELEASE: i64 = 2
+const ORD_ACQ_REL: i64 = 3
+
+const RUNQ_MASK: i64 = 255
+const RUNQ_OFF_HEAD: i64 = 0
+const RUNQ_OFF_TAIL: i64 = 8
+const RUNQ_OFF_BUF: i64 = 32
+const RUNQ_ALLOC_SIZE: i64 = 2080
+
+const EXEC_OFF_QUEUE: i64 = 0
+const EXEC_OFF_SLOTS: i64 = 8
+const EXEC_OFF_MAX: i64 = 16
+const EXEC_OFF_NEXT_ID: i64 = 24
+const EXEC_OFF_COMPLETED: i64 = 32
+const EXEC_OFF_ACTIVE: i64 = 40
+const EXEC_HEADER_SIZE: i64 = 56
+
+const SLOT_OFF_POLL_FN: i64 = 8
+const SLOT_OFF_TASK_DATA: i64 = 16
+const SLOT_OFF_STATE: i64 = 24
+const SLOT_OFF_RESULT: i64 = 32
+const SLOT_SIZE: i64 = 40
+
+const STATE_READY: i64 = 1
+const STATE_RUNNING: i64 = 2
+const STATE_DONE: i64 = 3
+
+// Slot pool size (must be >= BATCH to avoid slot reuse within a batch)
+const MAX_SLOTS: i64 = 10000
+// Spawn batch size (must be <= 255 to stay within runq capacity)
+const BATCH: i64 = 200
+// Iteration bound for exec_run (guards against infinite loop on bug)
+const MAX_ITERATIONS: i64 = 10000000
+
+// ============================================================
+// Helpers
+// ============================================================
+
+fn mem_load(ptr: i64) i64 {
+    return __vela_atomic_load_u64(ptr, ORD_RELAXED)
+}
+
+fn mem_store(ptr: i64, val: i64) void {
+    __vela_atomic_store_u64(ptr, val, ORD_RELAXED)
+}
+
+fn runq_push(q: i64, task_id: i64) void {
+    const tail = mem_load(q + RUNQ_OFF_TAIL)
+    const next = (tail + 1) & RUNQ_MASK
+    const head = mem_load(q + RUNQ_OFF_HEAD)
+    if next == head { return }
+    const buf = q + RUNQ_OFF_BUF
+    mem_store(buf + tail * 8, task_id)
+    mem_store(q + RUNQ_OFF_TAIL, next)
+}
+
+fn runq_pop(q: i64) i64 {
+    const head = mem_load(q + RUNQ_OFF_HEAD)
+    const tail = mem_load(q + RUNQ_OFF_TAIL)
+    if head == tail { return 0 }
+    const buf = q + RUNQ_OFF_BUF
+    const task_id = mem_load(buf + head * 8)
+    mem_store(q + RUNQ_OFF_HEAD, (head + 1) & RUNQ_MASK)
+    return task_id
+}
+
+fn exec_new(max_slots: i64) i64 {
+    const q = calloc(1, RUNQ_ALLOC_SIZE)
+    mem_store(q + RUNQ_OFF_HEAD, 0)
+    mem_store(q + RUNQ_OFF_TAIL, 0)
+    const slots = calloc(max_slots, SLOT_SIZE)
+    const exec = calloc(1, EXEC_HEADER_SIZE)
+    mem_store(exec + EXEC_OFF_QUEUE, q)
+    mem_store(exec + EXEC_OFF_SLOTS, slots)
+    mem_store(exec + EXEC_OFF_MAX, max_slots)
+    mem_store(exec + EXEC_OFF_NEXT_ID, 1)
+    mem_store(exec + EXEC_OFF_COMPLETED, 0)
+    mem_store(exec + EXEC_OFF_ACTIVE, 0)
+    return exec
+}
+
+fn exec_spawn(exec: i64, poll_fn: i64, task_data: i64) void {
+    const next_id = mem_load(exec + EXEC_OFF_NEXT_ID)
+    mem_store(exec + EXEC_OFF_NEXT_ID, next_id + 1)
+    const slots = mem_load(exec + EXEC_OFF_SLOTS)
+    const idx = (next_id - 1) % MAX_SLOTS
+    const slot = slots + idx * SLOT_SIZE
+    mem_store(slot + SLOT_OFF_POLL_FN, poll_fn)
+    mem_store(slot + SLOT_OFF_TASK_DATA, task_data)
+    mem_store(slot + SLOT_OFF_STATE, STATE_READY)
+    const active = mem_load(exec + EXEC_OFF_ACTIVE)
+    mem_store(exec + EXEC_OFF_ACTIVE, active + 1)
+    const q = mem_load(exec + EXEC_OFF_QUEUE)
+    runq_push(q, next_id)
+}
+
+// exec_run drains the runq until empty or active==0. Returns the sum of
+// results from tasks completed in this run (for correctness verification).
+fn exec_run(exec: i64) i64 {
+    const q = mem_load(exec + EXEC_OFF_QUEUE)
+    var batch_sum: i64 = 0
+    var iters: i64 = 0
+    for iters < MAX_ITERATIONS {
+        const active = mem_load(exec + EXEC_OFF_ACTIVE)
+        if active == 0 { return batch_sum }
+        const task_id = runq_pop(q)
+        if task_id == 0 { return batch_sum }
+        const slots = mem_load(exec + EXEC_OFF_SLOTS)
+        const idx = (task_id - 1) % MAX_SLOTS
+        const slot = slots + idx * SLOT_SIZE
+        mem_store(slot + SLOT_OFF_STATE, STATE_RUNNING)
+        const poll_fn = mem_load(slot + SLOT_OFF_POLL_FN)
+        const task_data = mem_load(slot + SLOT_OFF_TASK_DATA)
+        const result = __vela_call_poll_fn(poll_fn, task_data, 0)
+        mem_store(slot + SLOT_OFF_RESULT, result)
+        mem_store(slot + SLOT_OFF_STATE, STATE_DONE)
+        const done = mem_load(exec + EXEC_OFF_COMPLETED)
+        mem_store(exec + EXEC_OFF_COMPLETED, done + 1)
+        const act = mem_load(exec + EXEC_OFF_ACTIVE)
+        mem_store(exec + EXEC_OFF_ACTIVE, act - 1)
+        batch_sum = batch_sum + result
+        iters = iters + 1
+    }
+    return batch_sum
+}
+
+// ============================================================
+// Benchmark: spawn N tasks in batches of BATCH (<=255), verify sum
+// ============================================================
+
+fn main() i32 {
+    const N: i64 = 100000
+    const poll_fn = get_test_exec_poll_passthrough_ptr()
+
+    const exec = exec_new(MAX_SLOTS)
+    const start = __vela_clock_ns()
+
+    var total_sum: i64 = 0
+    var i: i64 = 0
+    for i < N {
+        const batch_end = if i + BATCH < N { i + BATCH } else { N }
+        var j: i64 = i
+        for j < batch_end {
+            exec_spawn(exec, poll_fn, j)
+            j = j + 1
+        }
+        total_sum = total_sum + exec_run(exec)
+        i = batch_end
+    }
+
+    const elapsed = __vela_clock_ns() - start
+    const completed = mem_load(exec + EXEC_OFF_COMPLETED)
+    const expected_sum = N * (N - 1) / 2
+
+    // Correctness verification (catches silent runq-overflow task loss)
+    if completed != N {
+        println(__vela_string_concat("FAIL: completed ", __vela_i64_to_string(completed)))
+        println(__vela_string_concat("      expected  ", __vela_i64_to_string(N)))
+        return 1
+    }
+    if total_sum != expected_sum {
+        println(__vela_string_concat("FAIL: sum ", __vela_i64_to_string(total_sum)))
+        println(__vela_string_concat("      expected ", __vela_i64_to_string(expected_sum)))
+        return 1
+    }
+
+    const ms = elapsed / 1000000
+    const per_task_ns = if elapsed > 0 { elapsed / N } else { 0 }
+    const tasks_per_sec = if elapsed > 0 { N * 1000000000 / elapsed } else { 0 }
+
+    println(__vela_string_concat("vela_tasks: ", __vela_i64_to_string(N)))
+    println(__vela_string_concat("vela_completed: ", __vela_i64_to_string(completed)))
+    println(__vela_string_concat("vela_time_ms: ", __vela_i64_to_string(ms)))
+    println(__vela_string_concat("vela_per_task_ns: ", __vela_i64_to_string(per_task_ns)))
+    println(__vela_string_concat("vela_tasks_per_sec: ", __vela_i64_to_string(tasks_per_sec)))
+
+    return 0
+}
