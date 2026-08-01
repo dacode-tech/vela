@@ -164,7 +164,7 @@ New file `runtime/async/stream.vl` (~250 LOC):
 
 ### 3.4 DEC
 
-New DEC **DEC-125** (Async Generators) will be written in
+New DEC **DEC-135** (Async Generators) is written in
 `docs/DEC/125.md` before worker dispatch — covers syntax, semantics,
 cancellation, lifetime, and the `Stream<T>` contract. Without a DEC, the
 feature is unspecified; the DEC is a P0 dependency for Track B workers.
@@ -271,7 +271,7 @@ compiling). Tracked as a follow-up:
 ```
 Phase 1 (parallel, no inter-deps):
   s28-perf-plan       (orchestrator, docs-only)
-  s28-gen-design      (orchestrator, DEC-125 + §3 of this doc)
+  s28-gen-design      (orchestrator, DEC-135 + §3 of this doc)
   s28-mt-executor     (worker, zai/glm-5.2) ← spawn first
 
 Phase 2 (after Phase 1):

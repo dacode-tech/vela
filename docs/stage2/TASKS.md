@@ -1106,7 +1106,7 @@ proven at tag stage2-t8 and will be re-verified after typed seed migration.
 - [ ] `s28-mt-tests` — `tests/stage2/t524_executor_mt.vl`: 100 tasks / 4 workers correctness; steal verification; shutdown join; 10K/8-worker stress (no double-execute) `[opus]`
 
 ### Track B: Async Generators (`async gen fn → Stream<T>`)
-- [ ] `s28-gen-design` — `docs/DEC/125.md` (new DEC) + `ASYNC_V2_PLAN.md` §3 — manual, human review `[orchestrator]`
+- [ ] `s28-gen-design` — `docs/DEC/135.md` (new DEC-135) + `ASYNC_V2_PLAN.md` §3 — manual, human review `[orchestrator]`
 - [ ] `s28-gen-runtime` — `runtime/async/stream.vl`: GenPollResult, Stream<T>, stream_next, stream_drain, StreamIter `[opus]`
 - [ ] `s28-gen-synth` — `ast/async_gen_synth.vl`: AST synthesis (frame + ctor + poll_gen), mirrors async_synth.vl; reuses async_ast_helpers.vl `[opus]`
 - [ ] `s28-gen-tests` — `tests/stage2/t525_async_generator.vl`: counter, fibonacci, range, nested generator `[opus]`

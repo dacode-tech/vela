@@ -307,6 +307,12 @@
 |-----|-------|--------|
 | DEC-134 | Generic Trait Implementations — `impl<T: Bound> Trait for Type<T>` (HIR preservation, vtable/mono mangling) | PROPOSED |
 
+### Async Generators — [135.md](135.md)
+
+| DEC | Topic | Status |
+|-----|-------|--------|
+| DEC-135 | Async Generators — `async gen fn` yielding `Stream<T>` | PROPOSED |
+
 ---
 
 ## Research Documents & Strategic Designs
