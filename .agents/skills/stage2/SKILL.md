@@ -83,7 +83,7 @@ and mark those as 'done' in SQL.
      WHERE td.todo_id = t.id AND dep.status != 'done'
    );
 3. Spawn up to 2 parallel workers (use task tool, agent_type: general-purpose)
-4. When worker completes → spawn DUAL reviewers (glm-5.2 + qwen3.7-max in parallel)
+4. When worker completes → spawn DUAL reviewers (zai/glm-5.2 + zai/qwen3.7-max in parallel)
 5. If BOTH APPROVED → commit code with dual sign-off, mark task done
 6. If one has comments → address feedback, re-review with that model only
 7. If one BLOCKS (fundamental rejection) while other approves → escalate to human
@@ -99,7 +99,7 @@ and mark those as 'done' in SQL.
 ```python
 task(
     agent_type="general-purpose",
-    model="<per EXECUTION_PLAN.md>",    # glm-5.2 or qwen3.7-max
+    model="<per EXECUTION_PLAN.md>",    # zai/glm-5.2 or zai/qwen3.7-max
     description="Implement <task-id>",
     prompt=f"""
 {read('.agents/stage2/implement.md')}
@@ -140,8 +140,8 @@ Spawn **both reviewers in parallel** for every task:
 # Primary reviewer
 task(
     agent_type="general-purpose",
-    model="glm-5.2",            # primary: deep semantic review
-    description="Review <task-id> (glm-5.2)",
+    model="zai/glm-5.2",            # primary: deep semantic review
+    description="Review <task-id> (zai/glm-5.2)",
     prompt=f"""
 {read('.agents/stage2/reviewer.md')}
 
@@ -205,7 +205,7 @@ Assisted-By: GLM-5.2
 
 | Phase | Max Iterations | Model | Action on Exhaust |
 |-------|---------------|-------|-------------------|
-| 1 | 5 | Original model | Switch model (glm-5.2↔qwen3.7-max) |
+| 1 | 5 | Original model | Switch model (zai/glm-5.2↔zai/qwen3.7-max) |
 | 2 | 3 | Switched model | Generate failure report, fresh worker |
 | 3 | 5+3 | Original → switch | Mark FAILED, save report |
 
@@ -219,18 +219,18 @@ Failed tasks → `.agents/stage2/failures/<task-id>.md` → require human interv
 
 | Task Type | Model |
 |-----------|-------|
-| Lexer, tokens, simple AST | glm-5.2 |
-| Parser (basic) | glm-5.2 |
-| Type checker, generics | glm-5.2 |
-| HIR/MIR lowering | glm-5.2 |
-| Codegen (basic IR) | glm-5.2 |
-| Codegen (intrinsics, complex) | glm-5.2 |
-| Stdlib (straightforward) | glm-5.2 |
-| Runtime (allocators, panic) | glm-5.2 |
-| Security (trust, sandbox) | glm-5.2 |
-| Tools (fmt, lint) | glm-5.2 |
-| ALL reviews (primary) | glm-5.2 |
-| ALL reviews (secondary) | qwen3.7-max |
+| Lexer, tokens, simple AST | zai/glm-5.2 |
+| Parser (basic) | zai/glm-5.2 |
+| Type checker, generics | zai/glm-5.2 |
+| HIR/MIR lowering | zai/glm-5.2 |
+| Codegen (basic IR) | zai/glm-5.2 |
+| Codegen (intrinsics, complex) | zai/glm-5.2 |
+| Stdlib (straightforward) | zai/glm-5.2 |
+| Runtime (allocators, panic) | zai/glm-5.2 |
+| Security (trust, sandbox) | zai/glm-5.2 |
+| Tools (fmt, lint) | zai/glm-5.2 |
+| ALL reviews (primary) | zai/glm-5.2 |
+| ALL reviews (secondary) | zai/qwen3.7-max |
 
 ---
 

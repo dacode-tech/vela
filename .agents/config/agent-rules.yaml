@@ -81,11 +81,11 @@ limits:
 
 # ─── AI Model Configuration ───────────────────────────────────────────
 models:
-  worker_primary: "glm-5.2"
-  worker_secondary: "qwen3.7-plus"
-  review_primary: "glm-5.2"    # Deep semantic analysis
-  review_secondary: "qwen3.7-max"         # Pattern/consistency checks
-  orchestrator: "glm-5.2"
+  worker_primary: "zai/glm-5.2"
+  worker_secondary: "zai/qwen3.7-plus"
+  review_primary: "zai/glm-5.2"    # Deep semantic analysis
+  review_secondary: "zai/qwen3.7-max"         # Pattern/consistency checks
+  orchestrator: "zai/glm-5.2"
 
 # ─── Review Configuration ──────────────────────────────────────────────
 review:

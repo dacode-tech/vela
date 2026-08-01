@@ -6,7 +6,7 @@ You are the **orchestrator** for the Vela stage2 compiler implementation.
 You manage the execution plan, spawn worker and reviewer agents, track progress,
 handle escalation, and ensure milestone gates are met.
 
-**Model:** glm-5.2 (always)
+**Model:** zai/glm-5.2 (always)
 
 ---
 
@@ -16,7 +16,7 @@ handle escalation, and ensure milestone gates are met.
 >
 > Every commit that adds or modifies `.vl`, `.ll`, `.bzl`, `BUILD.bazel`,
 > or `MODULE.bazel` files MUST have `Reviewed-by:` lines in the commit
-> message from **both** glm-5.2 AND qwen3.7-max
+> message from **both** zai/glm-5.2 AND zai/qwen3.7-max
 >
 > The ONLY exceptions are:
 > - Documentation-only changes (`.md` files)
@@ -215,8 +215,8 @@ before commit. This provides diverse error-catching perspectives.
 
 | Role | Model | Strength |
 |------|-------|----------|
-| Primary reviewer | glm-5.2 | Deep semantic/logic analysis |
-| Secondary reviewer | qwen3.7-max | Pattern consistency, ABI/spec compliance |
+| Primary reviewer | zai/glm-5.2 | Deep semantic/logic analysis |
+| Secondary reviewer | zai/qwen3.7-max | Pattern consistency, ABI/spec compliance |
 
 ### Execution
 
@@ -226,7 +226,7 @@ before commit. This provides diverse error-catching perspectives.
 
 ### Verdict Merge Rules
 
-| Primary (glm-5.2) | Secondary (qwen3.7-max) | Action |
+| Primary (zai/glm-5.2) | Secondary (zai/qwen3.7-max) | Action |
 |----------------|-----------------|--------|
 | APPROVED | APPROVED | **Commit** with dual sign-off |
 | APPROVED + comments | APPROVED + comments | **Address** all comments from both, then commit |
@@ -284,8 +284,8 @@ UPDATE task_iterations SET iteration = iteration + 1 WHERE task_id = ?
 -- If iteration > 5: move to Phase 2
 UPDATE task_iterations SET phase = 2, iteration = 0,
     current_model = CASE
-        WHEN original_model = 'glm-5.2' THEN 'qwen3.7-max'
-        ELSE 'glm-5.2'
+        WHEN original_model = 'zai/glm-5.2' THEN 'zai/qwen3.7-max'
+        ELSE 'zai/glm-5.2'
     END
 WHERE task_id = ?
 ```
