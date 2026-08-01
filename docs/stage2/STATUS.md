@@ -168,7 +168,8 @@ compiles `src/` directly.
 | taskgroup (structured concurrency) | ✅ Working | `runtime/async/taskgroup.vl` |
 | select (multiplexing) | ✅ Data model | `runtime/channel/select.vl` |
 | run queue (work-stealing) | ✅ Implemented | `runtime/async/queue.vl` |
-| **multi-threaded executor** | ❌ **Not implemented** | — |
+| Multi-threaded executor | ✅ Working | `runtime/async/executor_mt.vl` |
+| `async gen fn` → Stream<T> | ✅ Phase 1 | `ast/async_gen_synth.vl`, `runtime/async/stream.vl` |
 | `async fn` → state machine | ✅ AST synthesis | `ast/async_synth.vl`, `ast/async_rewrite.vl` |
 | HIR async markers | ⚠️ Orphaned | `hir/lower_async.vl` (codegen doesn't consume) |
 | `await ??` error propagation | ❌ Poison externs | — |
@@ -182,8 +183,9 @@ compiles `src/` directly.
 | C++ (std::async) | 21ms | 211ns | 4.7M | 3.7 MB |
 | Go (GOMAXPROCS=1) | 67ms | 678ns | 1.5M | 1.0 MB |
 
-**Next steps:** Implement multi-threaded work-stealing executor (the queue
-infrastructure `runq_steal_half` is ready, but no executor calls it).
+**Next steps:** Phase 2 condvar park (replace spin-yield), recursive yield
+extraction (yields inside for/if blocks), `await` inside generators,
+`for v in stream` codegen desugaring, `stream_next(s) await` routing.
 
 **Key docs:**
 - [`ASYNC_LOWERING_DESIGN.md`](ASYNC_LOWERING_DESIGN.md) — async transformation design
@@ -266,14 +268,16 @@ infrastructure `runq_steal_half` is ready, but no executor calls it).
    (see §8 below for the list)
 
 ### P1: Feature gaps
-1. **Multi-threaded work-stealing executor** — queue infrastructure ready,
-   no executor calls `runq_steal_half`. Blocks production async concurrency.
+1. **Multi-threaded work-stealing executor** — ✅ DONE (S2.28, commit b8cf2c5).
+   Phase 2 condvar park pending.
 2. **`await ??` error propagation** — currently poison externs (link fails).
    Needs Result-type support in async lowering.
 3. **Move `impl<T> JsonSerializable for List<T>` into `serializable.vl`** —
    requires bridge codegen to support generic impls (or bridge retirement)
 4. **f64 formatting fix** — `__vela_f64_to_string` produces wrong output for
    negative/decimal numbers (t871)
+5. **Async generators — recursive yield** — yields inside for/if blocks not
+   yet segmented (Phase 1: top-level yields only). Phase 2 will add.
 
 ### P2: Robustness
 1. **Bridge codegen gaps** — async executor mis-compiles polling logic;
