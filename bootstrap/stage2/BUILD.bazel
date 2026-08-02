@@ -1149,7 +1149,6 @@ filegroup(
         ":s2rt_token_list_shims",
         ":s2rt_async_atomic_shims",
         ":s2rt_async_thread_shims",
-        ":s2rt_async_mt_shims",
         ":s2rt_llvm_shims",
         ":s2rt_debug_shims",
         # NOTE: no s2rt_debug_stubs — real LLVM libs provide these symbols
