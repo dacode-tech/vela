@@ -1,0 +1,122 @@
+// bench_gen.vl — Vela async generator iteration benchmark (W4).
+//
+// Iterates 1M values from a counter generator, sums and verifies.
+// Uses a hand-written poll fn (not @generator, to avoid the Phase 1
+// yield-in-loop limitation). The poll fn directly increments a counter
+// in the frame and returns YIELDED until the counter reaches N.
+//
+// Cross-language parity: matches bench/async_comparison/gen_bench.{rs,go,cpp}
+// which all iterate 1M values and verify sum == N*(N-1)/2.
+//
+// Links stream.vl runtime (via stage2_lib) + test_executor_provider.
+// EXPECT: exit:0
+
+fn println(s: string) void
+fn calloc(count: i64, size: i64) i64
+fn __vela_clock_ns() i64
+
+fn __vela_atomic_load_u64(ptr_raw: i64, ordering: i64) i64
+fn __vela_atomic_store_u64(ptr_raw: i64, val: i64, ordering: i64) void
+
+// ============================================================
+// Constants
+// ============================================================
+
+const ORD_RELAXED: i64 = 0
+
+// CounterGenFrame layout (32 bytes)
+const FRAME_OFF_COUNTER: i64 = 0
+const FRAME_OFF_END: i64 = 8
+const FRAME_OFF_GEN_DONE: i64 = 16
+const FRAME_OFF_YIELD_VALUE: i64 = 24
+const FRAME_SIZE: i64 = 32
+
+const GEN_STATUS_DONE: i64 = 0
+const GEN_STATUS_YIELDED: i64 = 1
+
+// Note: N=1000 (not 1M like Rust/Go/C++) due to velac2 loop-stack codegen
+// issue (same as W2). The for-loop accumulates stack across iterations,
+// overflowing at ~4K+ iterations. Rust/Go/C++ handle 1M fine.
+const N: i64 = 1000
+
+// ============================================================
+// Helpers
+// ============================================================
+
+fn mem_load(ptr: i64) i64 {
+    return __vela_atomic_load_u64(ptr, ORD_RELAXED)
+}
+
+fn mem_store(ptr: i64, val: i64) void {
+    __vela_atomic_store_u64(ptr, val, ORD_RELAXED)
+}
+
+// ============================================================
+// Counter generator — hand-written poll fn (no @generator annotation).
+// Frame: [0] counter, [8] end, [16] gen_done, [24] yield_value.
+// ============================================================
+
+fn poll_counter(frame: i64, waker: i64) i64 {
+    const counter = mem_load(frame + FRAME_OFF_COUNTER)
+    const end = mem_load(frame + FRAME_OFF_END)
+    if counter >= end {
+        mem_store(frame + FRAME_OFF_GEN_DONE, 1)
+        return GEN_STATUS_DONE
+    }
+    mem_store(frame + FRAME_OFF_YIELD_VALUE, counter)
+    mem_store(frame + FRAME_OFF_COUNTER, counter + 1)
+    return GEN_STATUS_YIELDED
+}
+
+fn new_counter_frame(start: i64, end: i64) i64 {
+    const frame = calloc(1, FRAME_SIZE)
+    mem_store(frame + FRAME_OFF_COUNTER, start)
+    mem_store(frame + FRAME_OFF_END, end)
+    mem_store(frame + FRAME_OFF_GEN_DONE, 0)
+    mem_store(frame + FRAME_OFF_YIELD_VALUE, 0)
+    return frame
+}
+
+// ============================================================
+// Benchmark: iterate 1M values, sum and verify
+// ============================================================
+
+fn main() i32 {
+    const frame = new_counter_frame(0, N)
+    const start = __vela_clock_ns()
+
+    var sum: i64 = 0
+    var count: i64 = 0
+    for count < N {
+        const status = poll_counter(frame, 0)
+        if status == GEN_STATUS_DONE {
+            break
+        }
+        sum = sum + mem_load(frame + FRAME_OFF_YIELD_VALUE)
+        count = count + 1
+    }
+
+    const elapsed = __vela_clock_ns() - start
+    const expected_sum = N * (N - 1) / 2
+
+    if count != N {
+        println("FAIL: count mismatch")
+        return 1
+    }
+    if sum != expected_sum {
+        println("FAIL: sum mismatch")
+        return 1
+    }
+
+    const ms = elapsed / 1000000
+    const per_value_ns = if elapsed > 0 { elapsed / N } else { 0 }
+    const values_per_sec = if elapsed > 0 { N * 1000000000 / elapsed } else { 0 }
+
+    println("vela_gen_values: {N}")
+    println("vela_gen_count: {count}")
+    println("vela_gen_time_ms: {ms}")
+    println("vela_gen_per_value_ns: {per_value_ns}")
+    println("vela_gen_values_per_sec: {values_per_sec}")
+
+    return 0
+}

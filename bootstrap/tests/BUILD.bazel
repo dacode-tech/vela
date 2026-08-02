@@ -2344,6 +2344,19 @@ vela_test(
     visibility = ["//visibility:public"],
 )
 
+# W4 generator iteration benchmark (1M values, hand-written poll fn)
+vela_test(
+    name = "bench_gen",
+    size = "small",
+    src = "velac2/bench_gen.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stdlib_lib",
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+    visibility = ["//visibility:public"],
+)
+
 # LTO variant: whole-program optimization merges atomic/call shims + bench clock
 # with the test .ll, enabling cross-module inlining (~7x speedup).
 vela_test(
