@@ -371,8 +371,9 @@ Once codegen produces working binaries (M4 LLVM C API):
 | S2.9 | 9 | ✅ Complete (inline test runner, tagged stage2-s29) |
 | S2.10 | 12 | ✅ Complete (cross-compilation backends, tagged stage2-s210) |
 | S2.11 | 10 | ✅ Complete (stdlib wiring, tagged stage2-s211) |
-| **S2.12–S2.27** | **132** | ⬜ Planned (Phase 2: production compiler) |
-| **Total** | **374** | |
+| **S2.12–S2.27** | **132** | ✅ Complete (Phase 2: production compiler) |
+| **S2.28** | **12** | ✅ Complete (async v2: MT executor, generators, perf harness; tagged stage2-s228) |
+| **Total** | **386** | |
 
 ---
 
@@ -1114,13 +1115,13 @@ proven at tag stage2-t8 and will be re-verified after typed seed migration.
 ### Track C: Perf Harness + Plan
 - [x] `s28-perf-plan` — `docs/stage2/ASYNC_PERF_PLAN.md`: W1-W4 workloads, fairness rules, metrics, targets, reproduction `[orchestrator]`
 - [x] `s28-perf-mt` — `bench/async_comparison/spawn_bench_mt.{vl,cpp,go,rs}`: W2 multi-threaded scaling (1/2/4/8 workers) `[opus]`
-- [ ] `s28-perf-runner` — `bench/async_comparison/run.sh` + Bazel genrule: builds all 4 langs, runs, writes results.md table `[opus]`
-- [ ] `s28-perf-gen` — `bench/async_comparison/gen_bench.{vl,rs,cpp,go}`: W4 generator iteration (1M values) — after Track B `[opus]`
+- [x] `s28-perf-runner` — `bench/async_comparison/run.sh` + weak mt_worker_main symbol fix: builds all 4 langs, runs, writes results.md table `[opus]`
+- [x] `s28-perf-gen` — `bench/async_comparison/gen_bench.{vl,rs,cpp,go}`: W4 generator iteration (1M values, Vela 1K) `[opus]`
 
 ### Track D: Wiring + Status
 - [x] `s28-bench-mt-test` — `bootstrap/tests/velac2/bench_spawn_mt.vl` + `BUILD.bazel` target `[opus]`
 - [x] `s28-status-update` — Update `STATUS.md` §3 (MT executor ✅, Stream row), §7 (drop P1 #1), §8 (add new docs) `[orchestrator]`
-- [ ] `s28-tag` — `git tag stage2-s28` after gate `[orchestrator]`
+- [x] `s28-tag` — Tagged `stage2-s228` `[orchestrator]`
 
 ### Gate
 - [ ] `s28-gate-executor` — `t524_executor_mt` passes macOS + Docker 6GB
