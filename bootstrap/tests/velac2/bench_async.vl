@@ -34,6 +34,10 @@ const ORD_ACQUIRE: i64 = 1
 const ORD_RELEASE: i64 = 2
 const ORD_ACQ_REL: i64 = 3
 
+// Spawn batch size for bench_spawn_poll. MUST stay < RUNQ_SIZE so the run
+// queue never overflows mid-batch; see bench_spawn_poll for why.
+const SPAWN_BATCH: i64 = 200
+
 // Run queue layout
 const RUNQ_SIZE: i64 = 256
 const RUNQ_MASK: i64 = 255
@@ -60,6 +64,7 @@ const SLOT_OFF_STATE: i64 = 24
 const SLOT_OFF_RESULT: i64 = 32
 const SLOT_SIZE: i64 = 40
 
+const STATE_UNUSED: i64 = 0
 const STATE_READY: i64 = 1
 const STATE_RUNNING: i64 = 2
 const STATE_DONE: i64 = 3
@@ -224,8 +229,16 @@ fn exec_v2_spawn(exec: i64, poll_fn: i64, task_data: i64) i64 {
     mem_store(slot + SLOT_OFF_TASK_DATA, task_data)
     mem_store(slot + SLOT_OFF_STATE, STATE_READY)
     mem_store(slot + SLOT_OFF_RESULT, 0)
+    // Push; on overflow roll back and report failure, mirroring the real
+    // runtime (executor_v2.vl:216-221). Dropping this result while still
+    // incrementing `active` is what lost 99744 of 100000 tasks silently.
     const queue = mem_load(exec + EXEC_OFF_QUEUE)
-    runq_push(queue, task_id)
+    const pushed = runq_push(queue, task_id)
+    if pushed == false {
+        mem_store(slot + SLOT_OFF_STATE, STATE_UNUSED)
+        mem_store(exec + EXEC_OFF_NEXT_ID, task_id)
+        return 0
+    }
     const active = mem_load(exec + EXEC_OFF_ACTIVE)
     mem_store(exec + EXEC_OFF_ACTIVE, active + 1)
     return task_id
@@ -473,78 +486,156 @@ fn timer_advance(heap: i64, now: i64) i64 {
 
 // ============================================================
 // Benchmarks
+//
+// Every benchmark MUST verify it performed the work it reports (PLAN R3).
+// The run queue holds RUNQ_SIZE (256) entries; spawning N >> 256 without
+// draining overflows it. Before 2026-08-08 bench_spawn_poll did exactly
+// that and reported a per-op figure for a run that completed 256 of
+// 100000 tasks -- a published-then-retracted result (ANALYSIS 0.2).
+// Each fn returns 0/1 and prints its timing ONLY after verification, so a
+// failing run can never emit a harvestable "ns/op=" number.
 // ============================================================
 
-fn bench_spawn_poll(n: i64) void {
-    const exec = exec_v2_new(n)
-    const poll_fn = get_test_exec_poll_ready_42_ptr()
-    const start = __vela_clock_ns()
-    var i: i64 = 0
-    for i < n {
-        exec_v2_spawn(exec, poll_fn, 0)
-        i = i + 1
-    }
-    exec_v2_run_until_complete(exec)
-    const end = __vela_clock_ns()
-    print_bench("bench_spawn_poll ", n, end - start)
+// fail_eq reports a verification mismatch and returns 1.
+fn fail_eq(name: string, label: string, actual: i64, expected: i64) i64 {
+    println(cat(cat(cat("FAIL ", name), cat(": ", label)),
+        cat(cat("=", i2s(actual)), cat(" expected=", i2s(expected)))))
+    return 1
 }
 
-fn bench_channel(n: i64) void {
-    const ch = chan_new(256, 0)
+fn bench_spawn_poll(n: i64) i64 {
+    const exec = exec_v2_new(n)
+    const poll_fn = get_test_exec_poll_passthrough_ptr()
+    var completed: i64 = 0
     const start = __vela_clock_ns()
     var i: i64 = 0
+    var batch: i64 = 0
     for i < n {
-        // Fill up to capacity, then drain — simulates realistic usage
-        const sent = chan_try_send(ch, i + 1)
-        if sent != 1 {
-            // Buffer full — drain one to make room
-            const msg = chan_try_recv(ch)
-            chan_try_send(ch, i + 1)
+        // task_data = i+1 so every result is >= 1. A result of 0 is read as
+        // Pending by exec_v2_poll_one and would requeue forever.
+        exec_v2_spawn(exec, poll_fn, i + 1)
+        batch = batch + 1
+        // Drain before the ring can overflow (SPAWN_BATCH < RUNQ_SIZE).
+        if batch >= SPAWN_BATCH {
+            completed = exec_v2_run_until_complete(exec)
+            batch = 0
         }
         i = i + 1
     }
-    // Drain remaining
+    completed = exec_v2_run_until_complete(exec)
+    const elapsed = __vela_clock_ns() - start
+    if completed != n {
+        return fail_eq("bench_spawn_poll", "completed", completed, n)
+    }
+    // Sum per-slot results outside the timed region: catches wrong
+    // task_data and double execution, which the count check cannot see.
+    var sum: i64 = 0
+    var k: i64 = 1
+    for k <= n {
+        const slot = exec_v2_slot_addr(exec, k)
+        sum = sum + mem_load(slot + SLOT_OFF_RESULT)
+        k = k + 1
+    }
+    const expected_sum = n * (n + 1) / 2
+    if sum != expected_sum {
+        return fail_eq("bench_spawn_poll", "sum", sum, expected_sum)
+    }
+    print_bench("bench_spawn_poll ", n, elapsed)
+    return 0
+}
+
+fn bench_channel(n: i64) i64 {
+    const ch = chan_new(256, 0)
+    var sent: i64 = 0
+    var received: i64 = 0
+    var checksum: i64 = 0
+    const start = __vela_clock_ns()
+    var i: i64 = 0
+    for i < n {
+        // Values are i+1 (>= 1) so they never collide with chan_try_recv's
+        // 0 = empty sentinel.
+        const ok = chan_try_send(ch, i + 1)
+        if ok == 1 {
+            sent = sent + 1
+        } else {
+            // Buffer full: drain one to make room, then retry.
+            const msg = chan_try_recv(ch)
+            if msg != 0 {
+                received = received + 1
+                checksum = checksum + msg
+            }
+            const retry = chan_try_send(ch, i + 1)
+            if retry == 1 {
+                sent = sent + 1
+            }
+        }
+        i = i + 1
+    }
     var draining: i64 = 1
     for draining == 1 {
         const msg = chan_try_recv(ch)
         if msg == 0 {
             draining = 0
+        } else {
+            received = received + 1
+            checksum = checksum + msg
         }
     }
-    const end = __vela_clock_ns()
-    print_bench("bench_channel    ", n, end - start)
+    const elapsed = __vela_clock_ns() - start
+    if sent != n {
+        return fail_eq("bench_channel", "sent", sent, n)
+    }
+    if received != sent {
+        return fail_eq("bench_channel", "received", received, sent)
+    }
+    const expected_sum = n * (n + 1) / 2
+    if checksum != expected_sum {
+        return fail_eq("bench_channel", "checksum", checksum, expected_sum)
+    }
+    print_bench("bench_channel    ", n, elapsed)
+    return 0
 }
 
-fn bench_runqueue(n: i64) void {
+fn bench_runqueue(n: i64) i64 {
     const q = runq_new()
+    var checksum: i64 = 0
     const start = __vela_clock_ns()
     var i: i64 = 0
     for i < n {
-        // Push then pop — measures per-op overhead
+        // Push then pop: depth never exceeds 1, so the ring cannot overflow.
         runq_push(q, i + 1)
         const val = runq_pop(q)
+        checksum = checksum + val
         i = i + 1
     }
-    const end = __vela_clock_ns()
-    print_bench("bench_runqueue   ", n, end - start)
+    const elapsed = __vela_clock_ns() - start
+    const expected_sum = n * (n + 1) / 2
+    if checksum != expected_sum {
+        return fail_eq("bench_runqueue", "checksum", checksum, expected_sum)
+    }
+    print_bench("bench_runqueue   ", n, elapsed)
+    return 0
 }
 
-fn bench_timer(n: i64) void {
+// Register N timers with sequential deadlines, then advance past all.
+fn bench_timer(n: i64) i64 {
     const heap = timer_heap_new(n, 0)
     const start = __vela_clock_ns()
-    // Register N timers with sequential deadlines
     var i: i64 = 0
     for i < n {
         timer_register(heap, i + 1, i + 1)
         i = i + 1
     }
-    // Advance past all — fires all timers (heap pop is O(log n))
     const fired = timer_advance(heap, n + 1)
-    const end = __vela_clock_ns()
-    print_bench("bench_timer      ", n, end - start)
+    const elapsed = __vela_clock_ns() - start
+    if fired != n {
+        return fail_eq("bench_timer", "fired", fired, n)
+    }
+    print_bench("bench_timer      ", n, elapsed)
+    return 0
 }
 
-fn bench_timer_register_only(n: i64) void {
+fn bench_timer_register_only(n: i64) i64 {
     const heap = timer_heap_new(n, 0)
     const start = __vela_clock_ns()
     var i: i64 = 0
@@ -552,23 +643,36 @@ fn bench_timer_register_only(n: i64) void {
         timer_register(heap, i + 1, i + 1)
         i = i + 1
     }
-    const end = __vela_clock_ns()
-    print_bench("bench_timer_reg  ", n, end - start)
+    const elapsed = __vela_clock_ns() - start
+    // Verify outside the timed region: all registered, and all drainable.
+    const len = mem_load(heap + HEAP_OFF_LEN)
+    if len != n {
+        return fail_eq("bench_timer_reg", "heap_len", len, n)
+    }
+    const fired = timer_advance(heap, n + 1)
+    if fired != n {
+        return fail_eq("bench_timer_reg", "fired", fired, n)
+    }
+    print_bench("bench_timer_reg  ", n, elapsed)
+    return 0
 }
 
-fn bench_timer_advance_only(n: i64) void {
+// Pre-register outside the timed region; time only the drain phase.
+fn bench_timer_advance_only(n: i64) i64 {
     const heap = timer_heap_new(n, 0)
-    // Pre-register all timers (not timed)
     var i: i64 = 0
     for i < n {
         timer_register(heap, i + 1, i + 1)
         i = i + 1
     }
-    // Time only the advance (drain) phase
     const start = __vela_clock_ns()
     const fired = timer_advance(heap, n + 1)
-    const end = __vela_clock_ns()
-    print_bench("bench_timer_adv  ", n, end - start)
+    const elapsed = __vela_clock_ns() - start
+    if fired != n {
+        return fail_eq("bench_timer_adv", "fired", fired, n)
+    }
+    print_bench("bench_timer_adv  ", n, elapsed)
+    return 0
 }
 
 // ============================================================
@@ -577,12 +681,17 @@ fn bench_timer_advance_only(n: i64) void {
 
 pub fn main() i64 {
     println("=== Vela Async Runtime Benchmarks ===")
-    bench_spawn_poll(100000)
-    bench_channel(100000)
-    bench_runqueue(100000)
-    bench_timer(10000)
-    bench_timer_register_only(10000)
-    bench_timer_advance_only(10000)
+    var failures: i64 = 0
+    failures = failures + bench_spawn_poll(100000)
+    failures = failures + bench_channel(100000)
+    failures = failures + bench_runqueue(100000)
+    failures = failures + bench_timer(10000)
+    failures = failures + bench_timer_register_only(10000)
+    failures = failures + bench_timer_advance_only(10000)
+    if failures != 0 {
+        println(cat("FAILED benchmarks: ", i2s(failures)))
+        return 1
+    }
     println("DONE")
     return 0
 }

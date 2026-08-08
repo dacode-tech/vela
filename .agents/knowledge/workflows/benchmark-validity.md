@@ -158,5 +158,6 @@ entirely to the wrong mechanism.
 - `docs/stage2/ASYNC_PERF_ANALYSIS.md` §0 — the full retraction and evidence
 - `docs/stage2/ASYNC_PERF_PLAN.md` §3 — fairness rules R1–R8
 - `bootstrap/tests/velac2/bench_spawn.vl:194-203` — correct self-verification
-- `bootstrap/tests/velac2/bench_async.vl:147-149,228-230,281` — the drop bug
+- `bench_async.vl:147-149,228-230,281` **as of commit `989f1d4`** — the drop
+  bug. Fixed in the following commit; the current file self-verifies.
 - `bazel/rules_vela/test.bzl:45-93` — what `optimize = True` actually does

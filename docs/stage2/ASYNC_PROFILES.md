@@ -272,9 +272,11 @@ bare-metal < 8 KB; Cortex-M < 32 KB):
 | Per-task spawn+poll, 100 K tasks, verified `completed == N` | `async.balanced` | **≤ 25 ns** (currently ~20 ns min) |
 | W2 scaling at 4 workers | `async.throughput` | **≥ 2.0×** (currently **0.28×** — a bug, `results.md:31`) |
 
-All async benchmarks must first be fixed per `ASYNC_PERF_ANALYSIS.md` §0.2 —
-current `bench_async*` numbers measure a benchmark that completes 256 of
-100 000 tasks.
+The async benchmarks were fixed in task R1: `bench_async` and
+`bench_async_lto` now self-verify `completed == n` and `sum == n(n+1)/2`,
+exit non-zero on failure, and run in the `velac2_all` suite. Numbers
+predating that fix (which completed 256 of 100 000 tasks) must not be
+reused — see `ASYNC_PERF_ANALYSIS.md` §0.2.
 
 ---
 

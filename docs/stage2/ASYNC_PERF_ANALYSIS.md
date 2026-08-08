@@ -33,11 +33,17 @@ vs `:2306` (`src = "velac2/bench_spawn.vl"`). There is **no** LTO variant of
 
 ### 0.2 The benchmark silently discarded 99.7% of its work
 
-`bench_spawn_poll` spawns 100,000 tasks into a **256-entry** ring buffer.
-`runq_push` returns `false` when full (`bench_async.vl:147-149`), but
-`exec_v2_spawn` **discards that return value** while still incrementing
-`active` (`bench_async.vl:228-230`). `exec_v2_run_until_complete` then exits
-as soon as the queue drains (`bench_async.vl:281`). Nothing checks the result.
+`bench_spawn_poll` spawned 100,000 tasks into a **256-entry** ring buffer.
+`runq_push` returns `false` when full, but `exec_v2_spawn` **discarded that
+return value** while still incrementing `active`, and
+`exec_v2_run_until_complete` exits as soon as the queue drains. Nothing
+checked the result.
+
+> Line references are to the **pre-fix** file as of commit `989f1d4`:
+> `bench_async.vl:147-149` (the `count >= RUNQ_SIZE` early-out),
+> `:228-230` (discarded push + `active + 1`), `:281` (drain-empty return).
+> **Fixed in the commit that follows `989f1d4`** — do not expect to find the
+> bug at those lines in the current tree.
 
 Measured directly with an instrumented build:
 
@@ -85,16 +91,26 @@ withdrawn conclusion compared **LTO'd Vela** against **non-LTO** Rust/Go/C++.
 
 To get an honest number, `bench_spawn_poll` was rebuilt with periodic draining
 (batch of 200, matching `bench_spawn`) so that **all 100,000 tasks are spawned
-*and* polled**, verified by `PROBE_completed=100000`.
+*and* polled**, verified by an in-benchmark `completed == n` assertion.
+
+> **This fix is now in-tree and reproducible** (task R1). `bench_async` and
+> `bench_async_lto` self-verify `completed == n` and `sum == n(n+1)/2`, exit
+> non-zero on failure, and are members of the `velac2_all` test suite. The
+> figures below were taken from that in-tree benchmark.
 
 | Configuration | ns/task (min-15) | ns/task (mean-15) |
 |---|---|---|
-| velac2 default (no middle-end optimizer) | **100** | 128 |
-| + `llvm-link` shims + `opt -O2` ("LTO") | **20** | 45 |
-| **Speedup** | **5.0×** | 2.8× |
+| velac2 default (no middle-end optimizer) | **85** | 133 |
+| + `llvm-link` shims + `opt -O2` ("LTO") | **18** | 24 |
+| **Speedup** | **4.7×** | 5.6× |
 
 Compare with the withdrawn claims: 50 ns → 6 ns, 8.3×. The real figures are
-100 ns → 20 ns, 5.0×.
+**85 ns → 18 ns, ~4.7×**.
+
+The fixed benchmark now also verifies `sum == n(n+1)/2` using a passthrough
+poll fn, matching `bench_spawn.vl`. Cross-check: `bench_spawn` — an
+independent implementation in a separate file — reports 79–110 ns/task
+non-LTO, consistent with the 85 ns above.
 
 ### 1.2 Where the speedup actually comes from
 
@@ -108,6 +124,12 @@ benchmark, so these are spawn-path-dominated):
 | A — velac2 default | 39 | 73 | 1.0× |
 | B — `opt -O2` only (no cross-module link) | 24 | 41 | 1.6–1.8× |
 | C — `llvm-link` shims + `opt -O2` | 5 | 9.4 | 7.8× |
+
+> ⚠️ **These three rows were measured on the pre-fix, task-dropping benchmark
+> (commit `989f1d4`) and are NOT reproducible from the current tree.** They are
+> retained only for the *relative* attribution between A, B and C, which is the
+> point of the table. Absolute values are spawn-path-dominated and roughly 5×
+> optimistic. R2 must re-measure A/B/C on the fixed benchmark.
 
 **Both halves matter, and the cross-module half dominates.** Running the
 middle-end optimizer at all buys ~1.8×; additionally merging
@@ -200,9 +222,9 @@ engineer-days for one worker.
 
 | # | Change | Old estimate | **Revalidated estimate** | Effort | Confidence |
 |---|---|---|---|---|---|
-| **R1** | **Fix `bench_spawn_poll` task drop** (check `runq_push` result; drain in batches; assert `completed == N`) | not identified | **Correctness, not perf.** All prior async numbers from `bench_async*` are invalid without it | 0.5 d | High — reproduced |
+| **R1** | **Fix `bench_spawn_poll` task drop** (check `runq_push` result; drain in batches; assert `completed == N` and `sum`) | not identified | **Correctness, not perf.** All prior `bench_async*` numbers were invalid. **DONE** — benchmarks self-verify and run in `velac2_all` | 0.5 d | High — reproduced |
 | **R2** | **Wire `OptPipeline` into velac2 + add `-O{0,1,2,3,s,z}` CLI flag** | P1, "20-30%" | **1.6–1.8×** (measured, §1.2 A→B). Also the prerequisite for every embedded size win (§4) | 3–5 d | High — measured |
-| **R3** | **Link runtime shim IR into the module** (`atomic_shims`, `call_shims`) so atomics become instructions, not calls | folded into "LTO", "5-7×" | **additional ~4.3×** on top of R2 (§1.2 B→C); **5.0× combined** on the corrected benchmark | 3–5 d | High — measured |
+| **R3** | **Link runtime shim IR into the module** (`atomic_shims`, `call_shims`) so atomics become instructions, not calls | folded into "LTO", "5-7×" | **additional ~4.3×** on top of R2 (§1.2 B→C); **~4.7× combined** on the corrected benchmark | 3–5 d | High — measured |
 | **R4** | **Direct poll-fn call** (emit `call @poll_foo` when statically known) | P7, "2-3×" | **Still unquantified.** The current LTO path does *not* devirtualize (§0.3), so this is genuinely untested. Likely material on poll-heavy loads, ~0 on spawn-heavy | 5–8 d | **Low** — no measurement |
 | **R5** | **Re-baseline W1/W2/W4 under R8** (no LTO anywhere, or LTO everywhere; fix W4 `N`) | not identified | Prerequisite for any published cross-language claim | 1–2 d | High |
 | **R6** | Cache-line-aligned run queue (Vyukov MPMC) | P2, "2× queue throughput" | **Unverified.** `bench_runqueue` moved 20→6 ns/op with R2+R3 alone; re-measure *after* R2/R3 before investing | 3–5 d | Low |
@@ -214,9 +236,9 @@ engineer-days for one worker.
 ### 3.1 Revised conclusion
 
 **LTO does not make Vela 4.3× faster than Rust.** On the corrected benchmark,
-`opt -O2` + shim linking takes Vela from ~100 ns to ~20 ns per task
-(min-of-15; mean 45 ns). Against Rust's 26 ns — itself a different workload —
-that is *roughly parity*, not a 4× win.
+`opt -O2` + shim linking takes Vela from ~85 ns to ~18 ns per task
+(min-of-15). Against Rust's 26 ns — itself a different workload — that is
+*roughly parity*, not a 4× win.
 
 The accurate framing is: **velac2 currently ships unoptimized code, and turning
 the optimizer on is worth ~5×.** That is a real, large, and cheap win. It does
@@ -367,7 +389,7 @@ choice for Vela's target range, and DEC-020's rationale holds.
 
 What must be corrected is the earlier claim that Vela's stackless design "has a
 theoretical speed advantage that is only masked by compiler quality." With the
-optimizer enabled, Vela reaches ~20 ns/task — still **5.5× slower than Silk's
+optimizer enabled, Vela reaches ~18 ns/task — still **5× slower than Silk's
 3.6 ns yield**. Silk's advantage comes from zero-allocation intrusive
 containers and a call-free scheduler hot path, and those lessons apply to Vela
 regardless of stacklessness. The applicable items (cache-line-aligned queues,
