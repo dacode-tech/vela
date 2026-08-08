@@ -14,6 +14,12 @@ fn LLVMCreatePassBuilderOptions() u64
 fn LLVMPassBuilderOptionsSetVerifyEach(opts: u64, val: u64) void
 fn LLVMPassBuilderOptionsSetDebugLogging(opts: u64, val: u64) void
 fn LLVMDisposePassBuilderOptions(opts: u64) void
+// LLVMRunPasses(LLVMModuleRef, const char *Passes, LLVMTargetMachineRef,
+// LLVMPassBuilderOptionsRef). `passes` is declared `string` to match the
+// convention used for every other `const char *` LLVM binding in this tree
+// (see llvm_api.vl: LLVMAddFunction, LLVMSetTarget, ...). A Vela `string`
+// lowers to an i64 pointer at the first data byte of a NUL-terminated,
+// length-prefixed buffer, so it is directly ABI-compatible with `const char*`.
 fn LLVMRunPasses(m: u64, passes: string, tm: u64, opts: u64) u64
 fn LLVMGetErrorMessage(err: u64) u64
 fn LLVMDisposeErrorMessage(msg: u64) void
@@ -112,11 +118,57 @@ fn opt_level_to_passes(level: u64) string {
     return "default<O0>"
 }
 
+// Map an OPT_* level to LLVM's CodeGenOptLevel enum (0=None, 1=Less,
+// 2=Default, 3=Aggressive) for LLVMCreateTargetMachine. Size levels have no
+// dedicated backend enumerator -- clang maps -Os/-Oz to CodeGenOptLevel
+// Default, so we do the same.
+pub fn opt_codegen_level(level: u64) u64 {
+    if level == OPT_NONE { return 0 }
+    if level == OPT_LESS { return 1 }
+    if level == OPT_DEFAULT { return 2 }
+    if level == OPT_AGGRESSIVE { return 3 }
+    if level == OPT_SIZE { return 2 }
+    if level == OPT_MIN_SIZE { return 2 }
+    return 0
+}
+
+// CodeGenOptLevel to hand to LLVMCreateTargetMachine.
+//
+// `is_set` is 0 when no -O flag appeared on the command line. In that case we
+// keep the historical hard-coded level 2 so that default builds are
+// bit-identical to pre-`-O` velac2. An explicit -O<n> always wins, including
+// an explicit -O0 (which really does dial the backend down to None).
+pub fn opt_backend_level(level: u64, is_set: u64) u64 {
+    if is_set == 0 { return 2 }
+    return opt_codegen_level(level)
+}
+
+// Human-readable name for an OPT_* level (diagnostics / --help parity).
+pub fn opt_level_name(level: u64) string {
+    if level == OPT_NONE { return "O0" }
+    if level == OPT_LESS { return "O1" }
+    if level == OPT_DEFAULT { return "O2" }
+    if level == OPT_AGGRESSIVE { return "O3" }
+    if level == OPT_SIZE { return "Os" }
+    if level == OPT_MIN_SIZE { return "Oz" }
+    return "O0"
+}
+
 // ============================================================
 // Convenience: one-shot optimization
 // ============================================================
 
 // Optimize a module at the given level. Returns 0 on success.
+//
+// NOTE: debug info is deliberately NOT stripped here. An earlier revision
+// called LLVMStripModuleDebugInfo first, on the theory that velac2's
+// malformed DI (missing the `!"Debug Info Version", 3` module flag -- see
+// H-S2-010) was what crashed the pass pipeline. That was measured and is
+// false: crash and success sets are byte-identical with and without the
+// strip, for both --emit llvm-ir and --emit obj. The real cause of the
+// -O crashes is H-S2-009 (enum params emit ptr at the call site vs i64 in
+// the definition), which is independent of debug info. Stripping would
+// silently discard DI for no benefit, so it was removed.
 pub fn optimize_module(module: u64, tm: u64, level: u64) u64 {
     const pipeline = OptPipeline.new(tm)
     return pipeline.run(module, level)
@@ -154,6 +206,39 @@ test "opt_level_to_passes Os" {
 test "opt_level_to_passes unknown defaults to O0" {
     const p = opt_level_to_passes(99)
     assert_eq(p, "default<O0>")
+}
+
+test "opt_codegen_level maps to LLVM CodeGenOptLevel" {
+    assert_eq(opt_codegen_level(OPT_NONE), 0)
+    assert_eq(opt_codegen_level(OPT_LESS), 1)
+    assert_eq(opt_codegen_level(OPT_DEFAULT), 2)
+    assert_eq(opt_codegen_level(OPT_AGGRESSIVE), 3)
+    // -Os/-Oz have no backend enumerator; clang uses Default (2).
+    assert_eq(opt_codegen_level(OPT_SIZE), 2)
+    assert_eq(opt_codegen_level(OPT_MIN_SIZE), 2)
+    assert_eq(opt_codegen_level(99), 0)
+}
+
+test "opt_backend_level preserves legacy default when -O absent" {
+    // No -O flag: backend stays at the historical hard-coded level 2.
+    assert_eq(opt_backend_level(OPT_NONE, 0), 2)
+    assert_eq(opt_backend_level(OPT_AGGRESSIVE, 0), 2)
+    // Explicit -O flag wins, including an explicit -O0.
+    assert_eq(opt_backend_level(OPT_NONE, 1), 0)
+    assert_eq(opt_backend_level(OPT_LESS, 1), 1)
+    assert_eq(opt_backend_level(OPT_DEFAULT, 1), 2)
+    assert_eq(opt_backend_level(OPT_AGGRESSIVE, 1), 3)
+    assert_eq(opt_backend_level(OPT_MIN_SIZE, 1), 2)
+}
+
+test "opt_level_name round-trips the CLI spelling" {
+    assert_eq(opt_level_name(OPT_NONE), "O0")
+    assert_eq(opt_level_name(OPT_LESS), "O1")
+    assert_eq(opt_level_name(OPT_DEFAULT), "O2")
+    assert_eq(opt_level_name(OPT_AGGRESSIVE), "O3")
+    assert_eq(opt_level_name(OPT_SIZE), "Os")
+    assert_eq(opt_level_name(OPT_MIN_SIZE), "Oz")
+    assert_eq(opt_level_name(99), "O0")
 }
 
 test "OptPipeline new sets defaults" {

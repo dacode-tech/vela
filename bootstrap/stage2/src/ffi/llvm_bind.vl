@@ -325,7 +325,13 @@ pub fn LLVMCreatePassBuilderOptions() u64
 pub fn LLVMPassBuilderOptionsSetVerifyEach(opts: u64, val: i32) void
 pub fn LLVMPassBuilderOptionsSetDebugLogging(opts: u64, val: i32) void
 pub fn LLVMDisposePassBuilderOptions(opts: u64) void
-pub fn LLVMRunPasses(m: u64, passes: u64, tm: u64, opts: u64) u64
+// `passes` is a `const char *` in the C API. Declared `string` to match the
+// convention used by every other char-pointer binding here (LLVMAddFunction,
+// LLVMSetTarget, ...): a Vela string lowers to an i64 pointer at the first
+// byte of a NUL-terminated buffer, so it is ABI-compatible as-is. The
+// previous `u64` spelling was ABI-identical but hid that fact and disagreed
+// with the declaration in codegen/opt.vl.
+pub fn LLVMRunPasses(m: u64, passes: string, tm: u64, opts: u64) u64
 
 // Error handling (LLVMErrorRef)
 pub fn LLVMGetErrorMessage(err: u64) u64

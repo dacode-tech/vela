@@ -91,6 +91,11 @@ fn fs_rmdir(path: string) i64
 fn fs_mkdir(path: string, mode: i64) i64
 fn fs_getpid() i64
 
+// -O level (runtime/abi_flags.ll global). Read directly rather than threaded
+// through cache_driver_init's parameter list, which is already at 12.
+fn vela_opt_get_level() u64
+fn vela_opt_level_is_set() u64
+
 // Mixed into flags_hash so that codegen-affecting compiler changes can be
 // rolled out as a cache invalidation. Bump the suffix manually whenever
 // the IR shape changes (new instruction lowering, ABI tweak, manifest
@@ -200,6 +205,15 @@ fn cd_compose_flags_string(triple: string, typed_abi: bool, test_mode: bool, tes
     s = cd_concat3(s, ";enable_mir=", cd_bool_str(enable_mir))
     s = cd_concat3(s, ";no_mir=", cd_bool_str(no_mir))
     s = cd_concat3(s, ";p050_nonfatal=", cd_bool_str(p050_nonfatal))
+    // -O changes the emitted .ll, so it must be part of the flags dimension
+    // or a warm cache would serve unoptimised IR for an -O2 build. "unset" is
+    // distinct from "-O0": the two agree on the middle-end but not on the
+    // TargetMachine CodeGenOptLevel.
+    var opt_str = "unset"
+    if vela_opt_level_is_set() != 0 {
+        opt_str = __vela_i64_to_string(vela_opt_get_level())
+    }
+    s = cd_concat3(s, ";opt_level=", opt_str)
     return s
 }
 

@@ -31,6 +31,14 @@ fn target_apply_to_module(module: u64, triple: string, tm: u64) void
 // -- ABI flag (from runtime/abi_flags.ll -- global, avoids struct field corruption) --
 fn abi_is_typed() u64
 
+// -- Optimisation level (from runtime/abi_flags.ll + codegen/opt.vl) --
+// vela_opt_get_level returns the OPT_* level requested via -O on the CLI
+// (vela_opt_level_is_set says whether a flag was actually given);
+// opt_backend_level narrows it to LLVM's CodeGenOptLevel enum.
+fn vela_opt_get_level() u64
+fn vela_opt_level_is_set() u64
+fn opt_backend_level(level: u64, is_set: u64) u64
+
 // -- From llvm_api.vl (target machine disposal) --
 fn dispose_target_machine(tm: u64) void
 
@@ -364,8 +372,10 @@ pub struct CodegenCtx {
         const ctx = LLVMContextCreate()
         const m = LLVMModuleCreateWithNameInContext(name, ctx)
 
-        // Initialize LLVM target backend, create target machine, set data layout
-        const tm = target_setup(triple, 2)
+        // Initialize LLVM target backend, create target machine, set data layout.
+        // The TargetMachine's CodeGenOptLevel tracks the -O flag so the backend
+        // effort matches the middle-end pipeline that runs before emission.
+        const tm = target_setup(triple, opt_backend_level(vela_opt_get_level(), vela_opt_level_is_set()))
         target_apply_to_module(m, triple, tm)
 
         const b = LLVMCreateBuilderInContext(ctx)

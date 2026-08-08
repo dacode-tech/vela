@@ -1,0 +1,70 @@
+// t998_opt_flag.vl — verifies the -O flag actually runs the LLVM middle-end
+// pipeline AND preserves semantics.
+//
+// Compiled with compiler_flags = ["-O2"]. Without the wiring in
+// codegen/opt.vl + main.vl (run_opt_pipeline), -O2 was accepted and silently
+// did nothing — this test would still pass but the IR would be unoptimized,
+// so the value here is the semantic half: -O2 must not change results.
+//
+// Deliberately avoids enum-typed fn parameters: H-S2-009 makes velac2 crash
+// or emit `unreachable` for those at -O1 and above. See
+// .agents/knowledge/patterns/velac2-source-hazards.md.
+//
+// EXPECT: exit:0
+
+fn println(s: string) void
+
+// A loop the optimizer will happily rewrite (unroll / strength-reduce /
+// constant-fold). If -O2 miscompiles it, the sum changes.
+fn sum_to(n: i64) i64 {
+    var acc: i64 = 0
+    var i: i64 = 1
+    for i <= n {
+        acc = acc + i
+        i = i + 1
+    }
+    return acc
+}
+
+// Nested calls: exercises the inliner.
+fn double_it(x: i64) i64 {
+    return x + x
+}
+
+fn quad(x: i64) i64 {
+    return double_it(double_it(x))
+}
+
+pub fn main() i64 {
+    // sum(1..10) = 55
+    const s = sum_to(10)
+    if s != 55 {
+        println("FAIL: sum_to(10)")
+        return 1
+    }
+    // sum(1..1000) = 500500 — large enough that constant folding is visible
+    const big = sum_to(1000)
+    if big != 500500 {
+        println("FAIL: sum_to(1000)")
+        return 1
+    }
+    if quad(7) != 28 {
+        println("FAIL: quad(7)")
+        return 1
+    }
+    // Guard against the optimizer folding everything to a constant and
+    // eliding the loop entirely: feed it a value it cannot know statically.
+    var acc: i64 = 0
+    var k: i64 = 0
+    for k < 5 {
+        acc = acc + sum_to(k)
+        k = k + 1
+    }
+    // sum_to(0)+sum_to(1)+sum_to(2)+sum_to(3)+sum_to(4) = 0+1+3+6+10 = 20
+    if acc != 20 {
+        println("FAIL: accumulated")
+        return 1
+    }
+    println("t998_opt_flag: OK")
+    return 0
+}

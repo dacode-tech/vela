@@ -444,3 +444,172 @@ fix lands.
 **Cross-ref:** H-S2-005 (`List<T>.push` of stack values), H-S2-007
 (read side of structured List elements), P-LIVE-050 (cross-module
 struct field access — FIXED Phase 5, but related).
+
+---
+
+## H-S2-009 — Enum-typed fn parameters produce call-site/callee type mismatch (`ptr` vs `i64`)
+
+**Status (2026-08-08): documented; exposed by task R2 (`-O` wiring).
+Harmless at the default optimisation level, fatal at `-O1`+.**
+
+**Symptom.** For a function whose parameter is an enum type, velac2 emits
+the *definition* with an `i64` parameter but the *call site* with a `ptr`
+argument (or vice versa):
+
+```llvm
+define internal ptr @method_name(i64 %0)              ; definition
+...
+%a.ptr = inttoptr i64 %call to ptr
+%call1 = call ptr @method_name(ptr %a.ptr)            ; call site
+```
+
+Same shape for a no-payload variant used as an argument:
+
+```llvm
+define internal i64 @g(i64 %0)
+%call = call i64 @g(ptr null)                          ; Perm.Read -> ptr null
+```
+
+**Why it is invisible today.** On AArch64/x86-64 both `i64` and `ptr` are
+passed in the same register, so `-O0` code works. Round-tripping through
+`.ll` also hides it: the textual parser rebuilds the call site's own
+`FunctionType` from the printed operand types, so `opt -passes=verify`
+and standalone `opt -O2` on the emitted `.ll` both pass. The mismatch only
+exists in the *in-memory* module, which is exactly what the newly wired
+in-process optimiser sees.
+
+**What it breaks at `-O1`+.**
+
+1. **Compiler SIGSEGV.** 10 of 495 files in `bootstrap/tests/velac2/`
+   crash velac2 at `-O2` (t309, t311, t312, t432, t434, t459, t491,
+   t494, t505, t506). Verified: exactly those 10, no more, no fewer.
+
+   > **Crash signature — corrected 2026-08-08.** An earlier revision of
+   > this entry reported the stack as
+   > `ConstantFoldCastOperand <- SCCPInstVisitor::visitCastInst <-
+   > IPSCCPPass::run`. Re-measured, the observed stack is
+   > `llvm::APFloat::Storage::~Storage <- llvm::LLVMContextImpl::~LLVMContextImpl
+   > <- LLVMContextDispose <- CodegenCtx.dispose` — i.e. it fires at
+   > **teardown, after a correct `.ll` has already been written**. That
+   > points at heap corruption in the context's constant tables rather
+   > than a constant-fold of mismatched cast types. The trigger
+   > (enum-by-value, `-O1`+) is confirmed either way; the mechanism
+   > above should not be relied on.
+2. **Runtime trap (miscompile).** Calling a function through an
+   incompatible function type is UB in LLVM, so the optimiser is entitled
+   to replace the call's continuation with `unreachable`. t429 and t437
+   compile clean at `-O2` and then execute `brk #0x1` (exit 133):
+   `__vela_user_main` collapses to `call @parse_method(...)` +
+   `unreachable`.
+
+**A module-verifier gate does NOT mitigate this.** `OptPipeline.verify_only`
+exists and the obvious idea is to run it before the pass pipeline and reject
+with a clean diagnostic instead of crashing. Measured: it does not work, in
+both directions.
+
+* `opt -passes=verify` returns **rc=0** on both the reproducer and on
+  `t429_http_method`. Under opaque pointers a direct call whose
+  `FunctionType` disagrees with the callee is *legal IR* — UB at execution,
+  not a verifier error. So the gate would not catch H-S2-009 at all.
+* Conversely, once the missing `"Debug Info Version"` module flag
+  (H-S2-010) is added, the verifier **rejects nearly every velac2 module**
+  with `!dbg attachment points at wrong subprogram for function`. The gate
+  would then reject almost everything.
+
+This also explains why out-of-process `opt` succeeds where the in-process
+pipeline fails: `opt` runs `UpgradeDebugInfo` at parse time, sees version 0,
+and strips all DI. The in-process path has no such step. Corollary: the
+existing bazel `optimize = True` path (`llvm-link` + `opt -O2` on textual
+`.ll`) is **not** equivalent to in-process `-O2` and is not affected by this.
+
+**Minimal reproducer** (crashes `velac2 -O2`, fine at default/`-O0`):
+
+```vela
+enum Perm {
+    Read
+    Write
+}
+
+fn g(p: Perm) i64 {
+    match p {
+        Perm.Read => { return 1 }
+        Perm.Write => { return 2 }
+    }
+    return 0
+}
+
+fn main() i32 {
+    if g(Perm.Read) != 1 { return 1 }
+    return 0
+}
+```
+
+**Root cause (to confirm during the fix).** The enum ABI is decided
+independently on the two sides: the parameter lowering in
+`codegen/decl.vl` picks `i64` for an enum-typed parameter, while the
+argument lowering in `codegen/expr_calls.vl` produces the enum value as a
+`ptr` (no-payload variants are materialised as `ptr null` / `inttoptr`
+of the tag). They must agree on a single representation.
+
+**Workaround until fixed.** Do not use `-O1`/`-O2`/`-O3`/`-Os`/`-Oz` on
+sources that pass an enum by value to a function. The default (no `-O`)
+path is unaffected.
+
+**Cross-ref:** P-LIVE-029 (enum representation dual-path), H-S2-003.
+
+## H-S2-010 — velac2 never emits the `"Debug Info Version"` module flag
+
+**Status (2026-08-08): documented. NOT worked around — see the correction
+at the end of this entry.**
+
+`CodegenCtx.new` builds a `DICompileUnit`/`DIFile` and attaches `!dbg` to
+every instruction, but never adds
+`!llvm.module.flags = !{!{i32 2, !"Debug Info Version", i32 3}}`.
+
+Consequences:
+
+* Every out-of-process consumer prints
+  `warning: ignoring debug info with an invalid version (0)` and
+  **discards all DWARF**. `llvm-objdump --section-headers` on any velac2
+  object shows no `__DWARF` sections. velac2's debug info has therefore
+  never reached a binary.
+* In-process there is no such upgrade/strip step, so the malformed
+  metadata reaches the backend. `velac2 --emit obj bootstrap/tests/velac2/
+  t433_ring_buffer.vl` SIGSEGVs in
+  `DwarfDebug::finalizeModuleInfo` <- `AsmPrinter::doFinalization`
+  <- `LLVMTargetMachineEmitToFile`, after writing a truncated file.
+  **This is pre-existing and reproduces at HEAD** (before the `-O` work).
+
+### Correction (measured, same day)
+
+An earlier revision of this entry claimed `optimize_module` had to call
+`LLVMStripModuleDebugInfo` to keep `-O2 --emit obj` working, and that the
+malformed DI was what crashed the pass pipeline. **Both claims were tested
+and are false.** Building velac2 with and without the strip and running
+both `--emit llvm-ir` and `--emit obj` over the affected files gives
+byte-identical crash/success sets:
+
+| file | `--emit llvm-ir` -O2 | `--emit obj` default | `--emit obj` -O2 |
+|---|---|---|---|
+| `t309_match` | SIGSEGV | — | — |
+| `t432_expr_eval` | SIGSEGV | — | — |
+| `t434_bit_flags` | SIGSEGV | — | — |
+| `t429_http_method` | ok | — | — |
+| `t433_ring_buffer` | ok | **SIGSEGV** | ok |
+| `bench_async` | ok | **SIGSEGV** | ok |
+
+with and without the strip, identically. The strip was therefore removed:
+it discarded debug info for no measurable benefit.
+
+Two real facts survive:
+
+1. The `--emit obj` default-path SIGSEGV in `DwarfDebug::finalizeModuleInfo`
+   is genuine and pre-existing, and affects `t433_ring_buffer` and
+   `bench_async` among others.
+2. **`-O2` makes that crash go away** — the `default<O2>` pipeline
+   normalises or drops the offending metadata on its own. That is a useful
+   diagnostic signal, not a fix.
+
+The `-O` crashes are caused by **H-S2-009** (enum parameter ptr/i64
+mismatch), which is independent of debug info. The real fix for H-S2-010
+remains: emit the module flag, then fix whatever DI bugs that surfaces.

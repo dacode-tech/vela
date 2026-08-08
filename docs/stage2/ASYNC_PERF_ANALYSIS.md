@@ -200,15 +200,28 @@ reduces that to **0**.
 
 ### 2.1 The single structural finding
 
-**velac2 never runs the LLVM middle-end optimizer.**
+**velac2 never ran the LLVM middle-end optimizer.** *(Fixed by task R2 — see
+the note below.)*
 
 - `codegen/opt.vl` implements a full `OptPipeline` with `default<O0..Oz>`
   (`opt.vl:105-113`), including `Os` and `Oz`.
-- `OptPipeline`, `optimize_module`, and `opt_level_to_passes` have **zero call
-  sites** anywhere outside `opt.vl` itself. It is dead code.
-- The only optimization applied is `llc -O2` (backend only) plus a hard-coded
-  `TargetMachine` opt level of 2 (`codegen/codegen.vl:368`).
-- There is **no `-O` / `-Os` / `-Oz` CLI flag** (`driver.vl:34-70`).
+- `OptPipeline`, `optimize_module`, and `opt_level_to_passes` had **zero call
+  sites** anywhere outside `opt.vl` itself. It was dead code.
+- The only optimization applied was `llc -O2` (backend only) plus a hard-coded
+  `TargetMachine` opt level of 2.
+- There was **no `-O` / `-Os` / `-Oz` CLI flag**.
+
+> **Resolved (R2).** velac2 now accepts `-O0/-O1/-O2/-O3/-Os/-Oz` and runs the
+> pass manager over the module before emission, in both the single-file and
+> `--emit-dir` paths. The TargetMachine `CodeGenOptLevel` follows the flag.
+> **The default is unchanged and byte-identical to before** (no middle-end
+> passes; backend stays at 2), so `-O` is strictly opt-in.
+>
+> `-O1` and above are **EXPERIMENTAL**: hazard **H-S2-009** (enum-typed fn
+> parameters emit `ptr` at the call site but `i64` in the definition) makes
+> velac2 SIGSEGV on 10 of 495 test inputs and *silently miscompile* two more
+> (body replaced with `unreachable`, exit 0). The compiler warns on every use.
+> Fixing H-S2-009 is a prerequisite for making any `-O` level the default.
 
 Everything measured as "the LTO win" in §1.2 is really *"what happens when you
 turn the optimizer on at all, plus give it the runtime shim bodies."*
@@ -223,7 +236,7 @@ engineer-days for one worker.
 | # | Change | Old estimate | **Revalidated estimate** | Effort | Confidence |
 |---|---|---|---|---|---|
 | **R1** | **Fix `bench_spawn_poll` task drop** (check `runq_push` result; drain in batches; assert `completed == N` and `sum`) | not identified | **Correctness, not perf.** All prior `bench_async*` numbers were invalid. **DONE** — benchmarks self-verify and run in `velac2_all` | 0.5 d | High — reproduced |
-| **R2** | **Wire `OptPipeline` into velac2 + add `-O{0,1,2,3,s,z}` CLI flag** | P1, "20-30%" | **1.6–1.8×** (measured, §1.2 A→B). Also the prerequisite for every embedded size win (§4) | 3–5 d | High — measured |
+| **R2** | **Wire `OptPipeline` into velac2 + add `-O{0,1,2,3,s,z}` CLI flag** | P1, "20-30%" | **1.6–1.8×** (measured, §1.2 A→B). Also the prerequisite for every embedded size win (§4). **DONE** — opt-in only; blocked from default by H-S2-009 | 3–5 d | High — measured |
 | **R3** | **Link runtime shim IR into the module** (`atomic_shims`, `call_shims`) so atomics become instructions, not calls | folded into "LTO", "5-7×" | **additional ~4.3×** on top of R2 (§1.2 B→C); **~4.7× combined** on the corrected benchmark | 3–5 d | High — measured |
 | **R4** | **Direct poll-fn call** (emit `call @poll_foo` when statically known) | P7, "2-3×" | **Still unquantified.** The current LTO path does *not* devirtualize (§0.3), so this is genuinely untested. Likely material on poll-heavy loads, ~0 on spawn-heavy | 5–8 d | **Low** — no measurement |
 | **R5** | **Re-baseline W1/W2/W4 under R8** (no LTO anywhere, or LTO everywhere; fix W4 `N`) | not identified | Prerequisite for any published cross-language claim | 1–2 d | High |
@@ -312,7 +325,7 @@ together:
 | Stdlib tier gating (bare-metal → tier 0, FFI off) | **Works, enforced in checker** | `checker/tier_gate.vl:91-122`, called from `checker/checker.vl:707` |
 | `runtime_profile_for_target()` → `executor_kind` per target | **Computed but unused** — only printed by `--show-profile` | `runtime/platform/profile.vl:329-390`, `main.vl:730-743` |
 | Per-target memory profiles (AVR: 8 KB static pool, 256 B pages) | **Dead code** — zero call sites | `runtime/alloc/alloc.vl:255-346` |
-| `Os`/`Oz` pass pipelines | **Dead code** (§2.1) | `codegen/opt.vl:105-113` |
+| `Os`/`Oz` pass pipelines | **Wired in R2** — `-Os`/`-Oz` CLI flags, opt-in | `codegen/opt.vl`, `main.vl` |
 | Bare-metal executor descriptors (`BareMetalInterrupt`, `BareMetalPollLoop`) | Descriptors only; **no implementation, no selection** | `executor_variants.vl:65-71,292-317` |
 | `@executor(...)` annotation (DEC-024's selection mechanism) | **Not implemented** — rejected as "unknown annotation" | absent from `decl_annotations.vl:41-66` |
 | `when target(...)` (DEC-075) | **Not implemented** — "unsupported when condition" | `parser/parser.vl:548-550` |
@@ -408,9 +421,11 @@ have absorbed much of the gain.
 2. The honest, verified figure is **100 ns → 20 ns per task (5.0×)** from
    enabling the middle-end optimizer and linking the runtime shim IR. That is
    roughly **parity with Rust**, not a 4× lead.
-3. The single structural finding is that **velac2 never runs the LLVM
-   middle-end optimizer** — `OptPipeline` is dead code and there is no `-O`
-   flag. Fixing this (R2) is the highest-value item.
+3. The single structural finding was that **velac2 never ran the LLVM
+   middle-end optimizer** — `OptPipeline` was dead code and there was no `-O`
+   flag. **Fixed in R2**: `-O0..-Oz` now work, default unchanged. `-O2`
+   eliminates all 98 `mem_load`/`mem_store` calls and every alloca in
+   `bench_async`. Blocked from becoming the default by H-S2-009.
 4. **Fix the benchmark first (R1).** Every `bench_async*` number published to
    date is unreliable.
 5. For **embedded/MCU**, the async runtime currently **does not fit** on a 2–4

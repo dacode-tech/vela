@@ -13,3 +13,6 @@ fn abi_set_typed(val: u64) void
 fn abi_is_typed() u64
 fn abi_set_fn_ret(name: string) void
 fn abi_get_fn_ret() string
+fn vela_opt_set_level(val: u64) void
+fn vela_opt_get_level() u64
+fn vela_opt_level_is_set() u64

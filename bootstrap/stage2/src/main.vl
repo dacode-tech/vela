@@ -3,7 +3,7 @@
 // Supports --target, -o, --emit, --version flags.
 
 use parser { Parser }
-use codegen { CodegenCtx, codegen_decls, codegen_target_is_bare_metal }
+use codegen { CodegenCtx, codegen_decls, codegen_target_is_bare_metal, optimize_module, opt_level_name }
 use enum_registry { register_all_enum_types }
 use checker { Checker }
 use ast { Decl, File, run_async_synth, run_async_gen_synth }
@@ -87,6 +87,12 @@ fn run_lsp() void
 
 // ABI mode flags (from runtime/abi_flags.ll -- global, no struct field needed)
 fn abi_set_typed(val: u64) void
+
+// Optimisation level (from runtime/abi_flags.ll -- global for the same
+// reason as abi_set_typed: CodegenCtx.new needs it but must not grow a
+// field, and compile_multi already carries 20 parameters).
+fn vela_opt_set_level(val: u64) void
+fn vela_opt_get_level() u64
 fn link_invoke(target_triple: string, output_elf: string, input_objs: &List<string>, linker_script: string) i32
 
 // DEC-052: Runtime profile (from runtime/platform/profile.vl)
@@ -142,10 +148,33 @@ struct CliOptions {
     dep_meta_paths: List<string>
     dep_meta_cstrs: List<u64>
     cache_dir: string
+    // -O<level>: OPT_* constant from codegen/opt.vl (0=O0 .. 5=Oz).
+    // opt_level_seen distinguishes "no flag" from an explicit "-O0"; see
+    // opt_backend_level in codegen/opt.vl for why that matters.
+    opt_level: u64
+    opt_level_seen: bool
 }
 
 fn make_arg_string(i: i32) string {
     return __vela_get_arg_cstr(i)
+}
+
+// Map a `-O<level>` command-line argument to the matching OPT_* constant
+// from codegen/opt.vl (0=None 1=Less 2=Default 3=Aggressive 4=Size 5=MinSize).
+// Returns -1 when `arg` is not an optimisation flag.
+//
+// The levels are spelled as literals rather than imported because opt.vl's
+// OPT_* names collide with the identically-named constants in llvm_api.vl.
+// Bare `-O` is an alias for `-O2`, matching clang/gcc.
+fn parse_opt_flag(arg: string) i64 {
+    if arg == "-O0" { return 0 }
+    if arg == "-O1" { return 1 }
+    if arg == "-O2" { return 2 }
+    if arg == "-O" { return 2 }
+    if arg == "-O3" { return 3 }
+    if arg == "-Os" { return 4 }
+    if arg == "-Oz" { return 5 }
+    return 0 - 1
 }
 
 fn parse_cli(argc: i32) CliOptions {
@@ -182,6 +211,8 @@ fn parse_cli(argc: i32) CliOptions {
         dep_meta_paths: List<string>.new(),
         dep_meta_cstrs: List<u64>.new(),
         cache_dir: "",
+        opt_level: 0,
+        opt_level_seen: false,
     }
 
     var i: i32 = 1
@@ -424,6 +455,14 @@ fn parse_cli(argc: i32) CliOptions {
             i = i + 1
             continue
         }
+        // Optimisation level (-O0/-O1/-O2/-O3/-Os/-Oz, and bare -O == -O2).
+        const olevel = parse_opt_flag(arg)
+        if olevel >= 0 {
+            opts.opt_level = olevel
+            opts.opt_level_seen = true
+            i = i + 1
+            continue
+        }
         if starts_with(arg, "-") {
             // --enable/--disable/--config are consumed by the parser directly from argv.
             if arg == "--enable" or arg == "--disable" or arg == "--config" {
@@ -475,6 +514,45 @@ fn is_valued_flag(arg: string) bool {
     if arg == "--enum-types" { return true }
     if arg == "--dep-meta" { return true }
     return false
+}
+
+// Run the LLVM middle-end (new pass manager) over a finished module.
+//
+// Call site invariant: this runs AFTER codegen and debug-info finalisation
+// and BEFORE the module reaches any emitter, so `--emit llvm-ir`, `obj` and
+// `asm` all observe the same optimised IR. Finalising the DIBuilder first
+// matters because an unfinalised builder leaves the module referencing
+// incomplete DI nodes, which the pass manager may then walk.
+//
+// Level 0 (OPT_NONE) skips the pass manager entirely rather than running
+// `default<O0>`, which is NOT a no-op pipeline (it still runs always-inline,
+// coroutine lowering, etc.). Note level 0 is in force both when no -O flag
+// was given and when -O0 was given explicitly; the two differ only in the
+// backend CodeGenOptLevel (see opt_backend_level). Skipping here keeps
+// default builds bit-identical to pre-`-O` velac2.
+//
+// -O is EXPERIMENTAL: H-S2-009 (enum-typed fn parameters emit `ptr` at the
+// call site but `i64` in the definition) makes velac2 either SIGSEGV or
+// silently emit `unreachable` for the function body. Warn on every use until
+// that is fixed.
+fn run_opt_pipeline(module: u64, tm: u64) void {
+    const level = vela_opt_get_level()
+    if level == 0 {
+        return
+    }
+    if module == 0 {
+        return
+    }
+    eprint("vela: optimizing (-")
+    eprint(opt_level_name(level))
+    eprintln(") [EXPERIMENTAL]")
+    eprintln("vela: warning: -O is experimental; code using enum-typed fn")
+    eprintln("vela: warning: parameters may crash or miscompile (H-S2-009)")
+    const rc = optimize_module(module, tm, level)
+    if rc != 0 {
+        eprintln("vela: error: optimization pipeline failed")
+        __libc_exit(1)
+    }
 }
 
 fn compile_multi(argc: i32, emit_dir: string, triple: string, typed_abi: bool, test_mode: bool, test_filter: string, struct_types_path: string, struct_types_cstr: u64, func_types_path: string, func_types_cstr: u64, enum_types_path: string, enum_types_cstr: u64, emit_meta_dir: string, dep_meta_paths: &List<string>, dep_meta_cstrs: &List<u64>, cache_dir: string, enable_hir: bool, enable_mir: bool, no_mir: bool, p050_nonfatal: bool) void {
@@ -619,6 +697,12 @@ fn compile_multi(argc: i32, emit_dir: string, triple: string, typed_abi: bool, t
         }
         finalize_debug(&mut fctx)
         const fm = CodegenCtx.get_module(&fctx)
+        // Only optimize a module codegen considers well-formed. The
+        // single-file path exits before this point on error; compile_multi
+        // records the error and continues, so it must gate explicitly.
+        if fctx.errors == 0 {
+            run_opt_pipeline(fm, CodegenCtx.get_target_machine(&fctx))
+        }
         const ferr = __vela_page_alloc(8)
         __vela_store_byte(ferr, 0, 0)
         const frc = LLVMPrintModuleToFile(fm, fout, ferr)
@@ -711,6 +795,14 @@ fn main() void {
     }
 
     const opts = parse_cli(argc)
+
+    // Publish the requested -O level before ANY CodegenCtx is constructed:
+    // CodegenCtx.new reads it to pick the TargetMachine CodeGenOptLevel, and
+    // both the single-file and --emit-dir paths read it back when deciding
+    // whether to run the middle-end pipeline.
+    if opts.opt_level_seen {
+        vela_opt_set_level(opts.opt_level)
+    }
 
     if opts.show_version {
         println("vela 0.11.0 (stage2-t7)")
@@ -1247,6 +1339,10 @@ fn main() void {
     finalize_debug(&mut ctx)
 
     const m = CodegenCtx.get_module(&ctx)
+
+    // Middle-end pipeline runs here -- after debug-info finalisation, before
+    // any of the three emitters below -- so llvm-ir/obj/asm all agree.
+    run_opt_pipeline(m, CodegenCtx.get_target_machine(&ctx))
 
     // Emit based on mode
     if opts.emit_mode == "obj" {

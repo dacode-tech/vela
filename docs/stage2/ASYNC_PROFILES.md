@@ -46,9 +46,11 @@ Four independent blockers for MCU targets:
    costs 5–6× code size; `BENCHMARKS.md:231-244` measured **14 140 B → 1 620 B
    (8.7×)** from switching to i16/i8.
 
-Meanwhile the server end is *also* unserved: velac2 never runs the LLVM
+Meanwhile the server end was *also* unserved: velac2 never ran the LLVM
 middle-end optimizer at all (`ASYNC_PERF_ANALYSIS.md` §2.1), leaving ~5× on the
-table.
+table. **Fixed in R2** — `-O0..-Oz` now exist and are wired end to end,
+including for cross-compilation targets. They are opt-in and EXPERIMENTAL
+(blocked from becoming the default by hazard H-S2-009).
 
 The two ends pull in opposite directions — inlining and unrolling buy speed but
 cost flash; static preallocation bounds RAM but wastes it when idle. A single
@@ -239,7 +241,7 @@ Ordered by dependency. Effort is engineer-days for one worker.
 
 | Step | Work | Effort | Blocks | Notes |
 |---|---|---|---|---|
-| **P1** | Wire `OptPipeline` into velac2; add `-O{0,1,2,3,s,z}` CLI flag | 3–5 d | everything | `codegen/opt.vl` already implements `Os`/`Oz` (`opt.vl:105-113`) but has **zero call sites**. Also worth ~1.8× on desktop |
+| ~~**P1**~~ | ~~Wire `OptPipeline` into velac2; add `-O{0,1,2,3,s,z}` CLI flag~~ **DONE (R2)** | 3–5 d | everything | Landed. `-Oz` verified end to end for `thumbv7em-none-eabi` and `avr-none-none` (`--emit obj` produces real objects). Opt-in; EXPERIMENTAL until H-S2-009 is fixed |
 | **P2** | Link runtime shim IR (`atomic_shims`, `call_shims`) into the module by default | 3–5 d | — | measured additional ~4.3× (`ASYNC_PERF_ANALYSIS.md` §1.2) |
 | **P3** | Implement `when target(os=…, arch=…)` | 3–5 d | P5, P6 | currently "unsupported when condition" (`parser/parser.vl:548-550`); DEC-075 specifies it |
 | **P4** | Target-width, packed task slots | 5–8 d | P7 | mirror the TD-AVR-01 migration (341 `ty_i64` sites → `codegen_target_ty_size`). Expect ~8.7× AVR code-size win by analogy with `BENCHMARKS.md:231-244` |
@@ -319,7 +321,7 @@ exists; the work is connecting it:
 | Target-conditional selection | `when target(...)` | **missing** (P3) |
 | Per-target profile computation | `runtime_profile_for_target()` | computed, **discarded** (P6) |
 | Per-target memory profiles (AVR: 8 KB pool, 256 B pages) | `runtime/alloc/alloc.vl:255-346` | **dead code** |
-| Size-optimized codegen | `OptPipeline` `default<Os>` / `default<Oz>` | **dead code** (P1) |
+| Size-optimized codegen | `OptPipeline` `default<Os>` / `default<Oz>` | **works** — `-Os`/`-Oz` wired in R2 |
 | Target-width types | `codegen_target_ty_size(ctx)` | works — used for 341 sites in TD-AVR-01, **not** for task slots (P4) |
 | Profile enforcement | `checker/tier_gate.vl` | works for stdlib tiers; extend to async (P9) |
 | Bare-metal executor spec | DEC-125 | **PROPOSED**, unimplemented (P7) |
