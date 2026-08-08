@@ -81,11 +81,17 @@ limits:
 
 # ─── AI Model Configuration ───────────────────────────────────────────
 models:
-  worker_primary: "zai/glm-5.2"
-  worker_secondary: "zai/qwen3.7-plus"
-  review_primary: "zai/glm-5.2"    # Deep semantic analysis
-  review_secondary: "zai/qwen3.7-max"         # Pattern/consistency checks
-  orchestrator: "zai/glm-5.2"
+  worker_primary: "anthropic/claude-opus-5"
+  worker_secondary: "anthropic/claude-opus-5"
+  review_primary: "anthropic/claude-opus-5"     # Deep semantic analysis
+  review_secondary: "anthropic/claude-opus-5"   # Pattern/consistency checks
+  orchestrator: "anthropic/claude-opus-5"
+  # Changed 2026-08-08: reviewers now run on the session's current model.
+  # NOTE: with both reviewers on the same model, "dual review" no longer
+  # provides cross-family independence — the two passes correlate. It is
+  # retained as two *independent contexts* with different review focus
+  # (semantic vs. consistency), which still catches distinct defect classes,
+  # but treat agreement as weaker evidence than it was under mixed families.
 
 # ─── Review Configuration ──────────────────────────────────────────────
 review:
