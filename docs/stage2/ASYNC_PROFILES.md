@@ -215,6 +215,9 @@ Two hard blockers beyond size:
   `LLVMBuildMalloc`) and **never freed** — `LLVMBuildFree` appears zero times
   in codegen. There is no `malloc` in `bootstrap/stage2/runtime/*.ll`, so on a
   true bare-metal target **an async frame cannot be constructed at all today**.
+  This is not specific to async: *every* struct literal heap-allocates and
+  leaks. See `docs/stage2/EMBEDDED_MEMORY.md` for the allocator and container
+  analysis, which shares the same root cause and the same fix (M3/M4).
 - This directly contradicts DEC-020's stated rationale ("no heap … the state
   machine lives on the stack or in an arena", `docs/DEC/03.md:35`).
 
