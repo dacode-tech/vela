@@ -1,225 +1,399 @@
-# Async Performance Deep-Dive: Why Vela is 2× Slower Than Rust
+# Async Performance Analysis (Revalidated)
 
-> **Date**: 2026-08-02
-> **Host**: Apple M2 Max (ARM64, 3.5GHz)
-> **Benchmarks**: W1 (100K tasks, single-threaded), W4 (generator iteration)
-> **References**: pg83/std/thr (stackful C++ coroutines), ClickHouse Silk (stackful fibers)
-
----
-
-## 1. The Gap
-
-| Runtime | W1 per-task (ns) | W4 per-value (ns) | Stack/task | Allocation/task |
-|---------|-------------------|---------------------|------------|-----------------|
-| **Vela executor_v2** | 50 | 11 | 40 B | calloc'd slot |
-| **Rust (std mpsc)** | 26 | 0 (inlined) | 0 (stackless) | 0 (stack-local) |
-| **Go (goroutine+chan)** | 575 | 56 | 2KB+ | runtime alloc |
-| **C++ (std::async)** | 147 | 0 (inlined) | 0 (deferred) | 0 (stack-local) |
-| **Silk (stackful fiber)** | 3.6 (yield) | — | 8-64KB | mmap pool, 0 steady |
-| **pg83/std/thr** | ~50 (est.) | — | 16KB+ | obj pool |
-
-Vela is **1.9× slower than Rust** on W1 (50ns vs 26ns) but **competitive on W4** (11ns — between Rust's 0ns and Go's 56ns). The W1 gap is the focus of this analysis.
+> **Revision date**: 2026-08-08
+> **Supersedes**: the 2026-08-02 revision (commit `c7a45fb`), whose headline
+> conclusion was **withdrawn** — see §0.
+> **Host**: Apple M2 Max (ARM64), macOS, LLVM 22.1.3
+> **Method**: min-of-15 and mean-of-15, interleaved rounds, binaries run
+> directly (not under `bazel test`, which runs targets in parallel and
+> corrupts timings — see §1.2)
 
 ---
 
-## 2. Root Cause: IR-Level Analysis
+## 0. Correction Notice
 
-### 2.1 What Vela generates (bench_spawn.ll, exec_spawn function)
+The previous revision of this document claimed:
+
+> "LTO alone closes the gap — Vela drops from 50 ns to **6 ns** per task, an
+> **8.3× speedup**, making Vela **4.3× faster than Rust's 26 ns**."
+
+**This claim was wrong and is withdrawn.** Three independent defects:
+
+### 0.1 The two numbers came from different programs
+
+`bench_async_lto` compiles `velac2/bench_async.vl`; the "50 ns" baseline came
+from `velac2/bench_spawn.vl` — a **different source file** with a different
+executor copy, a different poll function, a different spawn pattern
+(batched vs. all-up-front), and a `srem` the other does not have.
+
+Verified at `bootstrap/tests/BUILD.bazel:2363` (`src = "velac2/bench_async.vl"`)
+vs `:2306` (`src = "velac2/bench_spawn.vl"`). There is **no** LTO variant of
+`bench_spawn` — `optimize = True` appears exactly twice in the repo
+(`bootstrap/stage2/BUILD.bazel:1322`, `bootstrap/tests/BUILD.bazel:2367`).
+
+### 0.2 The benchmark silently discarded 99.7% of its work
+
+`bench_spawn_poll` spawns 100,000 tasks into a **256-entry** ring buffer.
+`runq_push` returns `false` when full (`bench_async.vl:147-149`), but
+`exec_v2_spawn` **discards that return value** while still incrementing
+`active` (`bench_async.vl:228-230`). `exec_v2_run_until_complete` then exits
+as soon as the queue drains (`bench_async.vl:281`). Nothing checks the result.
+
+Measured directly with an instrumented build:
+
+```
+PROBE_spawned=100000
+PROBE_completed=256          <-- 0.256% of tasks actually ran
+PROBE_active_left=99744
+```
+
+So "6 ns/op" was **100,000 spawns + 256 polls, divided by 100,000**. The
+indirect poll dispatch executed once per ~390 "tasks". It was never a
+per-task spawn+poll figure.
+
+`bench_spawn.vl` does not have this bug — it drains every 200 spawns and
+asserts `completed == N` and `total_sum == N(N-1)/2`
+(`bench_spawn.vl:194-203`).
+
+### 0.3 "The indirect call is inlined" is false
+
+The claim is contradicted by the generated IR. In
+`bazel-bin/bootstrap/tests/bench_async_lto_opt.ll:277`, post-`opt -O2`:
+
+```llvm
+%result.i.i.i.i = call i64 %fptr.i.i.i.i(i64 %v0.i.i42.i.i.i, i64 %call.i.i)
+```
+
+The indirect call survives. It cannot be devirtualized because the poll-fn
+provider (`test_executor_provider.ll`) is **not** in `lto_sources`
+(`BUILD.bazel:2368`) and remains a bare `declare` (`bench_async_lto_opt.ll:1117`).
+
+### 0.4 It violated the project's own fairness rule
+
+`ASYNC_PERF_PLAN.md:177-181` **R8** states: *"If LTO is used for Vela, it must
+be used for C++/Rust too. The default is no LTO for any language."* The
+withdrawn conclusion compared **LTO'd Vela** against **non-LTO** Rust/Go/C++.
+
+(R8 itself contains a factual error — it asserts an LTO variant of
+`bench_spawn` exists. It does not. R8 should be corrected.)
+
+---
+
+## 1. Revalidated Measurements
+
+### 1.1 Corrected benchmark
+
+To get an honest number, `bench_spawn_poll` was rebuilt with periodic draining
+(batch of 200, matching `bench_spawn`) so that **all 100,000 tasks are spawned
+*and* polled**, verified by `PROBE_completed=100000`.
+
+| Configuration | ns/task (min-15) | ns/task (mean-15) |
+|---|---|---|
+| velac2 default (no middle-end optimizer) | **100** | 128 |
+| + `llvm-link` shims + `opt -O2` ("LTO") | **20** | 45 |
+| **Speedup** | **5.0×** | 2.8× |
+
+Compare with the withdrawn claims: 50 ns → 6 ns, 8.3×. The real figures are
+100 ns → 20 ns, 5.0×.
+
+### 1.2 Where the speedup actually comes from
+
+The pipeline labelled "LTO" (`bazel/rules_vela/test.bzl:45-93`) does two
+separable things. Decomposed by building an intermediate variant that runs
+`opt -O2` **without** linking the runtime shims (original, task-dropping
+benchmark, so these are spawn-path-dominated):
+
+| Configuration | ns/op (min-15) | ns/op (mean-15) | vs. baseline |
+|---|---|---|---|
+| A — velac2 default | 39 | 73 | 1.0× |
+| B — `opt -O2` only (no cross-module link) | 24 | 41 | 1.6–1.8× |
+| C — `llvm-link` shims + `opt -O2` | 5 | 9.4 | 7.8× |
+
+**Both halves matter, and the cross-module half dominates.** Running the
+middle-end optimizer at all buys ~1.8×; additionally merging
+`atomic_shims.ll` / `call_shims.ll` buys a further ~4.3×. The reason is
+structural: `opt` can inline the Vela-level `mem_load` wrapper, but
+`__vela_atomic_load_u64` stays an external `call` until its IR is linked in,
+at which point it collapses to a single `load atomic`.
+
+> **Measurement hygiene**: running these targets via `bazel test` produces
+> numbers spanning **5–104 ns/op for the same binary** because Bazel executes
+> the three bench targets concurrently. All figures in this document come from
+> running the built binaries directly, interleaved, min-of-15. Any future async
+> benchmark result obtained under parallel `bazel test` should be treated as
+> noise.
+
+### 1.3 Cross-language context
+
+`bench/async_comparison/results.md:12-17` (2026-08-02, non-LTO, Darwin arm64):
+
+| Runtime | ns/task | Notes |
+|---|---|---|
+| Vela `bench_spawn` | 50 (logged) / **79–110 (re-measured today)** | genuine spawn+poll, verified |
+| Rust (std mpsc) | 26 | **not tasks** — `mpsc` send/recv in batches of 10 000 (`spawn_bench.rs:50-67`) |
+| Go (GOMAXPROCS=1) | 575 | real goroutines + channel |
+| C++ (`std::async`) | 147 | deferred launch |
+
+Two caveats that were not stated before:
+
+1. The Rust W1 figure is a **channel throughput** benchmark, not a task-spawn
+   benchmark. It has no executor, no poll function, and no task state. Treating
+   26 ns as "Rust's task spawn cost" overstates Rust's disadvantage in one
+   direction and its advantage in another; it is simply a different workload.
+2. `bench_spawn`'s logged 50 ns did **not** reproduce today: 15 runs gave
+   79–110 ns (median ~98). Either the Aug-2 log was captured on an idle machine
+   or something regressed. **This must be re-baselined before any comparison is
+   published.**
+
+### 1.4 W4 (generator iteration) is not a valid comparison
+
+`bench_gen.vl:40` uses `const N: i64 = 1000`. The Rust, Go, and C++ counterparts
+all use `1_000_000` (`gen_bench.rs:12`, `gen_bench.go:17`, `gen_bench.cpp:16`).
+That is **1000× less work**, with entirely different cache behaviour, and the
+loop-count difference is a known velac2 codegen limitation, not a design choice.
+The "Vela 11 ns/value vs Go 56 ns" row should be removed until N matches.
+
+---
+
+## 2. Root Cause (unchanged in substance, corrected in magnitude)
+
+The IR-level diagnosis from the previous revision was accurate; only the
+attribution of savings was wrong. velac2 emits, for `exec_spawn`
+(`bazel-bin/bootstrap/tests/bench_spawn.ll`):
 
 ```llvm
 define internal void @exec_spawn(i64 %0, i64 %1, i64 %2) {
 entry:
-  %exec = alloca i64           ; ← spill arg to stack
+  %exec = alloca i64            ; spill argument to stack
   store i64 %0, ptr %exec
-  %poll_fn = alloca i64        ; ← spill arg to stack
-  store i64 %1, ptr %poll_fn
-  %task_data = alloca i64      ; ← spill arg to stack
-  store i64 %2, ptr %task_data
-  %exec1 = load i64, ptr %exec ; ← reload from stack (should be in register)
-  %add = add i64 %exec1, 24
-  %call = call i64 @mem_load(i64 %add)  ; ← FUNCTION CALL for atomic load
-  %next_id = alloca i64       ; ← spill result to stack
-  store i64 %call, ptr %next_id
-  ; ... 5 more call mem_store for slot fields ...
-  ; ... 1 srem (modulo) for slot index ...
-}
+  ...
+  %call = call i64 @mem_load(i64 %add)   ; function call for an atomic load
+  ...
+  %rem = srem i64 %sub, 10000            ; modulo for slot index
+  call void @runq_push(i64 %call22, i64 %call)
 ```
 
-### 2.2 Three root causes
+98 `mem_load`/`mem_store` call sites exist in the unoptimized module; `opt -O2`
+reduces that to **0**.
 
-| Cause | Cycles/task | % of 50ns | Fix |
-|-------|-------------|-----------|-----|
-| **No inlining** — `mem_load`/`mem_store`/`runq_push`/`runq_pop` are all function calls (`call` instructions, not inlined `load`/`store`) | ~80 cycles (8 calls × 10 cycles) | 53% | **LTO** — inlines all internal functions |
-| **No register allocation** — every local gets `alloca`+`store`+`load` (spill to stack, reload from L1) | ~35 cycles (7 vars × 5 cycles) | 23% | **LLVM opt passes** (mem2reg, SROA) — replaces allocas with registers |
-| **Indirect call** — `__vela_call_poll_fn` dispatches through a function pointer (`call i64 %fptr`) | ~15 cycles (call + branch prediction + ret) | 10% | **LTO** or **direct call codegen** — inlines the poll fn |
-| **i64 ABI overhead** — bools roundtripped through i64 (`icmp → zext → trunc`), unnecessary widening | ~10 cycles | 7% | **Typed ABI** (S2.27 follow-up) |
-| **srem (modulo)** — slot index computation | ~7 cycles | 5% | **Direct addressing** (executor_mt already uses this) |
-| **Other** (runq CAS, atomic ordering, branch misprediction) | ~8 cycles | 5% | — |
+### 2.1 The single structural finding
 
-### 2.3 What Rust generates (for comparison)
+**velac2 never runs the LLVM middle-end optimizer.**
 
-Rust's `mpsc::channel` single-threaded path compiles to:
-```llvm
-; send(i):
-  store atomic i64 %i, ptr %tail, release  ; 1 instruction
-; recv():
-  %v = load atomic i64, ptr %head, acquire  ; 1 instruction
+- `codegen/opt.vl` implements a full `OptPipeline` with `default<O0..Oz>`
+  (`opt.vl:105-113`), including `Os` and `Oz`.
+- `OptPipeline`, `optimize_module`, and `opt_level_to_passes` have **zero call
+  sites** anywhere outside `opt.vl` itself. It is dead code.
+- The only optimization applied is `llc -O2` (backend only) plus a hard-coded
+  `TargetMachine` opt level of 2 (`codegen/codegen.vl:368`).
+- There is **no `-O` / `-Os` / `-Oz` CLI flag** (`driver.vl:34-70`).
+
+Everything measured as "the LTO win" in §1.2 is really *"what happens when you
+turn the optimizer on at all, plus give it the runtime shim bodies."*
+
+---
+
+## 3. Re-estimated Recommendations
+
+Previous priorities are re-scored against measured evidence. Effort is in
+engineer-days for one worker.
+
+| # | Change | Old estimate | **Revalidated estimate** | Effort | Confidence |
+|---|---|---|---|---|---|
+| **R1** | **Fix `bench_spawn_poll` task drop** (check `runq_push` result; drain in batches; assert `completed == N`) | not identified | **Correctness, not perf.** All prior async numbers from `bench_async*` are invalid without it | 0.5 d | High — reproduced |
+| **R2** | **Wire `OptPipeline` into velac2 + add `-O{0,1,2,3,s,z}` CLI flag** | P1, "20-30%" | **1.6–1.8×** (measured, §1.2 A→B). Also the prerequisite for every embedded size win (§4) | 3–5 d | High — measured |
+| **R3** | **Link runtime shim IR into the module** (`atomic_shims`, `call_shims`) so atomics become instructions, not calls | folded into "LTO", "5-7×" | **additional ~4.3×** on top of R2 (§1.2 B→C); **5.0× combined** on the corrected benchmark | 3–5 d | High — measured |
+| **R4** | **Direct poll-fn call** (emit `call @poll_foo` when statically known) | P7, "2-3×" | **Still unquantified.** The current LTO path does *not* devirtualize (§0.3), so this is genuinely untested. Likely material on poll-heavy loads, ~0 on spawn-heavy | 5–8 d | **Low** — no measurement |
+| **R5** | **Re-baseline W1/W2/W4 under R8** (no LTO anywhere, or LTO everywhere; fix W4 `N`) | not identified | Prerequisite for any published cross-language claim | 1–2 d | High |
+| **R6** | Cache-line-aligned run queue (Vyukov MPMC) | P2, "2× queue throughput" | **Unverified.** `bench_runqueue` moved 20→6 ns/op with R2+R3 alone; re-measure *after* R2/R3 before investing | 3–5 d | Low |
+| **R7** | Pre-allocated slot pool (replace `calloc`) | P3 | **Reclassified.** Marginal on desktop; **essential** for embedded (§4) | 3–5 d | Medium |
+| **R8** | NUMA-aware work stealing | P4, "W2 0.26→0.6×" | **Premature.** W2 currently *degrades* with workers (1.0× → .28× at 4, `results.md:31`). That is a correctness/contention bug, not a topology problem. Diagnose first | 8+ d | Low |
+| **R9** | Park-then-wake instead of spin-yield | P5 | Unchanged; affects tail latency and idle CPU burn, not W1 | 5 d | Medium |
+| **R10** | Typed ABI completion | P6, "10-20%" | Unchanged, but **now partly redundant** — `opt -O2` already removes the i64 roundtrips it targets | 8+ d | Low |
+
+### 3.1 Revised conclusion
+
+**LTO does not make Vela 4.3× faster than Rust.** On the corrected benchmark,
+`opt -O2` + shim linking takes Vela from ~100 ns to ~20 ns per task
+(min-of-15; mean 45 ns). Against Rust's 26 ns — itself a different workload —
+that is *roughly parity*, not a 4× win.
+
+The accurate framing is: **velac2 currently ships unoptimized code, and turning
+the optimizer on is worth ~5×.** That is a real, large, and cheap win. It does
+not need to be oversold.
+
+**Most impactful single change: R2 + R3** — wire up the middle-end optimizer
+and link the runtime shim IR. This is a compiler-pipeline change (not a Bazel
+config change, as previously stated), and it is also the foundation for the
+embedded story in §4.
+
+---
+
+## 4. Embedded / MCU: the Opposite Optimization Target
+
+Everything above optimizes for **throughput on large systems**. Vela also
+targets AVR, Cortex-M, and RISC-V32, where the binding constraint is **SRAM and
+flash**, and where the current async runtime **does not fit at all**.
+
+### 4.1 The current runtime cannot run on an MCU
+
+`executor_v2` allocates, via `calloc`, at construction
+(`executor_v2.vl:121,180,185,186`):
+
+```
+exec header        56 B
+run queue        2080 B   (fixed: 256 slots × 8 B + 32 B header)
+task slots         40 B × max_tasks
+cancel flags        8 B × max_tasks
+-------------------------------------------
+total = 2136 + 48 × max_tasks
 ```
 
-No function calls. No allocas. No indirect calls. Just atomic load/store. The compiler inlines everything and keeps values in registers. That's why it's 26ns (the overhead is channel management + batching, not per-task codegen).
+Against real MCU SRAM budgets, using `BARE_METAL_MAX_TASKS = 32`
+(`executor_variants.vl:47`):
 
-### 2.4 What Silk generates
+| Device | SRAM | executor_v2 (32 tasks) | Verdict |
+|---|---|---|---|
+| ATmega328P (Arduino Uno) | 2 KB | 3 672 B | **does not fit** (even 8 tasks = 2 520 B does not fit) |
+| STM32F030 (Cortex-M0) | 4 KB | 3 672 B | **90% of all SRAM** |
+| ATmega2560 | 8 KB | 3 672 B | 45% of all SRAM |
+| STM32F407 (Cortex-M4) | 128 KB | 3 672 B | acceptable |
 
-Silk's fiber yield is an assembly context switch (~20 cycles = 6.5ns at 3GHz). The fiber's stack is pre-allocated, the queue node is intrusive (inside the Fiber struct), and the scheduler loop has zero function calls in the hot path. Result: **3.6ns per yield** — faster than Vela's stackless approach despite being stackful.
+The 2 080-byte run queue is a **fixed** cost regardless of task count — it
+alone exceeds the entire SRAM of an ATmega328P.
 
----
+`executor_mt` is far worse: 4 workers × 2 080 B queues + 4 096 × 8 B global
+queue + 1 024 × 40 B slots ≈ **82 KB**, plus pthreads. Not applicable.
 
-## 3. Would Phase 2 Follow-ups Close the Gap?
+Three further blockers:
 
-| Follow-up | Estimated improvement | Post-fix per-task | Closes gap to Rust? |
-|-----------|----------------------|-------------------|---------------------|
-| **LTO (Link-Time Optimization)** | 5-7× (inlines mem_load/store, runq ops, poll fn) | **7-10ns** | ✅ Yes — faster than Rust's 26ns |
-| **LLVM opt passes (mem2reg, SROA)** | 20-30% (eliminates allocas) | 35-40ns (without LTO) | ❌ No — still slower |
-| **Typed ABI** | 10-20% (eliminates i64 roundtrips) | 40-45ns (without LTO) | ❌ No |
-| **Direct poll fn call** (codegen) | 2-3× (eliminates indirect call) | 15-20ns (without LTO) | ❌ Close but no |
-| **LTO + Typed ABI + opt passes** | 7-10× combined | **5-7ns** | ✅ Yes — competitive with Silk's 3.6ns |
-| **Condvar park (Phase 2 MT)** | 0% on W1 (single-threaded) | 50ns | ❌ No — affects W2 scaling only |
-| **velac2 loop-stack fix** | 0% on per-task perf | 50ns | ❌ No — enables larger N, not faster per-task |
+1. **Everything is heap-allocated.** `calloc` appears 19 times across the async
+   runtime. Bare-metal targets have no libc allocator.
+2. **`bare_async.vl` — the nominal bare-metal scheduler — is not heap-free
+   either.** It uses `List<BareTask>`, `List<u64>`, `List<BareTimer>`
+   (`bare_async.vl:62-63,82,266-267`), which allocate and grow dynamically.
+3. **All slots are 64-bit.** `SLOT_SIZE = 40` is 5 × i64. On AVR, i64
+   arithmetic costs **5–6× code size**: `BENCHMARKS.md:231-244` measured
+   `bench_structs` dropping from **14 140 B to 1 620 B (8.7×)** purely by using
+   i16/i8 instead of i64.
 
-**Conclusion**: LTO alone closes the gap — and then some. The existing
-`bench_async_lto` target (bench_spawn_poll, 100K tasks) measures **6ns/op**
-with LTO vs 50ns/op without. That's an **8.3× speedup** from LTO alone,
-making Vela **4.3× faster than Rust's 26ns**. The gap is a compiler quality
-issue, not a runtime design issue.
+### 4.2 What already exists to build on
 
-**Real LTO numbers** (`bazel test //bootstrap/tests:bench_async_lto`):
+Vela is further along than it looks — the mechanisms exist but are not wired
+together:
+
+| Mechanism | Status | Location |
+|---|---|---|
+| `@feature` + `when feature(...)` conditional compilation | **Works** (parse-time, declaration-level only) | `parser/parser.vl:427-585`, `decl_annotations.vl:268-326` |
+| `.velaconfig` TOML + `--enable/--disable/--config` | **Works** (undocumented in `--help`) | `parser/parser.vl:663+,793-822` |
+| `when choice("k") == "v"` | **Works** | `parser/parser.vl:518-543` |
+| Stdlib tier gating (bare-metal → tier 0, FFI off) | **Works, enforced in checker** | `checker/tier_gate.vl:91-122`, called from `checker/checker.vl:707` |
+| `runtime_profile_for_target()` → `executor_kind` per target | **Computed but unused** — only printed by `--show-profile` | `runtime/platform/profile.vl:329-390`, `main.vl:730-743` |
+| Per-target memory profiles (AVR: 8 KB static pool, 256 B pages) | **Dead code** — zero call sites | `runtime/alloc/alloc.vl:255-346` |
+| `Os`/`Oz` pass pipelines | **Dead code** (§2.1) | `codegen/opt.vl:105-113` |
+| Bare-metal executor descriptors (`BareMetalInterrupt`, `BareMetalPollLoop`) | Descriptors only; **no implementation, no selection** | `executor_variants.vl:65-71,292-317` |
+| `@executor(...)` annotation (DEC-024's selection mechanism) | **Not implemented** — rejected as "unknown annotation" | absent from `decl_annotations.vl:41-66` |
+| `when target(...)` (DEC-075) | **Not implemented** — "unsupported when condition" | `parser/parser.vl:548-550` |
+| DEC-125 interrupt-driven executor (waker bitmap + WFI) | **PROPOSED only** | `docs/DEC/30.md:873-1043` |
+
+### 4.3 Proposal: async runtime profiles
+
+Rather than a matrix of independent flags, expose **one knob** with three
+coherent settings, resolved at compile time and defaulted from the target
+triple. Detailed design in **`docs/stage2/ASYNC_PROFILES.md`**.
+
+| Profile | Target class | Executor | Memory | Opt level |
+|---|---|---|---|---|
+| `async.throughput` | server / desktop, multi-core | `executor_mt`, work-stealing | heap, 82 KB+ | `-O3` + shim LTO |
+| `async.balanced` **(default)** | single-core OS, WASM | `executor_v2` | heap, 2 136 + 48·N B | `-O2` + shim LTO |
+| `async.compact` | MCU / bare-metal | static poll-loop or interrupt-driven (DEC-125) | **`.bss` only, ~154 B for 8 tasks** | `-Oz` + shim LTO |
+
+Estimated `async.compact` footprint, 8 tasks, 32-bit MCU, packed fields:
+
 ```
-bench_spawn_poll     N=100000  elapsed_ns=607000  ns/op=6
-bench_channel        N=100000  elapsed_ns=1647000  ns/op=16
-bench_runqueue       N=100000  elapsed_ns=621000  ns/op=6
-bench_timer_reg      N=10000   elapsed_ns=12000   ns/op=1
+task slots     8 × 16 B  = 128 B     (id:u8, poll_fn:u32, data:u32, state:u8, result:u32)
+run queue      8 × u8    =   8 B
+head/tail                =   2 B
+waker bitmap   u32       =   4 B
+header                   =  12 B
+--------------------------------------
+total                    ≈ 154 B, statically allocated in .bss
 ```
 
-With LTO, Vela's per-task overhead drops from 50ns to **6ns** — the
-indirect call is inlined, mem_load/mem_store become single `load`/`store`
-instructions, and register allocation eliminates all alloca/store/load
-cycles. This is faster than Rust (26ns), Go (575ns), and C++ (147ns).
+**≈ 24× smaller than today's 3 672 B, with zero heap.** This fits an
+ATmega328P with room to spare.
+
+### 4.4 Sequencing
+
+`async.compact` depends on work that does not exist yet, in this order:
+
+1. **R2** — wire `OptPipeline`, expose `-Oz`. *Prerequisite for everything
+   below; also the §3 desktop win.* This is the key insight: **one change
+   serves both the throughput goal and the size goal.**
+2. **`when target(...)`** — implement the DEC-075 condition
+   (`parser/parser.vl:548-550`). Without it, profiles cannot be selected at
+   compile time from the triple.
+3. **Target-width task slots** — make `SLOT_SIZE` and field widths follow
+   `codegen_target_ty_size(ctx)`, as was already done for the 341 `ty_i64`
+   sites in TD-AVR-01. Expected ~8.7× code-size reduction on AVR by analogy
+   with `BENCHMARKS.md:231-244`.
+4. **Compile-time-sized queues** — `RUNQ_SIZE` must become a build parameter,
+   not `const RUNQ_SIZE: i64 = 256`.
+5. **Static executor** — no `calloc`; `.bss` arrays; implement DEC-125's
+   waker-bitmap + WFI loop.
+6. **`@executor(...)`** — wire `runtime_profile_for_target`'s existing
+   `executor_kind` to actual selection instead of `--show-profile` output.
+
+Steps 3–5 are the substance of DEC-125 and should be tracked as a milestone,
+not as follow-ups to this analysis.
 
 ---
 
-## 4. Stack Usage Comparison
+## 5. Stackless vs. Stackful (retained, with corrected framing)
 
-| Runtime | Per-task stack | Per-task heap | Total per-task memory | Context switch mechanism |
-|---------|---------------|---------------|----------------------|--------------------------|
-| **Vela** (stackless) | 0 (runs on caller's stack) | 40 B (TaskSlot, calloc'd) | **40 B** | None — poll fn call |
-| **pg83/std/thr** (stackful) | 16 KB (default, configurable) | sizeof(ContImpl) + Context::implSize() (~128 B) | **~16 KB** | `Context::switchTo()` (assembly or ucontext) |
-| **Silk** (stackful) | 8-64 KB (mmap'd, guard pages) | 0 steady-state (pre-allocated pool) | **8-64 KB** | Assembly context switch (~20 cycles) |
-| **Go** (goroutine) | 2 KB initial (grows/shrinks) | Go runtime managed | **~2 KB** | Runtime scheduler (m:n) |
-| **Rust** (mpsc) | 0 (stackless, just values) | 0 (stack-local) | **0 B** | None — direct function call |
+The comparison against Silk (stackful fibers, 3.6 ns/yield) and pg83/std/thr
+remains directionally valid, and the memory argument is Vela's strongest card
+— *especially* for §4:
 
-**Vela uses 200-1600× less memory per task** than stackful approaches. This is the fundamental advantage of stackless coroutines: no per-task stack allocation. The tradeoff is the indirect call overhead for polling (which LTO eliminates).
+| Runtime | Per-task stack | Per-task heap | Total |
+|---|---|---|---|
+| **Vela** (stackless) | 0 | 40 B slot | **40 B** |
+| Go (goroutine) | 2 KB initial | runtime-managed | ~2 KB |
+| pg83/std/thr | 16 KB | ~128 B | ~16 KB |
+| Silk | 8–64 KB mmap'd | 0 steady-state | 8–64 KB |
 
-### 4.1 pg83/std/thr design
+A 16 KB per-task stack is a non-starter on a 2 KB MCU. Stackless is the right
+choice for Vela's target range, and DEC-020's rationale holds.
 
-pg83/std/thr is a C++ stackful coroutine library with:
-- **Work-stealing thread pool** (`ThreadPool::workStealing`) — same model as Vela's `executor_mt`
-- **Object pool** for allocations (no malloc in steady state)
-- **Context switching** via `Context::create()` + `switchTo()` — assembly-based, ~20-50 cycles
-- **16KB default stack** per coroutine, heap-allocated in a single block with the context and coroutine object (`HeapContImpl` layout: `sizeof(ContImpl) + Context::implSize() + stackSize`)
-- **External stack option** (`ExtStackContImpl`) — caller provides the stack buffer
-- **Intrusive wait queues** — the coroutine IS the list node (no separate allocation)
-- **Park/wake** — saves continuation, switches context back to worker; wake reschedules the coroutine
-
-**Key difference from Vela**: pg83 allocates 16KB per coroutine; Vela allocates 40 bytes per task. pg83's context switch is ~20-50 cycles; Vela's poll fn call is ~15 cycles (but +80 cycles of function-call overhead without LTO). With LTO, Vela's per-task overhead would be ~30 cycles — competitive with pg83's context switch.
-
-### 4.2 Silk design
-
-Silk is a production-grade stackful fiber runtime with:
-- **3.6ns per yield** — assembly context switch + zero-allocation hot path
-- **NUMA-aware work stealing** — topology-ordered steal candidates (hyperthread → same-socket → cross-socket)
-- **mmap'd stacks with guard pages** — avoids the Photon paper's 13% cache-aliasing cost
-- **Vyukov MPMC queue** — cache-line-aligned producer/consumer slots
-- **rseq per-CPU lock-free stack** — 2068× faster than global LFLock at 32 threads
-- **io_uring as I/O ground truth** — not bolted on, foundational
-- **Zero heap allocation in steady state** — all intrusive, pre-allocated
-- **Linux-only** (io_uring, eventfd, rseq, mmap)
-
-**Key Silk insight for Vela**: the per-yield cost of 3.6ns proves that stackful fibers CAN be faster than stackless coroutines IF the runtime is engineered correctly. Vela's stackless approach has a theoretical advantage (no context switch, just a function call) but loses in practice due to compiler quality (no LTO, no register allocation). Silk's engineering lessons (cache-line alignment, zero allocation, topology-aware stealing) are directly applicable to Vela's runtime regardless of the stackful/stackless choice.
+What must be corrected is the earlier claim that Vela's stackless design "has a
+theoretical speed advantage that is only masked by compiler quality." With the
+optimizer enabled, Vela reaches ~20 ns/task — still **5.5× slower than Silk's
+3.6 ns yield**. Silk's advantage comes from zero-allocation intrusive
+containers and a call-free scheduler hot path, and those lessons apply to Vela
+regardless of stacklessness. The applicable items (cache-line-aligned queues,
+intrusive queue nodes, pre-allocated pools, park-then-wake) are R6/R7/R9 above
+— but they should be measured **after** R2/R3, since the optimizer may already
+have absorbed much of the gain.
 
 ---
 
-## 5. Silk Approach Evaluation for Vela
+## 6. Summary
 
-### 5.1 What Vela could adopt from Silk
-
-| Silk feature | Applicable to Vela? | Impact | Effort |
-|--------------|---------------------|--------|--------|
-| **Cache-line-aligned queues** (Vyukov MPMC) | ✅ Yes — replace runq with Vyukov | ~2× queue throughput | Low — 50 LOC .ll shim |
-| **Zero-allocation hot path** (pre-allocated pool) | ✅ Yes — replace calloc'd slots with pre-allocated arena | Eliminates calloc overhead | Medium — arena allocator change |
-| **NUMA-aware steal ordering** | ✅ Yes — topology-ordered steal candidates in executor_mt | Better MT scaling (W2) | Medium — read /sys topology |
-| **rseq per-CPU lock-free stack** | ⚠️ Linux-only — use per-CPU atomic stack on macOS | Eliminates global queue spinlock | High — rseq is Linux-specific |
-| **io_uring as I/O ground truth** | ⚠️ Linux-only — use kqueue on macOS | Async I/O for std.net (S2.23) | High — platform abstraction |
-| **eventfd wakeup doorbell** | ⚠️ Linux-only — use pipe/condvar on macOS | Replaces spin-yield park | Medium |
-| **mmap'd stacks with guard pages** | ❌ Not needed — Vela is stackless (no per-task stack) | — | — |
-| **Assembly context switch** | ❌ Not needed — Vela is stackless (poll fn call, not context switch) | — | — |
-| **Park-then-wake pattern** (optimistic attempt → flag CAS → suspend callback → re-check) | ✅ Yes — replace spin-yield with this pattern for MT executor | Better tail latency | Medium — rewrite park logic |
-| **Intrusive containers** (queue node inside Fiber) | ✅ Yes — TaskSlot embeds queue node | Eliminates separate allocation | Low — layout change |
-| **Per-CPU pinned scheduler** | ✅ Yes — pin worker threads to CPUs | Better cache locality | Low — pthread_setaffinity |
-
-### 5.2 What Vela should NOT adopt from Silk
-
-1. **Stackful fibers** — Vela is stackless (DEC-020). Switching to stackful would be a fundamental redesign. The stackless approach uses 200× less memory per task and has a theoretical speed advantage (no context switch). The gap is compiler quality, not runtime design.
-
-2. **io_uring** — Linux-only. Vela targets macOS, Linux, WASM, bare-metal. A platform abstraction layer is needed.
-
-3. **Process-wide singleton scheduler** — Silk's `FiberScheduler` is a singleton. Vela supports multiple executors (DEC-024: OS/bare-metal/WASM variants).
-
-### 5.3 Silk's key argument against stackless coroutines
-
-> "Stackless coroutines are cheap but viral: every function on a suspension path has to be marked `co_await`-able, and the compiler's heap allocation elision optimization (HALO) reliably stops firing the moment the coroutine handle escapes to a real scheduler queue."
-
-**Vela's response**: Vela's `async_synth.vl` transforms `async fn` at the AST level — the compiler generates the frame struct, ctor, and poll fn. There's no `co_await` virality (the user writes `async fn` + `await`; the compiler handles the rest). The HALO issue doesn't apply because Vela doesn't use C++20 coroutines — it generates its own frame structs. The frame IS the allocation, but it's 40 bytes (not a heap-allocated coroutine frame). With LTO, the poll fn is inlined and the 40-byte slot is register-allocated — zero allocation, zero indirect call.
-
----
-
-## 6. Recommendations (Priority Order)
-
-### P0: Enable LTO for benchmarks (immediate, 5-7× speedup)
-The `bench_async_lto` target already exists. Create an LTO variant of `bench_spawn` and `bench_spawn_mt` to get real numbers. Expected: Vela drops from 50ns to **7-10ns** — faster than Rust's 26ns.
-
-### P1: Run LLVM opt passes on velac2 output (medium effort, 20-30% improvement)
-Add `opt -passes=mem2reg,sroa,inline` to the velac2 codegen pipeline. This eliminates the `alloca`+`store`+`load` pattern and inlines `mem_load`/`mem_store` even without full LTO. Expected: 50ns → 35-40ns.
-
-### P2: Cache-line-aligned run queue (low effort, 2× queue throughput)
-Replace the current 256-slot ring buffer with a Vyukov MPMC queue (cache-line-aligned producer/consumer slots). This is a 50-LOC .ll shim change. Expected: runq operations drop from ~30 cycles to ~15 cycles.
-
-### P3: Pre-allocated slot pool (medium effort, eliminates calloc)
-Replace per-executor `calloc(max_slots, SLOT_SIZE)` with a pre-allocated, cache-aligned pool from the arena. Eliminates the calloc call in `executor_mt_new` and improves cache locality for slot access.
-
-### P4: NUMA-aware work stealing (medium effort, better MT scaling)
-Read CPU topology at startup (via `/sys` on Linux, `sysctl` on macOS). Order steal candidates by topology cost (hyperthread → same-socket → cross-socket). Expected: W2 scaling improves from 0.26× to 0.6×+ at 4 workers.
-
-### P5: Park-then-wake pattern (medium effort, better tail latency)
-Replace spin-yield park with Silk's pattern: optimistically attempt work → on failure set a flag → suspend via callback → callback re-checks for missed wakeups. On macOS, use `park`/`unpark` (Mach thread_synch). On Linux, use `futex`. Expected: eliminates spin-yield CPU burn, improves tail latency.
-
-### P6: Typed ABI (high effort, 10-20% improvement)
-Complete the typed ABI migration (S2.27 follow-up). Eliminates i64 roundtrips for bools, enables struct types, allows LLVM's SROA pass. Expected: 10-20% improvement on top of LTO.
-
-### P7: Direct poll fn call (codegen change, 2-3× improvement without LTO)
-Instead of `__vela_call_poll_fn(poll_fn, ...)` (indirect call), have the codegen emit a direct call to `poll_foo(frame, waker)` when the poll fn is statically known. This is what Rust iterators do (monomorphization). Expected: 50ns → 15-20ns without LTO.
-
----
-
-## 7. Conclusion
-
-**The 2× gap is a compiler quality issue, not a runtime design issue.** Vela's stackless approach uses 200× less memory per task than Silk's stackful approach and has a theoretical speed advantage (no context switch). The gap exists because:
-
-1. velac2 doesn't run LLVM optimization passes (mem2reg, SROA, inline)
-2. Every `mem_load`/`mem_store` is a function call instead of a `load`/`store` instruction
-3. The poll fn is called indirectly via `__vela_call_poll_fn` (can't be inlined without LTO)
-
-**LTO alone closes the gap** — the existing LTO variant of bench_async demonstrates ~7× speedup. With LTO, Vela would be **7-10ns per task — faster than Rust's 26ns**.
-
-**Silk's engineering lessons** (cache-line alignment, zero allocation, NUMA-aware stealing, park-then-wake pattern) are applicable to Vela's runtime and would improve MT scaling (W2) and tail latency. But the per-task throughput gap is a compiler issue, not a runtime issue.
-
-**The most impactful single change**: enable LTO for bench targets (P0). This is a Bazel configuration change, not a code change.
+1. The previous "LTO makes Vela 4.3× faster than Rust" conclusion is
+   **withdrawn** — different programs, a benchmark that dropped 99.7% of its
+   tasks, an indirect call that was never actually inlined, and a violation of
+   the project's own fairness rule R8.
+2. The honest, verified figure is **100 ns → 20 ns per task (5.0×)** from
+   enabling the middle-end optimizer and linking the runtime shim IR. That is
+   roughly **parity with Rust**, not a 4× lead.
+3. The single structural finding is that **velac2 never runs the LLVM
+   middle-end optimizer** — `OptPipeline` is dead code and there is no `-O`
+   flag. Fixing this (R2) is the highest-value item.
+4. **Fix the benchmark first (R1).** Every `bench_async*` number published to
+   date is unreliable.
+5. For **embedded/MCU**, the async runtime currently **does not fit** on a 2–4
+   KB device (3 672 B fixed cost, all heap-allocated). A third profile,
+   `async.compact` (~154 B, `.bss`-only), is required — designed in
+   `docs/stage2/ASYNC_PROFILES.md`.
+6. R2 (`-Oz`) is a **shared prerequisite** for both the throughput goal and the
+   size goal, which makes it unambiguously the first thing to do.

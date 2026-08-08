@@ -7,8 +7,10 @@ Module-specific knowledge lives in per-module `AGENTS.md` files.
 
 ```
 knowledge/
-├── patterns/           # Code patterns and how-tos
-└── workflows/          # Build, test, and operational procedures
+├── patterns/
+│   └── velac2-source-hazards.md    # velac1/velac2 codegen hazards to avoid
+└── workflows/
+    └── benchmark-validity.md       # Checklist before citing any perf number
 ```
 
 ## Knowledge Evolution Protocol

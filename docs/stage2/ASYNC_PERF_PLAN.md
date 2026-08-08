@@ -177,8 +177,22 @@ hardware in the results table.
 ### R8 — No LTO for the Vela side unless applied to all
 LTO can inflate Vela's numbers by inlining the poll fn. If LTO is used
 for Vela, it must be used for C++/Rust too (`-flto`). The default is no
-LTO for any language. There IS an LTO variant of bench_spawn in the Bazel
-target list — it's labeled as such and reported separately.
+LTO for any language.
+
+**Correction (2026-08-08)**: an earlier revision of this rule stated that
+an LTO variant of `bench_spawn` exists. **It does not.** The only LTO
+target is `bench_async_lto` (`bootstrap/tests/BUILD.bazel:2363`), which
+compiles `bench_async.vl` — a *different program* from `bench_spawn.vl`.
+`optimize = True` appears exactly twice in the repo. This error directly
+enabled the invalid cross-benchmark comparison retracted in
+`ASYNC_PERF_ANALYSIS.md` §0.
+
+Note also that `optimize = True` is not `-flto`; it is a bespoke
+`llvm-link` + `opt -O2` + `llc -O2` pipeline
+(`bazel/rules_vela/test.bzl:45-93`). It bundles two separable effects —
+running the middle-end optimizer at all, and merging runtime shim IR —
+which must be attributed separately. See
+`.agents/knowledge/workflows/benchmark-validity.md`.
 
 ---
 
