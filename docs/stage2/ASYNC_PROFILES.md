@@ -151,6 +151,141 @@ single `WAKERS |= 1 << id`.
 
 ---
 
+## 3.3 The other half of the cost: coroutine frames
+
+Everything above sizes the *executor*. But the user's SRAM is consumed by two
+things, and the second was not previously measured:
+
+| | What it is | Where it lives |
+|---|---|---|
+| **Executor** | run queue, task slots, cancel flags | one instance, sized by `max_tasks` |
+| **Frame** | the state machine for one `async fn` — its resume point and the locals that must survive an `await` | **one per live task** |
+
+The frame is the part that *must* exist — it is the coroutine. The goal is to
+make everything around it approximately free, so that SRAM goes to the
+application rather than to runtime bookkeeping.
+
+### 3.3.1 Measured frame sizes today
+
+`ast/async_synth.vl:41-78` builds the frame struct as
+`sm`, `resume_point`, one `arg_*` per parameter, one `await<i>_pollable` **per
+await site**, lifted locals, and `ret` — every field an `i64`
+(`async_ast_helpers.vl:109` hardcodes the type). Verified against emitted IR:
+
+| Test | Shape | LLVM type | Bytes |
+|---|---|---|---|
+| `t660_async_simple_await` | 0 params, 1 await | `{ i64, i64, i64, i64 }` | **32** |
+| `t663_sync_caller_async` | 1 param, 1 await | `{ i64 ×5 }` | **40** |
+| `t662_async_two_awaits` | 0 params, 2 awaits | `{ i64 ×6 }` | **48** |
+| `t525_async_generator` | 5-state generator | `{ i64, i64, i64 }` | **24** |
+
+General form: `8 × (2 + params + awaits + lifted + 1)`.
+
+Three structural inefficiencies, all confirmed by reading the synthesis pass:
+
+1. **No liveness analysis, no slot overlap.** `packed: false` is a literal
+   (`async_synth.vl:72`); there is no union of locals live in disjoint states.
+2. **One pollable slot per await site**, though at most one await is live at a
+   time. `t662` carries both `await0_pollable` and `await1_pollable`
+   simultaneously — 8 bytes of pure waste per extra await.
+3. **Everything is 64-bit**, including `resume_point` for a 3-state machine
+   and the generator's `gen_done` boolean.
+
+### 3.3.2 The real per-task cost is much worse than the frame
+
+The frame is only part of it. With the real runtime linked:
+
+```
+frame                        32-48 B   malloc, NEVER freed
+StateMachine (await_state.vl)  +56 B   malloc  (7 fields × i64)
+  + its List header             +24 B  malloc
+executor slot                   40 B   (SLOT_SIZE, 5 × i64)
+cancel flag                      8 B
+────────────────────────────────────────
+per task                    ≈ 160-176 B  + 3 malloc headers
+plus fixed                     2136 B    task-count-independent
+```
+
+For 8 tasks on an ATmega328P (2048 B SRAM): `8 × 176 + 2136 = 3544 B`.
+**It does not fit, and the application gets nothing.**
+
+Two hard blockers beyond size:
+
+- **Frames are `malloc`'d unconditionally** (`codegen/expr_compound.vl:607`,
+  `LLVMBuildMalloc`) and **never freed** — `LLVMBuildFree` appears zero times
+  in codegen. There is no `malloc` in `bootstrap/stage2/runtime/*.ll`, so on a
+  true bare-metal target **an async frame cannot be constructed at all today**.
+- This directly contradicts DEC-020's stated rationale ("no heap … the state
+  machine lives on the stack or in an arena", `docs/DEC/03.md:35`).
+
+### 3.3.3 What `async.compact` does to the frame
+
+Applied to `t662` (48 B today):
+
+| Step | Saving | Running total |
+|---|---|---|
+| Drop `sm` — use a flat `resume_point` (generators already do this) | −8 | 40 |
+| Share one pollable slot across await sites (only one is live) | −8 | 32 |
+| `resume_point` → `u8` (4 states needs 2 bits) | −7 | 25 |
+| Fields follow declared type + target width (i16 on AVR) | −12 | **13** |
+| Liveness-based slot coloring (no effect at this size; matters for real code) | — | 13 |
+
+**48 B → ~13 B on AVR, ~19 B on 32-bit.**
+
+And around it:
+
+| Component | Today | `async.compact` |
+|---|---|---|
+| `StateMachine` + `List` header | 80 B | **0** (flat resume point) |
+| Executor slot | 40 B | ~4 B, **inside the frame** |
+| Cancel flag | 8 B | 1 bit in the state field |
+| Run queue | **2080 B fixed** | **0** — intrusive `next`, already counted |
+| Allocation | `malloc`, leaked | `.bss`, static |
+
+### 3.3.4 The single most important change: an intrusive run queue
+
+The 2080-byte ring buffer is a **fixed** cost — it exceeds an ATmega328P's
+entire SRAM before a single task exists. Replacing it with an intrusive
+linked list (the queue node lives *inside* the frame, as in Go's `schedlink`
+and Rust's `embassy-executor`) converts that fixed 2080 B into **~2 B per
+task**.
+
+This is precisely the property being asked for: the runtime's SRAM then scales
+with the number of tasks actually present, not with a worst-case queue
+capacity chosen at compile time.
+
+```
+8 tasks on ATmega328P (2048 B SRAM)
+
+today       8 × 176 B  + 2136 B fixed = 3544 B   → does not fit
+compact     8 × ~17 B  +    0 B fixed =  136 B   → 6.6% of SRAM
+                                                   1912 B left for the app
+```
+
+**~26× less runtime memory, and the fixed cost disappears entirely.**
+
+## 3.4 Why not stackful fibers on an MCU
+
+Worth stating explicitly, because "light fiber" is the usual framing:
+
+| Approach | Per-task cost | Locals survive suspension? | Viable at 2 KB? |
+|---|---|---|---|
+| **Stackful** (FreeRTOS, Zephyr, Silk, pg83/std/thr) | TCB ~100 B **+ a whole stack**: 128 B minimum, 512 B typical, 8–64 KB for Silk | yes, automatically | **No** — 2–3 tasks at best |
+| **Protothreads** (Dunkels/Contiki) | **~2 B** | **no** — locals are lost across yield; the user must hoist them to `static` by hand | yes, but the restriction is severe |
+| **Stackless state machines** (Vela DEC-020, Rust `embassy`) | frame = exactly the locals that cross an `await`, + a few bytes of header | yes | **yes** |
+
+Stackless is the correct choice and DEC-020 already made it. The insight
+protothreads makes explicit — *the only unavoidable cost is the state you keep
+across a suspension point* — is exactly the target `async.compact` should hit.
+Vela is architecturally there; it is the **implementation** that currently
+carries 160–176 B of overhead per task on top of a 13–48 B frame, plus a
+2 KB fixed queue.
+
+So: no new coroutine mechanism is needed. What is needed is to stop paying for
+things the design never required — the `StateMachine` indirection, the
+per-await slots, the 64-bit-everything, the external ring buffer, and the
+unconditional `malloc`.
+
 ## 4. Selection Mechanism
 
 All three layers below already exist in some form; the work is wiring, not
@@ -248,11 +383,17 @@ Ordered by dependency. Effort is engineer-days for one worker.
 | **P5** | Make `RUNQ_SIZE`, `max_tasks`, timer count **build parameters** | 3–5 d | P7 | today hard-coded (`executor_v2.vl:56`, `executor_mt.vl:86,134,141`) |
 | **P6** | Feed `runtime_profile_for_target()` into codegen; add `--choice` CLI flag | 3–5 d | P8 | profile is computed already, just discarded |
 | **P7** | `async.compact` executor: `.bss` statics, waker bitmap, WFI loop (DEC-125) | 8–13 d | — | supersedes `bare_async.vl`'s `List`-based scheduler |
+| **P4b** | **Intrusive run queue** — move the queue link into the frame; delete the 2080 B ring | 5–8 d | P7 | §3.3.4. Single biggest structural win: converts a fixed 2080 B into ~2 B/task |
+| **P4c** | **Frame slot reduction** — drop `sm`, share one pollable slot across await sites, narrow `resume_point` to u8, honour declared field types | 8–13 d | P4 | §3.3.3. ~48 B → ~13 B on AVR |
+| **P4d** | **Non-heap frame allocation** — `.bss`/arena/parent-frame instead of `LLVMBuildMalloc` (`expr_compound.vl:607`) | 8–13 d | P7 | Blocker, not an optimization: there is no `malloc` on bare metal, so async cannot run there at all today |
+| **P4e** | **Liveness-based slot coloring** — union locals live in disjoint states | 13+ d | P4c | Largest win on real code; no benefit on toy examples |
 | **P8** | `@executor(...)` annotation (DEC-024) | 3–5 d | — | parser + checker + codegen selection |
 | **P9** | Extend tier-gate checker with profile guardrails (§5) | 3–5 d | — | reuse `checker/tier_gate.vl` pattern |
 | **P10** | Size + footprint regression tests per profile in CI | 3–5 d | — | assert AVR `.bss` ≤ budget; see §7 |
 
-**Total: roughly 40–60 engineer-days.**
+**Total: roughly 75–105 engineer-days** (40–60 for the executor track, plus
+35–45 for the frame track P4b–P4e, which §3.3 shows is where most of the
+per-task memory actually goes).
 
 P1+P2 (~1–2 weeks) deliver the entire desktop throughput win *and* unlock every
 subsequent embedded step. They should be done first regardless of embedded

@@ -28,6 +28,79 @@ the majority of the original 38 pitfalls.
 
 ---
 
+## 🔴 TD-OPT-01 — Enum-typed fn parameters miscompile at `-O1`+ (H-S2-009)
+
+**Severity: HIGH.** Blocks making any `-O` level the default, which in turn
+blocks the embedded size story (`docs/stage2/ASYNC_PROFILES.md` needs `-Oz`).
+
+**Symptom.** velac2 emits a function whose *definition* takes `i64` but whose
+*call site* passes `ptr`:
+
+```llvm
+define internal i64 @g(i64 %0)          ; definition
+%call = call i64 @g(ptr null)           ; call site — Perm.Read
+```
+
+**Impact at `-O1` and above** (measured over all 495 files in
+`bootstrap/tests/velac2/`):
+
+- **10 files SIGSEGV the compiler**: `t309_match`, `t311_match_wildcard`,
+  `t312_match_dispatch`, `t432_expr_eval`, `t434_bit_flags`,
+  `t459_check_enum_variant`, `t491_error_model`, `t494_exhaustive_match_ok`,
+  `t505_fmt_basic`, `t506_json_types`.
+- **2 files silently miscompile**: `t429_http_method`, `t437_region_lookup`
+  compile clean (exit 0) and then trap at runtime — the optimizer replaces the
+  function body with `unreachable`, which is legal because calling through a
+  mismatched `FunctionType` is UB.
+
+**Why it went unnoticed.** On AArch64/x86-64 both `i64` and `ptr` are passed in
+the same register, so `-O0` code works. Round-tripping through textual `.ll`
+also hides it: the parser rebuilds the call site's `FunctionType` from the
+printed operands, so external `opt`/`llc` never see the mismatch. It exists
+only in the **in-memory** module — exactly what the newly wired in-process
+optimizer consumes. This also means the existing bazel `optimize = True` path
+(`llvm-link` + `opt -O2` on text) is **not** affected and is not equivalent.
+
+**A verifier gate does not mitigate it.** `opt -passes=verify` returns 0 on the
+affected IR (legal under opaque pointers). And adding the missing
+`"Debug Info Version"` module flag makes the verifier reject nearly *every*
+velac2 module for an unrelated DI reason. Both measured.
+
+**Fix.** Make the enum parameter lowering in `codegen/decl.vl` and the argument
+lowering in `codegen/expr_calls.vl` agree on one representation. Estimated 3–5 d.
+
+**Reproducer** (`-O2` → exit 139, default → exit 0):
+
+```vela
+enum Perm { Read  Write }
+fn g(p: Perm) i64 {
+    match p { Perm.Read => { return 1 }  Perm.Write => { return 2 } }
+    return 0
+}
+fn main() i32 { if g(Perm.Read) != 1 { return 1 }  return 0 }
+```
+
+Full detail: `.agents/knowledge/patterns/velac2-source-hazards.md` H-S2-009.
+
+## 🟠 TD-OPT-02 — velac2 never emits the `"Debug Info Version"` module flag (H-S2-010)
+
+**Severity: MEDIUM.** velac2 builds a `DICompileUnit` and attaches `!dbg`
+everywhere, but never adds `!{i32 2, !"Debug Info Version", i32 3}` to
+`!llvm.module.flags`. Consequences:
+
+- Every downstream consumer prints `ignoring debug info with an invalid
+  version (0)` and **discards all DWARF**. velac2's debug info has never
+  reached a binary; objects have no `__DWARF` sections.
+- `--emit obj` SIGSEGVs at the **default** level on some inputs
+  (`t433_ring_buffer`, `bench_async`) in `DwarfDebug::finalizeModuleInfo`.
+  Curiously `-O2` makes that crash go away.
+
+**Fix.** Emit the module flag, then fix whatever DI bugs that surfaces — adding
+the flag alone makes the verifier report `!dbg attachment points at wrong
+subprogram for function` on essentially every module.
+
+---
+
 ## Current Architecture
 
 ```
