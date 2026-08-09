@@ -161,3 +161,28 @@ entirely to the wrong mechanism.
 - `bench_async.vl:147-149,228-230,281` **as of commit `989f1d4`** — the drop
   bug. Fixed in the following commit; the current file self-verifies.
 - `bazel/rules_vela/test.bzl:45-93` — what `optimize = True` actually does
+
+---
+
+## Appendix: running parallel workers on one tree (added 2026-08-09)
+
+Two implementation agents were run concurrently on the same working tree.
+Both succeeded, but the session produced two near-misses worth recording:
+
+1. **One worker used `git stash` to capture a before/after baseline.** That
+   stashes the *other* worker's in-flight edits too. It popped cleanly here,
+   but any write during the ~90-second window would have been lost silently.
+2. **The orchestrator ran `git checkout HEAD -- <file>` to undo its own edit**
+   and clobbered a worker's uncommitted changes to that file. Recovery was
+   possible only because an earlier `git add -A` had left the blob in the
+   object store; it was found with
+   `git fsck --lost-found | grep blob` + `git cat-file -p <sha>`.
+
+**Rules going forward:**
+- Give each parallel worker its own `git worktree`, or run them sequentially.
+- Never `git stash` on a shared tree. To capture a baseline, build the
+  comparison binary from a separate worktree at the base commit.
+- Never `git checkout HEAD -- <path>` while uncommitted work from another
+  agent is in the tree. Use `git add -A` checkpoints so blobs are recoverable.
+- Tell every worker explicitly which files are off-limits, and that other
+  edits are in flight.
