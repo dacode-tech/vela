@@ -191,8 +191,12 @@ direction.
 
 ### Not closed — see TD-OPT-04
 
-**Return-type mismatches: 232 intra-module sites**, plus **62 `declare` lines
-that still disagree with their real `define`**. Same UB class, orthogonal fix:
+**Return-type mismatches: 260 intra-module sites** (re-measured 2026-08-10),
+plus **~62 `declare` lines that still disagree with their real `define`**.
+Largest families: `__vela_string_concat` 69 (declared `ptr`, called as `i64`),
+`fs_path_join` 52 (declared `i64`, called as `ptr`), `__vela_i64_to_string` 46,
+`__vela_string_from_ptr_len` 34, `malloc` 15, `User_json_serialize` 4.
+**The direction differs per family — resolve against the real `define`.** Same UB class, orthogonal fix:
 adopting the callee's return type at the call would retype every downstream
 value (the rest of codegen assumes the native integer), so each one must be
 fixed at the declaration together with its consumers. Largest: `print`,
@@ -280,7 +284,7 @@ referenced by nothing; it is now in `:all`.
 it does not fail a test, it prevents every test from running. Worth a periodic
 `bazel test //bootstrap/... 2>&1 | grep "Executed"` sanity check.
 
-## 🟠 TD-ARR-01## 🟠 TD-ARR-01 — no bounds check on dynamic `[N]T` / `&[T]` indices
+## 🟠 TD-ARR-01 — no bounds check on dynamic `[N]T` / `&[T]` indices
 
 **Severity: HIGH.** `xs[i]` with a runtime `i` lowers to a bare
 `getelementptr inbounds`. Out-of-range access is UB (the `inbounds` makes it

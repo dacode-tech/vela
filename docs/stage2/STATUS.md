@@ -262,9 +262,28 @@ extraction (yields inside for/if blocks), `await` inside generators,
 
 ## 7. Unfinished Work — Priority Order
 
-### P0: Cleanup (mechanical)
-1. **Fix `s2rt_isolated_dispatch_shims` broken refs** — remove dead filegroup
-   references in `BUILD.bazel` (causes 120 test skips)
+> **Resuming after a break?** Read `NEXT_SESSION.md` first — it carries the
+> pick-up context for the top two items below, with the measurements already
+> done.
+
+### P0: Highest value now
+1. **TD-STRUCT-01 — struct-literal layout truncation** 🔴 Cross-module struct
+   literals that omit a field auto-register a truncated layout. When the
+   omitted field is *non-trailing* every later index **shifts**, so reads
+   silently return the wrong field. Already user-visible: `&mut` is unusable in
+   an annotated binding. Confirmed on `UnaryExpr` and `Pos`.
+2. **TD-OPT-04 — return-type mismatches** 🔴 260 intra-module sites + ~62
+   `declare`/`define` disagreements. **The last blocker for `-O` as default.**
+   Harder than TD-OPT-03: no single chokepoint, and the fix direction differs
+   per family — resolve against the real `define` before choosing.
+3. **EM3 — consume the escape analysis that already runs.** MIR reports ~479
+   stack-promotable allocations per compile and codegen ignores all of them,
+   heap-allocating every struct literal. Pure win on every target.
+
+### P0b: Cleanup (mechanical)
+1. ~~**Fix `s2rt_isolated_dispatch_shims` broken refs**~~ — ✅ DONE 2026-08-10.
+   The real cause was a missing `visibility` attribute, which made
+   `bazel test //bootstrap/...` abort at *analysis* and run **0 tests**.
 2. **Tag `t972_platform` as darwin/aarch64-only** — add `tags = ["darwin_arm64"]`
    or conditional test logic
 3. **Update stale docs** — 18 files still reference frozen seed as current
@@ -283,11 +302,10 @@ extraction (yields inside for/if blocks), `await` inside generators,
    yet segmented (Phase 1: top-level yields only). Phase 2 will add.
 
 ### P2: Robustness
-1. **Return-type mismatches (TD-OPT-04, in TD-OPT-03's tail)** — 232
-   intra-module sites plus 62 `declare`/`define` disagreements. The *parameter*
-   side is now a guarded invariant (TD-OPT-03 fixed, threshold 0); the return
-   side is still per-site. **This is the remaining blocker for `-O` as
-   default.**
+1. **Return-type mismatches (TD-OPT-04)** — 260 intra-module sites plus ~62
+   `declare`/`define` disagreements (re-measured 2026-08-10). The *parameter*
+   side is a guarded invariant at 0 (TD-OPT-03); the return side is per-site.
+   See P0 above.
 2. **`List.is_empty` / `Map.contains` return `i1`, not `i64`** (TD-VAR-01
    residue) — an *unannotated* `var e = xs.is_empty()` still infers `List` and
    gets a `ptr` alloca. Does not crash; the annotated form is correct.
@@ -335,6 +353,7 @@ extraction (yields inside for/if blocks), `await` inside generators,
 | `ASYNC_PERF_ANALYSIS.md` | 2026-08-09 | ✅ Current (2026-08-02 LTO claim retracted, §0) |
 | `ASYNC_PROFILES.md` | 2026-08-09 | ✅ Current (design; throughput/balanced/compact profiles) |
 | `EMBEDDED_MEMORY.md` | 2026-08-10 | ✅ Current (arena + container analysis; EM1 + EM2 done) |
+| `NEXT_SESSION.md` | 2026-08-10 | ✅ Current — session pick-up guide; read first when resuming |
 
 ### Bootstrap
 | Doc | Status |
