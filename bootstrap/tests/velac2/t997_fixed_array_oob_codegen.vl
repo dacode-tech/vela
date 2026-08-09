@@ -1,0 +1,21 @@
+// t997_fixed_array_oob_codegen.vl -- M1 hole C4, on the CODEGEN path.
+//
+// t997_fixed_array_oob covers the same rule via `vela_check_test`, but
+// `--check` is an early-return path in main.vl (parse -> check -> exit); the
+// compile pipeline is parse -> HIR -> MIR -> IR with no type-check phase, so
+// checker/bounds.vl never ran on a real build. An out-of-range *constant*
+// index therefore reached
+//   getelementptr inbounds i64, ptr %fa.base.p, i64 5
+// followed by a store. `inbounds` past a provably-sized object is immediate
+// UB, and LLVM 22 `opt -O2` responds by deleting the alloca and the store.
+//
+// This test drives the actual codegen path (velac2 --emit-dir), and covers
+// both the store side (codegen_assign, stmt.vl) and the load side
+// (fa_try_index_load). Dynamic indices remain unchecked by design -- same
+// scope as List, and no runtime check is emitted.
+
+pub fn main() i64 {
+    var xs: [2]i64 = [1, 2]
+    xs[5] = 4242
+    return xs[5]
+}

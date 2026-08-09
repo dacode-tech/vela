@@ -114,6 +114,10 @@ define ptr @LLVMBuildStructGEP2(ptr %builder, ptr %ty, ptr %ptr, i32 %idx, ptr %
     ret ptr null
 }
 
+define ptr @LLVMBuildInBoundsGEP2(ptr %builder, ptr %ty, ptr %ptr, ptr %indices, i32 %num, ptr %name) {
+    ret ptr null
+}
+
 define ptr @LLVMStructCreateNamed(ptr %ctx, ptr %name) {
     ret ptr null
 }

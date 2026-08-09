@@ -531,10 +531,11 @@ fn is_valued_flag(arg: string) bool {
 // backend CodeGenOptLevel (see opt_backend_level). Skipping here keeps
 // default builds bit-identical to pre-`-O` velac2.
 //
-// -O is EXPERIMENTAL: H-S2-009 (enum-typed fn parameters emit `ptr` at the
-// call site but `i64` in the definition) makes velac2 either SIGSEGV or
-// silently emit `unreachable` for the function body. Warn on every use until
-// that is fixed.
+// -O is EXPERIMENTAL. H-S2-009 (enum-typed fn parameters) is FIXED, but
+// ~3.1k call operands still disagree with their callee signature outside
+// that class (TD-OPT-03). Those are all `declare`-only callees today, so
+// they survive only to ISel where ptr and the native word share a register
+// class -- benign without LTO, not guaranteed. Warn until TD-OPT-03 closes.
 fn run_opt_pipeline(module: u64, tm: u64) void {
     const level = vela_opt_get_level()
     if level == 0 {
@@ -546,8 +547,8 @@ fn run_opt_pipeline(module: u64, tm: u64) void {
     eprint("vela: optimizing (-")
     eprint(opt_level_name(level))
     eprintln(") [EXPERIMENTAL]")
-    eprintln("vela: warning: -O is experimental; code using enum-typed fn")
-    eprintln("vela: warning: parameters may crash or miscompile (H-S2-009)")
+    eprintln("vela: warning: -O is experimental; residual call/callee type")
+    eprintln("vela: warning: mismatches remain outside the enum class (TD-OPT-03)")
     const rc = optimize_module(module, tm, level)
     if rc != 0 {
         eprintln("vela: error: optimization pipeline failed")

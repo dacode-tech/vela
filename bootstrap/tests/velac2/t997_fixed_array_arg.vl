@@ -1,0 +1,21 @@
+// t997_fixed_array_arg.vl -- M1 hole C2.
+//
+// A fixed array's symbol value is the raw inline base address; a List<T> is a
+// pointer to a 24-byte header. Passing the former where the latter is expected
+// makes the callee read xs[1] as the length field -- `take_list(xs)` used to
+// compile clean and print 2.
+//
+// The checker cannot backstop this: checker/expr.vl skips argument iteration
+// entirely ("velac1 list access on match-extracted structs unreliable"), so
+// call arguments are never type-checked. The guard has to live in codegen.
+//
+// Must be a hard codegen error.
+
+fn take_list(l: List<i64>) i64 {
+    return l.len()
+}
+
+pub fn main() i64 {
+    var xs: [4]i64 = [1, 2, 3, 4]
+    return take_list(xs)
+}

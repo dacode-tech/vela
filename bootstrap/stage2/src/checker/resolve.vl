@@ -11,6 +11,7 @@ use types {
     FuncTypeInfo, GenericInstInfo,
 }
 use checker { Checker }
+use const_size { casz_is_const_expr, casz_eval_const_expr }
 use type_helpers {
     mk_void, mk_error,
     mk_i8, mk_i16, mk_i32, mk_i64,
@@ -59,8 +60,23 @@ impl Checker {
                 return Type.Slice(SliceTypeInfo{ elem: elem })
             }
             TypeExpr.Array(a) => {
+                // `[N]T` -- fold N to a real extent so array types carry their
+                // size (bounds.vl's compile-time index check depends on it).
                 const elem = self.resolve_type(&a.elem)
-                return Type.Array(ArrayTypeInfo{ size: 0, elem: elem })
+                const size_expr = ArrayTypeExpr.__field_get_size(a)
+                const arr_pos = ArrayTypeExpr.__field_get_pos(a)
+                if casz_is_const_expr(&size_expr) == false {
+                    self.error(arr_pos, "array size must be a compile-time integer constant; use an integer literal or a module-level 'const'")
+                    // mk_error (not a zero-sized array) so later index checks
+                    // do not cascade "index 0 out of bounds for array of size 0".
+                    return mk_error()
+                }
+                const arr_size = casz_eval_const_expr(&size_expr)
+                if arr_size <= 0 {
+                    self.error(arr_pos, "array size must be greater than zero, got {arr_size}")
+                    return mk_error()
+                }
+                return Type.Array(ArrayTypeInfo{ size: arr_size, elem: elem })
             }
             TypeExpr.Func(f) => {
                 var params = List<Type>.new()

@@ -1,0 +1,703 @@
+// codegen/array_fixed.vl -- DEC-049 / EMBEDDED_MEMORY 2.3: real `[N]T` arrays.
+//
+// Before this file existed, `[N]T` was parsed, its size thrown away by the
+// checker, and lowered to a bare pointer; `const xs: [4]i64 = [1,2,3,4]`
+// emitted `List.with_capacity` + four `List.push` calls -- two heap
+// allocations for something that must be a single inline object on an MCU.
+// This file lowers `[N]T` to a genuine LLVM `[N x T]` with zero allocator
+// involvement: `var` -> `alloca [N x T]` + element stores; `const` -> private
+// `constant [N x T]` global (.rodata) when every element folds, otherwise the
+// same alloca; indexing -> `getelementptr inbounds` + load/store; `xs.len()`
+// -> a compile-time constant.
+//
+// Representation: the symbol table entry holds the array's base address as a
+// native-width integer with is_alloca=false, so reading the name yields the
+// base pointer (never a load of the array itself). sym_types holds the
+// *descriptor* string from fa_make_desc -- `[4]i64`, or `[4]i64:ro` for a
+// `const` binding. Descriptors start with `[`, so is_ptr_type()
+// (typed_abi.vl) classifies them as non-pointer and typed-ABI ignores them.
+//
+// Deliberately NOT supported yet -- each one is a hard ctx.error, never a
+// silent miscompile: element types other than integer/bool primitives no
+// wider than the target word; `[N]T` as a parameter, return type or struct
+// field; whole-array assignment; const generics; and -- because the base
+// address carries neither a List header nor a lifetime -- every escape of the
+// array itself: call arguments, `return xs`, struct-literal fields, `&xs` and
+// closure capture (fa_reject_escape / fa_reject_captures).
+// added here needs a split; `codegen/array_fixed_guard.vl` holding the
+// fa_reject_*/fa_check_* family is the natural seam (also add it to
+// _SRC_ONLY_EXCLUDES in bootstrap/stage2/BUILD.bazel).
+
+use ast {
+    Expr, Decl, ModuleConst,
+    TypeExpr, NamedTypeExpr, ArrayTypeExpr,
+    IdentExpr, IntLitExpr, BoolLitExpr, UnaryExpr, ArrayLitExpr, IndexExpr,
+}
+use token { TokenKind }
+
+fn eprintln(s: string) void
+fn strlen(s: string) u64
+fn byte_at(s: string, idx: u64) u64
+fn __vela_string_concat(a: string, b: string) string
+fn __vela_i64_to_string(v: i64) string
+fn vela_str_concat3(a: string, b: string, c: string) string
+
+// -- LLVM C API (link-time resolved) --
+fn LLVMConstInt(ty: u64, val: u64, sign: u64) u64
+fn LLVMConstNull(ty: u64) u64
+fn LLVMArrayType2(elem: u64, count: u64) u64
+fn LLVMTypeOf(v: u64) u64
+fn LLVMBuildAlloca(b: u64, ty: u64, name: string) u64
+fn LLVMBuildStore(b: u64, val: u64, ptr: u64) u64
+fn LLVMBuildLoad2(b: u64, ty: u64, ptr: u64, name: string) u64
+fn LLVMBuildPtrToInt(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildIntToPtr(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildTrunc(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildZExt(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildSExt(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMAddGlobal(m: u64, ty: u64, name: string) u64
+fn LLVMSetInitializer(global: u64, val: u64) void
+fn LLVMSetGlobalConstant(global: u64, is_const: u64) void
+fn LLVMSetLinkage(val: u64, linkage: u64) void
+fn vela_const_array_from_list(ty: u64, list: u64, count: u64) u64
+fn vela_build_elem_gep(builder: u64, elem_ty: u64, base: u64, idx: u64, name: string) u64
+
+// -- Codegen helpers defined in sibling files --
+fn codegen_target_ty_size(ctx: &CodegenCtx) u64
+fn codegen_target_ptr_bits(ctx: &CodegenCtx) u64
+fn codegen_expr(ctx: &mut CodegenCtx, e: &Expr) u64
+fn define_sym_typed(ctx: &mut CodegenCtx, name: string, val: u64, is_alloca: bool, type_name: string) void
+fn lookup_sym_type(ctx: &CodegenCtx, name: string) string
+fn prim_byte_size(name: string, ptr_bytes: u64) u64
+fn parse_int_value(s: string) u64
+fn __expr_str_eq(a: string, b: string) bool
+
+// LLVMLinkage: 8 == Internal (see the LINKAGE_INTERNAL assertion in decl.vl).
+const FA_LINKAGE_INTERNAL: i64 = 8
+
+// ============================================================
+// Module-level integer const registry
+// ============================================================
+// `[N]T` accepts a module-level `const` for N. The parser already folds
+// module consts to ModuleConst.int_value, so this is a name -> value table.
+// Globals (not CodegenCtx fields) follow the mmio.vl pattern.
+
+var g_fa_inited: i64 = 0
+var g_fa_const_names = List<string>.new()
+var g_fa_const_vals = List<i64>.new()
+var g_fa_global_counter: i64 = 0
+
+fn fa_ensure_init() void {
+    if g_fa_inited == 0 {
+        g_fa_const_names = List<string>.new()
+        g_fa_const_vals = List<i64>.new()
+        g_fa_inited = 1
+    }
+}
+
+// Populate the registry from a declaration list. Called before pass 2 so a
+// `[N]T` annotation resolves even when `const N` appears later in the file.
+pub fn fa_prescan_module_consts(decls: &List<Decl>) void {
+    g_fa_const_names = List<string>.new()
+    g_fa_const_vals = List<i64>.new()
+    g_fa_inited = 1
+    const n = List.len(decls)
+    for i in 0..n {
+        const d = decls[i]
+        match d {
+            Decl.Const(cd) => {
+                g_fa_const_names.push(ModuleConst.__field_get_name(&cd))
+                g_fa_const_vals.push(ModuleConst.__field_get_int_value(&cd))
+            }
+            _ => {}
+        }
+    }
+}
+
+fn fa_const_index_of(name: string) i64 {
+    fa_ensure_init()
+    var i: i64 = List.len(g_fa_const_names)
+    for i > 0 {
+        i = i - 1
+        if __expr_str_eq(g_fa_const_names[i], name) { return i }
+    }
+    return 0 - 1
+}
+
+// ============================================================
+// Descriptor strings: "[4]i64" and the read-only form "[4]i64:ro"
+// ============================================================
+
+pub fn fa_make_desc(size: i64, elem: string) string {
+    return vela_str_concat3("[", __vela_i64_to_string(size), vela_str_concat3("]", elem, ""))
+}
+
+// True when `s` is a fixed-array descriptor. Descriptors always start with
+// '[' (byte 91), which no other Vela type name in sym_types does.
+pub fn fa_is_desc(s: string) bool {
+    if strlen(s) < 4 { return false }
+    return byte_at(s, 0) == 91
+}
+
+pub fn fa_desc_is_readonly(s: string) bool {
+    const n = strlen(s)
+    if n < 3 { return false }
+    if byte_at(s, n - 3) != 58 { return false }
+    if byte_at(s, n - 2) != 114 { return false }
+    return byte_at(s, n - 1) == 111
+}
+
+fn fa_desc_mark_readonly(s: string) string {
+    return __vela_string_concat(s, ":ro")
+}
+
+// Extent encoded between '[' and ']'.
+pub fn fa_desc_size(s: string) i64 {
+    const n = strlen(s)
+    var i: u64 = 1
+    var acc: i64 = 0
+    for i < n {
+        const c = byte_at(s, i)
+        if c == 93 { return acc }
+        if c < 48 or c > 57 { return 0 }
+        acc = acc * 10 + (c - 48)
+        i = i + 1
+    }
+    return 0
+}
+
+// Element type name: everything after ']', minus any ":ro" marker.
+pub fn fa_desc_elem(s: string) string {
+    const n = strlen(s)
+    var i: u64 = 1
+    for i < n {
+        if byte_at(s, i) == 93 {
+            var stop = n
+            if fa_desc_is_readonly(s) { stop = n - 3 }
+            if i + 1 >= stop { return "" }
+            return s.slice(i + 1, stop)
+        }
+        i = i + 1
+    }
+    return ""
+}
+
+// ============================================================
+// Element type support matrix
+// ============================================================
+
+fn fa_elem_is_signed(elem: string) bool {
+    if __expr_str_eq(elem, "i8") { return true }
+    if __expr_str_eq(elem, "i16") { return true }
+    if __expr_str_eq(elem, "i32") { return true }
+    if __expr_str_eq(elem, "i64") { return true }
+    if __expr_str_eq(elem, "isize") { return true }
+    return false
+}
+
+// Integer and bool primitives only. Floats, strings, aggregates and pointers
+// are rejected (with a diagnostic) rather than silently mis-stored.
+fn fa_elem_is_supported(elem: string) bool {
+    if fa_elem_is_signed(elem) { return true }
+    if __expr_str_eq(elem, "u8") { return true }
+    if __expr_str_eq(elem, "u16") { return true }
+    if __expr_str_eq(elem, "u32") { return true }
+    if __expr_str_eq(elem, "u64") { return true }
+    if __expr_str_eq(elem, "usize") { return true }
+    if __expr_str_eq(elem, "byte") { return true }
+    if __expr_str_eq(elem, "bool") { return true }
+    return false
+}
+
+pub fn fa_elem_llvm_ty(ctx: &CodegenCtx, elem: string) u64 {
+    const ptr_bytes = codegen_target_ptr_bits(ctx) / 8
+    const sz = prim_byte_size(elem, ptr_bytes)
+    if sz == 1 { return ctx.ty_i8 }
+    if sz == 2 { return ctx.ty_i16 }
+    if sz == 4 { return ctx.ty_i32 }
+    return ctx.ty_i64
+}
+
+// Width of a known integer LLVM type, or 0 when unrecognised.
+fn fa_int_bits(ctx: &CodegenCtx, ty: u64) u64 {
+    if ty == ctx.ty_i1 { return 1 }
+    if ty == ctx.ty_i8 { return 8 }
+    if ty == ctx.ty_i16 { return 16 }
+    if ty == ctx.ty_i32 { return 32 }
+    if ty == ctx.ty_i64 { return 64 }
+    return 0
+}
+
+// ============================================================
+// Annotation -> descriptor
+// ============================================================
+
+// Returns the descriptor for a `[N]T` annotation, or "" when the annotation
+// is not a fixed-array type. Unsupported element types and non-constant sizes
+// produce a codegen error (and "" so the caller falls back to old behaviour
+// on an already-failing build).
+pub fn fa_desc_from_type_expr(ctx: &mut CodegenCtx, te: &TypeExpr) string {
+    match te {
+        TypeExpr.Array(a) => {
+            const elem_te = ArrayTypeExpr.__field_get_elem(a)
+            var elem = ""
+            match elem_te {
+                TypeExpr.Named(nt) => { elem = NamedTypeExpr.__field_get_name(nt) }
+                _ => {}
+            }
+            if __expr_str_eq(elem, "") {
+                ctx.error("fixed-size array element must be a named primitive type; nested arrays, slices, refs and generics are not supported yet")
+                return ""
+            }
+            elem = ctx.subst_type(elem)
+            if fa_elem_is_supported(elem) == false {
+                ctx.error(vela_str_concat3("fixed-size array of '", elem, "' is not supported yet -- only integer and bool element types are implemented"))
+                return ""
+            }
+            const ptr_bytes = codegen_target_ptr_bits(ctx) / 8
+            if prim_byte_size(elem, ptr_bytes) > ptr_bytes {
+                ctx.error(vela_str_concat3("fixed-size array element '", elem, "' is wider than the target machine word; not supported yet"))
+                return ""
+            }
+            const size_expr = ArrayTypeExpr.__field_get_size(a)
+            if fa_size_is_const(&size_expr) == false {
+                ctx.error("array size must be a compile-time integer constant; use an integer literal or a module-level 'const'")
+                return ""
+            }
+            const size = fa_size_value(&size_expr)
+            if size <= 0 {
+                ctx.error(vela_str_concat3("array size must be greater than zero, got ", __vela_i64_to_string(size), ""))
+                return ""
+            }
+            return fa_make_desc(size, elem)
+        }
+        _ => { return "" }
+    }
+    return ""
+}
+
+// `[N]T` is only implemented for local `var`/`const` bindings. Every other
+// position (parameter, return type, struct field) used to lower silently to a
+// bare pointer, which would now disagree with the inline representation. Emit
+// a clean diagnostic instead. Returns 1 when a rejection was reported.
+pub fn fa_reject_type_expr(ctx: &mut CodegenCtx, te: &TypeExpr, position: string) u64 {
+    match te {
+        TypeExpr.Array(_) => {
+            ctx.error(vela_str_concat3(
+                "fixed-size array types are not supported ", position,
+                " yet; use List<T> for now"))
+            return 1
+        }
+        _ => { return 0 }
+    }
+    return 0
+}
+
+pub fn fa_reject_type_annotation(ctx: &mut CodegenCtx, te_opt: &Option<TypeExpr>, position: string) u64 {
+    match te_opt {
+        Option.Some(te) => { return fa_reject_type_expr(ctx, &te, position) }
+        Option.None => { return 0 }
+    }
+    return 0
+}
+
+pub fn fa_desc_from_annotation(ctx: &mut CodegenCtx, te_opt: &Option<TypeExpr>) string {
+    match te_opt {
+        Option.Some(te) => { return fa_desc_from_type_expr(ctx, &te) }
+        Option.None => { return "" }
+    }
+    return ""
+}
+
+// True when the `[...]` size expression folds to an integer at compile time.
+pub fn fa_size_is_const(e: &Expr) bool {
+    match e {
+        Expr.IntLit(_) => { return true }
+        Expr.Ident(id) => {
+            return fa_const_index_of(IdentExpr.__field_get_name(id)) != (0 - 1)
+        }
+        Expr.Unary(u) => {
+            if UnaryExpr.__field_get_op(u) != TokenKind.Minus { return false }
+            const inner = UnaryExpr.__field_get_x(u)
+            match inner {
+                Expr.IntLit(_) => { return true }
+                _ => { return false }
+            }
+        }
+        _ => { return false }
+    }
+    return false
+}
+
+pub fn fa_size_value(e: &Expr) i64 {
+    match e {
+        Expr.IntLit(lit) => { return parse_int_value(IntLitExpr.__field_get_value(lit)) }
+        Expr.Ident(id) => {
+            const idx = fa_const_index_of(IdentExpr.__field_get_name(id))
+            if idx == (0 - 1) { return 0 }
+            return g_fa_const_vals[idx]
+        }
+        Expr.Unary(u) => {
+            const inner = UnaryExpr.__field_get_x(u)
+            match inner {
+                Expr.IntLit(lit) => { return 0 - parse_int_value(IntLitExpr.__field_get_value(lit)) }
+                _ => { return 0 }
+            }
+        }
+        _ => { return 0 }
+    }
+    return 0
+}
+
+// ============================================================
+// Symbol lookup
+// ============================================================
+
+// Descriptor for a fixed-array symbol, or "" when `name` is not one.
+pub fn fa_sym_desc(ctx: &CodegenCtx, name: string) string {
+    const t = lookup_sym_type(ctx, name)
+    if fa_is_desc(t) { return t }
+    return ""
+}
+
+// Descriptor for an expression that denotes a fixed array. Only plain
+// identifiers are recognised: fixed arrays cannot yet flow through calls,
+// fields or other expressions (see the header note).
+pub fn fa_expr_desc(ctx: &CodegenCtx, e: &Expr) string {
+    match e {
+        Expr.Ident(id) => { return fa_sym_desc(ctx, IdentExpr.__field_get_name(id)) }
+        _ => { return "" }
+    }
+    return ""
+}
+
+// A fixed array is bare inline storage with no List header, so leaking its
+// base address into a slot that expects one is memory-unsafe -- and
+// checker/expr.vl never type-checks call arguments, so nothing else catches
+// it. Reject every escaping position. Returns 1 when a rejection was reported.
+pub fn fa_reject_escape(ctx: &mut CodegenCtx, e: &Expr, position: string) u64 {
+    if __expr_str_eq(fa_expr_desc(ctx, e), "") { return 0 }
+    ctx.error(vela_str_concat3("a fixed-size array cannot be ", position,
+        " yet; it has no runtime length header (use List<T>, or pass elements individually)"))
+    return 1
+}
+
+// Same hole via closure capture: captures are re-bound inside the body as
+// plain "i64", losing the descriptor, so `xs[i]` there lowers to List.__index
+// on the raw base address. Reject the whole capture set up front.
+pub fn fa_reject_captures(ctx: &mut CodegenCtx, caps: &List<string>) u64 {
+    var found: u64 = 0
+    const n = List.len(caps)
+    for i in 0..n {
+        const nm = caps[i]
+        if __expr_str_eq(fa_sym_desc(ctx, nm), "") == false {
+            ctx.error(vela_str_concat3("cannot capture fixed-size array '", nm,
+                "' in a closure; fixed-size arrays cannot cross a function boundary yet"))
+            found = 1
+        }
+    }
+    return found
+}
+
+// ============================================================
+// Element addressing
+// ============================================================
+
+fn fa_as_ptr(ctx: &mut CodegenCtx, base: u64) u64 {
+    if LLVMTypeOf(base) == ctx.ty_ptr { return base }
+    return LLVMBuildIntToPtr(ctx.builder, base, ctx.ty_ptr, "fa.base.p")
+}
+
+// getelementptr inbounds T, ptr %base, <idx>
+fn fa_elem_ptr(ctx: &mut CodegenCtx, base: u64, elem_ty: u64, idx: u64) u64 {
+    const bp = fa_as_ptr(ctx, base)
+    return vela_build_elem_gep(ctx.builder, elem_ty, bp, idx, "fa.elem")
+}
+
+// Narrow/extend an incoming native-width value to the element type.
+fn fa_coerce_for_store(ctx: &mut CodegenCtx, val: u64, elem_ty: u64, elem: string) u64 {
+    var v = val
+    if LLVMTypeOf(v) == ctx.ty_ptr {
+        v = LLVMBuildPtrToInt(ctx.builder, v, codegen_target_ty_size(ctx), "fa.p2i")
+    }
+    const vt = LLVMTypeOf(v)
+    if vt == elem_ty { return v }
+    const vb = fa_int_bits(ctx, vt)
+    const eb = fa_int_bits(ctx, elem_ty)
+    if vb == 0 or eb == 0 { return v }
+    if eb < vb { return LLVMBuildTrunc(ctx.builder, v, elem_ty, "fa.st.tr") }
+    if vb == 1 { return LLVMBuildZExt(ctx.builder, v, elem_ty, "fa.st.ze") }
+    if fa_elem_is_signed(elem) { return LLVMBuildSExt(ctx.builder, v, elem_ty, "fa.st.se") }
+    return LLVMBuildZExt(ctx.builder, v, elem_ty, "fa.st.ze")
+}
+
+// Widen a loaded element back to the native-word internal ABI.
+fn fa_coerce_after_load(ctx: &mut CodegenCtx, val: u64, elem_ty: u64, elem: string) u64 {
+    const nat = codegen_target_ty_size(ctx)
+    if elem_ty == nat { return val }
+    const eb = fa_int_bits(ctx, elem_ty)
+    const nb = fa_int_bits(ctx, nat)
+    if eb == 0 or nb == 0 { return val }
+    if eb > nb { return LLVMBuildTrunc(ctx.builder, val, nat, "fa.ld.tr") }
+    if eb == nb { return val }
+    if fa_elem_is_signed(elem) { return LLVMBuildSExt(ctx.builder, val, nat, "fa.ld.se") }
+    return LLVMBuildZExt(ctx.builder, val, nat, "fa.ld.ze")
+}
+
+// xs[i] read. `base` is the array base address, `desc` its descriptor.
+pub fn fa_index_load(ctx: &mut CodegenCtx, base: u64, idx: u64, desc: string) u64 {
+    const elem = fa_desc_elem(desc)
+    const elem_ty = fa_elem_llvm_ty(ctx, elem)
+    const p = fa_elem_ptr(ctx, base, elem_ty, idx)
+    const raw = LLVMBuildLoad2(ctx.builder, elem_ty, p, "fa.load")
+    return fa_coerce_after_load(ctx, raw, elem_ty, elem)
+}
+
+// xs[i] = v. Returns 1 on success, 0 when the target is read-only.
+pub fn fa_index_store(ctx: &mut CodegenCtx, base: u64, idx: u64, desc: string, val: u64) u64 {
+    if fa_desc_is_readonly(desc) { return 0 }
+    const elem = fa_desc_elem(desc)
+    const elem_ty = fa_elem_llvm_ty(ctx, elem)
+    const p = fa_elem_ptr(ctx, base, elem_ty, idx)
+    const v = fa_coerce_for_store(ctx, val, elem_ty, elem)
+    LLVMBuildStore(ctx.builder, v, p)
+    return 1
+}
+
+// codegen_index entry point: returns the loaded element when `e` indexes a
+// fixed array, or 0 when it does not (so the caller falls through to the
+// string / List paths). Lives here rather than inline in expr_compound.vl to
+// keep that file under the DEC-126 700-LOC cap.
+pub fn fa_try_index_load(ctx: &mut CodegenCtx, e: &IndexExpr) u64 {
+    const x = IndexExpr.__field_get_x(e)
+    const desc = fa_expr_desc(ctx, &x)
+    if __expr_str_eq(desc, "") { return 0 }
+    const ie = IndexExpr.__field_get_index(e)
+    if fa_check_const_index(ctx, desc, &ie) != 0 {
+        return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
+    }
+    const base = codegen_expr(ctx, &x)
+    const idx = codegen_expr(ctx, &ie)
+    return fa_index_load(ctx, base, idx, desc)
+}
+
+// Compile-time range check for a constant index. checker/bounds.vl has the
+// same rule but only `--check` runs it, so without this an out-of-range
+// constant reaches `getelementptr inbounds` -- immediate UB that -O2 exploits.
+// Dynamic indices stay unchecked (List scope). Returns 1 when reported.
+pub fn fa_check_const_index(ctx: &mut CodegenCtx, desc: string, ie: &Expr) u64 {
+    if fa_elem_is_const(ie) == false { return 0 }
+    const v = fa_elem_const_value(ie)
+    if v < 0 {
+        ctx.error(vela_str_concat3("negative index ", __vela_i64_to_string(v), " is out of bounds"))
+        return 1
+    }
+    const n = fa_desc_size(desc)
+    if v < n { return 0 }
+    ctx.error(vela_str_concat3("index ", __vela_i64_to_string(v),
+        vela_str_concat3(" out of bounds for array of size ", __vela_i64_to_string(n), "")))
+    return 1
+}
+
+// Slicing (`xs[a..b]`, SliceExpr) lowers to `@slice(subject, lo, hi)`, which
+// expects a String/List header, so slicing a header-less fixed array would
+// reinterpret element bytes as a length. Reject until M2 has fat pointers.
+// Returns 1 when a rejection was reported.
+pub fn fa_reject_slice(ctx: &mut CodegenCtx, x: &Expr) u64 {
+    if __expr_str_eq(fa_expr_desc(ctx, x), "") { return 0 }
+    ctx.error("slicing a fixed-size array is not supported yet; index elements individually")
+    return 1
+}
+
+// `xs.len()` -- always a compile-time constant.
+pub fn fa_len_const(ctx: &CodegenCtx, desc: string) u64 {
+    return LLVMConstInt(codegen_target_ty_size(ctx), fa_desc_size(desc), 0)
+}
+
+// ============================================================
+// Declarations
+// ============================================================
+
+fn fa_next_global_name(name: string) string {
+    g_fa_global_counter = g_fa_global_counter + 1
+    return vela_str_concat3("__fa_", name, vela_str_concat3("_", __vela_i64_to_string(g_fa_global_counter), ""))
+}
+
+// Is this literal element foldable to an integer constant?
+fn fa_elem_is_const(e: &Expr) bool {
+    match e {
+        Expr.IntLit(_) => { return true }
+        Expr.BoolLit(_) => { return true }
+        Expr.Unary(u) => {
+            if UnaryExpr.__field_get_op(u) != TokenKind.Minus { return false }
+            const inner = UnaryExpr.__field_get_x(u)
+            match inner {
+                Expr.IntLit(_) => { return true }
+                _ => { return false }
+            }
+        }
+        _ => { return false }
+    }
+    return false
+}
+
+fn fa_elem_const_value(e: &Expr) i64 {
+    match e {
+        Expr.IntLit(lit) => { return parse_int_value(IntLitExpr.__field_get_value(lit)) }
+        Expr.BoolLit(bl) => {
+            if BoolLitExpr.__field_get_value(bl) { return 1 }
+            return 0
+        }
+        Expr.Unary(u) => {
+            const inner = UnaryExpr.__field_get_x(u)
+            match inner {
+                Expr.IntLit(lit) => { return 0 - parse_int_value(IntLitExpr.__field_get_value(lit)) }
+                _ => { return 0 }
+            }
+        }
+        _ => { return 0 }
+    }
+    return 0
+}
+
+// Validate literal arity. Returns 0 (and reports) when the literal is longer
+// than the declared extent; short literals zero-fill the tail.
+fn fa_check_lit_arity(ctx: &mut CodegenCtx, count: i64, size: i64) u64 {
+    if count > size {
+        ctx.error(vela_str_concat3(
+            "array literal has ", __vela_i64_to_string(count),
+            vela_str_concat3(" elements but the declared type holds ", __vela_i64_to_string(size), "")))
+        return 0
+    }
+    return 1
+}
+
+// Emit element stores into an already-allocated `[N x T]`.
+fn fa_store_literal(ctx: &mut CodegenCtx, arr: u64, desc: string, al: &ArrayLitExpr) void {
+    const size = fa_desc_size(desc)
+    const elem = fa_desc_elem(desc)
+    const elem_ty = fa_elem_llvm_ty(ctx, elem)
+    const elems = ArrayLitExpr.__field_get_elems(al)
+    var count: i64 = List.len(elems)
+    if fa_check_lit_arity(ctx, count, size) == 0 { count = size }
+    for i in 0..count {
+        var v = codegen_expr(ctx, &elems[i])
+        if v == 0 { v = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
+        const idx = LLVMConstInt(codegen_target_ty_size(ctx), i, 0)
+        const p = fa_elem_ptr(ctx, arr, elem_ty, idx)
+        LLVMBuildStore(ctx.builder, fa_coerce_for_store(ctx, v, elem_ty, elem), p)
+    }
+}
+
+// Build a `constant [N x T]` value from an all-constant array literal.
+// Returns 0 when any element is not a compile-time constant.
+fn fa_try_const_value(ctx: &mut CodegenCtx, desc: string, al: &ArrayLitExpr) u64 {
+    const size = fa_desc_size(desc)
+    const elem = fa_desc_elem(desc)
+    const elem_ty = fa_elem_llvm_ty(ctx, elem)
+    const elems = ArrayLitExpr.__field_get_elems(al)
+    const count: i64 = List.len(elems)
+    if count > size { return 0 }
+    var vals = List<u64>.new()
+    for i in 0..count {
+        const e = elems[i]
+        if fa_elem_is_const(&e) == false { return 0 }
+        vals.push(LLVMConstInt(elem_ty, fa_elem_const_value(&e), 0))
+    }
+    var pad = count
+    for pad < size {
+        vals.push(LLVMConstInt(elem_ty, 0, 0))
+        pad = pad + 1
+    }
+    return vela_const_array_from_list(elem_ty, vals, size)
+}
+
+fn fa_array_llvm_ty(ctx: &CodegenCtx, desc: string) u64 {
+    return LLVMArrayType2(fa_elem_llvm_ty(ctx, fa_desc_elem(desc)), fa_desc_size(desc))
+}
+
+// alloca [N x T]
+fn fa_alloc(ctx: &mut CodegenCtx, name: string, desc: string) u64 {
+    return LLVMBuildAlloca(ctx.builder, fa_array_llvm_ty(ctx, desc), name)
+}
+
+// One `store [N x T] zeroinitializer` -- cheaper in IR than N element stores.
+fn fa_zero_fill(ctx: &mut CodegenCtx, arr: u64, desc: string) void {
+    LLVMBuildStore(ctx.builder, LLVMConstNull(fa_array_llvm_ty(ctx, desc)), arr)
+}
+
+// Register the array under `name` and return its base address.
+fn fa_bind(ctx: &mut CodegenCtx, name: string, desc: string, arr: u64, hint: string) u64 {
+    const base = LLVMBuildPtrToInt(ctx.builder, arr, codegen_target_ty_size(ctx), hint)
+    define_sym_typed(ctx, name, base, false, desc)
+    return base
+}
+
+// Common tail for both `var` and the non-constant `const` path. `ro` marks the
+// *descriptor* read-only; the alloca itself stays writable storage.
+fn fa_alloc_and_init(ctx: &mut CodegenCtx, name: string, desc: string, init: &Expr, ro: bool) u64 {
+    const size = fa_desc_size(desc)
+    const arr = fa_alloc(ctx, name, desc)
+    match init {
+        Expr.ArrayLiteral(al) => {
+            if List.len(ArrayLitExpr.__field_get_elems(al)) < size {
+                fa_zero_fill(ctx, arr, desc)
+            }
+            fa_store_literal(ctx, arr, desc, &al)
+        }
+        Expr.Ident(id) => {
+            // DEC-007 `undefined`: leave the storage uninitialised.
+            if __expr_str_eq(IdentExpr.__field_get_name(id), "undefined") == false {
+                fa_reject_init(ctx, name)
+                fa_zero_fill(ctx, arr, desc)
+            }
+        }
+        _ => {
+            fa_reject_init(ctx, name)
+            fa_zero_fill(ctx, arr, desc)
+        }
+    }
+    if ro { return fa_bind(ctx, name, fa_desc_mark_readonly(desc), arr, "fa.base") }
+    return fa_bind(ctx, name, desc, arr, "fa.base")
+}
+
+// `var xs: [N]T = ...` -- always a stack alloca (mutable storage).
+// Returns the base address as a native-width integer.
+pub fn fa_codegen_var_decl(ctx: &mut CodegenCtx, name: string, desc: string, init: &Option<Expr>) u64 {
+    match init {
+        Option.Some(ie) => { return fa_alloc_and_init(ctx, name, desc, &ie, false) }
+        Option.None => {
+            const arr = fa_alloc(ctx, name, desc)
+            fa_zero_fill(ctx, arr, desc)
+            return fa_bind(ctx, name, desc, arr, "fa.base")
+        }
+    }
+    return 0
+}
+
+// `const xs: [N]T = [...]` -- private `constant [N x T]` global (.rodata)
+// when every element folds to a constant, otherwise the same alloca as `var`.
+// Either way the descriptor is `:ro`: mutability is a property of the
+// declaration, never of whether the initialiser happened to fold.
+pub fn fa_codegen_const_decl(ctx: &mut CodegenCtx, name: string, desc: string, init: &Expr) u64 {
+    match init {
+        Expr.ArrayLiteral(al) => {
+            const cv = fa_try_const_value(ctx, desc, &al)
+            if cv != 0 {
+                const g = LLVMAddGlobal(ctx.module, fa_array_llvm_ty(ctx, desc), fa_next_global_name(name))
+                LLVMSetLinkage(g, FA_LINKAGE_INTERNAL)
+                LLVMSetGlobalConstant(g, 1)
+                LLVMSetInitializer(g, cv)
+                return fa_bind(ctx, name, fa_desc_mark_readonly(desc), g, "fa.rodata")
+            }
+        }
+        _ => {}
+    }
+    return fa_alloc_and_init(ctx, name, desc, init, true)
+}
+
+fn fa_reject_init(ctx: &mut CodegenCtx, name: string) void {
+    ctx.error(vela_str_concat3(
+        "fixed-size array '", name,
+        "' must be initialised with an array literal, 'undefined', or left without an initialiser"))
+}

@@ -1,7 +1,7 @@
 # Vela Stage2 — Tech Debt & Bootstrap Completion Plan
 
 > Created: 2025-03-15
-> Updated: 2026-07-21 (seedless bootstrap — frozen seed removed)
+> Updated: 2026-08-09 (TD-OPT-01 fixed; TD-OPT-03/TD-ARR-01/TD-DIAG-01 filed; M1 fixed arrays landed) (seedless bootstrap — frozen seed removed)
 > Status: Active — Phases A–D complete; seedless bootstrap landed (seed/ deleted, velac2_frozen removed)
 > Last tag: stage2-m1 (192/193 velac2 tests pass; 1 pre-existing t386 timeout)
 >
@@ -28,10 +28,26 @@ the majority of the original 38 pitfalls.
 
 ---
 
-## 🔴 TD-OPT-01 — Enum-typed fn parameters miscompile at `-O1`+ (H-S2-009)
+## ✅ TD-OPT-01 — Enum-typed fn parameters miscompile at `-O1`+ (H-S2-009) — FIXED
 
-**Severity: HIGH.** Blocks making any `-O` level the default, which in turn
-blocks the embedded size story (`docs/stage2/ASYNC_PROFILES.md` needs `-Oz`).
+**Status: FIXED.** Measured after the fix, over all 495 files in
+`bootstrap/tests/velac2/` at `-O2`: **0 compiler crashes** (was 10) and
+**0 `unreachable` bodies** (was 2). `velac2_all` failing list unchanged from
+HEAD; guarded by `t999_enum_param_abi` and `t999_enum_param_abi_opt` (`-O2`).
+
+> ### ⚠️ What this did NOT fix — read TD-OPT-03 before acting on this entry
+>
+> TD-OPT-01 closed the **`define internal`** subset of the ptr/int mismatch
+> class (0 sites remain) — the only subset that interprocedural passes can
+> exploit, hence the only one that crashed. **~3136 mismatches remain** on
+> `declare`-only and externally-linked callees.
+>
+> **`-O` is therefore still NOT safe as a default**, and the CLI still warns.
+> The remaining blocker is **TD-OPT-03**, which also documents why a naive fix
+> would make ~887 sites worse.
+
+**Severity was: HIGH.** Blocked making any `-O` level the default. That block is
+**not yet lifted** — it moved from TD-OPT-01 to TD-OPT-03.
 
 **Symptom.** velac2 emits a function whose *definition* takes `i64` but whose
 *call site* passes `ptr`:
@@ -66,10 +82,46 @@ affected IR (legal under opaque pointers). And adding the missing
 `"Debug Info Version"` module flag makes the verifier reject nearly *every*
 velac2 module for an unrelated DI reason. Both measured.
 
-**Fix.** Make the enum parameter lowering in `codegen/decl.vl` and the argument
-lowering in `codegen/expr_calls.vl` agree on one representation. Estimated 3–5 d.
+**Resolution.** Root cause was a disagreement between two functions about how a
+Vela type name maps to an LLVM type:
 
-**Reproducer** (`-O2` → exit 139, default → exit 0):
+- `CodegenCtx.resolve_vela_to_llvm_type` (`codegen/codegen.vl`) — used to build
+  every function signature — maps an enum with **no payload-carrying variant**
+  to the target integer type, because `pre_register_payload_enum_types` only
+  registers an LLVM struct type for enums that have at least one payload
+  variant.
+- `is_ptr_type` (`codegen/typed_abi.vl`) — used to pick the parameter alloca and
+  to lower call arguments — ends in a heuristic "any name starting with an
+  uppercase letter is a struct, therefore `ptr`".
+
+A no-payload enum is an integer tag (its ctor is `ret <int> tag`, and both
+`expr_compound.vl` and `expr_calls.vl` materialise a variant with
+`LLVMConstInt(codegen_target_ty_size(ctx), tag, 0)`), so `is_ptr_type` was the
+wrong side. Two complementary changes:
+
+1. **Root cause.** New ctx-aware `ctx_is_ptr_type(ctx, name)` in
+   `codegen/typed_abi.vl` overrides the uppercase heuristic for names the enum
+   registry knows to be tag-only (`ctx_is_tag_only_enum`). Adopted at every site
+   that classifies a value's representation by type name: the parameter alloca
+   (`decl.vl`), local `var`/`const` allocas and assignment stores (`stmt.vl`),
+   identifier loads (`expr.vl`), interpolation loads (`expr_strings.vl`) and the
+   `ptr.offset` receiver (`expr_calls.vl`). The override is deliberately narrow,
+   so type parameters (`T`), `Self` and unregistered names keep their old
+   classification.
+2. **Structural guard.** The parameter alloca is now derived from
+   `LLVMTypeOf(LLVMGetParam(...))` — i.e. from the signature itself — and every
+   typed call argument is coerced to
+   `vela_fn_type_get_param_type(typed_fn_ty, i)` via `ctx_typed_arg_at` /
+   `ctx_coerce_args`. Signature, alloca and call operand therefore agree by
+   construction, not by two heuristics happening to match.
+
+Side effect: the same guard removed 258 pre-existing call/callee type mismatches
+of other flavours (notably `call i64 @len(i64 ...)` against
+`declare i64 @len(ptr)`, and every bare-`self` method receiver).
+
+**Reproducer** (before the fix: `-O2` → exit 139, default → exit 0; after: all
+levels exit 0). Locked in by `bootstrap/tests/velac2/t999_enum_param_abi.vl`,
+built at both the default level and `-O2`:
 
 ```vela
 enum Perm { Read  Write }
@@ -81,6 +133,113 @@ fn main() i32 { if g(Perm.Read) != 1 { return 1 }  return 0 }
 ```
 
 Full detail: `.agents/knowledge/patterns/velac2-source-hazards.md` H-S2-009.
+
+## 🔴 TD-OPT-03 — ~3136 residual call/callee type mismatches (the real `-O` default blocker)
+
+**Severity: HIGH.** TD-OPT-01 fixed the *dangerous* subset of this class. It did
+not fix the class. This is now the blocker for making any `-O` level the default.
+
+**Measured** (independent scanner over all 495 emitted default-level modules:
+parse every `define`/`declare` signature, walk every direct call, compare
+operand types positionally): **3394 mismatches at HEAD → 3136 after TD-OPT-01.**
+
+**Why the remaining 3136 do not crash today — this is structural, not luck:**
+
+| callee kind | sites |
+|---|---|
+| `declare` only (external TU) | **3068 (97.8%)** |
+| `define` + external linkage | 68 |
+| `define internal` | **0** |
+
+`define internal` is exactly the H-S2-009 shape and the only class where
+IPSCCP / ArgumentPromotion / DeadArgElim rewrite signatures. TD-OPT-01 drove it
+to **zero**, which is why the 10 `-O2` crashes stopped. The `declare`-only
+majority has no body for any interprocedural pass to cross into, so it survives
+to ISel where `ptr` and the native word share a register class on x86-64 and
+AArch64 — identical machine code.
+
+**Two reasons that is a tolerance, not a guarantee:**
+1. **LTO turns `declare` into `define`.** `bench_async_lto` exists. Under LTO
+   all 3068 become IPO-visible.
+2. It assumes `ptr` and the native word are the same size and register class.
+
+### ⚠️ The fix direction DIFFERS per family — do not blanket-coerce
+
+A naive extension of `ctx_coerce_args` to the remaining call paths would make
+**~887 sites worse**. The largest families:
+
+| family | declared | passed | coercing to the declaration is | sites |
+|---|---|---|---|---|
+| `str_eq` | `ptr` | `i64` | **correct** | 784 |
+| `__vela_string_concat` | `ptr` | `i64` | **correct** | 398 |
+| `List.push` | `i64` | `ptr` | **HARMFUL** | 458 |
+| `fs_path_join` | `i64` | `ptr` | **HARMFUL** | 213 |
+| `build_plan_add_unit` | `i64` | `ptr` | **HARMFUL** | 168 |
+| `List.__index` | `i64` | `ptr` | **HARMFUL** | 48 |
+
+(Table covers the largest families, 2069 of 3136.) For the `str_eq` family the
+**declaration is right and the call is wrong**. For the `List.*`/`fs_path_join`/
+`build_plan_add_unit` families the **declaration itself is wrong** — an all-i64
+auto-declare against a `ptr`-taking runtime definition — so coercing the call to
+match it would corrupt a pointer. Each family must be triaged for which side is
+authoritative before any coercion is applied.
+
+### A worse sub-class: register-class mismatches (3 sites)
+
+These are wrong at *every* `-O` level, not UB-dependent, because they cross
+register banks (v0-v7 vs x0-x7). `abi_coerce_to_llvm_ty` deliberately does not
+touch floats, so TD-OPT-01's guard provably does not close them:
+
+- `json_build2_float` param 1 declared `double`, passed `i64` —
+  `t873_json_serialize_v2.ll:104,234,295`
+- `json_build2_bool` declared `i1`, passed `i64` — `:237`
+- `t674_interp_call.ll:104,110` — declared `i64`, passed `i1`
+
+### Related structural cause
+
+`pre_register_fn_types` (Pass 1b) runs **before**
+`pre_register_payload_enum_types` (Pass 1d) in `codegen/codegen_helpers.vl`, so
+during Pass 1b `lookup_enum_llvm_type` returns 0 for *every* enum. Today this is
+masked because `lookup_fn_type` scans backwards (last registration wins), but a
+function forward-declared by an earlier call site keeps the stale Pass-1b type.
+Reordering 1d before 1b looks correct and would remove the root condition that
+made TD-OPT-01 possible. **Until that is fixed, the next type-name classifier
+added to codegen will reintroduce the bug.**
+
+Also unresolved: **bare `self` lowers to `i64`** in the signature
+(`TypeExpr.Named("Self")` is not substituted with the impl type). After TD-OPT-01
+this is *internally consistent* (signature = alloca = call operand), so it is no
+longer UB, but a struct pointer travelling in an integer slot is not the
+representation the rest of codegen uses. Fixing it needs `current_impl_type` set
+during `pre_register_fn_types`, which it currently is not.
+
+## 🟠 TD-ARR-01 — no bounds check on dynamic `[N]T` indices
+
+**Severity: HIGH.** `xs[i]` with a runtime `i` lowers to a bare
+`getelementptr inbounds`. Out-of-range access is UB (the `inbounds` makes it
+immediate UB, not merely a wild access), and `-O2` may delete the surrounding
+code. Constant indices *are* checked, in both the checker and — since M1's
+follow-up — on the codegen path.
+
+This matches the pre-existing `List` behaviour (stage1 `List.__index` is
+documented "unchecked raw index access"), so it is not a regression relative to
+`List`. But it means DEC-028's `arr.get(i) -> Option` has nothing behind it, and
+it is a stack-corruption vector rather than a heap one. `codegen/bounds_check.vl`
+(DEC-123) already exists for other constructs and is the natural home.
+
+Not caught by the constant check: `xs[0 - 1]` and `xs[N + 1]`, because the
+folder handles `IntLit`, `BoolLit` and unary-minus-`IntLit` only, not binary
+arithmetic. `xs[-1]` *is* caught. Matching `checker/bounds.vl` exactly needs a
+real constant folder.
+
+## 🟡 TD-DIAG-01 — `Checker.error` discards the source position
+
+`checker/checker.vl:239-241` — `fn error(self, pos: Pos, msg: string)` pushes
+only `msg`; `pos` is dropped. `warning` does the same, and `CodegenCtx.error`
+never had a position parameter. **No diagnostic in velac2 carries a source
+location.** Pre-existing, but M1 added ~16 type-position diagnostics whose
+usability depends on it: "fixed-size array types are not supported as a struct
+field yet" names neither the struct nor the field.
 
 ## 🟠 TD-OPT-02 — velac2 never emits the `"Debug Info Version"` module flag (H-S2-010)
 
@@ -480,6 +639,40 @@ Phase D: Enhancements — COMPLETE (except stage2.1 deferred items)
 M1: Core Language ✅ COMPLETE (tagged stage2-m1)
   Error model, effect annotations, exhaustive match, unused result,
   annotations, std.fmt — all committed.
+
+R1: Async benchmark self-verification ✅ LANDED (f6a765b)
+  bench_async silently dropped 99744/100000 tasks and reported a per-op
+  figure for work it never did. Now asserts completed == n and
+  sum == n(n+1)/2, prints timings only after verification, and runs in
+  velac2_all. Re-baselined 85 -> 18 ns/task (4.7x), replacing a retracted
+  8.3x claim. Guard: bench_async, bench_async_lto.
+
+R2: LLVM middle-end optimizer + -O flags ✅ LANDED (5d27c23)
+  OptPipeline had zero call sites; velac2 shipped unoptimized IR. Now
+  -O0..-Oz are wired in both compile paths. Default UNCHANGED and
+  byte-identical. Exposed TD-OPT-01 and TD-OPT-02.
+  Guard: t998_opt_flag, t998_opt_flag_default.
+
+TD-OPT-01: Enum param ptr/i64 ABI ✅ FIXED
+  is_ptr_type's "uppercase => pointer" heuristic disagreed with
+  resolve_vela_to_llvm_type for no-payload enums. Fixed via ctx-aware
+  ctx_is_ptr_type + signature-driven argument coercion + deriving the
+  param alloca from the actual LLVM signature. -O2 crashes 10 -> 0;
+  silent miscompiles 2 -> 0; define-internal mismatches -> 0.
+  ~3136 declare-only mismatches remain -> TD-OPT-03.
+  Guard: t999_enum_param_abi, t999_enum_param_abi_opt.
+
+EM1: [N]T fixed-size arrays ✅ LANDED
+  The extent was discarded by the checker and the type lowered to a
+  pointer, so `const xs: [4]i64` emitted two heap allocations. Now the
+  extent is const-folded and codegen emits a real [N x T] alloca (or a
+  .rodata constant) with GEP indexing — zero heap, zero List.* calls.
+  Also revived compile-time bounds checking, which was INVERTED (it had
+  rejected every valid constant index against size 0).
+  Scope: local var/const bindings only; every escaping position is a hard
+  error. Follow-ups: EM2 (fat-pointer slices), TD-ARR-01 (dynamic bounds).
+  Guard: t997_fixed_array{,_ir,_opt,_oob,_oob_codegen,_nonconst_size}
+  plus 5 negative escape tests.
 ```
 
 ---

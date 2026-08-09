@@ -1,0 +1,21 @@
+// t997_fixed_array_const_nonfold.vl -- M1 hole C5.
+//
+// fa_codegen_const_decl marked the descriptor `:ro` only on the .rodata path,
+// i.e. only when every element folded to an integer constant. A `const` whose
+// initialiser did not fold fell through to fa_alloc_and_init with an unmarked
+// (writable) descriptor, so `xs[0] = 99` was accepted and mutated it -- while
+// the same declaration with literal elements was correctly rejected.
+// Mutability is a property of the declaration, never of whether the
+// initialiser happened to fold.
+//
+// Must be a hard codegen error.
+
+fn mk(x: i64) i64 {
+    return x * 2
+}
+
+pub fn main() i64 {
+    const xs: [3]i64 = [mk(1), mk(2), mk(3)]
+    xs[0] = 99
+    return xs[0]
+}

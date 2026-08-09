@@ -32,6 +32,9 @@ fn LLVMGetNamedFunction(m: u64, name: string) u64
 fn LLVMCountBasicBlocks(fn_val: u64) u64
 fn vela_make_fn_type_i64(ret: u64, elem: u64, count: u64, vararg: u64) u64
 fn vela_str_concat3(a: string, b: string, c: string) string
+
+// M1 fixed-size arrays (codegen/array_fixed.vl).
+fn fa_reject_type_expr(ctx: &mut CodegenCtx, te: &TypeExpr, position: string) u64
 fn LLVMGetInsertBlock(b: u64) u64
 fn LLVMGetBasicBlockTerminator(bb: u64) u64
 fn LLVMAddGlobal(m: u64, ty: u64, name: string) u64
@@ -201,6 +204,13 @@ pub fn register_mono_struct_fields(ctx: &mut CodegenCtx, d: &StructDecl, mangled
 pub fn codegen_struct_decl(ctx: &mut CodegenCtx, d: &StructDecl) void {
     // Register struct field layout (idempotent -- may have been done in pass 1g).
     const field_count = List.len(d.fields)
+
+    // M1: inline `[N]T` struct fields need a real struct layout contribution
+    // (N*sizeof(T) bytes, not one pointer word). Not implemented yet -- reject.
+    for fa_fi in 0..field_count {
+        const fa_fte = FieldDecl.__field_get_type_expr(d.fields[fa_fi])
+        const _fa_fr = fa_reject_type_expr(ctx, &fa_fte, "as a struct field")
+    }
     if ctx.lookup_struct_field_count(d.name) == 0 {
         pre_register_struct_fields(ctx, d)
     }

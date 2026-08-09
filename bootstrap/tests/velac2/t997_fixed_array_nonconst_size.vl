@@ -1,0 +1,16 @@
+// t997_fixed_array_nonconst_size.vl -- M1: `[N]T` needs a constant N.
+//
+// Const generics (DEC-077..088) are still PROPOSED, and there is no other way
+// to compute an extent at check time. A non-constant size must be a clean
+// diagnostic rather than a silently zero-sized array.
+
+fn width() i64 {
+    return 4
+}
+
+fn main() i64 {
+    const xs: [width()]i64 = [1, 2, 3, 4]
+    return xs[0]
+}
+
+// EXPECT: array size must be a compile-time integer constant

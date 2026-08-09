@@ -218,6 +218,15 @@ pub fn i64_to_typed_arg(builder: u64, val: u64, type_name: string, ty_i1: u64, t
 }
 
 // Check if a Vela type name maps to ptr in LLVM.
+//
+// H-S2-009 WARNING: the trailing "starts with an uppercase letter => struct"
+// rule below is a *heuristic* and is wrong for enums whose variants carry no
+// payload -- those are plain integer tags (their ctor is
+// `define <int> @Enum.Variant() { ret <int> tag }`) and
+// CodegenCtx.resolve_vela_to_llvm_type -- the function that actually builds
+// function signatures -- maps them to the target integer type. Prefer
+// ctx_is_ptr_type() below at any site that must agree with a function
+// signature, a parameter alloca or a call-site argument.
 pub fn is_ptr_type(name: string) bool {
     if __typed_str_eq(name, "string") { return true }
     if __typed_str_eq(name, "Option") { return true }
@@ -244,6 +253,139 @@ pub fn is_ptr_type(name: string) bool {
 
 fn strlen(s: string) u64
 fn byte_at(s: string, idx: u64) u64
+
+// ============================================================
+// H-S2-009 / TD-OPT-01: ctx-aware pointer classification
+// ============================================================
+// `is_ptr_type` is ctx-free and therefore cannot see the enum/struct
+// registries. Its final "uppercase => struct => ptr" rule disagrees with
+// `CodegenCtx.resolve_vela_to_llvm_type` for exactly one family of names:
+// enums that have NO payload-carrying variant. `pre_register_payload_enum_types`
+// only creates an LLVM struct type for enums with at least one payload
+// variant, so `lookup_enum_llvm_type("Perm") == 0` for
+// `enum Perm { Read Write }` while `resolve_vela_to_llvm_type("Perm")` falls
+// through to the target integer type.
+//
+// The disagreement produced `call i64 @g(ptr null)` against
+// `define internal i64 @g(i64 %0)`, plus an `alloca ptr` fed by a
+// `store i64`. Both are legal-but-UB under opaque pointers, so `-O1`+ was
+// entitled to fold the call's continuation to `unreachable` (t429, t437) or
+// to corrupt the LLVMContext constant tables (10 SIGSEGVs).
+//
+// Direction of the fix: a no-payload enum IS an integer tag. Its ctor is
+// emitted as `ret <int> tag` (decl_types.vl) and both expr_compound.vl and
+// expr_calls.vl materialise a variant with
+// `LLVMConstInt(codegen_target_ty_size(ctx), tag, 0)`. So `is_ptr_type` is
+// the side that is wrong. ctx_is_ptr_type overrides it narrowly -- only for
+// names the enum registry actually knows about -- so type parameters (`T`),
+// `Self` and unregistered cross-module names keep their old classification.
+
+fn LLVMTypeOf(val: u64) u64
+fn vela_fn_type_get_param_type(fn_ty: u64, idx: u64) u64
+fn codegen_target_ptr_bits(ctx: &CodegenCtx) u64
+
+// True when `name` is a type name the enum registry knows about. The registry
+// is populated by pre_register_enum (in-module decls), register_all_enum_types
+// (generated cross-module manifest) and load_vlmeta (--dep-meta sidecars).
+pub fn ctx_enum_is_known(ctx: &CodegenCtx, name: string) bool {
+    if strlen(name) == 0 { return false }
+    var i = ctx.enum_type_names.len()
+    for i > 0 {
+        i = i - 1
+        if ctx.enum_type_names[i] == name { return true }
+    }
+    return false
+}
+
+// True when `name` names a known enum with no payload-carrying variant, i.e.
+// an enum whose values are bare integer tags.
+pub fn ctx_is_tag_only_enum(ctx: &CodegenCtx, name: string) bool {
+    if ctx.lookup_enum_llvm_type(name) != 0 { return false }
+    return ctx_enum_is_known(ctx, name)
+}
+
+// Ctx-aware companion to is_ptr_type(). Use this wherever the answer has to
+// agree with the LLVM function signature that resolve_vela_to_llvm_type
+// produced: parameter allocas, symbol load/store widths, call arguments.
+pub fn ctx_is_ptr_type(ctx: &CodegenCtx, name: string) bool {
+    if is_ptr_type(name) == false { return false }
+    if ctx_is_tag_only_enum(ctx, name) { return false }
+    return true
+}
+
+// ============================================================
+// H-S2-009 defence in depth: signature-driven argument coercion
+// ============================================================
+// The name-based lowering can always fall out of step with the callee's
+// declared LLVM signature (unregistered cross-module enums, `Self`, drift
+// between the pass-1b and pass-2 fn-type registrations). `want` is
+// authoritative: it is read out of the very LLVMFunctionType that the `call`
+// instruction is being built with, so coercing here makes an operand/callee
+// type mismatch structurally impossible.
+//
+// Only the ptr<->int class is reconciled. Integer widths and floats stay with
+// i64_to_typed_arg, which has the signedness information this function lacks.
+pub fn abi_coerce_to_llvm_ty(ctx: &CodegenCtx, val: u64, want: u64) u64 {
+    if want == 0 { return val }
+    const have = LLVMTypeOf(val)
+    if have == want { return val }
+    if want == ctx.ty_ptr {
+        if abi_is_int_ty(ctx, have) == false { return val }
+        return LLVMBuildIntToPtr(ctx.builder, val, ctx.ty_ptr, "a.cptr")
+    }
+    if have == ctx.ty_ptr {
+        if abi_is_int_ty(ctx, want) == false { return val }
+        return LLVMBuildPtrToInt(ctx.builder, val, want, "a.cint")
+    }
+    return val
+}
+
+fn abi_is_int_ty(ctx: &CodegenCtx, ty: u64) bool {
+    if ty == ctx.ty_i1 { return true }
+    if ty == ctx.ty_i8 { return true }
+    if ty == ctx.ty_i16 { return true }
+    if ty == ctx.ty_i32 { return true }
+    if ty == ctx.ty_i64 { return true }
+    return false
+}
+
+// Lower one native-width internal value into the typed argument slot the
+// callee declares. `param_ty` is the callee's declared LLVM type for this
+// parameter (0 when unknown / past the vararg tail) and wins over `type_name`.
+pub fn ctx_typed_arg(ctx: &CodegenCtx, val: u64, type_name: string, param_ty: u64) u64 {
+    // Signature says "integer slot" but the name-based rule says "ptr": that
+    // lowering would emit an inttoptr the callee cannot accept. Skip it and
+    // coerce the native value straight across (H-S2-009).
+    if param_ty != 0 and param_ty != ctx.ty_ptr and is_ptr_type(type_name) {
+        return abi_coerce_to_llvm_ty(ctx, val, param_ty)
+    }
+    const lowered = i64_to_typed_arg(ctx.builder, val, type_name, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_i64, ctx.ty_f64, ctx.ty_ptr, codegen_target_ptr_bits(ctx))
+    return abi_coerce_to_llvm_ty(ctx, lowered, param_ty)
+}
+
+// Convenience wrapper: read the declared param type for `idx` out of `fn_ty`
+// and lower `val` into it.
+pub fn ctx_typed_arg_at(ctx: &CodegenCtx, val: u64, type_name: string, fn_ty: u64, idx: u64) u64 {
+    var want: u64 = 0
+    if fn_ty != 0 { want = vela_fn_type_get_param_type(fn_ty, idx) }
+    return ctx_typed_arg(ctx, val, type_name, want)
+}
+
+// Final gate applied to a fully built typed-argument list immediately before
+// vela_build_call. Catches every argument that bypassed the name-based path:
+// closure captures, dyn fat pointers, receivers, and params past the
+// digit_str(0-9) limit.
+pub fn ctx_coerce_args(ctx: &CodegenCtx, fn_ty: u64, args: List<u64>) List<u64> {
+    if fn_ty == 0 { return args }
+    var out = List<u64>.new()
+    const n = List.len(args)
+    var i: u64 = 0
+    for i < n {
+        out.push(abi_coerce_to_llvm_ty(ctx, args[i], vela_fn_type_get_param_type(fn_ty, i)))
+        i = i + 1
+    }
+    return out
+}
 
 // ============================================================
 // Runtime typed function registration (A.7)

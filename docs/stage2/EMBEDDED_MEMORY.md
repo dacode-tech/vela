@@ -17,11 +17,16 @@ allocate nothing, one 164-byte stage1 stub that `mmap`s a whole page per
 allocation and never frees, and 400 lines of dead checker code. `Arena.create()`
 in user code produces an undefined symbol.
 
-**`List<T>` on an MCU: no.** But the more useful finding is that the
-alternative already exists in the grammar and is thrown away by the checker:
-`[N]T` fixed arrays parse, then `resolve.vl:63` hardcodes `size: 0` and
-codegen lowers them to a pointer. `const xs: [4]i64 = [1,2,3,4]` — the most
-basic embedded idiom there is — currently emits **two heap allocations**.
+**`List<T>` on an MCU: no.** The alternative already existed in the grammar and
+was thrown away by the checker: `[N]T` parsed, then the size was discarded and
+codegen lowered it to a pointer, so `const xs: [4]i64 = [1,2,3,4]` — the most
+basic embedded idiom there is — emitted **two heap allocations**.
+
+> **Update 2026-08-09 — task EM1 landed.** `[N]T` is now real: the extent is
+> const-folded in the checker, codegen emits a genuine `[N x T]` with an
+> `alloca` (or an `internal constant` in `.rodata` for all-constant `const`
+> arrays), and indexing uses `getelementptr`. Zero heap allocation, zero
+> `List.*` calls. **Scope: local `var`/`const` bindings only** — see §2.3.
 
 Neither of these is a perf-vs-size tradeoff. For fixed-extent data, inline
 storage is smaller *and* faster on every target. The tradeoff only appears for
@@ -184,44 +189,67 @@ bytes of payload.
 chunks before a single insert (codegen always passes `initial_cap = 8`,
 `map_typed.vl:74`); the untyped `Map` is 544 B minimum.
 
-### 2.3 The `[N]T` finding — the biggest missed opportunity
+### 2.3 `[N]T` fixed arrays — RESOLVED (task EM1, 2026-08-09)
 
-Vela's grammar already has fixed-size arrays. `parser/type_expr.vl:62-68`
-parses `[N]T` into `ArrayTypeExpr { size: Expr, elem }`. Then:
+Retained because the before/after is the clearest statement of why this mattered.
 
-```vela
-// checker/resolve.vl:61-64
-TypeExpr.Array(a) => {
-    const elem = self.resolve_type(&a.elem)
-    return Type.Array(ArrayTypeInfo{ size: 0, elem: elem })   // size DISCARDED
-}
-```
-
-```vela
-// codegen/codegen.vl:775
-TypeExpr.Array(_) => { return self.ty_ptr }                   // lowered to a pointer
-```
-
-Measured consequence — `const xs: [4]i64 = [1, 2, 3, 4]` emits:
+**Before.** `parser/type_expr.vl:62-68` parsed `[N]T` into
+`ArrayTypeExpr { size: Expr, elem }`; the checker then discarded the size
+(`ArrayTypeInfo{ size: 0 }`) and codegen lowered the type to `ty_ptr`.
+`const xs: [4]i64 = [1, 2, 3, 4]` emitted:
 
 ```llvm
-%array = call i64 @List.with_capacity(i64 4)
-%arr.push = call i64 @List.push(i64 %array, i64 1)
-%arr.push1 = call i64 @List.push(i64 %array, i64 2)
-%arr.push2 = call i64 @List.push(i64 %array, i64 3)
-%arr.push3 = call i64 @List.push(i64 %array, i64 4)
+%array    = call i64 @List.with_capacity(i64 4)
+%arr.push = call i64 @List.push(i64 %array, i64 1)   ; x4
 ```
+Two heap allocations and four calls for 32 bytes of constant data, and no link
+on bare metal.
 
-**Two heap allocations and four function calls for 32 bytes of constant data**,
-which should be a `.rodata` global or a stack aggregate. On bare metal it does
-not link.
+**After.**
+```llvm
+@__fa_xs_1 = internal constant [4 x i64] [i64 1, i64 2, i64 3, i64 4]
+; and for a `var`:
+%ys      = alloca [6 x i64], align 8
+%fa.elem = getelementptr inbounds i64, ptr %ys, i64 0
+```
+Zero `malloc`, zero `List.*`, real `[N x T]` types — locked in by
+`t997_fixed_array_ir`, whose `reject_patterns` include `malloc`,
+`List.with_capacity`, `List.push` and `List.__index`.
 
-Two further consequences of the discarded size:
+**Compile-time bounds checking was not merely dead — it was inverted.** With
+`size` hardcoded to 0, `checker/bounds.vl:49` (`val >= arr.size`) rejected
+*every* non-negative constant index, so `[N]T` was unusable in practice. It now
+accepts `xs[N-1]` and rejects `xs[N]`, on both the `--check` path and the
+codegen path.
 
-- Compile-time bounds checking is dead. `checker/bounds.vl:48-52` compares
-  `val >= arr.size`, and `arr.size` is always 0.
-- `&[T]` slices carry **no length** (`SliceTypeInfo` has only `elem`;
-  `codegen.vl:774` → `ty_ptr`), so there is no safe way to pass an array.
+#### Implementation note
+
+The extent is carried as a **descriptor string** (`[4]i64`, or `[4]i64:ro` for
+the read-only form) in the codegen symbol table, with the base address held as a
+native-width integer. `codegen.vl:775` still reads
+`TypeExpr.Array(_) => ty_ptr`; the fixed-array path intercepts earlier via
+`fa_*` guards in `codegen/array_fixed.vl`. Descriptors begin with `[` (byte 91),
+so `is_ptr_type`'s uppercase heuristic (65..90) never misclassifies them.
+**Residual hazard:** any `[N]T` reaching `resolve_type_expr_to_llvm` without an
+`fa_*` guard still silently becomes a pointer — which is why every unsupported
+position is an explicit hard error rather than a fallthrough.
+
+#### Scope — local bindings only
+
+A fixed array has no 24-byte `List` header, so leaking its base address into
+anything expecting a `List` is memory-unsafe. Every such position is a hard
+compile error: function **parameter**, **return type**, **struct field**,
+**closure capture**, **call argument**, **`&xs`**, whole-array assignment or
+rebinding (`var y = xs`), and **slicing**. Only `len()` and indexing are
+available as operations.
+
+`&[T]` slices still carry **no length** (`SliceTypeInfo` has only `elem`), which
+is exactly why arrays cannot cross a function boundary — **task EM2
+(fat-pointer slices) is the blocker**, and the highest-value follow-up.
+
+**Still open:** no bounds check on *dynamic* indices (TD-ARR-01); cross-file
+`const N` not visible; element types limited to integers and `bool` no wider
+than the target word; no const generics (DEC-077..088, PROPOSED).
 
 ### 2.4 What does not exist
 
@@ -296,19 +324,24 @@ Pairs with `ASYNC_PROFILES.md`:
 
 Ordered by leverage. Effort in engineer-days.
 
+> **Naming:** this track is prefixed **EM** (Embedded Memory). Do not reuse a
+> bare `M1`/`M2` — `M1` already means the **Core Language** milestone
+> (`TECH_DEBT.md`, tagged `stage2-m1`).
+
 | # | Work | Effort | Why |
 |---|---|---|---|
-| **M1** | **Stop discarding `[N]T`'s size.** `resolve.vl:63` must evaluate the const expr; `codegen.vl:775` must emit an LLVM array type; array literals must become `.rodata` globals or stack aggregates instead of `List.with_capacity` + pushes | 8–13 d | Unblocks everything else. Also revives compile-time bounds checking (`bounds.vl:48`) for free |
-| **M2** | **Fat-pointer slices** — `&[T]` as `{ptr, len}` so arrays can be passed safely | 5–8 d | Without this, `[N]T` is unusable across function boundaries |
-| **M3** | **Consume the escape analysis that already runs.** MIR reports ~479 stack-promotable allocations per compile; `expr_compound.vl:607` ignores all of them | 8–13 d | Removes most `malloc` traffic on *every* target, not just MCU |
-| **M4** | **A real bump arena** — `.bss`-backed, scope-reset, no per-object free. Replace the four models and the `mmap`-per-alloc stub | 13–21 d | The C1 tier. Also the natural target for M3's non-promotable allocations |
-| **M5** | **Allocator-capability gating** in `tier_gate.vl`, driven by `runtime_profile_for_target()` | 3–5 d | Makes `List` on AVR a compile error instead of a link error |
-| **M6** | **Target-width container headers** — `typed_list.ll` must stop hardcoding `{ptr,i64,i64}`/`malloc(24)` | 5–8 d | 24 B → 6 B on AVR |
-| **M7** | `Bitset<N>` + fixed ring buffer over `[N]T` in C0 | 5–8 d | Covers the common embedded patterns without an allocator |
-| **M8** | Fix `std.collections`' rebuild-per-mutation containers | 3–5 d | Currently O(n) allocations + a full leak per push |
+| ~~**EM1**~~ | ~~Stop discarding `[N]T`'s size~~ — **DONE 2026-08-09**. Extent const-folded; real `[N x T]` via `alloca`/`.rodata`; GEP indexing. Local bindings only (§2.3) | 8–13 d | Unblocked EM2/EM7. Revived compile-time bounds checking, which was *inverted* rather than merely dead. Guarded by 6 positive + 5 negative tests |
+| **EM2** | **Fat-pointer slices** — `&[T]` as `{ptr, len}` so arrays can be passed safely | 5–8 d | Without this, `[N]T` is unusable across function boundaries |
+| **EM3** | **Consume the escape analysis that already runs.** MIR reports ~479 stack-promotable allocations per compile; `expr_compound.vl:607` ignores all of them | 8–13 d | Removes most `malloc` traffic on *every* target, not just MCU |
+| **EM4** | **A real bump arena** — `.bss`-backed, scope-reset, no per-object free. Replace the four models and the `mmap`-per-alloc stub | 13–21 d | The C1 tier. Also the natural target for M3's non-promotable allocations |
+| **EM5** | **Allocator-capability gating** in `tier_gate.vl`, driven by `runtime_profile_for_target()` | 3–5 d | Makes `List` on AVR a compile error instead of a link error |
+| **EM6** | **Target-width container headers** — `typed_list.ll` must stop hardcoding `{ptr,i64,i64}`/`malloc(24)` | 5–8 d | 24 B → 6 B on AVR |
+| **EM7** | `Bitset<N>` + fixed ring buffer over `[N]T` in C0 | 5–8 d | Covers the common embedded patterns without an allocator |
+| **EM8** | Fix `std.collections`' rebuild-per-mutation containers | 3–5 d | Currently O(n) allocations + a full leak per push |
 
-**M1–M3 are the high-leverage set (~21–34 d)** and they benefit servers as much
-as MCUs — M3 in particular is pure win on every target.
+**EM2–EM3 are now the high-leverage set (~13–21 d)** and they benefit servers
+as much as MCUs — EM3 (consuming the escape analysis that already runs) is pure
+win on every target.
 
 ---
 

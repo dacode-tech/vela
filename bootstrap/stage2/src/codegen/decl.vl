@@ -60,6 +60,11 @@ fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string
 
 // P-LIVE-050 Phase 4: list-elem-type extractors live in codegen/list_elem_types.vl.
 fn extract_list_elem_type_annotation(te_opt: &Option<TypeExpr>) string
+
+// M1 fixed-size arrays (codegen/array_fixed.vl).
+fn fa_reject_type_expr(ctx: &mut CodegenCtx, te: &TypeExpr, position: string) u64
+fn fa_reject_type_annotation(ctx: &mut CodegenCtx, te_opt: &Option<TypeExpr>, position: string) u64
+fn fa_prescan_module_consts(decls: &List<Decl>) void
 fn extract_list_elem_type_from_te(te: &TypeExpr) string
 // P-LIVE-050 Phase 4 registries (free functions in list_elem_types.vl).
 fn set_sym_list_elem_type(ctx: &mut CodegenCtx, name: string, elem_type: string) void
@@ -242,6 +247,16 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
     const params = d.params
     const param_count = List.len(params)
 
+    // M1: reject `[N]T` in signatures. Fixed arrays are inline objects; there
+    // is no by-value ABI for them yet, and the pre-M1 lowering (silently to a
+    // pointer) would now disagree with the inline representation at the call
+    // site. A clean error beats a silent miscompile.
+    for fa_pi in 0..param_count {
+        const fa_pte = Param.__field_get_type_expr(params[fa_pi])
+        const _fa_pr = fa_reject_type_expr(ctx, &fa_pte, "as a function parameter")
+    }
+    const _fa_rr = fa_reject_type_annotation(ctx, &d.ret_type, "as a function return type")
+
     // Mangle method name: Type.method when inside an impl block.
     // Gap A: when re-codegening a mono instantiation (Pass 3), override
     // fn_name with the mangled instantiation name (e.g. json_serialize__i64).
@@ -416,9 +431,19 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
                 define_sym_typed(ctx, param_name, param_val, false, param_type_name)
             }
         } else if use_typed {
-            // Use ptr alloca for all pointer types (is_ptr_type covers struct/enum/string/ref/List/Map/etc.)
+            // H-S2-009: the slot type is dictated by the *signature*, not by a
+            // name heuristic. LLVMTypeOf(param_val) IS the param type that
+            // build_and_register_typed_fn_type produced, so deriving the alloca
+            // from it makes `define` / `alloca` / `store` agree by construction
+            // -- including for names whose classification is ambiguous (`Self`,
+            // unregistered cross-module enums, an unsubstituted `T`).
+            // Every ptr-shaped case the old
+            // `is_ptr_type(param_type_name) or param_abi_name == "&ref" or is_dyn_param`
+            // test caught already resolves to `ptr` in the signature
+            // (TypeExpr.Ref / RawPtr / Generic and the ptr-mapped named types),
+            // so this is strictly more accurate, never less.
             var alloca_ty = codegen_target_ty_size(ctx)
-            if is_ptr_type(param_type_name) or param_abi_name == "&ref" or is_dyn_param {
+            if LLVMTypeOf(param_val) == ctx.ty_ptr {
                 alloca_ty = ctx.ty_ptr
             }
             const alloca = LLVMBuildAlloca(ctx.builder, alloca_ty, param_name)

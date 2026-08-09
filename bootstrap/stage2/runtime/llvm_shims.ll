@@ -493,3 +493,29 @@ entry:
   %r = ptrtoint ptr %result to i64
   ret i64 %r
 }
+
+; ============================================================
+; M1 fixed-size arrays: element GEP with a dynamic index
+; ============================================================
+
+declare ptr @LLVMBuildInBoundsGEP2(ptr %builder, ptr %ty, ptr %ptr, ptr %indices, i32 %num, ptr %name)
+
+; vela_build_elem_gep - GEP one element into a T* base with a runtime index.
+; The LLVM C API takes LLVMValueRef* for the index list, which Vela source
+; cannot construct (P-LIVE-014); this shim materialises the 1-element array.
+; Args: builder, elem_type (LLVMTypeRef), base_ptr (LLVMValueRef),
+;       index (LLVMValueRef), name (C string)
+; Returns: LLVMValueRef (pointer to the element)
+define i64 @vela_build_elem_gep(i64 %builder, i64 %elem_ty, i64 %base, i64 %idx, i64 %name) {
+entry:
+  %b = inttoptr i64 %builder to ptr
+  %t = inttoptr i64 %elem_ty to ptr
+  %p = inttoptr i64 %base to ptr
+  %i = inttoptr i64 %idx to ptr
+  %nm = inttoptr i64 %name to ptr
+  %slot = alloca ptr, align 8
+  store ptr %i, ptr %slot, align 8
+  %result = call ptr @LLVMBuildInBoundsGEP2(ptr %b, ptr %t, ptr %p, ptr %slot, i32 1, ptr %nm)
+  %r = ptrtoint ptr %result to i64
+  ret i64 %r
+}

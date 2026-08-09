@@ -30,6 +30,9 @@ fn emit_isolated_worker_mains(ctx: &mut CodegenCtx) void
 fn emit_vtable_globals(ctx: &mut CodegenCtx) void
 fn codegen_test_harness(ctx: &mut CodegenCtx) void
 
+// M1 fixed-size arrays (codegen/array_fixed.vl).
+fn fa_prescan_module_consts(decls: &List<Decl>) void
+
 // Gap A: from mono_emit.vl + expr_calls.vl + decl.vl (same module).
 fn mono_emit_get_count(reg: &MonoEmitRegistry) i64
 fn mono_emit_get_base(reg: &MonoEmitRegistry, idx: i64) string
@@ -89,6 +92,9 @@ pub fn codegen_file(file: &File, triple: string) CodegenCtx {
     var ctx = CodegenCtx.new(file.filename, triple)
     const decls = file.decls
     const n = List.len(decls)
+    // Pass 0: record module-level integer consts so `[N]T` sizes naming a
+    // const resolve even when the const is declared later in the file (M1).
+    fa_prescan_module_consts(&decls)
     // Pass 1: pre-register enum tags and trait methods so forward references resolve.
     for i in 0..n {
         const decl = decls[i]
@@ -141,6 +147,8 @@ pub fn codegen_file(file: &File, triple: string) CodegenCtx {
 pub fn codegen_decls(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
     // Use indexed loop: velac1 'for x in ref' doesn't iterate correctly (P-LIVE-012)
     const n = decls.len()
+    // Pass 0: module-level integer consts for `[N]T` size resolution (M1).
+    fa_prescan_module_consts(decls)
     // Pass 1: pre-register enum tags and trait methods so forward references resolve.
     for i in 0..n {
         const decl = decls[i]

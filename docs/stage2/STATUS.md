@@ -1,6 +1,6 @@
 # Stage 2 — Status & Unfinished Work
 
-> **Last updated:** 2026-07-21
+> **Last updated:** 2026-08-09
 > **Purpose:** Single-source-of-truth for what's done, what's broken, and what's
 > next. This is the **TOC (table of contents)** for all stage2 work — every
 > detailed plan doc links from here, and every status change flows back here.
@@ -142,6 +142,8 @@ compiles `src/` directly.
 | HIR lowering | ✅ | 153/153 files pass `--hir` |
 | MIR analysis | ✅ | Borrow, escape, lifetime, DCE passes |
 | Codegen (LLVM IR) | ✅ | i64 ABI default; typed ABI optional |
+| Optimizer (`-O0`..`-Oz`) | ⚠️ | In-process LLVM pass manager wired (R2). **Opt-in; default unchanged and byte-identical.** Not safe as default — see TD-OPT-03 |
+| Fixed arrays `[N]T` | ⚠️ | Real `[N x T]` via `alloca`/`.rodata` + GEP, zero heap (EM1). **Local `var`/`const` bindings only** — not valid as a parameter, return type, struct field, closure capture or call argument; no slicing; no dynamic bounds check (TD-ARR-01) |
 | Self-host | ✅ | velac2 compiles itself (fixed point) |
 | Triple build | ✅ | velac2_self == velac2_v3 (byte-identical) |
 | Bridge codegen | ⚠️ | 13-file simplified overlay; has codegen gaps (async, interp) |
@@ -280,11 +282,20 @@ extraction (yields inside for/if blocks), `await` inside generators,
    yet segmented (Phase 1: top-level yields only). Phase 2 will add.
 
 ### P2: Robustness
-1. **Bridge codegen gaps** — async executor mis-compiles polling logic;
+1. **Residual call/callee type mismatches (TD-OPT-03)** — ~3136 `call` operands
+   still disagree with the callee signature outside the enum-parameter class
+   (`str_eq`, `List.*`, `__vela_string_concat`, `fs_path_join`). Same UB species
+   as the fixed TD-OPT-01; benign today only because the callees are
+   `declare`-only. **This is the blocker for making `-O` the default**, and LTO
+   would expose it. Fix direction differs per family — see TECH_DEBT.md.
+2. **No dynamic bounds check on `[N]T` (TD-ARR-01)** — `xs[i]` with a runtime
+   `i` lowers to a bare `getelementptr inbounds`; out-of-range writes corrupt
+   the stack silently. Constant indices *are* checked on both paths.
+3. **Bridge codegen gaps** — async executor mis-compiles polling logic;
    escape-sequence processing reverted. Blocks bridge retirement.
-2. **velac2_self full fixedpoint** — currently verified for core files only
+4. **velac2_self full fixedpoint** — currently verified for core files only
    (lexer/parser/expr/lower). Need ALL 153 source files.
-3. **AMD64 codegen audit** — t972 crash is a test issue, but AMD64 hasn't
+5. **AMD64 codegen audit** — t972 crash is a test issue, but AMD64 hasn't
    been comprehensively tested for codegen correctness.
 
 ### P3: Future
@@ -301,15 +312,18 @@ extraction (yields inside for/if blocks), `await` inside generators,
 ### Status & planning
 | Doc | Last updated | Status |
 |-----|-------------|--------|
-| **This file** (`STATUS.md`) | 2026-07-21 | ✅ Current |
+| **This file** (`STATUS.md`) | 2026-08-09 | ✅ Current |
 | `SEEDLESS_BOOTSTRAP_PLAN.md` | 2026-07-10 | ✅ Current (completion record) |
 | `SELFHOST_ROADMAP.md` | 2026-04-19 | ⚠️ Stale (frozen-seed chain diagram) |
-| `TECH_DEBT.md` | 2026-07-09 | ⚠️ Stale (frozen-seed architecture) |
+| `TECH_DEBT.md` | 2026-08-09 | ✅ Current for TD-OPT-01/02/03, TD-ARR-01, TD-DIAG-01; ⚠️ frozen-seed diagram still stale |
 | `ROADMAP.md` | 2026-04-17 | ⚠️ Stale (frozen-seed phases) |
 | `EXECUTION_PLAN.md` | 2026-04-19 | ✅ M1–M10 task decomposition |
 | `TASKS.md` | 2026-07-11 | ⚠️ Stale (Stage 2.2 "frozen seed") |
 | `FEATURES.md` | 2026-03-07 | ✅ DEC matrix |
 | `DEC_ROADMAP.md` | 2026-06-03 | ✅ DEC implementation status |
+| `ASYNC_PERF_ANALYSIS.md` | 2026-08-09 | ✅ Current (2026-08-02 LTO claim retracted, §0) |
+| `ASYNC_PROFILES.md` | 2026-08-09 | ✅ Current (design; throughput/balanced/compact profiles) |
+| `EMBEDDED_MEMORY.md` | 2026-08-09 | ✅ Current (arena + container analysis; EM1 done) |
 
 ### Bootstrap
 | Doc | Status |

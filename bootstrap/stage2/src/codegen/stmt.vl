@@ -122,11 +122,26 @@ fn infer_index_elem_type(ctx: &CodegenCtx, ie: &IndexExpr) string
 fn codegen_typed_array_lit(ctx: &mut CodegenCtx, e: &ArrayLitExpr, elem_type: string) u64
 
 // A2: ptr-type classification (from typed_abi.vl)
-fn is_ptr_type(name: string) bool
+// H-S2-009: ctx-aware variant -- agrees with resolve_vela_to_llvm_type for
+// no-payload enums (which are integer tags, not pointers).
+fn ctx_is_ptr_type(ctx: &CodegenCtx, name: string) bool
 
 // A4: TBAA metadata (from codegen/tbaa.vl)
 fn tbaa_tag_store_i64(instr: u64) void
 fn tbaa_tag_store_ptr(instr: u64) void
+
+// M1 fixed-size arrays (from codegen/array_fixed.vl)
+fn fa_desc_from_annotation(ctx: &mut CodegenCtx, te_opt: &Option<TypeExpr>) string
+fn fa_codegen_var_decl(ctx: &mut CodegenCtx, name: string, desc: string, init: &Option<Expr>) u64
+fn fa_codegen_const_decl(ctx: &mut CodegenCtx, name: string, desc: string, init: &Expr) u64
+fn fa_sym_desc(ctx: &CodegenCtx, name: string) string
+fn fa_expr_desc(ctx: &CodegenCtx, e: &Expr) string
+fn fa_desc_is_readonly(s: string) bool
+fn fa_index_store(ctx: &mut CodegenCtx, base: u64, idx: u64, desc: string, val: u64) u64
+fn fa_index_load(ctx: &mut CodegenCtx, base: u64, idx: u64, desc: string) u64
+fn fa_is_desc(s: string) bool
+fn fa_reject_escape(ctx: &mut CodegenCtx, e: &Expr, position: string) u64
+fn fa_check_const_index(ctx: &mut CodegenCtx, desc: string, ie: &Expr) u64
 
 // ============================================================
 // codegen_stmt -- main dispatch
@@ -192,6 +207,12 @@ pub fn codegen_stmt(ctx: &mut CodegenCtx, stmt: &Stmt) u64 {
 fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
     // DEC-045: @stackless register-only mode -- no alloca, SSA-direct
     if stackless_pre_stack_get() != 0 {
+        // M1: a fixed array needs addressable storage, which the register-only
+        // region does not have. Reject instead of silently losing the array.
+        if fa_desc_from_annotation(ctx, &s.type_expr) != "" {
+            ctx.error("fixed-size array declarations are not allowed in a @stackless function before __vela_enable_stack()")
+            return 0
+        }
         var val: u64 = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
         // DEC-133 Phase 2: typed array lit in stackless mode
         const stk_pre_elem_t = extract_list_elem_type_annotation(&s.type_expr)
@@ -242,6 +263,14 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
         return val
     }
 
+    // M1: `var xs: [N]T = ...` -- inline `[N x T]` alloca, no allocator.
+    // Checked before the List/Map annotation paths so an explicit fixed-array
+    // annotation always wins over the heap List lowering.
+    const fa_var_desc = fa_desc_from_annotation(ctx, &s.type_expr)
+    if fa_var_desc != "" {
+        return fa_codegen_var_decl(ctx, s.name, fa_var_desc, &s.value)
+    }
+
     // Detect type early for typed ABI alloca decisions
     var type_name = ""
     match s.value {
@@ -255,17 +284,24 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
         // already do this; the non-stackless var-decl path was missing it).
         type_name = ctx.subst_type(extract_type_annotation(&s.type_expr))
     }
+    // M1: `var y = xs` where xs is a fixed array would bind y to the same
+    // inline storage, so `y[0] = ..` would mutate xs. Array-by-value copy is
+    // not implemented -- reject rather than alias silently.
+    if fa_is_desc(type_name) {
+        ctx.error(vela_str_concat3("cannot bind fixed-size array to '", s.name, "': array copy is not supported yet"))
+        return 0
+    }
 
     // Allocate stack space -- ptr for all pointer types in typed ABI, native word otherwise
     var alloca: u64 = 0
-    if abi_is_typed() != 0 and is_ptr_type(type_name) {
+    if abi_is_typed() != 0 and ctx_is_ptr_type(ctx, type_name) {
         alloca = LLVMBuildAlloca(ctx.builder, ctx.ty_ptr, s.name)
     } else {
         alloca = LLVMBuildAlloca(ctx.builder, codegen_target_ty_size(ctx), s.name)
     }
 
     // Determine appropriate zero value for the alloca type
-    const is_struct_alloca = abi_is_typed() != 0 and is_ptr_type(type_name)
+    const is_struct_alloca = abi_is_typed() != 0 and ctx_is_ptr_type(ctx, type_name)
 
     // If there's an initializer, store it
     // DEC-133 Phase 2: extract elem type before codegen so array lit can use typed path
@@ -358,6 +394,13 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
 }
 
 fn codegen_const_decl(ctx: &mut CodegenCtx, s: &ConstDeclStmt) u64 {
+    // M1: `const xs: [N]T = [...]` -- private `constant [N x T]` global when
+    // every element folds to a constant, else an inline alloca. No allocator.
+    const fa_cst_desc = fa_desc_from_annotation(ctx, &s.type_expr)
+    if fa_cst_desc != "" {
+        return fa_codegen_const_decl(ctx, s.name, fa_cst_desc, &s.value)
+    }
+
     // Const bindings: evaluate the initializer, store directly as value.
     // No alloca needed since const can't be reassigned.
     // DEC-133 Phase 2: check for typed array lit before codegen
@@ -388,6 +431,11 @@ fn codegen_const_decl(ctx: &mut CodegenCtx, s: &ConstDeclStmt) u64 {
     var type_name = detect_expr_type(ctx, &s.value)
     if type_name == "" {
         type_name = ctx.subst_type(extract_type_annotation(&s.type_expr))
+    }
+    // M1: see the matching guard in codegen_var_decl -- no array copy yet.
+    if fa_is_desc(type_name) {
+        ctx.error(vela_str_concat3("cannot bind fixed-size array to '", s.name, "': array copy is not supported yet"))
+        return 0
     }
     if type_name != "" {
         define_sym_typed(ctx, s.name, val, false, type_name)
@@ -580,6 +628,12 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
 
     match s.target {
         Expr.Ident(id) => {
+            // M1: `xs = ys` on a fixed array would rebind the base pointer
+            // instead of copying elements. Reject rather than miscompile.
+            if fa_sym_desc(ctx, id.name) != "" {
+                ctx.error("whole fixed-size array assignment is not supported yet; assign element by element")
+                return 0
+            }
             // DEC-043: Whole register write: REGISTER = val → volatile store
             const reg_idx = mmio_lookup_register(id.name)
             if reg_idx != (0 - 1) {
@@ -604,7 +658,7 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
                     // otherwise inttoptr
                     if abi_is_typed() != 0 {
                         const assign_type = lookup_sym_type(ctx, id.name)
-                        if is_ptr_type(assign_type) {
+                        if ctx_is_ptr_type(ctx, assign_type) {
                             if LLVMTypeOf(effective_rhs) == ctx.ty_ptr {
                                 const st = LLVMBuildStore(ctx.builder, effective_rhs, ptr)
                                 tbaa_tag_store_ptr(st)
@@ -727,6 +781,35 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
                 LLVMBuildStore(ctx.builder, effective_rhs, ptr_val)
             }
         }
+        Expr.Index(ie) => {
+            // M1: `xs[i] = v` on a fixed array -> GEP + store.
+            // Any other indexable receiver keeps the historical behaviour
+            // (evaluate for side effects only) -- see the catch-all note.
+            const ix_x = IndexExpr.__field_get_x(ie)
+            const ix_desc = fa_expr_desc(ctx, &ix_x)
+            if ix_desc == "" {
+                const _ix_target = codegen_expr(ctx, &s.target)
+                return rhs
+            }
+            if fa_desc_is_readonly(ix_desc) {
+                ctx.error("cannot assign through an index into an immutable fixed-size array; declare it with 'var'")
+                return 0
+            }
+            const ix_idx_expr = IndexExpr.__field_get_index(ie)
+            // A constant index past the extent would emit `getelementptr
+            // inbounds` + store -- immediate UB, and -O2 deletes the alloca.
+            if fa_check_const_index(ctx, ix_desc, &ix_idx_expr) != 0 { return 0 }
+            const ix_base = codegen_expr(ctx, &ix_x)
+            const ix_idx = codegen_expr(ctx, &ix_idx_expr)
+            if is_compound_assign(s.op) != 0 {
+                const ix_cur = fa_index_load(ctx, ix_base, ix_idx, ix_desc)
+                effective_rhs = apply_compound_op(ctx, s.op, ix_cur, rhs)
+            }
+            const ok = fa_index_store(ctx, ix_base, ix_idx, ix_desc, effective_rhs)
+            if ok == 0 {
+                ctx.error("fixed-size array element store failed")
+            }
+        }
         _ => {
             // Index/complex assignment -- evaluate both sides to keep IR valid
             const _target = codegen_expr(ctx, &s.target)
@@ -752,6 +835,9 @@ fn codegen_return(ctx: &mut CodegenCtx, s: &ReturnStmt) u64 {
     }
     match ret_val {
         Option.Some(expr) => {
+            // M1: `return xs` would hand back the address of a dead stack
+            // frame (or a header-less base the caller reads as a List).
+            const _fa_ret = fa_reject_escape(ctx, &expr, "returned from a function")
             const val = codegen_expr(ctx, &expr)
             var rv = val
             if rv == 0 { rv = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }

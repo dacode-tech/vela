@@ -50,7 +50,7 @@ Meanwhile the server end was *also* unserved: velac2 never ran the LLVM
 middle-end optimizer at all (`ASYNC_PERF_ANALYSIS.md` §2.1), leaving ~5× on the
 table. **Fixed in R2** — `-O0..-Oz` now exist and are wired end to end,
 including for cross-compilation targets. They are opt-in and EXPERIMENTAL
-(blocked from becoming the default by hazard H-S2-009).
+(opt-in; blocked from becoming the default by TD-OPT-03).
 
 The two ends pull in opposite directions — inlining and unrolling buy speed but
 cost flash; static preallocation bounds RAM but wastes it when idle. A single
@@ -379,7 +379,7 @@ Ordered by dependency. Effort is engineer-days for one worker.
 
 | Step | Work | Effort | Blocks | Notes |
 |---|---|---|---|---|
-| ~~**P1**~~ | ~~Wire `OptPipeline` into velac2; add `-O{0,1,2,3,s,z}` CLI flag~~ **DONE (R2)** | 3–5 d | everything | Landed. `-Oz` verified end to end for `thumbv7em-none-eabi` and `avr-none-none` (`--emit obj` produces real objects). Opt-in; EXPERIMENTAL until H-S2-009 is fixed |
+| ~~**P1**~~ | ~~Wire `OptPipeline` into velac2; add `-O{0,1,2,3,s,z}` CLI flag~~ **DONE (R2)** | 3–5 d | everything | Landed. `-Oz` verified end to end for `thumbv7em-none-eabi` and `avr-none-none` (`--emit obj` produces real objects). Opt-in; EXPERIMENTAL until TD-OPT-03 is closed |
 | **P2** | Link runtime shim IR (`atomic_shims`, `call_shims`) into the module by default | 3–5 d | — | measured additional ~4.3× (`ASYNC_PERF_ANALYSIS.md` §1.2) |
 | **P3** | Implement `when target(os=…, arch=…)` | 3–5 d | P5, P6 | currently "unsupported when condition" (`parser/parser.vl:548-550`); DEC-075 specifies it |
 | **P4** | Target-width, packed task slots | 5–8 d | P7 | mirror the TD-AVR-01 migration (341 `ty_i64` sites → `codegen_target_ty_size`). Expect ~8.7× AVR code-size win by analogy with `BENCHMARKS.md:231-244` |

@@ -16,7 +16,7 @@ use ast {
     FeatureDecl, GenericTypeExpr, NamedTypeExpr,
     BitfieldDecl, RegisterDecl, PeriphDecl,
     TypeParam, Param, FieldDecl, VariantDecl, WhereClause,
-    ForeignBlockDecl, ForeignFnDecl,
+    ForeignBlockDecl, ForeignFnDecl, ModuleConst,
 }
 use types {
     Type, PrimType, RefTypeInfo, SliceTypeInfo, ArrayTypeInfo,
@@ -32,6 +32,7 @@ use type_helpers {
     mk_usize, mk_isize,
 }
 use ffi.core { ForeignModule, FfiFuncDecl, FfiParam }
+use const_size { casz_reset, casz_register_const }
 
 // Symbol represents a named entity in a scope.
 pub struct Symbol {
@@ -314,9 +315,25 @@ pub struct Checker {
     // ============================================================
 
     pub fn check(self: &mut Checker, file: &File) void {
-        // Pass 1: Register all type and function declarations
         const decls = File.__field_get_decls(file)
         const decl_count = List.len(decls)
+
+        // Pass 0: record module-level integer consts so `[N]T` sizes that
+        // name a const fold correctly in resolve_type (called from pass 1).
+        casz_reset()
+        var di0: i64 = 0
+        for di0 < decl_count {
+            const decl0 = decls[di0]
+            match decl0 {
+                Decl.Const(cd) => {
+                    casz_register_const(ModuleConst.__field_get_name(&cd), ModuleConst.__field_get_int_value(&cd))
+                }
+                _ => {}
+            }
+            di0 = di0 + 1
+        }
+
+        // Pass 1: Register all type and function declarations
         var di: i64 = 0
         for di < decl_count {
             const decl = decls[di]

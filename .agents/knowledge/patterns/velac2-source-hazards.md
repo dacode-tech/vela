@@ -447,10 +447,84 @@ struct field access — FIXED Phase 5, but related).
 
 ---
 
-## H-S2-009 — Enum-typed fn parameters produce call-site/callee type mismatch (`ptr` vs `i64`)
+## H-S2-009 — Enum-typed fn parameters produce call-site/callee type mismatch (`ptr` vs `i64`) — ✅ FIXED
 
-**Status (2026-08-08): documented; exposed by task R2 (`-O` wiring).
-Harmless at the default optimisation level, fatal at `-O1`+.**
+**Status (2026-08-09): FIXED by TD-OPT-01.** `-O2` over all 495 files in
+`bootstrap/tests/velac2/` now yields **0 compiler crashes** (was 10) and **0
+`unreachable` bodies** (was 2: `t429_http_method`, `t437_region_lookup`).
+Regression guard: `bootstrap/tests/velac2/t999_enum_param_abi.vl`, wired into
+`velac2_all` twice (`:t999_enum_param_abi` at the default level and
+`:t999_enum_param_abi_opt` at `-O2` — only the `-O2` variant reproduces).
+
+**Confirmed root cause.** Two functions disagreed about the LLVM type of a Vela
+type name:
+
+* `CodegenCtx.resolve_vela_to_llvm_type` (`codegen/codegen.vl:932`), which builds
+  every function signature, returns `get_ty_size()` for an enum with no
+  payload-carrying variant — `pre_register_payload_enum_types`
+  (`codegen/codegen.vl:1272`) only registers an LLVM struct type for enums with
+  at least one payload variant, so `lookup_enum_llvm_type("Perm") == 0`.
+* `is_ptr_type` (`codegen/typed_abi.vl`) ended in "first byte is A-Z ⇒ struct ⇒
+  ptr", so it said `ptr` for the same name. That predicate drove the parameter
+  alloca (`decl.vl`) and the call-site argument (`i64_to_typed_arg`).
+
+`is_ptr_type` was the wrong side: a no-payload enum is an integer tag, its ctor
+is `define <int> @Enum.Variant() { ret <int> tag }`, and variant values are
+materialised with `LLVMConstInt(codegen_target_ty_size(ctx), tag, 0)`.
+
+**The fix (two layers).**
+
+1. `ctx_is_ptr_type(ctx, name)` in `codegen/typed_abi.vl` — `is_ptr_type` plus a
+   narrow override for names that `ctx_is_tag_only_enum` proves are registered
+   enums with no payload variant. Adopted at `decl.vl` (param alloca),
+   `stmt.vl:288/295/646` (var alloca, assign store), `expr.vl:250` (ident load)
+   + `expr.vl:869` (address-of primitive set), `expr_strings.vl:946/980`
+   (interpolation loads), `expr_calls.vl:459` (`ptr.offset` receiver).
+   Deliberately narrow, so type parameters (`T`), `Self` and unregistered
+   cross-module names keep their previous classification.
+2. Signature-driven, heuristic-free reconciliation at both ABI boundaries: the
+   parameter alloca now comes from `LLVMTypeOf(LLVMGetParam(fn_val, i))`, and
+   every typed argument is coerced to
+   `vela_fn_type_get_param_type(typed_fn_ty, i)` (`ctx_typed_arg_at` for the
+   name-lowered args, `ctx_coerce_args` as a final gate covering closure
+   captures, dyn fat pointers, receivers and params past the `digit_str(0-9)`
+   limit).
+
+**Do NOT "fix" this by making `resolve_vela_to_llvm_type` return `ptr` for all
+uppercase names.** That changes the ABI of every no-payload enum (`TokenKind`,
+`Type`, …) and contradicts the `ret i64` ctor; see P-LIVE-029 for why the enum
+representation cannot be flipped unilaterally.
+
+**Remaining, larger population of the same UB class (NOT H-S2-009).** A direct
+scan of the 490 emitted default-level modules for `call` operands that disagree
+with the callee's own `define`/`declare` finds **3136** remaining mismatches
+(down from 3394). They come from lowering paths that do not go through the four
+typed-argument sites in `expr_calls.vl` and are unchanged by this fix:
+
+| callee | param | declared | passed | count |
+|---|---|---|---|---|
+| `str_eq` | 1 / 0 | `ptr` | `i64` | 497 / 287 |
+| `List.push` | 0 / 1 | `i64` | `ptr` | 372 / 86 |
+| `__vela_string_concat` | 0 / 1 | `ptr` | `i64` | 294 / 104 |
+| `fs_path_join` | 0 / 1 | `i64` | `ptr` | 156 / 57 |
+| `build_plan_add_unit` | 0,2,3 | `i64` | `ptr` | 56 each |
+| `List.__index` | 0 | `i64` | `ptr` | 48 |
+
+These do **not** crash the in-process `-O2` pipeline today and the whole suite
+passes, but they are the same species of UB and should be closed by extending
+the `ctx_coerce_args` gate to the string/collection/`vela_make_fn_type_i64`
+fallback call paths. Note that for `List.*` the *declaration* looks like the
+wrong side (all-i64 auto-declare against a `ptr`-taking runtime definition), so
+that one needs the declaration fixed, not the call.
+
+> ⚠️ **SUPERSEDED — retained for history only. DO NOT ACT ON THE TEXT BELOW.**
+> The "Root cause (to confirm during the fix)" and "Workaround until fixed"
+> paragraphs that follow are both **wrong/obsolete**: the root cause was
+> confirmed to be the `is_ptr_type` / `resolve_vela_to_llvm_type` disagreement
+> documented above, not a `decl.vl` ⇄ `expr_calls.vl` split, and the workaround
+> ("do not use `-O`") no longer applies — H-S2-009 is FIXED.
+
+**Original write-up follows.**
 
 **Symptom.** For a function whose parameter is an enum type, velac2 emits
 the *definition* with an `i64` parameter but the *call site* with a `ptr`

@@ -1,0 +1,19 @@
+// t997_fixed_array_struct_field.vl -- M1 hole C3 (escape via struct literal).
+//
+// Struct literals are heap-allocated (LLVMBuildMalloc) precisely so they can
+// outlive the frame. Storing a fixed array's stack base address into one is
+// therefore a guaranteed dangling pointer the moment the frame returns, and
+// `[N]T` is only rejected as a declared *field type*, not as a value flowing
+// into an `i64` field.
+//
+// Must be a hard codegen error.
+
+struct Holder {
+    p: i64
+}
+
+pub fn main() i64 {
+    var ys: [4]i64 = [1, 2, 3, 4]
+    const h = Holder{ p: ys }
+    return h.p
+}

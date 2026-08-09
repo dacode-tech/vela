@@ -105,6 +105,9 @@ fn vela_fn_type_get_param_type(fn_ty: u64, idx: u64) u64
 // Typed ABI helpers (from typed_abi.vl and abi_flags.ll)
 fn abi_is_typed() u64
 fn is_ptr_type(name: string) bool
+// H-S2-009: ctx-aware variants -- a no-payload enum is an integer tag, not a ptr.
+fn ctx_is_ptr_type(ctx: &CodegenCtx, name: string) bool
+fn ctx_is_tag_only_enum(ctx: &CodegenCtx, name: string) bool
 fn resolve_type_expr_to_llvm(ctx: &CodegenCtx, te: &TypeExpr) u64
 fn abi_set_fn_ret(name: string) void
 fn abi_get_fn_ret() string
@@ -121,6 +124,9 @@ fn digit_str(n: u64) string
 
 // Target query helpers (from codegen.vl -- Wave 1)
 fn codegen_target_ty_size(ctx: &CodegenCtx) u64
+
+// M1 fixed-size arrays (from codegen/array_fixed.vl)
+fn fa_reject_escape(ctx: &mut CodegenCtx, e: &Expr, position: string) u64
 
 
 // p3-codegen-ctx-decomp wave 3: free fns extracted from CodegenCtx.
@@ -244,7 +250,7 @@ pub fn codegen_ident(ctx: &mut CodegenCtx, e: &IdentExpr) u64 {
                 // A3: for ptr-typed vars, load as ptr and return directly.
                 // No ptrtoint shuttle -- consumers handle ptr values natively.
                 const sym_type = lookup_sym_type(ctx, e.name)
-                if is_ptr_type(sym_type) {
+                if ctx_is_ptr_type(ctx, sym_type) {
                     const ld = LLVMBuildLoad2(ctx.builder, ctx.ty_ptr, val, e.name)
                     tbaa_tag_load_ptr(ld)
                     return ld
@@ -844,6 +850,9 @@ fn codegen_unary(ctx: &mut CodegenCtx, e: &UnaryExpr) u64 {
             return LLVMBuildZExt(b, cmp, codegen_target_ty_size(ctx), "not")
         }
         TokenKind.Amp => {
+            // M1: `&xs` on a fixed array hands out the raw inline base address
+            // with no extent and no lifetime -- a plain escape hatch.
+            const _fa_amp = fa_reject_escape(ctx, &e_x, "taken the address of with '&'")
             // Address-of: for ptr-typed variables (struct, string, List, etc.)
             // stored in allocas, &var loads the pointer value (heap ptr).
             // For primitive types (i64, i32, etc.), return the raw alloca address.
@@ -858,6 +867,12 @@ fn codegen_unary(ctx: &mut CodegenCtx, e: &UnaryExpr) u64 {
                             const sym_type = lookup_sym_type(ctx, id_name)
                             var is_primitive = false
                             if str_eq(sym_type, "i64") or str_eq(sym_type, "i32") or str_eq(sym_type, "i16") or str_eq(sym_type, "i8") or str_eq(sym_type, "u64") or str_eq(sym_type, "u32") or str_eq(sym_type, "u16") or str_eq(sym_type, "u8") or str_eq(sym_type, "bool") or str_eq(sym_type, "byte") or str_eq(sym_type, "f64") or str_eq(sym_type, "f32") {
+                                is_primitive = true
+                            }
+                            // H-S2-009: a no-payload enum is an integer tag held
+                            // in an integer alloca, so it must take the same
+                            // path as the scalars above.
+                            if ctx_is_tag_only_enum(ctx, sym_type) {
                                 is_primitive = true
                             }
                             if is_primitive == false {

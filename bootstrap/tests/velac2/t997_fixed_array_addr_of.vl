@@ -1,0 +1,14 @@
+// t997_fixed_array_addr_of.vl -- M1 hole C3 (escape via `&`).
+//
+// `&xs` on a fixed array yields the raw inline base address with no extent and
+// no lifetime attached -- a plain escape hatch out of every other guard in
+// array_fixed.vl (the result is an ordinary i64 that can then be returned,
+// stored or passed anywhere).
+//
+// Must be a hard codegen error.
+
+pub fn main() i64 {
+    var ys: [4]i64 = [1, 2, 3, 4]
+    const r = &ys
+    return 0
+}

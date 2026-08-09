@@ -1,0 +1,21 @@
+// t997_fixed_array_capture.vl -- M1 hole C1 (regression).
+//
+// A closure capture is passed as a plain native-width value and re-bound
+// inside the closure body with type "i64", so the `[4]i64` descriptor is lost.
+// `xs[i]` in the body then fell through to the List path and emitted
+//   call i64 @List.__index(i64 %xs1, i64 %i2)
+// against inline `[4 x i64]` storage that has no 24-byte List header -- no
+// diagnostic, and the linked binary exited 139. The same source with the
+// annotation removed (`var xs = [1,2,3,4]`) worked before M1, so this was a
+// live regression, not a missing feature.
+//
+// Must be a hard codegen error.
+
+fn println(s: string) void
+
+pub fn main() i64 {
+    var xs: [4]i64 = [1, 2, 3, 4]
+    const f = |i: i64| xs[i]
+    println("{f(2)}")
+    return 0
+}

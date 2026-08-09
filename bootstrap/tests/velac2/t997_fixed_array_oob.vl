@@ -1,0 +1,14 @@
+// t997_fixed_array_oob.vl -- M1: compile-time bounds checking is alive again.
+//
+// checker/bounds.vl has always compared `val >= arr.size` for constant
+// indices, but resolve.vl hardcoded `size: 0`, so `Type.Array` never carried
+// a real extent and the check was dead code. With `[N]T` folding its size,
+// a constant out-of-range index is a compile error.
+
+fn main() i64 {
+    const xs: [4]i64 = [1, 2, 3, 4]
+    const bad = xs[4]
+    return bad
+}
+
+// EXPECT: index 4 out of bounds for array of size 4

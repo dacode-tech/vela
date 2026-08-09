@@ -6,9 +6,10 @@
 // did nothing — this test would still pass but the IR would be unoptimized,
 // so the value here is the semantic half: -O2 must not change results.
 //
-// Deliberately avoids enum-typed fn parameters: H-S2-009 makes velac2 crash
-// or emit `unreachable` for those at -O1 and above. See
-// .agents/knowledge/patterns/velac2-source-hazards.md.
+// Historically avoided enum-typed fn parameters because H-S2-009 crashed
+// velac2 at -O1+. That is FIXED (TD-OPT-01); t999_enum_param_abi_opt now
+// covers enums at -O2 directly. This test stays enum-free so it isolates the
+// -O plumbing from the enum ABI.
 //
 // EXPECT: exit:0
 

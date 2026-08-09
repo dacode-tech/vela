@@ -95,6 +95,10 @@ fn abi_set_fn_ret(name: string) void
 fn abi_get_fn_ret() string
 fn typed_result_to_i64(builder: u64, val: u64, type_name: string, ty_native: u64, ty_ptr: u64, target_bits: u64) u64
 fn i64_to_typed_arg(builder: u64, val: u64, type_name: string, ty_i1: u64, ty_i8: u64, ty_i16: u64, ty_i32: u64, ty_i64: u64, ty_f64: u64, ty_ptr: u64, target_bits: u64) u64
+// H-S2-009: signature-driven argument lowering + ptr-type classification.
+fn ctx_typed_arg_at(ctx: &CodegenCtx, val: u64, type_name: string, fn_ty: u64, idx: u64) u64
+fn ctx_coerce_args(ctx: &CodegenCtx, fn_ty: u64, args: List<u64>) List<u64>
+fn ctx_is_ptr_type(ctx: &CodegenCtx, name: string) bool
 fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
 fn digit_str(n: u64) string
 
@@ -143,6 +147,11 @@ fn codegen_align_of(ctx: &mut CodegenCtx, e: &CallExpr) u64
 
 // p3-codegen-ctx-decomp wave 3: free fns extracted from CodegenCtx.
 fn lookup_sym_type(ctx: &CodegenCtx, name: string) string
+
+// M1 fixed-size arrays (from codegen/array_fixed.vl)
+fn fa_is_desc(s: string) bool
+fn fa_len_const(ctx: &CodegenCtx, desc: string) u64
+fn fa_reject_escape(ctx: &mut CodegenCtx, e: &Expr, position: string) u64
 
 // DEC-133 Phase 2: typed list codegen (from codegen/list_typed.vl + list_elem_types.vl)
 fn lookup_sym_list_elem_type(ctx: &CodegenCtx, name: string) string
@@ -350,6 +359,18 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
 
                     // Try instance method: x.method(args) → Type.method(x, args)
                     const sym_type = lookup_sym_type(ctx, id_name)
+                    // M1: fixed-size arrays have exactly one method today --
+                    // `len()`, folded to a compile-time constant. Anything else
+                    // is a hard error so it can never dispatch to List.*.
+                    if fa_is_desc(sym_type) {
+                        if __expr_str_eq(fe_field, "len") and List.len(e.args) == 0 {
+                            return fa_len_const(ctx, sym_type)
+                        }
+                        ctx.error(vela_str_concat3(
+                            "method '", fe_field,
+                            "' is not available on a fixed-size array; only 'len()' and indexing are supported"))
+                        return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
+                    }
                     if not __expr_str_eq(sym_type, "") {
                         if __expr_str_eq(sym_type, "string") {
                             // Trait-impl methods are mangled string.<method>;
@@ -440,7 +461,7 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                         }
                         // ptr.offset(n): pointer arithmetic via ptrtoint + add
                         if __expr_str_eq(fe_field, "offset") and List.len(e.args) == 1 {
-                            if is_ptr_type(sym_type) or __expr_str_eq(sym_type, "&ptr") {
+                            if ctx_is_ptr_type(ctx, sym_type) or __expr_str_eq(sym_type, "&ptr") {
                                 var ptr_val = codegen_ident(ctx, id)
                                 // Convert to integer for arithmetic
                                 if LLVMTypeOf(ptr_val) == ctx.ty_ptr {
@@ -758,6 +779,10 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     }
 
     for ai in 0..arg_count {
+        // M1: a fixed array has no List header -- passing its base address
+        // into a List/String slot is memory-unsafe and the checker never
+        // type-checks call arguments (checker/expr.vl:398).
+        const _fa_arg = fa_reject_escape(ctx, &args[ai], "passed as a function argument")
         var arg_val = codegen_expr(ctx, &args[ai])
         if arg_val == 0 { arg_val = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
         arg_vals.push(arg_val)
@@ -800,7 +825,7 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                                 typed_args.push(arg_vals[ti + cap_count])
                             }
                         } else if ptype != "" {
-                            typed_args.push(i64_to_typed_arg(ctx.builder, arg_vals[ti + cap_count], ptype, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_i64, ctx.ty_f64, ctx.ty_ptr, codegen_target_ptr_bits(ctx)))
+                            typed_args.push(ctx_typed_arg_at(ctx, arg_vals[ti + cap_count], ptype, typed_fn_ty, ti + cap_count))
                         } else {
                             typed_args.push(arg_vals[ti + cap_count])
                         }
@@ -811,7 +836,8 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                 if ret_type == "" or ret_type == "void" {
                     call_name = ""
                 }
-                const raw = vela_build_call(ctx.builder, typed_fn_ty, callee, typed_args, call_name)
+                const final_args = ctx_coerce_args(ctx, typed_fn_ty, typed_args)
+                const raw = vela_build_call(ctx.builder, typed_fn_ty, callee, final_args, call_name)
                 if ret_type == "" or ret_type == "void" {
                     return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
                 }
@@ -848,6 +874,8 @@ pub fn codegen_call_with_fn(ctx: &mut CodegenCtx, fn_val: u64, fn_name: string, 
     const arg_count = List.len(args)
     var arg_vals = List<u64>.new()
     for ai in 0..arg_count {
+        // M1 fixed array escape guard -- see codegen_call above.
+        const _fa_arg = fa_reject_escape(ctx, &args[ai], "passed as a function argument")
         var arg_val = codegen_expr(ctx, &args[ai])
         if arg_val == 0 { arg_val = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
         // DEC-094: check if this param is &dyn Trait -- construct fat pointer
@@ -877,7 +905,7 @@ pub fn codegen_call_with_fn(ctx: &mut CodegenCtx, fn_val: u64, fn_name: string, 
                     const pkey = vela_str_concat3(fn_name, "$p", digit_str(ti))
                     const ptype = ctx.lookup_fn_ret_type(pkey)
                     if ptype != "" {
-                        typed_args.push(i64_to_typed_arg(ctx.builder, arg_vals[ti], ptype, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_i64, ctx.ty_f64, ctx.ty_ptr, codegen_target_ptr_bits(ctx)))
+                        typed_args.push(ctx_typed_arg_at(ctx, arg_vals[ti], ptype, typed_fn_ty, ti))
                     } else {
                         typed_args.push(arg_vals[ti])
                     }
@@ -888,7 +916,8 @@ pub fn codegen_call_with_fn(ctx: &mut CodegenCtx, fn_val: u64, fn_name: string, 
             if ret_type == "" or ret_type == "void" {
                 call_name = ""
             }
-            const raw = vela_build_call(ctx.builder, typed_fn_ty, fn_val, typed_args, call_name)
+            const final_args = ctx_coerce_args(ctx, typed_fn_ty, typed_args)
+            const raw = vela_build_call(ctx.builder, typed_fn_ty, fn_val, final_args, call_name)
             if ret_type == "" or ret_type == "void" {
                 return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
             }
@@ -964,6 +993,8 @@ pub fn codegen_method_call(ctx: &mut CodegenCtx, fn_val: u64, fn_name: string, r
     const args = e.args
     const arg_count = List.len(args)
     for ai in 0..arg_count {
+        // M1 fixed array escape guard -- see codegen_call above.
+        const _fa_arg = fa_reject_escape(ctx, &args[ai], "passed as a function argument")
         var arg_val = codegen_expr(ctx, &args[ai])
         if arg_val == 0 { arg_val = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
         arg_vals.push(arg_val)
@@ -981,7 +1012,7 @@ pub fn codegen_method_call(ctx: &mut CodegenCtx, fn_val: u64, fn_name: string, r
                     const pkey = vela_str_concat3(fn_name, "$p", digit_str(ti))
                     const ptype = ctx.lookup_fn_ret_type(pkey)
                     if ptype != "" {
-                        typed_args.push(i64_to_typed_arg(ctx.builder, arg_vals[ti], ptype, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_i64, ctx.ty_f64, ctx.ty_ptr, codegen_target_ptr_bits(ctx)))
+                        typed_args.push(ctx_typed_arg_at(ctx, arg_vals[ti], ptype, typed_fn_ty, ti))
                     } else {
                         typed_args.push(arg_vals[ti])
                     }
@@ -992,7 +1023,8 @@ pub fn codegen_method_call(ctx: &mut CodegenCtx, fn_val: u64, fn_name: string, r
             if ret_type == "" or ret_type == "void" {
                 call_name = ""
             }
-            const raw = vela_build_call(ctx.builder, typed_fn_ty, fn_val, typed_args, call_name)
+            const final_args = ctx_coerce_args(ctx, typed_fn_ty, typed_args)
+            const raw = vela_build_call(ctx.builder, typed_fn_ty, fn_val, final_args, call_name)
             if ret_type == "" or ret_type == "void" {
                 return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
             }
@@ -1019,6 +1051,8 @@ pub fn codegen_method_call_expr(ctx: &mut CodegenCtx, fn_val: u64, fn_name: stri
     const args = e.args
     const arg_count = List.len(args)
     for ai in 0..arg_count {
+        // M1 fixed array escape guard -- see codegen_call above.
+        const _fa_arg = fa_reject_escape(ctx, &args[ai], "passed as a function argument")
         var arg_val = codegen_expr(ctx, &args[ai])
         if arg_val == 0 { arg_val = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
         arg_vals.push(arg_val)
@@ -1036,7 +1070,7 @@ pub fn codegen_method_call_expr(ctx: &mut CodegenCtx, fn_val: u64, fn_name: stri
                     const pkey = vela_str_concat3(fn_name, "$p", digit_str(ti))
                     const ptype = ctx.lookup_fn_ret_type(pkey)
                     if ptype != "" {
-                        typed_args.push(i64_to_typed_arg(ctx.builder, arg_vals[ti], ptype, ctx.ty_i1, ctx.ty_i8, ctx.ty_i16, ctx.ty_i32, ctx.ty_i64, ctx.ty_f64, ctx.ty_ptr, codegen_target_ptr_bits(ctx)))
+                        typed_args.push(ctx_typed_arg_at(ctx, arg_vals[ti], ptype, typed_fn_ty, ti))
                     } else {
                         typed_args.push(arg_vals[ti])
                     }
@@ -1047,7 +1081,8 @@ pub fn codegen_method_call_expr(ctx: &mut CodegenCtx, fn_val: u64, fn_name: stri
             if ret_type == "" or ret_type == "void" {
                 call_name = ""
             }
-            const raw = vela_build_call(ctx.builder, typed_fn_ty, fn_val, typed_args, call_name)
+            const final_args = ctx_coerce_args(ctx, typed_fn_ty, typed_args)
+            const raw = vela_build_call(ctx.builder, typed_fn_ty, fn_val, final_args, call_name)
             if ret_type == "" or ret_type == "void" {
                 return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
             }

@@ -217,11 +217,16 @@ the note below.)*
 > **The default is unchanged and byte-identical to before** (no middle-end
 > passes; backend stays at 2), so `-O` is strictly opt-in.
 >
-> `-O1` and above are **EXPERIMENTAL**: hazard **H-S2-009** (enum-typed fn
-> parameters emit `ptr` at the call site but `i64` in the definition) makes
-> velac2 SIGSEGV on 10 of 495 test inputs and *silently miscompile* two more
-> (body replaced with `unreachable`, exit 0). The compiler warns on every use.
-> Fixing H-S2-009 is a prerequisite for making any `-O` level the default.
+> `-O1` and above are **EXPERIMENTAL**. Hazard **H-S2-009** (enum-typed fn
+> parameters emitted `ptr` at the call site but `i64` in the definition), which
+> SIGSEGV'd velac2 on 10 of 495 inputs and *silently miscompiled* two more, is
+> **FIXED** (TD-OPT-01) — those counts are now 0 and 0.
+>
+> `-O` is still not the default: **~3136 ptr/int call/callee mismatches remain**
+> on `declare`-only callees (**TD-OPT-03**). They are benign today for a
+> structural reason (no body for interprocedural passes to cross into; `ptr` and
+> the native word share a register class), but LTO turns `declare` into
+> `define`. The compiler warns on every `-O` use.
 
 Everything measured as "the LTO win" in §1.2 is really *"what happens when you
 turn the optimizer on at all, plus give it the runtime shim bodies."*
@@ -236,7 +241,7 @@ engineer-days for one worker.
 | # | Change | Old estimate | **Revalidated estimate** | Effort | Confidence |
 |---|---|---|---|---|---|
 | **R1** | **Fix `bench_spawn_poll` task drop** (check `runq_push` result; drain in batches; assert `completed == N` and `sum`) | not identified | **Correctness, not perf.** All prior `bench_async*` numbers were invalid. **DONE** — benchmarks self-verify and run in `velac2_all` | 0.5 d | High — reproduced |
-| **R2** | **Wire `OptPipeline` into velac2 + add `-O{0,1,2,3,s,z}` CLI flag** | P1, "20-30%" | **1.6–1.8×** (measured, §1.2 A→B). Also the prerequisite for every embedded size win (§4). **DONE** — opt-in only; blocked from default by H-S2-009 | 3–5 d | High — measured |
+| **R2** | **Wire `OptPipeline` into velac2 + add `-O{0,1,2,3,s,z}` CLI flag** | P1, "20-30%" | **1.6–1.8×** (measured, §1.2 A→B). Also the prerequisite for every embedded size win (§4). **DONE** — opt-in only; blocked from default by TD-OPT-03 | 3–5 d | High — measured |
 | **R3** | **Link runtime shim IR into the module** (`atomic_shims`, `call_shims`) so atomics become instructions, not calls | folded into "LTO", "5-7×" | **additional ~4.3×** on top of R2 (§1.2 B→C); **~4.7× combined** on the corrected benchmark | 3–5 d | High — measured |
 | **R4** | **Direct poll-fn call** (emit `call @poll_foo` when statically known) | P7, "2-3×" | **Still unquantified.** The current LTO path does *not* devirtualize (§0.3), so this is genuinely untested. Likely material on poll-heavy loads, ~0 on spawn-heavy | 5–8 d | **Low** — no measurement |
 | **R5** | **Re-baseline W1/W2/W4 under R8** (no LTO anywhere, or LTO everywhere; fix W4 `N`) | not identified | Prerequisite for any published cross-language claim | 1–2 d | High |
@@ -425,7 +430,8 @@ have absorbed much of the gain.
    middle-end optimizer** — `OptPipeline` was dead code and there was no `-O`
    flag. **Fixed in R2**: `-O0..-Oz` now work, default unchanged. `-O2`
    eliminates all 98 `mem_load`/`mem_store` calls and every alloca in
-   `bench_async`. Blocked from becoming the default by H-S2-009.
+   `bench_async`. Blocked from becoming the default by TD-OPT-03
+   (H-S2-009 itself is fixed).
 4. **Fix the benchmark first (R1).** Every `bench_async*` number published to
    date is unreliable.
 5. For **embedded/MCU**, the async runtime currently **does not fit** on a 2–4

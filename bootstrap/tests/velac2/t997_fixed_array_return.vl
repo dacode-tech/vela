@@ -1,0 +1,17 @@
+// t997_fixed_array_return.vl -- M1 hole C3 (escape via `return`).
+//
+// `[N]T` is rejected as a declared return type by fa_reject_type_expr, but
+// that only guards *declared* `[N]T` positions. A fixed array returned through
+// an `i64` return slot slipped past: the callee handed back the address of its
+// own dead stack frame, and the caller had no way to know.
+//
+// Must be a hard codegen error.
+
+fn ret_arr() i64 {
+    var xs: [4]i64 = [1, 2, 3, 4]
+    return xs
+}
+
+pub fn main() i64 {
+    return ret_arr()
+}

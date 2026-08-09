@@ -91,6 +91,8 @@ fn vela_fn_type_get_param_type(fn_ty: u64, idx: u64) u64
 // Typed ABI helpers (from typed_abi.vl and abi_flags.ll)
 fn abi_is_typed() u64
 fn is_ptr_type(name: string) bool
+// H-S2-009: ctx-aware variant -- a no-payload enum is an integer tag, not a ptr.
+fn ctx_is_ptr_type(ctx: &CodegenCtx, name: string) bool
 fn abi_set_fn_ret(name: string) void
 fn abi_get_fn_ret() string
 fn typed_result_to_i64(builder: u64, val: u64, type_name: string, ty_native: u64, ty_ptr: u64, target_bits: u64) u64
@@ -103,6 +105,9 @@ fn vela_make_lps_global_sized(ctx: u64, module: u64, builder: u64, s: string, le
 
 // Target query helpers (from codegen.vl -- Wave 1)
 fn codegen_target_ty_size(ctx: &CodegenCtx) u64
+
+// M1 fixed-size arrays (from codegen/array_fixed.vl)
+fn fa_reject_captures(ctx: &mut CodegenCtx, caps: &List<string>) u64
 
 // Closure naming counter
 var closure_counter: u64 = 0
@@ -445,6 +450,9 @@ pub fn codegen_closure(ctx: &mut CodegenCtx, e: &ClosureExpr) u64 {
     const param_count = List.len(params)
     const captures = find_captures(ctx, &e.body, &params)
     const cap_count = List.len(captures)
+    // M1: a captured fixed array would arrive as an untyped i64 base address,
+    // so `xs[i]` in the body would lower to List.__index on inline storage.
+    const _fa_cap = fa_reject_captures(ctx, &captures)
 
     // Generate unique closure function name
     const name = make_closure_name(closure_counter)
@@ -941,7 +949,7 @@ fn interp_eval_expr(ctx: &mut CodegenCtx, expr_text: string) u64 {
     if val != 0 {
         if sym_needs_load(ctx, expr_text) {
             const sym_type = lookup_sym_type(ctx, expr_text)
-            if abi_is_typed() != 0 and is_ptr_type(sym_type) {
+            if abi_is_typed() != 0 and ctx_is_ptr_type(ctx, sym_type) {
                 const loaded = LLVMBuildLoad2(ctx.builder, ctx.ty_ptr, val, expr_text)
                 return interp_to_string(ctx, loaded, sym_type)
             }
@@ -975,7 +983,7 @@ fn interp_eval_field(ctx: &mut CodegenCtx, var_name: string, field_name: string)
     }
     var recv = lookup_sym(ctx, var_name)
     if recv != 0 and sym_needs_load(ctx, var_name) {
-        if abi_is_typed() != 0 and is_ptr_type(var_type) {
+        if abi_is_typed() != 0 and ctx_is_ptr_type(ctx, var_type) {
             recv = LLVMBuildLoad2(ctx.builder, ctx.ty_ptr, recv, var_name)
         } else {
             recv = LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), recv, var_name)

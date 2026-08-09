@@ -30,6 +30,7 @@ fn LLVMAddIncoming(phi: u64, vals: u64, bbs: u64, count: u64) void
 fn LLVMInt64TypeInContext(ctx: u64) u64
 fn LLVMStructTypeInContext(ctx: u64, elems: u64, count: u64, packed: u64) u64
 fn LLVMBuildStructGEP2(b: u64, ty: u64, ptr: u64, idx: u64, n: string) u64
+fn LLVMBuildInBoundsGEP2(b: u64, ty: u64, ptr: u64, indices: u64, num: u64, n: string) u64
 fn LLVMStructCreateNamed(ctx: u64, name: u64) u64
 fn LLVMStructSetBody(ty: u64, elems: u64, count: i32, packed: i32) void
 fn LLVMGetParamTypes(fn_val: u64, dest: u64) void

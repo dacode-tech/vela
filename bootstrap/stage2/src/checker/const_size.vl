@@ -1,0 +1,123 @@
+// checker/const_size.vl -- compile-time folding of `[N]T` array sizes.
+//
+// The parser stores N as an arbitrary `Expr` (ArrayTypeExpr.size), so making
+// `[N]T` carry a real extent requires constant folding at check time. This
+// file owns two things:
+//
+//   1. A registry of module-scope `const NAME = <int>` values, filled in by
+//      Checker.check() pass 0 before any type resolution runs. Module consts
+//      are already folded to `ModuleConst.int_value` by the parser, so the
+//      registry is just a name -> i64 lookup.
+//   2. The folding routine used by Checker.resolve_type.
+//
+// The registry lives in module-level globals rather than as Checker fields
+// on purpose: growing the cross-module Checker struct is the P-LIVE-039
+// hazard, and codegen/mmio.vl establishes the same globals-with-lazy-init
+// pattern as velac1-compatible.
+
+use ast { Expr, IdentExpr, IntLitExpr, UnaryExpr }
+use token { TokenKind }
+use types { str_eq }
+
+// Defined in hir/lower.vl -- handles decimal, hex, binary and `_` separators.
+fn parse_int_literal(s: string) i64
+
+var g_casz_inited: i64 = 0
+var g_casz_names = List<string>.new()
+var g_casz_vals = List<i64>.new()
+
+fn casz_ensure_init() void {
+    if g_casz_inited == 0 {
+        g_casz_names = List<string>.new()
+        g_casz_vals = List<i64>.new()
+        g_casz_inited = 1
+    }
+}
+
+// Drop every registered const. Called at the top of Checker.check() so a
+// second file checked in the same process does not inherit stale entries.
+pub fn casz_reset() void {
+    g_casz_names = List<string>.new()
+    g_casz_vals = List<i64>.new()
+    g_casz_inited = 1
+}
+
+pub fn casz_register_const(name: string, val: i64) void {
+    casz_ensure_init()
+    g_casz_names.push(name)
+    g_casz_vals.push(val)
+}
+
+// Index of the last registration for `name`, or 0-1 when absent.
+// Later registrations win so a shadowing declaration is honoured.
+fn casz_index_of(name: string) i64 {
+    casz_ensure_init()
+    var i: i64 = List.len(g_casz_names)
+    for i > 0 {
+        i = i - 1
+        if str_eq(g_casz_names[i], name) {
+            return i
+        }
+    }
+    return 0 - 1
+}
+
+pub fn casz_has_const(name: string) bool {
+    return casz_index_of(name) != (0 - 1)
+}
+
+pub fn casz_const_value(name: string) i64 {
+    const idx = casz_index_of(name)
+    if idx == (0 - 1) {
+        return 0
+    }
+    return g_casz_vals[idx]
+}
+
+// True when `e` can be folded to an integer at check time.
+// Supported forms: integer literal, unary minus on an integer literal, and
+// an identifier naming a module-level integer const.
+pub fn casz_is_const_expr(e: &Expr) bool {
+    match e {
+        Expr.IntLit(_) => { return true }
+        Expr.Ident(id) => {
+            return casz_has_const(IdentExpr.__field_get_name(id))
+        }
+        Expr.Unary(u) => {
+            if UnaryExpr.__field_get_op(u) != TokenKind.Minus {
+                return false
+            }
+            const inner = UnaryExpr.__field_get_x(u)
+            match inner {
+                Expr.IntLit(_) => { return true }
+                _ => { return false }
+            }
+        }
+        _ => { return false }
+    }
+    return false
+}
+
+// Fold `e` to an integer. Only meaningful when casz_is_const_expr(e) is true;
+// returns 0 otherwise.
+pub fn casz_eval_const_expr(e: &Expr) i64 {
+    match e {
+        Expr.IntLit(lit) => {
+            return parse_int_literal(IntLitExpr.__field_get_value(lit))
+        }
+        Expr.Ident(id) => {
+            return casz_const_value(IdentExpr.__field_get_name(id))
+        }
+        Expr.Unary(u) => {
+            const inner = UnaryExpr.__field_get_x(u)
+            match inner {
+                Expr.IntLit(lit) => {
+                    return 0 - parse_int_literal(IntLitExpr.__field_get_value(lit))
+                }
+                _ => { return 0 }
+            }
+        }
+        _ => { return 0 }
+    }
+    return 0
+}

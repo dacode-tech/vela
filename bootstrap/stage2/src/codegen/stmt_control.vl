@@ -75,6 +75,11 @@ fn LLVMGetReturnType(fn_ty: u64) u64
 fn pos_line(p: u64) i64
 fn pos_col(p: u64) i64
 
+// M1 fixed-size arrays (from codegen/array_fixed.vl)
+fn fa_expr_desc(ctx: &CodegenCtx, e: &Expr) string
+fn fa_desc_size(s: string) i64
+fn fa_index_load(ctx: &mut CodegenCtx, base: u64, idx: u64, desc: string) u64
+
 // Compare predicate
 
 
@@ -260,9 +265,15 @@ fn codegen_for_iter(ctx: &mut CodegenCtx, iter: &ForIter, body: &Block) u64 {
         }
     }
 
+    // M1: `for x in xs` over a fixed-size array -- constant length, GEP loads,
+    // no List runtime involvement.
+    const fa_iter_desc = fa_expr_desc(ctx, &iter.expr)
+
     // Get collection length
     var len_val: u64 = 0
-    if coll_elem_type != "" {
+    if fa_iter_desc != "" {
+        len_val = LLVMConstInt(codegen_target_ty_size(ctx), fa_desc_size(fa_iter_desc), 0)
+    } else if coll_elem_type != "" {
         // Typed list path: __typed_list_len
         len_val = codegen_typed_list_len(ctx, coll_val)
     } else {
@@ -320,7 +331,9 @@ fn codegen_for_iter(ctx: &mut CodegenCtx, iter: &ForIter, body: &Block) u64 {
 
     const i_cur = LLVMBuildLoad2(b, codegen_target_ty_size(ctx), i_alloca, "i.cur")
     var elem_val: u64 = 0
-    if coll_elem_type != "" {
+    if fa_iter_desc != "" {
+        elem_val = fa_index_load(ctx, coll_val, i_cur, fa_iter_desc)
+    } else if coll_elem_type != "" {
         // DEC-133 Phase 2: typed list get
         elem_val = codegen_typed_list_get(ctx, coll_val, i_cur, coll_elem_type)
     } else {

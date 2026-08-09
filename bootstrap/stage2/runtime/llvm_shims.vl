@@ -21,3 +21,6 @@ fn vela_make_lps_global(ctx: u64, module: u64, builder: u64, s: string, len: u64
 fn vela_make_lps_global_sized(ctx: u64, module: u64, builder: u64, s: string, len: u64, ty_int: u64) u64
 fn vela_str_concat3(a: string, b: string, c: string) string
 fn vela_fn_type_get_param_type(fn_ty: u64, idx: u64) u64
+fn vela_const_array_from_list(elem_type: u64, list: u64, count: u64) u64
+fn vela_get_named_global(module: u64, name: string) u64
+fn vela_build_elem_gep(builder: u64, elem_ty: u64, base: u64, idx: u64, name: string) u64
