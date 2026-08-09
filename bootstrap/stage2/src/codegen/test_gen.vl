@@ -45,6 +45,8 @@ fn vela_make_lps_global(ctx: u64, module: u64, builder: u64, s: string, len: u64
 // Target query helpers (from codegen.vl -- Wave 1)
 fn codegen_target_ty_size(ctx: &CodegenCtx) u64
 
+fn abi_is_typed() u64
+
 fn codegen_block(ctx: &mut CodegenCtx, block: &Block) u64
 fn codegen_decl(ctx: &mut CodegenCtx, decl: &Decl) void
 
@@ -343,6 +345,14 @@ pub fn codegen_test_harness(ctx: &mut CodegenCtx) void {
 fn get_or_declare_test_fn(ctx: &mut CodegenCtx, name: string, arg_count: u64) u64 {
     const existing = LLVMGetNamedFunction(ctx.module, name)
     if existing != 0 { return existing }
+    // TD-OPT-03: prefer the registered typed signature (register_runtime_typed_fns)
+    // over the all-i64 fallback. `puts` and `__vela_test_set_name` take a char*,
+    // and this path — not auto_declare_fn — is what declares them, so without
+    // this lookup the declaration contradicted every call site.
+    if abi_is_typed() != 0 {
+        const typed = ctx.lookup_fn_type(name)
+        if typed != 0 { return LLVMAddFunction(ctx.module, name, typed) }
+    }
     const fn_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), arg_count, 0)
     return LLVMAddFunction(ctx.module, name, fn_ty)
 }

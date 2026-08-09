@@ -460,9 +460,39 @@ pub fn register_runtime_typed_fns(ctx: &mut CodegenCtx) void {
     // __vela_string_from_ptr_len(ptr base, i64 len) → ptr
     register_rt2(ctx, "__vela_string_from_ptr_len", ctx.ty_ptr, ctx.ty_ptr, codegen_target_ty_size(ctx), "string")
 
+    // __vela_bool_to_string(i1 val) → ptr
+    // Real definition is `define ptr @__vela_bool_to_string(i1)` in
+    // stdlib0/runtime/string_ops.ll; interp_to_string already truncates the
+    // argument to i1 and ptrtoint's the result, so the all-i64 auto-declare
+    // was wrong on both ends (TD-OPT-03 class C).
+    register_rt1(ctx, "__vela_bool_to_string", ctx.ty_ptr, ctx.ty_i1, "string")
+
     // -- Test assertions (test_assert.ll) --
     // __vela_test_assert_eq_str(ptr expected, ptr actual) → i64
     register_rt2(ctx, "__vela_test_assert_eq_str", codegen_target_ty_size(ctx), ctx.ty_ptr, ctx.ty_ptr, "i64")
     // __vela_test_assert_ne_str(ptr expected, ptr actual) → i64
     register_rt2(ctx, "__vela_test_assert_ne_str", codegen_target_ty_size(ctx), ctx.ty_ptr, ctx.ty_ptr, "i64")
+    // __vela_test_set_loc(ptr loc) → i64, __vela_test_set_name(ptr name) → i64.
+    // Both are `define i64 @f(ptr)` in runtime/test_assert.ll; every call site
+    // already passes a real string pointer, so the all-i64 auto-declare was the
+    // wrong side (TD-OPT-03: 969 sites, the largest declaration-is-wrong family).
+    register_rt1(ctx, "__vela_test_set_loc", codegen_target_ty_size(ctx), ctx.ty_ptr, "i64")
+    register_rt1(ctx, "__vela_test_set_name", codegen_target_ty_size(ctx), ctx.ty_ptr, "i64")
+    // __vela_test_assert_contains(ptr haystack, ptr needle) → i64
+    register_rt2(ctx, "__vela_test_assert_contains", codegen_target_ty_size(ctx), ctx.ty_ptr, ctx.ty_ptr, "i64")
+    // __vela_test_fail(ptr msg) → i64
+    register_rt1(ctx, "__vela_test_fail", codegen_target_ty_size(ctx), ctx.ty_ptr, "i64")
+
+    // -- libc --
+    // puts(ptr s) → int. The parameter is load-bearing (it is a char*); the
+    // result is discarded at every velac2 call site, so it keeps the native
+    // integer width the lowering paths build their fn_ty with rather than the
+    // C `int` — narrowing the return here would only move the mismatch.
+    register_rt1(ctx, "puts", codegen_target_ty_size(ctx), ctx.ty_ptr, "i64")
+    // __vela_raw_cstr(ptr s) → char*. Same treatment as puts: the real
+    // definition returns `ptr`, but every velac2 call site builds its fn_ty
+    // with the native integer return and feeds the result straight into
+    // another call, so declaring `ptr` here would only move the disagreement
+    // from the declaration to the call. Parameter fixed, return left as-is.
+    register_rt1(ctx, "__vela_raw_cstr", codegen_target_ty_size(ctx), ctx.ty_ptr, "i64")
 }

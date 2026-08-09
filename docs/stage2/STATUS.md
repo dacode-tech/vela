@@ -142,7 +142,7 @@ compiles `src/` directly.
 | HIR lowering | ✅ | 153/153 files pass `--hir` |
 | MIR analysis | ✅ | Borrow, escape, lifetime, DCE passes |
 | Codegen (LLVM IR) | ✅ | i64 ABI default; typed ABI optional |
-| Optimizer (`-O0`..`-Oz`) | ⚠️ | In-process LLVM pass manager wired (R2). **Opt-in; default unchanged and byte-identical.** Not safe as default — see TD-OPT-03 |
+| Optimizer (`-O0`..`-Oz`) | ⚠️ | In-process LLVM pass manager wired (R2). **Opt-in; default unchanged and byte-identical.** Parameter-side call/callee ABI is now a guarded invariant at 0 (TD-OPT-03 fixed); return-side mismatches remain (TD-OPT-04) before `-O` can be the default |
 | Fixed arrays `[N]T` | ⚠️ | Real `[N x T]` via `alloca`/`.rodata` + GEP, zero heap (EM1). Local `var`/`const` bindings; **borrowable as `&[T]`** (EM2). Still invalid as a by-value parameter, return type, struct field, closure capture or bare call argument; no whole-array copy |
 | Slices `&[T]` / `&mut [T]` | ⚠️ | EM2 fat pointer: 2-word `{ptr,len}` header in the creator's entry block, address on the wire (zero ABI change). `&xs`, `xs[a..b]`, `s[i]`, `s[i] = v`, `s.len()`, `for x in s`, temporaries. Dynamic ranges clamped. **Hard errors:** return, struct field, enum payload, global/field assign, closure capture, re-slice, non-int/bool elements, writes through a shared `&[T]`. No dynamic *index* check (TD-ARR-01); `&mut` not required to borrow mutably (TD-STRUCT-01) |
 | Self-host | ✅ | velac2 compiles itself (fixed point) |
@@ -283,28 +283,31 @@ extraction (yields inside for/if blocks), `await` inside generators,
    yet segmented (Phase 1: top-level yields only). Phase 2 will add.
 
 ### P2: Robustness
-1. **Residual call/callee type mismatches (TD-OPT-03)** — ~3136 `call` operands
-   still disagree with the callee signature outside the enum-parameter class
-   (`str_eq`, `List.*`, `__vela_string_concat`, `fs_path_join`). Same UB species
-   as the fixed TD-OPT-01; benign today only because the callees are
-   `declare`-only. **This is the blocker for making `-O` the default**, and LTO
-   would expose it. Fix direction differs per family — see TECH_DEBT.md.
-2. **No dynamic index bounds check on `[N]T` / `&[T]` (TD-ARR-01)** — `xs[i]`
+1. **`var x: T = <expr>` ignores the annotation (TD-VAR-01)** — the inferred
+   initialiser type outranks an explicit one, so `var n: i64 = List.len(xs)`
+   allocates a `ptr` and emits IR `llc` rejects. Pre-existing; it silently
+   broke `velac2_self` until 2026-08-10. **`velac2_self`/`fixedpoint_*` are not
+   in any routine suite** — that gap is itself P2.
+2. **Return-type mismatches (TD-OPT-04, in TD-OPT-03's tail)** — 232
+   intra-module sites plus 62 `declare`/`define` disagreements. The *parameter*
+   side is now a guarded invariant (TD-OPT-03 fixed, threshold 0); the return
+   side is still per-site.
+3. **No dynamic index bounds check on `[N]T` / `&[T]` (TD-ARR-01)** — `xs[i]`
    and `s[i]` with a runtime `i` lower to a bare `getelementptr inbounds`;
    out-of-range writes corrupt the stack silently. Constant indices, and
    dynamic slice *ranges*, are checked/clamped.
-3. **Struct-literal layout truncation (TD-STRUCT-01)** — cross-module struct
+4. **Struct-literal layout truncation (TD-STRUCT-01)** — cross-module struct
    literals that omit a field auto-register a truncated layout, causing heap
    over-reads and, when a non-trailing field is omitted, silently shifted field
    indices. Confirmed on `UnaryExpr` (makes `&mut` unusable in an annotated
    binding) and `Pos`.
-4. **Non-entry-block allocas (TD-ALLOCA-01)** — any `alloca` in a loop body
+5. **Non-entry-block allocas (TD-ALLOCA-01)** — any `alloca` in a loop body
    leaks stack until return; SIGSEGV at ~524k iterations at `-O0`.
-5. **Bridge codegen gaps** — async executor mis-compiles polling logic;
+6. **Bridge codegen gaps** — async executor mis-compiles polling logic;
    escape-sequence processing reverted. Blocks bridge retirement.
-6. **velac2_self full fixedpoint** — currently verified for core files only
+7. **velac2_self full fixedpoint** — currently verified for core files only
    (lexer/parser/expr/lower). Need ALL 153 source files.
-7. **AMD64 codegen audit** — t972 crash is a test issue, but AMD64 hasn't
+8. **AMD64 codegen audit** — t972 crash is a test issue, but AMD64 hasn't
    been comprehensively tested for codegen correctness.
 
 ### P3: Future
@@ -324,7 +327,7 @@ extraction (yields inside for/if blocks), `await` inside generators,
 | **This file** (`STATUS.md`) | 2026-08-10 | ✅ Current |
 | `SEEDLESS_BOOTSTRAP_PLAN.md` | 2026-07-10 | ✅ Current (completion record) |
 | `SELFHOST_ROADMAP.md` | 2026-04-19 | ⚠️ Stale (frozen-seed chain diagram) |
-| `TECH_DEBT.md` | 2026-08-10 | ✅ Current for TD-OPT-01/02/03, TD-ARR-01, TD-STRUCT-01, TD-ALLOCA-01, TD-DIAG-01; ⚠️ frozen-seed diagram still stale |
+| `TECH_DEBT.md` | 2026-08-10 | ✅ Current for TD-OPT-01/02/03 (01+03 FIXED), TD-VAR-01, TD-ARR-01, TD-STRUCT-01, TD-ALLOCA-01, TD-DIAG-01; ⚠️ frozen-seed diagram still stale |
 | `ROADMAP.md` | 2026-04-17 | ⚠️ Stale (frozen-seed phases) |
 | `EXECUTION_PLAN.md` | 2026-04-19 | ✅ M1–M10 task decomposition |
 | `TASKS.md` | 2026-07-11 | ⚠️ Stale (Stage 2.2 "frozen seed") |

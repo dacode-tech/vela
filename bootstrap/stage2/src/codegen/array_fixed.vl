@@ -1,29 +1,26 @@
 // codegen/array_fixed.vl -- EMBEDDED_MEMORY.md 2.3 (EM1): real `[N]T` arrays.
 //
-// Before this file existed, `[N]T` was parsed, its size thrown away by the
-// checker, and lowered to a bare pointer; `const xs: [4]i64 = [1,2,3,4]`
-// emitted `List.with_capacity` + four `List.push` calls -- two heap
-// allocations for something that must be a single inline object on an MCU.
-// This file lowers `[N]T` to a genuine LLVM `[N x T]` with zero allocator
-// involvement: `var` -> `alloca [N x T]` + element stores; `const` -> private
-// `constant [N x T]` global (.rodata) when every element folds, otherwise the
-// same alloca; indexing -> `getelementptr inbounds` + load/store; `xs.len()`
-// -> a compile-time constant.
+// Before this file, `[N]T` was parsed, its size thrown away by the checker,
+// and lowered to a bare pointer; `const xs: [4]i64 = [1,2,3,4]` emitted
+// `List.with_capacity` + four `List.push` -- two heap allocations for what
+// must be a single inline object on an MCU. This file lowers `[N]T` to a
+// genuine `[N x T]` with zero allocator involvement: `var` -> `alloca` +
+// element stores; `const` -> private `constant` global (.rodata) when every
+// element folds, else the same alloca; indexing -> `getelementptr inbounds`
+// + load/store; `xs.len()` -> a compile-time constant.
+// Representation: the symbol entry holds the base address as a native-width
+// integer with is_alloca=false, so reading the name yields the base pointer.
+// sym_types holds the fa_make_desc *descriptor* -- `[4]i64`, or `[4]i64:ro`
+// for a `const`. Descriptors start with `[`, so is_ptr_type() (typed_abi.vl)
+// classifies them non-pointer and the typed ABI ignores them.
 //
-// Representation: the symbol table entry holds the array's base address as a
-// native-width integer with is_alloca=false, so reading the name yields the
-// base pointer (never a load of the array itself). sym_types holds the
-// *descriptor* string from fa_make_desc -- `[4]i64`, or `[4]i64:ro` for a
-// `const` binding. Descriptors start with `[`, so is_ptr_type()
-// (typed_abi.vl) classifies them as non-pointer and typed-ABI ignores them.
-//
-// Deliberately NOT supported yet -- each one is a hard ctx.error, never a
-// silent miscompile: element types other than integer/bool primitives no
-// wider than the target word; `[N]T` as a parameter, return type or struct
-// field; whole-array assignment; const generics; and -- because the base
-// address carries neither a List header nor a lifetime -- every escape of the
-// array itself: call arguments, `return xs`, struct-literal fields, closure
-// capture. `&xs` / `xs[a..b]` are handled by codegen/slice_fat.vl (EM2).
+// Deliberately NOT supported yet -- each is a hard ctx.error, never a silent
+// miscompile: non-integer/bool elements or elements wider than the target
+// word; `[N]T` as a parameter, return type or struct field; whole-array
+// assignment; const generics; and every escape of the bare base address
+// (call args, `return xs`, struct-literal fields, closure capture) since it
+// carries neither a List header nor a lifetime. `&xs` / `xs[a..b]` are
+// handled by codegen/slice_fat.vl (EM2).
 
 use ast {
     Expr, Decl, ModuleConst,
@@ -575,7 +572,10 @@ fn fa_store_literal(ctx: &mut CodegenCtx, arr: u64, desc: string, al: &ArrayLitE
     const elem = fa_desc_elem(desc)
     const elem_ty = fa_elem_llvm_ty(ctx, elem)
     const elems = ArrayLitExpr.__field_get_elems(al)
-    var count: i64 = List.len(elems)
+    // TD-VAR-01: `var count: i64 = <call>` ignores the annotation and
+    // allocates a ptr (breaks velac2_self). Init from a literal, then assign.
+    var count: i64 = 0
+    count = List.len(elems)
     if fa_check_lit_arity(ctx, count, size) == 0 { count = size }
     for i in 0..count {
         var v = codegen_expr(ctx, &elems[i])

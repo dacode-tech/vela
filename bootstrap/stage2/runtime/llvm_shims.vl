@@ -24,3 +24,10 @@ fn vela_fn_type_get_param_type(fn_ty: u64, idx: u64) u64
 fn vela_const_array_from_list(elem_type: u64, list: u64, count: u64) u64
 fn vela_get_named_global(module: u64, name: string) u64
 fn vela_build_elem_gep(builder: u64, elem_ty: u64, base: u64, idx: u64, name: string) u64
+
+// TD-OPT-03 call/callee ABI reconciliation helpers. `internal` in the .ll —
+// listed here only because the runtime-header verifier checks every `define`.
+fn vela__abi_int_bits(ty: u64) i64
+fn vela__abi_is_ptr(ty: u64) bool
+fn vela__abi_is_double(ty: u64) bool
+fn vela__abi_coerce(builder: u64, val: u64, want: u64) u64

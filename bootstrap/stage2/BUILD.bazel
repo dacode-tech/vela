@@ -38,6 +38,7 @@
 
 load("//bazel/rules_vela:defs.bzl", "llc_object", "vela_archive", "vela_func_types_manifest", "vela_library", "vela_ll_binary", "vela_runtime_header_meta")
 load("//bazel/rules_vela:inject.bzl", "vela_inject_declarations")
+load("//bazel/rules_vela:call_abi_test.bzl", "vela_call_abi_test")
 load("//bazel/rules_vela:pub_fn_dup_test.bzl", "pub_fn_dup_test")
 
 # ============================================================
@@ -1671,4 +1672,22 @@ vela_ll_binary(
         ":tui_demo_runtime_ll",
     ],
     linker_flags = ["-lc", "-lncurses"],
+)
+
+# ============================================================
+# TD-OPT-03 guard on velac2's OWN emitted IR (315 modules).
+#
+# This is the strictest of the two guards: the compiler is the largest Vela
+# program we build, it exercises every lowering path, and its IR is the input
+# to velac2_self. It has been at 0 since TD-OPT-01 and must stay there.
+#
+# max_mismatches is a ratchet — see bootstrap/tests/BUILD.bazel for the
+# companion test-IR guards and the policy for changing it.
+# ============================================================
+
+vela_call_abi_test(
+    name = "t921_call_abi_compiler_ll",
+    size = "small",
+    ll_srcs = [":compiler_ll"],
+    max_mismatches = 0,
 )

@@ -46,6 +46,188 @@ done:
   ret i64 %r
 }
 
+; ============================================================
+; TD-OPT-03: call/callee ABI reconciliation
+; ============================================================
+; Every direct call velac2 emits goes through @vela_build_call. Historically
+; the operand types were whatever the lowering path happened to produce, while
+; the callee's own `define`/`declare` said something else — most often
+; `ptr` vs the native integer. Calling through a FunctionType that disagrees
+; with the callee is UB in LLVM even under opaque pointers (see H-S2-009 and
+; docs/stage2/TECH_DEBT.md TD-OPT-03): the interprocedural passes are entitled
+; to fold the continuation to `unreachable`, and LTO — which turns every
+; `declare` into a `define` — makes all of them IPO-visible.
+;
+; Reconciling here rather than at the ~200 individual lowering sites makes the
+; invariant structural: the operands are read back out of the callee's own
+; LLVMFunctionType, so they cannot disagree with it by construction. The call
+; instruction is then built with a FunctionType assembled from those same
+; operand types, which also keeps it self-consistent for the LLVM verifier.
+;
+; The callee's *return* type is deliberately NOT adopted: the rest of codegen
+; assumes the native-integer result that the caller's `fn_ty` declares, and
+; changing it here would retype every downstream value. Return-type
+; disagreements remain (see TD-OPT-03 notes) and must be fixed at the
+; declaration.
+
+declare ptr @LLVMIsAFunction(ptr)
+declare ptr @LLVMGlobalGetValueType(ptr)
+declare ptr @LLVMTypeOf(ptr)
+declare ptr @LLVMGetTypeContext(ptr)
+declare ptr @LLVMPointerTypeInContext(ptr, i32)
+declare ptr @LLVMInt1TypeInContext(ptr)
+declare ptr @LLVMInt16TypeInContext(ptr)
+declare ptr @LLVMInt32TypeInContext(ptr)
+declare ptr @LLVMDoubleTypeInContext(ptr)
+declare ptr @LLVMGetReturnType(ptr)
+declare i32 @LLVMIsFunctionVarArg(ptr)
+declare ptr @LLVMBuildIntToPtr(ptr, ptr, ptr, ptr)
+declare ptr @LLVMBuildTrunc(ptr, ptr, ptr, ptr)
+declare ptr @LLVMBuildZExt(ptr, ptr, ptr, ptr)
+declare ptr @LLVMBuildBitCast(ptr, ptr, ptr, ptr)
+
+@.abi.castnm = private unnamed_addr constant [6 x i8] c"a.abi\00"
+
+; Width in bits of an LLVM integer type, or 0 when %ty is not one of the
+; integer types velac2 can produce. Deliberately compares against the
+; context's canonical types instead of LLVMGetTypeKind, whose enumerator
+; values have shifted between LLVM releases.
+define internal i64 @vela__abi_int_bits(ptr %ty) {
+entry:
+  %isnull = icmp eq ptr %ty, null
+  br i1 %isnull, label %none, label %g
+g:
+  %c = call ptr @LLVMGetTypeContext(ptr %ty)
+  %t1 = call ptr @LLVMInt1TypeInContext(ptr %c)
+  %e1 = icmp eq ptr %ty, %t1
+  br i1 %e1, label %r1, label %c8
+c8:
+  %t8 = call ptr @LLVMInt8TypeInContext(ptr %c)
+  %e8 = icmp eq ptr %ty, %t8
+  br i1 %e8, label %r8, label %c16
+c16:
+  %t16 = call ptr @LLVMInt16TypeInContext(ptr %c)
+  %e16 = icmp eq ptr %ty, %t16
+  br i1 %e16, label %r16, label %c32
+c32:
+  %t32 = call ptr @LLVMInt32TypeInContext(ptr %c)
+  %e32 = icmp eq ptr %ty, %t32
+  br i1 %e32, label %r32, label %c64
+c64:
+  %t64 = call ptr @LLVMInt64TypeInContext(ptr %c)
+  %e64 = icmp eq ptr %ty, %t64
+  br i1 %e64, label %r64, label %none
+r1:
+  ret i64 1
+r8:
+  ret i64 8
+r16:
+  ret i64 16
+r32:
+  ret i64 32
+r64:
+  ret i64 64
+none:
+  ret i64 0
+}
+
+define internal i1 @vela__abi_is_ptr(ptr %ty) {
+entry:
+  %isnull = icmp eq ptr %ty, null
+  br i1 %isnull, label %no, label %g
+g:
+  %c = call ptr @LLVMGetTypeContext(ptr %ty)
+  %p = call ptr @LLVMPointerTypeInContext(ptr %c, i32 0)
+  %e = icmp eq ptr %ty, %p
+  ret i1 %e
+no:
+  ret i1 false
+}
+
+define internal i1 @vela__abi_is_double(ptr %ty) {
+entry:
+  %isnull = icmp eq ptr %ty, null
+  br i1 %isnull, label %no, label %g
+g:
+  %c = call ptr @LLVMGetTypeContext(ptr %ty)
+  %d = call ptr @LLVMDoubleTypeInContext(ptr %c)
+  %e = icmp eq ptr %ty, %d
+  ret i1 %e
+no:
+  ret i1 false
+}
+
+; Coerce one argument value into the type the callee declares for that slot.
+; %want == null means "no declared type for this slot" (vararg tail, or the
+; call supplies more operands than the callee declares) — pass through.
+;
+; Only representation-preserving conversions are applied:
+;   int  -> ptr    inttoptr        (velac2 carries pointers in the native int)
+;   ptr  -> int    ptrtoint
+;   iN   -> iM     trunc / zext    (zext, not sext: this layer has no
+;                                   signedness information; i64_to_typed_arg
+;                                   does the signed lowering earlier when the
+;                                   Vela type name is known)
+;   f64 <-> i64    bitcast         (velac2 keeps f64 bits in the native int)
+; Anything else (vectors, aggregates, mismatched float widths) is left alone
+; rather than mis-coerced across register classes.
+define internal ptr @vela__abi_coerce(ptr %b, ptr %val, ptr %want) {
+entry:
+  %wnull = icmp eq ptr %want, null
+  %vnull = icmp eq ptr %val, null
+  %skip = or i1 %wnull, %vnull
+  br i1 %skip, label %asis, label %chk
+chk:
+  %have = call ptr @LLVMTypeOf(ptr %val)
+  %same = icmp eq ptr %have, %want
+  br i1 %same, label %asis, label %work
+work:
+  %nm = getelementptr inbounds [6 x i8], ptr @.abi.castnm, i64 0, i64 0
+  %wp = call i1 @vela__abi_is_ptr(ptr %want)
+  %hp = call i1 @vela__abi_is_ptr(ptr %have)
+  %wb = call i64 @vela__abi_int_bits(ptr %want)
+  %hb = call i64 @vela__abi_int_bits(ptr %have)
+  %hbnz = icmp ne i64 %hb, 0
+  %wbnz = icmp ne i64 %wb, 0
+  %i2p = and i1 %wp, %hbnz
+  br i1 %i2p, label %do_i2p, label %t2
+do_i2p:
+  %r1 = call ptr @LLVMBuildIntToPtr(ptr %b, ptr %val, ptr %want, ptr %nm)
+  ret ptr %r1
+t2:
+  %p2i = and i1 %hp, %wbnz
+  br i1 %p2i, label %do_p2i, label %t3
+do_p2i:
+  %r2 = call ptr @LLVMBuildPtrToInt(ptr %b, ptr %val, ptr %want, ptr %nm)
+  ret ptr %r2
+t3:
+  %bothint = and i1 %wbnz, %hbnz
+  br i1 %bothint, label %do_int, label %t4
+do_int:
+  %narrow = icmp ult i64 %wb, %hb
+  br i1 %narrow, label %do_trunc, label %do_zext
+do_trunc:
+  %r3 = call ptr @LLVMBuildTrunc(ptr %b, ptr %val, ptr %want, ptr %nm)
+  ret ptr %r3
+do_zext:
+  %r4 = call ptr @LLVMBuildZExt(ptr %b, ptr %val, ptr %want, ptr %nm)
+  ret ptr %r4
+t4:
+  %wd = call i1 @vela__abi_is_double(ptr %want)
+  %hd = call i1 @vela__abi_is_double(ptr %have)
+  %hb64 = icmp eq i64 %hb, 64
+  %wb64 = icmp eq i64 %wb, 64
+  %bc1 = and i1 %wd, %hb64
+  %bc2 = and i1 %hd, %wb64
+  %bc = or i1 %bc1, %bc2
+  br i1 %bc, label %do_bc, label %asis
+do_bc:
+  %r5 = call ptr @LLVMBuildBitCast(ptr %b, ptr %val, ptr %want, ptr %nm)
+  ret ptr %r5
+asis:
+  ret ptr %val
+}
+
 ; vela_build_call — Build a call instruction from a List of args.
 ; The List is { ptr data, i64 len, i64 cap }. data points to i64[] of LLVMValueRef.
 ; Args: builder, fn_ty, callee, args_list_ptr (i64 ptr to List or 0), name
@@ -75,6 +257,85 @@ with_args:
   %len = load i64, ptr %len_ptr
   %n = trunc i64 %len to i32
 
+  ; TD-OPT-03: if the callee is a real Function, reconcile the operands with
+  ; its declared signature. Indirect calls (closure/vtable function pointers)
+  ; and inline asm fall through to the historical path unchanged.
+  %cnull = icmp eq ptr %c, null
+  %ftnull = icmp eq ptr %ft, null
+  %nofn = or i1 %cnull, %ftnull
+  br i1 %nofn, label %plain, label %try_fn
+
+try_fn:
+  %fnv = call ptr @LLVMIsAFunction(ptr %c)
+  %notfn = icmp eq ptr %fnv, null
+  br i1 %notfn, label %plain, label %have_fn
+
+have_fn:
+  %cty = call ptr @LLVMGlobalGetValueType(ptr %fnv)
+  %ctynull = icmp eq ptr %cty, null
+  ; Stack arrays are capped at 256 (P-LIVE-049); bail to the plain path rather
+  ; than risk a smash on a pathological signature.
+  %toomany_a = icmp ugt i64 %len, 256
+  %bad0 = or i1 %ctynull, %toomany_a
+  br i1 %bad0, label %plain, label %count_params
+
+count_params:
+  %np32 = call i32 @LLVMCountParamTypes(ptr %cty)
+  %np = zext i32 %np32 to i64
+  %toomany_p = icmp ugt i64 %np, 256
+  br i1 %toomany_p, label %plain, label %coerce_init
+
+coerce_init:
+  %ptys = alloca ptr, i64 256
+  call void @LLVMGetParamTypes(ptr %cty, ptr %ptys)
+  %cargs = alloca ptr, i64 256
+  %ctys = alloca ptr, i64 256
+  br label %cloop
+
+cloop:
+  %i = phi i64 [ 0, %coerce_init ], [ %inext, %cbody ]
+  %more = icmp ult i64 %i, %len
+  br i1 %more, label %cbody, label %cdone
+
+cbody:
+  %aslot = getelementptr ptr, ptr %data_ptr, i64 %i
+  %aval = load ptr, ptr %aslot
+  %inrange = icmp ult i64 %i, %np
+  %pslot = getelementptr ptr, ptr %ptys, i64 %i
+  %pty = load ptr, ptr %pslot
+  %want = select i1 %inrange, ptr %pty, ptr null
+  %cv = call ptr @vela__abi_coerce(ptr %b, ptr %aval, ptr %want)
+  %oslot = getelementptr ptr, ptr %cargs, i64 %i
+  store ptr %cv, ptr %oslot
+  %cvty = call ptr @LLVMTypeOf(ptr %cv)
+  %tslot = getelementptr ptr, ptr %ctys, i64 %i
+  store ptr %cvty, ptr %tslot
+  %inext = add i64 %i, 1
+  br label %cloop
+
+cdone:
+  ; Keep the caller's return type; take the parameter types from the operands
+  ; we just reconciled so the call is self-consistent for the verifier.
+  %rty = call ptr @LLVMGetReturnType(ptr %ft)
+  %va32 = call i32 @LLVMIsFunctionVarArg(ptr %cty)
+  %isva = icmp ne i32 %va32, 0
+  br i1 %isva, label %mk_va, label %mk_fixed
+
+mk_va:
+  %ftv = call ptr @LLVMFunctionType(ptr %rty, ptr %ptys, i32 %np32, i32 1)
+  br label %emit
+
+mk_fixed:
+  %ftf = call ptr @LLVMFunctionType(ptr %rty, ptr %ctys, i32 %n, i32 0)
+  br label %emit
+
+emit:
+  %callty = phi ptr [ %ftv, %mk_va ], [ %ftf, %mk_fixed ]
+  %r2 = call ptr @LLVMBuildCall2(ptr %b, ptr %callty, ptr %c, ptr %cargs, i32 %n, ptr %nm)
+  %rv2 = ptrtoint ptr %r2 to i64
+  ret i64 %rv2
+
+plain:
   ; data_ptr points to i64[] — each element is an LLVMValueRef as i64.
   ; LLVM expects ptr[] (LLVMValueRef*). Since on 64-bit, ptr == i64 in size,
   ; we can cast the data pointer directly.
