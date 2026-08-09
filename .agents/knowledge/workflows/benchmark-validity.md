@@ -186,3 +186,35 @@ Both succeeded, but the session produced two near-misses worth recording:
   agent is in the tree. Use `git add -A` checkpoints so blobs are recoverable.
 - Tell every worker explicitly which files are off-limits, and that other
   edits are in flight.
+
+---
+
+## Appendix 2: a Bazel analysis error silently disables the whole suite
+
+Found 2026-08-10. `bazel test //bootstrap/...` — the canonical command in
+`.agents/config/agent-rules.yaml` — had been **executing 0 tests**. One
+`llc_object` list comprehension in `bootstrap/stage2/BUILD.bazel` was missing
+the `visibility` attribute its sibling comprehensions carry, so a single test
+target failed *analysis*, and Bazel aborts the entire build rather than
+skipping that target.
+
+Consequences: a broken `velac2_self` (self-hosting!) went unnoticed across
+several commits, and a backlog of failures accumulated unchallenged.
+
+**Always check the count, not just the exit status:**
+
+```bash
+bazel test //bootstrap/... --keep_going 2>&1 | grep -E "^Executed|^ERROR"
+# want: "Executed N out of M tests" with M in the hundreds
+# alarm: "Executed 0 out of 11 tests", or any "Analysis of target ... failed"
+```
+
+`--keep_going` does **not** rescue an analysis error — it only keeps going past
+*build* and *test* failures. Analysis is earlier and fatal.
+
+Related trap: a `test_suite` that nothing references is silently dead.
+`repro_all` (which carried every self-host guard) was an orphan for a long
+time. Check with:
+```bash
+bazel query 'tests(//bootstrap/tests:all)' | grep -c fixedpoint
+```

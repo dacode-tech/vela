@@ -432,9 +432,34 @@ fn register_rt3(ctx: &mut CodegenCtx, name: string, ret_ty: u64, p0: u64, p1: u6
     ctx.register_fn_ret_type(name, ret_name)
 }
 
+// TD-VAR-01: register a runtime method's return *type name* only, leaving its
+// LLVM signature to the auto-declare. Used for the container methods whose
+// real definition (stdlib0/collections/{list,map}.ll) already returns the
+// native integer, so the auto-declared all-i64 type is correct and the only
+// thing missing is the name -- which is what `Type.method(..)` type inference
+// reads. Without it `var n = List.len(xs)` falls back to the
+// `Type.method -> Type` guess, infers "List", allocates a `ptr`, and every
+// later use emits `icmp i64, ptr` (llc rejects the module outright).
+// Same user-override guard as register_rt*: pass 1b runs first, and
+// lookup_fn_ret_type takes the LAST registration, so an unguarded write here
+// would shadow a user-defined `List`/`Map` impl.
+fn register_rt_ret(ctx: &mut CodegenCtx, name: string, ret_name: string) void {
+    if ctx.lookup_fn_type(name) != 0 { return }
+    ctx.register_fn_ret_type(name, ret_name)
+}
+
 // Pre-register typed signatures for all runtime functions.
 pub fn register_runtime_typed_fns(ctx: &mut CodegenCtx) void {
     if abi_is_typed() == 0 { return }
+
+    // -- Container methods that return a count, not the container --
+    // Deliberately excludes List.new/Map.new (the `-> Type` guess is right
+    // for those) and the element-returning accessors (get/__index/pop, whose
+    // type comes from the List<T>/Map<K,V> elem registries, not from here).
+    register_rt_ret(ctx, "List.len", "i64")
+    register_rt_ret(ctx, "List.push", "i64")
+    register_rt_ret(ctx, "Map.len", "i64")
+    register_rt_ret(ctx, "Map.set", "i64")
 
     // -- String methods (string_shims.ll) --
     // byte_at(ptr self, i64 index) → i64

@@ -624,6 +624,11 @@ llc_object(
     name = "s2rt_" + src.replace("/", "_").replace(".ll", ""),
     src = "runtime/" + src,
     extra_flags = ["-relocation-model=pic"],
+    # Must match the sibling comprehensions above. Without this these targets
+    # default to package-private, and //bootstrap/tests:t327_closure_edge
+    # (which links s2rt_isolated_dispatch_shims) fails ANALYSIS -- which
+    # aborts `bazel test //bootstrap/...` entirely, so nothing runs.
+    visibility = ["//bootstrap:__subpackages__"],
 ) for src in [
     "token_list_shims.ll",
     "async/atomic_shims.ll",

@@ -1,7 +1,7 @@
 # Vela Stage2 — Tech Debt & Bootstrap Completion Plan
 
 > Created: 2025-03-15
-> Updated: 2026-08-10 (EM2 slices; TD-OPT-03 FIXED; TD-VAR-01/TD-STRUCT-01/TD-ALLOCA-01 filed) (seedless bootstrap — frozen seed removed)
+> Updated: 2026-08-10 (EM2 slices; TD-OPT-03 + TD-VAR-01 + self-host CI gap FIXED; TD-STRUCT-01/TD-ALLOCA-01 filed) (seedless bootstrap — frozen seed removed)
 > Status: Active — Phases A–D complete; seedless bootstrap landed (seed/ deleted, velac2_frozen removed)
 > Last tag: stage2-m1 (192/193 velac2 tests pass; 1 pre-existing t386 timeout)
 >
@@ -201,43 +201,86 @@ fixed at the declaration together with its consumers. Largest: `print`,
 (declared `ptr` via `.vlmeta`, defined `i64`) — there the definition needs
 typing, not the declaration.
 
-## 🟠 TD-VAR-01 — `var x: T = <expr>` ignores the type annotation
+## ✅ TD-VAR-01 — `var x: T = <expr>` ignored the type annotation — FIXED
 
-**Severity: HIGH.** In `codegen/stmt.vl`'s var-decl path the **inferred type of
-the initialiser outranks an explicit annotation**; the annotation is consulted
-only when inference returns `""`. Minimal repro:
+**Status: FIXED.** This silently broke `//bootstrap/stage2:velac2_self`
+(self-hosting) for several commits.
+
+**Root cause.** `detect_struct_type` (`codegen/stmt.vl`) assumed **every
+`Type.method(...)` call returns `Type`** — true for `List.new()`, false for
+`List.len()`, which returns `i64`. `detect_expr_type` returned that guess
+unconditionally, and `codegen_var_decl` consulted the explicit annotation only
+when inference returned `""`. So:
 
 ```vela
-var xs = [1, 2, 3]
-var count: i64 = List.len(xs)     // -> %count = alloca ptr   (WRONG)
-const count: i64 = List.len(xs)   // -> %count = alloca i64   (correct)
-var count: i64 = 5                // -> %count = alloca i64   (correct)
+var a: i64 = List.len(xs)     // -> alloca ptr   WRONG
+const b: i64 = List.len(xs)   // -> alloca i64   correct (const path is SSA-direct)
+var c: i64 = 5                // -> alloca i64   correct (inference returns "")
 ```
 
-So `var x: i64 = <call or ident>` allocates a `ptr` and later comparisons emit
-`icmp slt i64 %i, ptr %count` — IR that `llc` rejects outright.
+The `ptr` alloca then produced `icmp slt i64 %i, ptr %count`, which `llc`
+rejects outright — which is how it broke the self-compile.
 
-**Pre-existing**: reproduced with the pre-R2 binary at commit `989f1d4`, before
-any of the recent compiler work. EM2 already had to special-case it for slices
-(`stmt.vl`, "an explicit `&[T]` annotation is the DECLARED type and outranks
-whatever the initialiser produced") — that comment is the local workaround for
-this general bug.
+**Fix, two parts:**
+1. **Root cause** — `detect_type_from_callee` now consults
+   `ctx.lookup_fn_ret_type("Type.method")` first and falls back to the
+   receiver-name guess only when nothing is registered (`Self` excluded, since
+   it *is* the receiver; `subst_type` applied for mono). Four return types were
+   genuinely unregistered and are now declared: `List.len`, `List.push`,
+   `Map.len`, `Map.set` — as return-*names* only, since the real definitions
+   are already `define i64`, so registering a fn type would have been pointless
+   ABI risk. This also fixes the *unannotated* `var n = List.len(xs)`.
+2. **General guard** — in `codegen_var_decl`, an explicit annotation now
+   outranks inference **when inference produced a pointer type and the
+   annotation is a scalar**.
 
-**It broke `velac2_self`.** EM1's `array_fixed.vl::fa_store_literal` wrote
-`var count: i64 = List.len(elems)`, which is exactly the trip wire, so the
-self-compile emitted invalid IR and `//bootstrap/stage2:velac2_self` failed to
-build. `velac2_self` is **not** in `velac2_all`, so the normal suite stayed
-green while the self-host was broken. Worked around at the call site (init from
-a literal, then assign); the fixed point is restored and byte-identical again.
+**Why the narrow rule rather than "annotation always wins".** Measured: both
+forms produce byte-identical IR over `bootstrap/tests/velac2/*.vl` (538 files)
+and `bootstrap/stage2/src/**` (366 files), so the corpus cannot distinguish
+them — and therefore cannot rule out the general form's hazard. `type_name` is
+not only the alloca class; it is also what `define_sym_typed` records for later
+method and field resolution. For `var s: Shape = Circle.new()` the *inferred*
+name is the more specific one, and the general form would discard it. The
+narrow rule captures 100% of the measured benefit and structurally cannot touch
+List/Map/struct/generic paths.
 
-**Fix:** make an explicit annotation outrank inference in `codegen_var_decl`,
-matching `codegen_const_decl`. Blast radius is wide enough to warrant its own
-task — several sites may rely on inference winning.
+**Known residue** (deliberate, not blocking): `List.is_empty`, `Map.contains`
+and `Map.is_empty` return `i1`, not `i64`. Registering `"bool"` would make
+`typed_result_to_i64` emit a `zext` from a value the auto-declare types as
+`i64` — trading one mismatch for another. So the *unannotated*
+`var e = xs.is_empty()` still infers `List` and gets a `ptr` alloca. It does
+not crash (uses go through `ptrtoint`), and the annotated `var e: bool = …` is
+correct. A proper fix changes the declaration and the return name together.
 
-**Also worth doing:** add `velac2_self` / `fixedpoint_*` to a CI suite. They are
-currently the only guard on self-hosting and nothing routine runs them.
+`codegen_const_decl` and the `@stackless` path did not get part 2 — both are
+SSA-direct so the crash class cannot occur there, though a `void`
+`Type.method` could still record a wrong symbol type. No instances found in
+either corpus.
 
-## 🟠 TD-ARR-01 — no bounds check on dynamic `[N]T` / `&[T]` indices
+## ✅ Self-host CI gap — FIXED
+
+`bazel test //bootstrap/...` — the project's canonical, documented test command
+(`.agents/config/agent-rules.yaml`) — **aborted at analysis and executed 0
+tests.** One `llc_object` list comprehension in `bootstrap/stage2/BUILD.bazel`
+was missing the `visibility = ["//bootstrap:__subpackages__"]` that both of its
+sibling comprehensions carry, so every `s2rt_*` target it generates was
+package-private. `//bootstrap/tests:t327_closure_edge` links
+`s2rt_isolated_dispatch_shims`, failed **analysis**, and aborted the whole
+build.
+
+That is why a broken `velac2_self` went unnoticed across several commits, and
+why a backlog of failures accumulated unchallenged.
+
+After the one-line fix: **769 tests executed, 724 pass**, and
+`t327_closure_edge` itself passes. Separately, `repro_all` — which carries the
+self-host guards `fixedpoint_*` and `repro_velac2_*` — was an **orphan suite**
+referenced by nothing; it is now in `:all`.
+
+**Lesson:** a Bazel *analysis* error is silent-by-default at the suite level —
+it does not fail a test, it prevents every test from running. Worth a periodic
+`bazel test //bootstrap/... 2>&1 | grep "Executed"` sanity check.
+
+## 🟠 TD-ARR-01## 🟠 TD-ARR-01 — no bounds check on dynamic `[N]T` / `&[T]` indices
 
 **Severity: HIGH.** `xs[i]` with a runtime `i` lowers to a bare
 `getelementptr inbounds`. Out-of-range access is UB (the `inbounds` makes it
@@ -767,10 +810,17 @@ TD-OPT-03: call/callee ABI mismatches ✅ FIXED
   The original triage was INVERTED for ~3300 sites -- see the entry.
   Remaining: return-type mismatches (TD-OPT-04).
 
-TD-VAR-01 discovered (not fixed): `var x: i64 = <call>` ignores the
-  annotation and allocates a ptr. Pre-existing (reproduced at 989f1d4), but
-  EM1 wrote source that tripped it, silently breaking velac2_self. Worked
-  around at the call site; self-host fixed point restored and byte-identical.
+TD-VAR-01 ✅ FIXED: detect_struct_type assumed every Type.method() returns
+  Type, so `var n: i64 = List.len(xs)` allocated a ptr and emitted IR llc
+  rejects. Now the registered return type wins over the guess (4 runtime
+  return types registered), plus a scalar annotation outranks a pointer
+  inference. Pre-existing (reproduced at 989f1d4) but EM1 tripped it,
+  silently breaking velac2_self. Workaround reverted.
+
+Self-host CI gap ✅ FIXED: `bazel test //bootstrap/...` aborted at ANALYSIS
+  (one llc_object comprehension missing visibility) and ran 0 tests. Now 769
+  execute, 724 pass. repro_all -- which carries fixedpoint_*/repro_velac2_* --
+  was an orphan suite and is now in :all.
 
 TD-OPT-01: Enum param ptr/i64 ABI ✅ FIXED
   is_ptr_type's "uppercase => pointer" heuristic disagreed with

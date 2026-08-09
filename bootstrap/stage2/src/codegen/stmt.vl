@@ -125,6 +125,9 @@ fn codegen_typed_array_lit(ctx: &mut CodegenCtx, e: &ArrayLitExpr, elem_type: st
 // H-S2-009: ctx-aware variant -- agrees with resolve_vela_to_llvm_type for
 // no-payload enums (which are integer tags, not pointers).
 fn ctx_is_ptr_type(ctx: &CodegenCtx, name: string) bool
+// TD-VAR-01: ctx-free variant, for classifying a type *annotation* (which
+// names no enum, so the ctx-aware refinement does not apply).
+fn is_ptr_type(name: string) bool
 
 // A4: TBAA metadata (from codegen/tbaa.vl)
 fn tbaa_tag_store_i64(instr: u64) void
@@ -289,10 +292,23 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
         }
         Option.None => {}
     }
+    // MAJOR-4: substitute type-param → concrete (stackless + const paths
+    // already do this; the non-stackless var-decl path was missing it).
+    const var_ann_t = ctx.subst_type(extract_type_annotation(&s.type_expr))
     if type_name == "" {
-        // MAJOR-4: substitute type-param → concrete (stackless + const paths
-        // already do this; the non-stackless var-decl path was missing it).
-        type_name = ctx.subst_type(extract_type_annotation(&s.type_expr))
+        type_name = var_ann_t
+    } else if var_ann_t != "" {
+        // TD-VAR-01: inference is a guess, the annotation is a declaration.
+        // When they disagree about the LLVM class the annotation wins, so
+        // `var n: i64 = List.len(xs)` cannot get a `ptr` alloca and then feed
+        // `icmp i64, ptr` (which llc rejects outright). Deliberately limited
+        // to the scalar-vs-pointer disagreement: within the pointer class the
+        // inferred name is usually the *more* specific one (`Circle.new()`
+        // under a `var s: Shape` annotation), and that must survive so method
+        // resolution on the binding still finds the concrete impl.
+        if ctx_is_ptr_type(ctx, type_name) and is_ptr_type(var_ann_t) == false {
+            type_name = var_ann_t
+        }
     }
     // EM2: an explicit `&[T]` / `&mut [T]` annotation is the DECLARED type and
     // outranks whatever the initialiser produced. Without this,
@@ -926,7 +942,7 @@ fn codegen_return(ctx: &mut CodegenCtx, s: &ReturnStmt) u64 {
     return 0
 }
 
-pub fn detect_struct_type(expr: &Expr) string {
+pub fn detect_struct_type(ctx: &CodegenCtx, expr: &Expr) string {
     match expr {
         Expr.StructLiteral(e) => { return e.type_name }
         Expr.StringLit(_) => { return "string" }
@@ -934,7 +950,7 @@ pub fn detect_struct_type(expr: &Expr) string {
         Expr.Call(ce) => {
             // Type.new() or Type.method() → return "Type"
             const func = CallExpr.__field_get_func(ce)
-            return detect_type_from_callee(&func)
+            return detect_type_from_callee(ctx, &func)
         }
         _ => { return "" }
     }
@@ -944,7 +960,7 @@ pub fn detect_struct_type(expr: &Expr) string {
 // Context-aware type detection: tries detect_struct_type first, then
 // checks function return type registry for plain function calls.
 pub fn detect_expr_type(ctx: &CodegenCtx, expr: &Expr) string {
-    const st = detect_struct_type(expr)
+    const st = detect_struct_type(ctx, expr)
     if st != "" { return st }
     // EM2: `&xs`, `&mut xs` and `xs[a..b]` all evaluate to a slice header.
     // Recording the descriptor is what makes `const s = &xs; s[0]` reach the
@@ -1076,7 +1092,7 @@ pub fn is_string_method(name: string) bool {
 }
 
 // Extract type name from a callee expression (Type.method → "Type").
-pub fn detect_type_from_callee(expr: &Expr) string {
+pub fn detect_type_from_callee(ctx: &CodegenCtx, expr: &Expr) string {
     match expr {
         Expr.Field(fe) => {
             const field_name = FieldExpr.__field_get_field(fe)
@@ -1089,7 +1105,17 @@ pub fn detect_type_from_callee(expr: &Expr) string {
                     const name = IdentExpr.__field_get_name(id)
                     // Only use as type if starts with uppercase (type name convention)
                     const ch = byte_at(name, 0)
-                    if ch >= 65 and ch <= 90 { return name }
+                    if ch >= 65 and ch <= 90 {
+                        // TD-VAR-01: `Type.method(..)` only evaluates to a
+                        // `Type` when the method is a constructor -- List.len
+                        // returns i64. When the qualified name has a declared
+                        // return type registered, that is authoritative; the
+                        // receiver-name guess is the fallback. `Self` is
+                        // symbolic (it *is* the receiver), so it keeps the guess.
+                        const ret = ctx.subst_type(ctx.lookup_fn_ret_type(vela_str_concat3(name, ".", field_name)))
+                        if ret != "" and ret != "Self" { return ret }
+                        return name
+                    }
                 }
                 _ => {}
             }

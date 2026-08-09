@@ -145,7 +145,7 @@ compiles `src/` directly.
 | Optimizer (`-O0`..`-Oz`) | ⚠️ | In-process LLVM pass manager wired (R2). **Opt-in; default unchanged and byte-identical.** Parameter-side call/callee ABI is now a guarded invariant at 0 (TD-OPT-03 fixed); return-side mismatches remain (TD-OPT-04) before `-O` can be the default |
 | Fixed arrays `[N]T` | ⚠️ | Real `[N x T]` via `alloca`/`.rodata` + GEP, zero heap (EM1). Local `var`/`const` bindings; **borrowable as `&[T]`** (EM2). Still invalid as a by-value parameter, return type, struct field, closure capture or bare call argument; no whole-array copy |
 | Slices `&[T]` / `&mut [T]` | ⚠️ | EM2 fat pointer: 2-word `{ptr,len}` header in the creator's entry block, address on the wire (zero ABI change). `&xs`, `xs[a..b]`, `s[i]`, `s[i] = v`, `s.len()`, `for x in s`, temporaries. Dynamic ranges clamped. **Hard errors:** return, struct field, enum payload, global/field assign, closure capture, re-slice, non-int/bool elements, writes through a shared `&[T]`. No dynamic *index* check (TD-ARR-01); `&mut` not required to borrow mutably (TD-STRUCT-01) |
-| Self-host | ✅ | velac2 compiles itself (fixed point) |
+| Self-host | ✅ | velac2 compiles itself (fixed point). **Guarded**: `fixedpoint_*`, `repro_velac2_*` and `bootstrap_chain` are in `:all` as of 2026-08-10 — previously `repro_all` was an orphan suite and `bazel test //bootstrap/...` aborted at analysis, so nothing guarded self-hosting |
 | Triple build | ✅ | velac2_self == velac2_v3 (byte-identical) |
 | Bridge codegen | ⚠️ | 13-file simplified overlay; has codegen gaps (async, interp) |
 
@@ -283,15 +283,14 @@ extraction (yields inside for/if blocks), `await` inside generators,
    yet segmented (Phase 1: top-level yields only). Phase 2 will add.
 
 ### P2: Robustness
-1. **`var x: T = <expr>` ignores the annotation (TD-VAR-01)** — the inferred
-   initialiser type outranks an explicit one, so `var n: i64 = List.len(xs)`
-   allocates a `ptr` and emits IR `llc` rejects. Pre-existing; it silently
-   broke `velac2_self` until 2026-08-10. **`velac2_self`/`fixedpoint_*` are not
-   in any routine suite** — that gap is itself P2.
-2. **Return-type mismatches (TD-OPT-04, in TD-OPT-03's tail)** — 232
+1. **Return-type mismatches (TD-OPT-04, in TD-OPT-03's tail)** — 232
    intra-module sites plus 62 `declare`/`define` disagreements. The *parameter*
    side is now a guarded invariant (TD-OPT-03 fixed, threshold 0); the return
-   side is still per-site.
+   side is still per-site. **This is the remaining blocker for `-O` as
+   default.**
+2. **`List.is_empty` / `Map.contains` return `i1`, not `i64`** (TD-VAR-01
+   residue) — an *unannotated* `var e = xs.is_empty()` still infers `List` and
+   gets a `ptr` alloca. Does not crash; the annotated form is correct.
 3. **No dynamic index bounds check on `[N]T` / `&[T]` (TD-ARR-01)** — `xs[i]`
    and `s[i]` with a runtime `i` lower to a bare `getelementptr inbounds`;
    out-of-range writes corrupt the stack silently. Constant indices, and

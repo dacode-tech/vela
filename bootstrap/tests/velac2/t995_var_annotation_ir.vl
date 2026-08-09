@@ -1,0 +1,43 @@
+// t995_var_annotation_ir.vl -- TD-VAR-01: IR-level guarantee.
+//
+// Asserted by the vela_ir_test entry in BUILD.bazel:
+//   expect: `%annotated = alloca i64`  -- a scalar annotation gives scalar
+//                                        storage even when the initialiser is
+//                                        a `Type.method(..)` call
+//   expect: `%counted = alloca i64`    -- same for a non-constructor user
+//                                        `Type.method` whose declared return
+//                                        type is i64
+//   reject: `%annotated = alloca ptr`  -- the actual bug
+//   reject: `%counted = alloca ptr`
+//   reject: `inttoptr i64 %call`       -- no round-trip through ptr for a
+//                                        value the annotation calls scalar
+//
+// Before the fix, `detect_struct_type` answered `List.len(xs)` with "List",
+// `%annotated` was `alloca ptr`, and the loop below emitted
+// `icmp slt i64 %i, ptr %annotated` -- rejected by llc.
+
+struct Counter {
+    n: i64,
+
+    fn new(n: i64) Counter {
+        return Counter { n: n }
+    }
+
+    fn value(self: &Counter) i64 {
+        return self.n
+    }
+}
+
+fn main() i64 {
+    var xs = [1, 2, 3, 4]
+    var annotated: i64 = List.len(xs)
+    const c = Counter.new(3)
+    var counted: i64 = Counter.value(&c)
+    var acc: i64 = 0
+    var i: i64 = 0
+    for i < annotated {
+        acc = acc + xs[i]
+        i = i + 1
+    }
+    return acc - acc + counted - counted
+}

@@ -1,0 +1,189 @@
+// t995_var_annotation.vl -- TD-VAR-01: `var x: T = <expr>` honours `T`.
+//
+// `detect_struct_type` answered every `Type.method(..)` call with "Type", so
+// `var n: i64 = List.len(xs)` inferred "List", allocated `ptr`, and every
+// later use emitted `icmp slt i64 %i, ptr %n` -- which llc rejects outright.
+// That silently broke //bootstrap/stage2:velac2_self for several commits.
+//
+// Two independent guards are exercised here:
+//   1. the declared return type of a registered `Type.method` beats the
+//      `Type.method -> Type` guess;
+//   2. a scalar annotation outranks a pointer inference regardless.
+//
+// The counter-half matters just as much: where inference IS right (List/Map
+// bindings, constructors, struct literals) it must still win, so the
+// List/Map/struct cases below are not filler.
+//
+// The IR-level half (`alloca i64`, not `alloca ptr`) is asserted separately
+// by t995_var_annotation_ir.
+//
+// EXPECT: exit:0
+
+fn println(s: string) void
+
+struct Point {
+    x: i64,
+    y: i64,
+
+    fn new(x: i64, y: i64) Point {
+        return Point { x: x, y: y }
+    }
+
+    // Deliberately NOT a constructor: `Point.count(p)` returns i64, so the
+    // `Type.method -> Type` guess is wrong for it.
+    fn count(self: &Point) i64 {
+        return self.x + self.y
+    }
+}
+
+fn free_len(xs: &List<i64>) i64 {
+    return xs.len()
+}
+
+// -- the original repro: method-call initialiser under a scalar annotation --
+fn method_call_init() i64 {
+    var xs = [1, 2, 3, 4]
+    var a: i64 = List.len(xs)
+    const b: i64 = List.len(xs)
+    var c: i64 = 5
+    // The miscompile showed up on USE, not on declaration: a ptr-typed `a`
+    // made this comparison `icmp i64, ptr`.
+    var total: i64 = 0
+    var i: i64 = 0
+    for i < a {
+        total = total + xs[i]
+        i = i + 1
+    }
+    return total + a + b + c
+}
+
+// -- the shape that actually broke the build -------------------------------
+// `for i in 0..n` compares against the binding WITHOUT the ptrtoint that the
+// `for i < n` form inserts, so a ptr-typed `n` emits a literal
+// `icmp slt i64 %i, ptr %n` and llc refuses to parse the module at all.
+// This function is therefore a build-time guard, not just a value check.
+fn range_loop_over_annotated_len() i64 {
+    var xs = [3, 5, 7, 9]
+    var n: i64 = List.len(xs)
+    var total: i64 = 0
+    for i in 0..n {
+        total = total + xs[i]
+    }
+    return total * 10 + n
+}
+
+// -- a user Type.method that is not a constructor -------------------------
+fn user_method_init() i64 {
+    const p = Point.new(7, 5)
+    var n: i64 = Point.count(&p)
+    var m: i64 = 0
+    for m < n {
+        m = m + 3
+    }
+    return n * 100 + m
+}
+
+// -- free call / ident / literal initialisers ------------------------------
+fn other_initialisers() i64 {
+    var xs = [9, 8, 7]
+    var f: i64 = free_len(&xs)
+    var g: i64 = f
+    var h: i64 = 4
+    var sum: i64 = 0
+    var i: i64 = 0
+    for i < f {
+        sum = sum + xs[i]
+        i = i + 1
+    }
+    return sum + f + g + h
+}
+
+// -- unsigned / bool annotations ------------------------------------------
+fn narrow_annotations() i64 {
+    var xs = [1, 2]
+    var u: u64 = List.len(xs)
+    var e: bool = xs.is_empty()
+    var r: i64 = 0
+    if e {
+        r = 1000
+    }
+    return r + u
+}
+
+// -- inference must still win where it is right ---------------------------
+fn list_inference_still_works() i64 {
+    // Annotation and inference agree on List; the elem-type registry must
+    // survive so `ys[i]` still reaches the typed element path.
+    var ys: List<i64> = List.new()
+    ys.push(11)
+    ys.push(22)
+    var n: i64 = ys.len()
+    var total: i64 = 0
+    var i: i64 = 0
+    for i < n {
+        total = total + ys[i]
+        i = i + 1
+    }
+    return total + n
+}
+
+fn map_inference_still_works() i64 {
+    var m: Map<string, i64> = Map.new()
+    m.set("a", 40)
+    m.set("b", 2)
+    var n: i64 = m.len()
+    return m.get("a") + m.get("b") + n
+}
+
+fn struct_inference_still_works() i64 {
+    // `Point.new` IS a constructor: the binding must stay a Point so the
+    // field reads below resolve.
+    var p: Point = Point.new(3, 4)
+    const q = Point.new(1, 1)
+    return p.x * 10 + p.y + q.x + q.y
+}
+
+fn main() i64 {
+    // 10 (sum) + 4 (a) + 4 (b) + 5 (c)
+    if method_call_init() != 23 {
+        println("FAIL: method_call_init")
+        return 1
+    }
+    // 24 * 10 + 4
+    if range_loop_over_annotated_len() != 244 {
+        println("FAIL: range_loop_over_annotated_len")
+        return 1
+    }
+    // n = 12, m = 12
+    if user_method_init() != 1212 {
+        println("FAIL: user_method_init")
+        return 1
+    }
+    // 24 (sum) + 3 + 3 + 4
+    if other_initialisers() != 34 {
+        println("FAIL: other_initialisers")
+        return 1
+    }
+    // not empty -> 0 + 2
+    if narrow_annotations() != 2 {
+        println("FAIL: narrow_annotations")
+        return 1
+    }
+    // 33 + 2
+    if list_inference_still_works() != 35 {
+        println("FAIL: list_inference_still_works")
+        return 1
+    }
+    // 40 + 2 + 2
+    if map_inference_still_works() != 44 {
+        println("FAIL: map_inference_still_works")
+        return 1
+    }
+    // 3*10 + 4 + 1 + 1
+    if struct_inference_still_works() != 36 {
+        println("FAIL: struct_inference_still_works")
+        return 1
+    }
+    println("t995_var_annotation: OK")
+    return 0
+}

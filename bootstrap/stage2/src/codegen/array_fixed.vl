@@ -572,10 +572,7 @@ fn fa_store_literal(ctx: &mut CodegenCtx, arr: u64, desc: string, al: &ArrayLitE
     const elem = fa_desc_elem(desc)
     const elem_ty = fa_elem_llvm_ty(ctx, elem)
     const elems = ArrayLitExpr.__field_get_elems(al)
-    // TD-VAR-01: `var count: i64 = <call>` ignores the annotation and
-    // allocates a ptr (breaks velac2_self). Init from a literal, then assign.
-    var count: i64 = 0
-    count = List.len(elems)
+    var count: i64 = List.len(elems)
     if fa_check_lit_arity(ctx, count, size) == 0 { count = size }
     for i in 0..count {
         var v = codegen_expr(ctx, &elems[i])
