@@ -1,0 +1,18 @@
+// t996_slice_write_shared.vl -- EM2 mutability: a shared `&[T]` is read-only.
+//
+// Pre-EM2 an index assignment through anything the fixed-array path did not
+// recognise fell into codegen_assign's catch-all, which evaluates the target
+// for side effects and returns -- a SILENT no-op. Mutability now lives in the
+// slice descriptor, so this is a diagnostic.
+//
+// Must be a hard codegen error.
+
+fn poke(s: &[i64]) void {
+    s[0] = 99
+}
+
+pub fn main() i64 {
+    var xs: [4]i64 = [1, 2, 3, 4]
+    poke(&xs)
+    return xs[0]
+}

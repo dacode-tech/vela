@@ -1,0 +1,22 @@
+// t996_check_slice_mut.vl -- EM2 type-level evidence that SliceTypeInfo now
+// carries `mutable`.
+//
+// Before EM2, checker/resolve.vl built `Type.Slice(SliceTypeInfo{ elem })` and
+// silently dropped `SliceTypeExpr.mutable`, so `&[i64]` and `&mut [i64]`
+// resolved to the SAME Type: types_equal returned true and this binding was
+// accepted. types_equal now compares `mutable` (the same rule Type.Ref has
+// always had), so `compatible()` rejects it and check_narrowing_conversion
+// reports the non-numeric mismatch.
+//
+// The sibling t996_check_slice_mut_ok is the identical shape with both sides
+// `&[i64]`; it must PASS. The pair is what proves the discrimination is on
+// mutability and nothing else.
+
+fn narrow(a: &mut [i64]) i64 {
+    const b: &[i64] = a
+    return 0
+}
+
+pub fn main() i64 {
+    return 0
+}

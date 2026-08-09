@@ -80,6 +80,12 @@ fn fa_expr_desc(ctx: &CodegenCtx, e: &Expr) string
 fn fa_desc_size(s: string) i64
 fn fa_index_load(ctx: &mut CodegenCtx, base: u64, idx: u64, desc: string) u64
 
+// EM2 `&[T]` fat-pointer slices (from codegen/slice_fat.vl)
+fn sl_static_desc(ctx: &CodegenCtx, e: &Expr) string
+fn sl_load_data(ctx: &mut CodegenCtx, hdr: u64) u64
+fn sl_load_len(ctx: &mut CodegenCtx, hdr: u64) u64
+fn sl_elem_load_at(ctx: &mut CodegenCtx, data: u64, idx: u64, desc: string) u64
+
 // Compare predicate
 
 
@@ -268,10 +274,23 @@ fn codegen_for_iter(ctx: &mut CodegenCtx, iter: &ForIter, body: &Block) u64 {
     // M1: `for x in xs` over a fixed-size array -- constant length, GEP loads,
     // no List runtime involvement.
     const fa_iter_desc = fa_expr_desc(ctx, &iter.expr)
+    // EM2: `for x in s` over a slice -- length and base both come out of the
+    // header. Without this arm the loop would fall through to @List.len /
+    // @List.__index on a 2-word header, which is a silent miscompile (the
+    // List layout {ptr,len,cap} happens to overlap for word-sized elements,
+    // so it would even "work" for i64 and corrupt everything narrower).
+    // sl_static_desc (not an Ident-only test) so `for y in xs[a..b]` and
+    // `for y in &xs` take this path too -- `coll_val` is already the header
+    // for all of them.
+    const sl_iter_desc = sl_static_desc(ctx, &iter.expr)
+    var sl_iter_data: u64 = 0
 
     // Get collection length
     var len_val: u64 = 0
-    if fa_iter_desc != "" {
+    if sl_iter_desc != "" {
+        len_val = sl_load_len(ctx, coll_val)
+        sl_iter_data = sl_load_data(ctx, coll_val)
+    } else if fa_iter_desc != "" {
         len_val = LLVMConstInt(codegen_target_ty_size(ctx), fa_desc_size(fa_iter_desc), 0)
     } else if coll_elem_type != "" {
         // Typed list path: __typed_list_len
@@ -331,7 +350,9 @@ fn codegen_for_iter(ctx: &mut CodegenCtx, iter: &ForIter, body: &Block) u64 {
 
     const i_cur = LLVMBuildLoad2(b, codegen_target_ty_size(ctx), i_alloca, "i.cur")
     var elem_val: u64 = 0
-    if fa_iter_desc != "" {
+    if sl_iter_desc != "" {
+        elem_val = sl_elem_load_at(ctx, sl_iter_data, i_cur, sl_iter_desc)
+    } else if fa_iter_desc != "" {
         elem_val = fa_index_load(ctx, coll_val, i_cur, fa_iter_desc)
     } else if coll_elem_type != "" {
         // DEC-133 Phase 2: typed list get

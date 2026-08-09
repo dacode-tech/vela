@@ -1,0 +1,15 @@
+// t996_slice_struct_lit.vl -- EM2 rejected position: storing a freshly built
+// slice header into a (malloc'd) struct field, without the field being
+// declared as a slice type.
+//
+// Must be a hard codegen error.
+
+struct Holder {
+    p: i64
+}
+
+pub fn main() i64 {
+    var xs: [4]i64 = [1, 2, 3, 4]
+    const h = Holder{ p: &xs }
+    return h.p
+}

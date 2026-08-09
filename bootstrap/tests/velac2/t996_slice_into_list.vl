@@ -1,0 +1,19 @@
+// t996_slice_into_list.vl -- EM2: a slice header is not a collection.
+//
+// The List runtime header is { ptr data, i64 len, i64 cap }; the slice header
+// is { ptr data, iN len }. The first two words overlap, so handing a slice to
+// a `List<T>` parameter would READ correctly for word-sized elements and then
+// corrupt memory on the first `push` (cap is whatever follows the header on
+// the stack). checker/expr.vl does not type-check call arguments at all, so
+// the guard has to live in codegen -- same reasoning as M1's C2 guard.
+//
+// Must be a hard codegen error.
+
+fn take_list(l: List<i64>) i64 {
+    return l.len()
+}
+
+pub fn main() i64 {
+    var xs: [4]i64 = [1, 2, 3, 4]
+    return take_list(&xs)
+}

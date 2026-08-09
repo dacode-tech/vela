@@ -153,6 +153,12 @@ fn fa_is_desc(s: string) bool
 fn fa_len_const(ctx: &CodegenCtx, desc: string) u64
 fn fa_reject_escape(ctx: &mut CodegenCtx, e: &Expr, position: string) u64
 
+// EM2 `&[T]` fat-pointer slices (codegen/slice_fat.vl, codegen/slice_guard.vl)
+fn sl_try_method(ctx: &mut CodegenCtx, recv: &Expr, method: string, argc: u64) u64
+fn sl_check_arg_mut(ctx: &mut CodegenCtx, ptype: string, arg: &Expr) void
+fn sl_reject_escape(ctx: &mut CodegenCtx, e: &Expr, position: string) u64
+fn sl_reject_builtin_args(ctx: &mut CodegenCtx, recv_type: string, args: &List<Expr>) u64
+
 // DEC-133 Phase 2: typed list codegen (from codegen/list_typed.vl + list_elem_types.vl)
 fn lookup_sym_list_elem_type(ctx: &CodegenCtx, name: string) string
 fn codegen_typed_list_push(ctx: &mut CodegenCtx, list_val: u64, arg_val: u64, elem_type: string) u64
@@ -282,6 +288,15 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
 
                     // Try TypeName.method(args) -- qualified method call
                     const qualified = vela_str_concat3(id_name, ".", fe_field)
+                    // EM2: `Holder.Slice(&xs)`. An enum payload is heap
+                    // allocated and outlives this frame, and every enum-ctor
+                    // branch below returns early -- before the generic
+                    // argument guard at the bottom of codegen_call.
+                    if List.len(e.args) > 0 and byte_at(fe_field, 0) >= 65 and byte_at(fe_field, 0) <= 90 {
+                        if sl_reject_escape(ctx, &e.args[0], "stored in an enum payload") != 0 {
+                            return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
+                        }
+                    }
                     const qfn = LLVMGetNamedFunction(ctx.module, qualified)
                     if qfn != 0 {
                         // Cross-module enum constructor: Type.Variant(payload)
@@ -362,6 +377,18 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                     // M1: fixed-size arrays have exactly one method today --
                     // `len()`, folded to a compile-time constant. Anything else
                     // is a hard error so it can never dispatch to List.*.
+                    // EM2: a slice's len() is a load out of header field 1 --
+                    // it must never reach @List.len, which would read the
+                    // element bytes as a List header.
+                    const sl_mv = sl_try_method(ctx, &FieldExpr.__field_get_x(fe), fe_field, List.len(e.args))
+                    if sl_mv != 0 { return sl_mv }
+                    // EM2: List.push/Map.set are intercepted below, before the
+                    // typed-ABI `ptype` path where sl_check_arg_mut runs, so a
+                    // slice argument to one needs its own guard.
+                    const sl_bargs = e.args
+                    if sl_reject_builtin_args(ctx, sym_type, &sl_bargs) != 0 {
+                        return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
+                    }
                     if fa_is_desc(sym_type) {
                         if __expr_str_eq(fe_field, "len") and List.len(e.args) == 0 {
                             return fa_len_const(ctx, sym_type)
@@ -640,6 +667,11 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                     // Chained field call: obj.expr.method(args)
                     // Check if receiver expression is a string (e.g., x.slice().len())
                     const chain_recv = FieldExpr.__field_get_x(fe)
+                    // EM2: a TEMPORARY slice receiver -- `xs[a..b].len()`,
+                    // `(&xs).len()`. Without this the call reached @List.len
+                    // on a 2-word header.
+                    const sl_cm = sl_try_method(ctx, &chain_recv, fe_field, List.len(e.args))
+                    if sl_cm != 0 { return sl_cm }
                     if expr_is_string(ctx, &chain_recv) {
                         // Trait-impl methods are mangled string.<method>;
                         // runtime string methods (len, byte_at) are bare.
@@ -825,6 +857,7 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
                                 typed_args.push(arg_vals[ti + cap_count])
                             }
                         } else if ptype != "" {
+                            sl_check_arg_mut(ctx, ptype, &args[ti])
                             typed_args.push(ctx_typed_arg_at(ctx, arg_vals[ti + cap_count], ptype, typed_fn_ty, ti + cap_count))
                         } else {
                             typed_args.push(arg_vals[ti + cap_count])
@@ -905,6 +938,7 @@ pub fn codegen_call_with_fn(ctx: &mut CodegenCtx, fn_val: u64, fn_name: string, 
                     const pkey = vela_str_concat3(fn_name, "$p", digit_str(ti))
                     const ptype = ctx.lookup_fn_ret_type(pkey)
                     if ptype != "" {
+                        sl_check_arg_mut(ctx, ptype, &args[ti])
                         typed_args.push(ctx_typed_arg_at(ctx, arg_vals[ti], ptype, typed_fn_ty, ti))
                     } else {
                         typed_args.push(arg_vals[ti])
@@ -1012,6 +1046,8 @@ pub fn codegen_method_call(ctx: &mut CodegenCtx, fn_val: u64, fn_name: string, r
                     const pkey = vela_str_concat3(fn_name, "$p", digit_str(ti))
                     const ptype = ctx.lookup_fn_ret_type(pkey)
                     if ptype != "" {
+                        // ti 0 is the receiver; explicit args start at 1.
+                        if ti >= 1 { sl_check_arg_mut(ctx, ptype, &args[ti - 1]) }
                         typed_args.push(ctx_typed_arg_at(ctx, arg_vals[ti], ptype, typed_fn_ty, ti))
                     } else {
                         typed_args.push(arg_vals[ti])
@@ -1070,6 +1106,8 @@ pub fn codegen_method_call_expr(ctx: &mut CodegenCtx, fn_val: u64, fn_name: stri
                     const pkey = vela_str_concat3(fn_name, "$p", digit_str(ti))
                     const ptype = ctx.lookup_fn_ret_type(pkey)
                     if ptype != "" {
+                        // ti 0 is the receiver; explicit args start at 1.
+                        if ti >= 1 { sl_check_arg_mut(ctx, ptype, &args[ti - 1]) }
                         typed_args.push(ctx_typed_arg_at(ctx, arg_vals[ti], ptype, typed_fn_ty, ti))
                     } else {
                         typed_args.push(arg_vals[ti])

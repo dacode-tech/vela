@@ -198,6 +198,15 @@ _SRC_ONLY_EXCLUDES = [
     # neither of which bridge/codegen.vl exposes. The bridge keeps the
     # pre-M1 pointer lowering; the production velac2 path gets real arrays.
     "src/codegen/array_fixed.vl",
+    # EM2: `&[T]` fat-pointer slices. Same constraint as array_fixed.vl --
+    # uses codegen_symtab.vl free functions plus array_fixed.vl itself, none
+    # of which bridge/codegen.vl exposes. The bridge keeps the pre-EM2
+    # behaviour (a `&[T]` param stays an untyped pointer there); production
+    # velac2 gets real fat pointers.
+    "src/codegen/slice_fat.vl",
+    # EM2 guards ("may a slice appear here?"). Split from slice_fat.vl for the
+    # 700-LOC cap; excluded for the same reason it is.
+    "src/codegen/slice_guard.vl",
     # Typed HashMap<string, V> codegen
     "src/codegen/map_typed.vl",
     # Map<string, V> value-type tracking (parallel to list_elem_types)

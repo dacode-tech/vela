@@ -1,0 +1,18 @@
+// t996_slice_ro_into_mut.vl -- EM2 mutability at the call site.
+//
+// A `const [N]T` whose initialiser folds becomes a private `constant [N x T]`
+// global (.rodata). Handing a slice of it to a `&mut [T]` parameter would let
+// the callee store into read-only memory -- on some targets a silent no-op
+// (P-LIVE-035), on others a fault.
+//
+// Must be a hard codegen error.
+
+fn poke(s: &mut [i64]) void {
+    s[0] = 99
+}
+
+pub fn main() i64 {
+    const xs: [4]i64 = [1, 2, 3, 4]
+    poke(&xs)
+    return xs[0]
+}

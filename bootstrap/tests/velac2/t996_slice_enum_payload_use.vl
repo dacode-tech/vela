@@ -1,0 +1,5 @@
+// Companion to t996_slice_enum_payload.vl: the constructor argument path.
+fn make() Holder {
+    var xs: [4]i64 = [11, 22, 33, 44]
+    return Holder.Slice(&xs)
+}

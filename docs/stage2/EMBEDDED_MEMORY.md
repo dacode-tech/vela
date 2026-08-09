@@ -26,7 +26,11 @@ basic embedded idiom there is — emitted **two heap allocations**.
 > const-folded in the checker, codegen emits a genuine `[N x T]` with an
 > `alloca` (or an `internal constant` in `.rodata` for all-constant `const`
 > arrays), and indexing uses `getelementptr`. Zero heap allocation, zero
-> `List.*` calls. **Scope: local `var`/`const` bindings only** — see §2.3.
+> `List.*` calls. **Scope under EM1: local `var`/`const` bindings only.**
+>
+> **Update 2026-08-10 — task EM2 landed.** `&[T]`/`&mut [T]` now carry a
+> length, so `&xs` and `xs[a..b]` work and arrays cross function boundaries
+> as slices — see §2.4.
 
 Neither of these is a perf-vs-size tradeoff. For fixed-extent data, inline
 storage is smaller *and* faster on every target. The tradeoff only appears for
@@ -234,24 +238,103 @@ so `is_ptr_type`'s uppercase heuristic (65..90) never misclassifies them.
 `fa_*` guard still silently becomes a pointer — which is why every unsupported
 position is an explicit hard error rather than a fallthrough.
 
-#### Scope — local bindings only
+#### Scope — local bindings, plus `&[T]` borrows (EM2)
 
-A fixed array has no 24-byte `List` header, so leaking its base address into
-anything expecting a `List` is memory-unsafe. Every such position is a hard
-compile error: function **parameter**, **return type**, **struct field**,
-**closure capture**, **call argument**, **`&xs`**, whole-array assignment or
-rebinding (`var y = xs`), and **slicing**. Only `len()` and indexing are
-available as operations.
+A fixed array has no 24-byte `List` header, so leaking its **bare base address**
+into anything expecting a `List` is memory-unsafe. Positions that would leak it
+are still hard compile errors: a bare `[N]T` as a function **parameter**,
+**return type**, **struct field**, **closure capture** or **call argument**, and
+whole-array assignment or rebinding (`var y = xs`).
 
-`&[T]` slices still carry **no length** (`SliceTypeInfo` has only `elem`), which
-is exactly why arrays cannot cross a function boundary — **task EM2
-(fat-pointer slices) is the blocker**, and the highest-value follow-up.
+**EM2 adds the safe spellings.** `&xs`, `&mut xs` and `xs[a..b]` build a 2-word
+`{ptr,len}` header (§2.4) and may be passed as arguments and bound to locals.
+Direct operations on the array itself remain `len()` and indexing.
 
-**Still open:** no bounds check on *dynamic* indices (TD-ARR-01); cross-file
-`const N` not visible; element types limited to integers and `bool` no wider
-than the target word; no const generics (DEC-077..088, PROPOSED).
+**Still open:** no bounds check on *dynamic indices*, for arrays or slices
+(TD-ARR-01) — dynamic slice *ranges* are clamped; cross-file `const N` not
+visible; element types limited to integers and `bool` no wider than the target
+word; no const generics (DEC-077..088, PROPOSED).
 
-### 2.4 What does not exist
+### 2.4 `&[T]` fat-pointer slices — RESOLVED (task EM2, 2026-08-10)
+
+EM1 gave `[N]T` inline storage but no way to move it. EM2 gives `&[T]` a
+runtime length, which is what lets an array cross a function boundary.
+
+**Representation: a pointer to a 2-word header `{ptr data, iN len}`,
+`alloca`'d in the entry block of the frame that creates it.** `iN` is the
+target word (`i16` on AVR, `i32` on ARM32). The *address* of that header is
+what travels — **one word on the wire, so there is no ABI change at all**.
+
+```llvm
+%sl.hdr  = alloca { ptr, i64 }, align 8        ; in the entry block
+store ptr %sl.data.p, ptr %sl.data             ; data
+store i64 4,          ptr %sl.len              ; len
+%call = call i64 @sum_slice(ptr %sl.hdr)
+```
+
+A sub-slice is **one GEP and a folded length — no copy, no allocation**:
+
+```llvm
+%sl.sub = getelementptr inbounds i64, ptr %sl.base.p, i64 1
+store ptr %sl.sub, ptr %sl.data5
+store i64 2,       ptr %sl.len6                ; hi - lo
+```
+
+#### Why a boxed pair rather than two registers
+
+This ABI has **no by-value aggregate at all** — verified repo-wide: zero
+`sret`, `byval`, `insertvalue`, `extractvalue`, `AggregateRet`. Every value
+crossing a boundary is one native integer or one `ptr`. Call arguments are
+also keyed `$p0..$p9` (single digit; index ≥ 10 skips typed conversion), so
+splitting one Vela parameter into two LLVM parameters would halve the
+effective arity and silently collide keys past it.
+
+The precedent is DEC-094's `dyn` "fat pointer", which despite the name is the
+same thing: `dyn_dispatch.vl` allocas a `{ptr,ptr}` and passes its address.
+
+A `string`-style length prefix (`len` at `ptr-8`) does **not** work for slices:
+a sub-slice `xs[2..5]` cannot have its length in the eight bytes before it —
+those bytes are `xs[1]`. That is precisely why the runtime `@slice` copies.
+
+**Measured cost.** At `-O0`, one extra load per element access (header → data).
+At `-O2` with the callee inlined, SROA promotes the header away entirely — zero
+extra cost. With the callee out-of-line, both header loads hoist out of the
+loop and the element loop auto-vectorizes.
+
+#### Supported
+
+`&xs`, `&mut xs`, `xs[a..b]` (and `..=`), `s[i]`, `s[i] = v`, `s[i] += v`,
+`s.len()`, `for x in s`, and passing a slice as a function argument —
+including temporaries such as `xs[a..b][i]` and `(&xs)[i]`.
+
+Constant range bounds are checked at compile time. **Dynamic range bounds are
+clamped** to `0 <= lo <= hi <= N`, so `len()` can never lie and a
+length-driven loop can never walk off the end.
+
+#### Rejected — the header lives in the creator's frame
+
+Returning a slice; a slice-typed struct field, enum payload, or global;
+assigning a slice into a field, a global, a `List` or a `Map`; capturing one in
+a closure; re-slicing a slice; a `&[T]`-annotated binding initialised with
+anything that is not a slice; element types outside integer/bool; and writing
+through a shared `&[T]`.
+
+#### Known laxities
+
+- **`&mut` is not required to obtain a mutable slice.** `&xs` on a `var` array
+  yields `&mut [T]`. This is because `UnaryExpr.is_mut` is *unreadable* —
+  see **TD-STRUCT-01**, a pre-existing layout-truncation bug that also makes
+  `const a: &mut i64 = &mut x` fail to type-check. Mutability is instead
+  derived from the array's own storage class, so the direction that matters is
+  safe: a `const` (`.rodata`) array can never yield a writable slice.
+- **Dynamic *index* bounds are unchecked** (`s[i]`), matching `List`
+  (TD-ARR-01). Only ranges are clamped.
+- Cross-module mutability is carried through `.vlmeta`. In a bare
+  `--emit-dir` build with neither a sidecar nor a forward declaration, the
+  caller has no parameter type for the callee and the check cannot fire —
+  a pre-existing limitation of that path, not slice-specific.
+
+### 2.5 What does not exist
 
 No bitset. No `FixedVec`/`ArrayVec`/inline-capacity list. No `Set` (despite
 `std.collections` advertising "lists, maps, sets"). No const generics.
@@ -261,7 +344,7 @@ And `std.collections`'s own "bounded" types are not bounded —
 backing `List` on every push**, leaking the old one. Same for `coll_set_remove`
 and `coll_queue_pop`.
 
-### 2.5 The gate is backwards
+### 2.6 The gate is backwards
 
 `checker/tier_gate.vl:41` puts `std.collections` at **tier 0**, and `:99-103`
 caps bare-metal targets at **tier 0**. So `List` and `Map` are *explicitly
@@ -280,7 +363,7 @@ Also: anything that transitively links `json_inline_buf.ll` pulls in
 
 | Tier | Needs | Contents | Targets |
 |---|---|---|---|
-| **C0 — Inline** | *nothing* | `[N]T` arrays, `&[T]`/`&mut [T]` slices with length, `Bitset<N>`, fixed ring buffer over `[N]T` | **all**, incl. AVR / Cortex-M |
+| **C0 — Inline** | *nothing* | `[N]T` arrays (EM1 ✅), `&[T]`/`&mut [T]` fat-pointer slices (EM2 ✅), `Bitset<N>` + fixed ring buffer over `[N]T` (EM7, not yet) | **all**, incl. AVR / Cortex-M |
 | **C1 — Arena** | a bump region (may be a `.bss` array) | growable containers with arena lifetime; arena-built strings | MCU with a static pool, and every OS target |
 | **C2 — Heap** | `malloc`/`free` | `List<T>`, `Map<K,V>` as today | OS targets only |
 
@@ -331,7 +414,7 @@ Ordered by leverage. Effort in engineer-days.
 | # | Work | Effort | Why |
 |---|---|---|---|
 | ~~**EM1**~~ | ~~Stop discarding `[N]T`'s size~~ — **DONE 2026-08-09**. Extent const-folded; real `[N x T]` via `alloca`/`.rodata`; GEP indexing. Local bindings only (§2.3) | 8–13 d | Unblocked EM2/EM7. Revived compile-time bounds checking, which was *inverted* rather than merely dead. Guarded by 6 positive + 5 negative tests |
-| **EM2** | **Fat-pointer slices** — `&[T]` as `{ptr, len}` so arrays can be passed safely | 5–8 d | Without this, `[N]T` is unusable across function boundaries |
+| ~~**EM2**~~ | ~~Fat-pointer slices — `&[T]` as `{ptr, len}`~~ — **DONE 2026-08-10**. Header is a 2-word entry-block `alloca`; its *address* on the wire, so zero ABI change (DEC-094 precedent). `&xs`, `&mut xs`, `xs[a..b]`, `s[i]`, `s[i] = v`, `s.len()`, `for x in s`, temporaries. Dynamic ranges clamped | 5–8 d | `[N]T` now crosses function boundaries. Also closed a latent H-S2-009 (`resolve_type_expr_to_llvm` had no Slice arm). 3 positive + 20 negative + 2 checker tests |
 | **EM3** | **Consume the escape analysis that already runs.** MIR reports ~479 stack-promotable allocations per compile; `expr_compound.vl:607` ignores all of them | 8–13 d | Removes most `malloc` traffic on *every* target, not just MCU |
 | **EM4** | **A real bump arena** — `.bss`-backed, scope-reset, no per-object free. Replace the four models and the `mmap`-per-alloc stub | 13–21 d | The C1 tier. Also the natural target for M3's non-promotable allocations |
 | **EM5** | **Allocator-capability gating** in `tier_gate.vl`, driven by `runtime_profile_for_target()` | 3–5 d | Makes `List` on AVR a compile error instead of a link error |
@@ -339,9 +422,9 @@ Ordered by leverage. Effort in engineer-days.
 | **EM7** | `Bitset<N>` + fixed ring buffer over `[N]T` in C0 | 5–8 d | Covers the common embedded patterns without an allocator |
 | **EM8** | Fix `std.collections`' rebuild-per-mutation containers | 3–5 d | Currently O(n) allocations + a full leak per push |
 
-**EM2–EM3 are now the high-leverage set (~13–21 d)** and they benefit servers
-as much as MCUs — EM3 (consuming the escape analysis that already runs) is pure
-win on every target.
+**EM3 is now the high-leverage item (~8–13 d)** and it benefits servers as much
+as MCUs — consuming the escape analysis that already runs is pure win on every
+target.
 
 ---
 
@@ -350,9 +433,11 @@ win on every target.
 1. **Const generics.** `[N]T` with a literal or `const` N covers most cases.
    `struct RingBuffer<T, const N: u64>` needs const generics (DEC-077..088,
    PROPOSED). Recommend shipping `[N]T` first and deferring const generics.
-2. **Should `[N]T` be a value type?** If arrays are values, passing one copies
-   it — bad for large N. If they are always by-reference, `[N]T` inside a
-   struct needs care. Recommend: value type, with `&[T]` for passing.
+2. **Should `[N]T` be a value type?** **Half-resolved by EM2**: `&[T]` for
+   passing is implemented and is the only supported way to move an array
+   across a boundary. The by-value copy ABI is still not implemented —
+   `var y = xs` and a `[N]T` parameter are both still hard errors — so the
+   "value type" half is open.
 3. **Arena scoping syntax.** Implicit (function scope) or explicit
    (`arena { ... }` block)? The MIR already models arena scopes; the language
    surface is undecided.

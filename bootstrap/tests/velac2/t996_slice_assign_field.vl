@@ -1,0 +1,22 @@
+// t996_slice_assign_field.vl -- EM2: `b.p = &xs` is an escape.
+//
+// codegen_struct_lit has always run the escape guard over every field
+// INITIALISER, but codegen_assign never ran it at all, so the same store
+// spelled as an assignment was accepted. `xs` is inline storage in this
+// frame and the header is an alloca in it; both are gone on return, and the
+// caller keeps reading through `b.p`.
+//
+// Must be a hard codegen error.
+
+struct Box {
+    p: i64
+}
+
+fn leak(b: &mut Box) void {
+    var xs: [4]i64 = [1, 2, 3, 4]
+    b.p = &xs
+}
+
+pub fn main() i64 {
+    return 0
+}

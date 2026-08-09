@@ -106,8 +106,8 @@ fn vela_make_lps_global_sized(ctx: u64, module: u64, builder: u64, s: string, le
 // Target query helpers (from codegen.vl -- Wave 1)
 fn codegen_target_ty_size(ctx: &CodegenCtx) u64
 
-// M1 fixed-size arrays (from codegen/array_fixed.vl)
-fn fa_reject_captures(ctx: &mut CodegenCtx, caps: &List<string>) u64
+// EM1 arrays / EM2 slices (codegen/array_fixed.vl, codegen/slice_fat.vl)
+fn sl_reject_captures(ctx: &mut CodegenCtx, caps: &List<string>) u64
 
 // Closure naming counter
 var closure_counter: u64 = 0
@@ -450,9 +450,10 @@ pub fn codegen_closure(ctx: &mut CodegenCtx, e: &ClosureExpr) u64 {
     const param_count = List.len(params)
     const captures = find_captures(ctx, &e.body, &params)
     const cap_count = List.len(captures)
-    // M1: a captured fixed array would arrive as an untyped i64 base address,
-    // so `xs[i]` in the body would lower to List.__index on inline storage.
-    const _fa_cap = fa_reject_captures(ctx, &captures)
+    // EM1/EM2: a captured fixed array arrives as an untyped i64 base address
+    // (`xs[i]` would lower to List.__index on inline storage), and a captured
+    // slice header is an alloca in the ENCLOSING frame. Reject both.
+    const _fa_cap = sl_reject_captures(ctx, &captures)
 
     // Generate unique closure function name
     const name = make_closure_name(closure_counter)

@@ -23,7 +23,7 @@
 use ast {
     Decl, FnDecl, StructDecl, EnumDecl, ImplDecl,
     Param, FieldDecl, VariantDecl, TypeExpr,
-    NamedTypeExpr, GenericTypeExpr, RefTypeExpr,
+    NamedTypeExpr, GenericTypeExpr, RefTypeExpr, SliceTypeExpr,
 }
 
 // libc / runtime FFI ------------------------------------------------------
@@ -50,8 +50,23 @@ fn __vela_i64_to_string(n: i64) string
 // - Named("string")          -> "string"
 // - Generic("List", [T])     -> "List<...>"
 // - Ref(mut, T)              -> "&T" or "&mut T"
-// Anything else (Slice, Array, Func, Infer, RawPtr, missing name)
+// - Slice(mut, T)            -> "&[T]" or "&mut[T]"      (EM2)
+// Anything else (Array, Func, Infer, RawPtr, missing name)
 // degrades to "<unresolved>" so the consumer can recover.
+//
+// EM2: the Slice arm matters for correctness, not just fidelity. Without it
+// a cross-module `&[T]` parameter degraded to "<unresolved>", which makes
+// manifest_meta.vl skip the typed fn-type registration entirely -- the call
+// site then falls back to an all-i64 declaration and passes the slice header
+// pointer through an integer parameter slot while the callee's definition
+// declares `ptr`. That is the H-S2-009 shape.
+//
+// The spelling is deliberately the SAME descriptor codegen uses
+// (slice_fat.vl::sl_make_desc): "&mut[i64]", no space. normalize_type_name
+// passes it through verbatim, so the mutability survives the module boundary
+// and sl_check_arg_mut can still reject `zap(&ro)` on a `const` array. When
+// it was collapsed to the generic "&ref" sentinel that check was inert and
+// the callee stored into .rodata (SIGBUS).
 //
 // NOTE: do NOT replace this with codegen/decl.vl's `ret_ty_name` /
 // `resolve_param_type_for_abi`. Those return LLVM-flavored sentinels
@@ -74,6 +89,14 @@ pub fn type_expr_str(te: &TypeExpr) string {
                 return vela_str_concat3("&mut ", inner_s, "")
             }
             return vela_str_concat3("&", inner_s, "")
+        }
+        TypeExpr.Slice(sl) => {
+            const sl_inner = SliceTypeExpr.__field_get_elem(sl)
+            const sl_inner_s = type_expr_str(&sl_inner)
+            if SliceTypeExpr.__field_get_mutable(sl) {
+                return vela_str_concat3("&mut[", sl_inner_s, "]")
+            }
+            return vela_str_concat3("&[", sl_inner_s, "]")
         }
         TypeExpr.Generic(g) => {
             const gname: string = GenericTypeExpr.__field_get_name(g)

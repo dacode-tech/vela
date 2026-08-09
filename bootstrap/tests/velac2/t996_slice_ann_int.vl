@@ -1,0 +1,20 @@
+// t996_slice_ann_int.vl -- EM2: a `&[T]` annotation is checked, not believed.
+//
+// codegen_var_decl / codegen_const_decl set the binding's type to the slice
+// descriptor whenever the annotation was a slice type, and the only check
+// (sl_check_bind) returned early unless the annotation was `&mut` AND the
+// initialiser was already a recognised slice. So an arbitrary integer was
+// laundered into a slice: `s.len()` then loaded header field 1 out of address
+// 12345 -- SIGSEGV, with no diagnostic anywhere in the pipeline (checker
+// /expr.vl does not type-check initialisers against slice annotations).
+//
+// Note this is specific to the ANNOTATION path. Passing a bare integer to a
+// `&[T]` PARAMETER is the pre-existing untyped-argument class that
+// `fn f(l: List<i64>)` called with `12345` shares, and is out of scope here.
+//
+// Must be a hard codegen error.
+
+pub fn main() i64 {
+    const s: &[i64] = 12345
+    return s.len()
+}

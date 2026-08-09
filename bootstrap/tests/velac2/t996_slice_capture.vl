@@ -1,0 +1,17 @@
+// t996_slice_capture.vl -- EM2 rejected position: closure capture.
+//
+// Captures are re-bound inside the closure body as plain i64 with no
+// descriptor, so `s[i]` there would lower to List.__index on the header --
+// and the header itself belongs to the ENCLOSING frame.
+//
+// Must be a hard codegen error.
+
+fn use_it(s: &[i64]) i64 {
+    const f = || s[0]
+    return f()
+}
+
+pub fn main() i64 {
+    var xs: [4]i64 = [1, 2, 3, 4]
+    return use_it(&xs)
+}

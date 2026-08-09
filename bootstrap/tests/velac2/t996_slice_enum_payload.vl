@@ -1,0 +1,23 @@
+// t996_slice_enum_payload.vl -- EM2: `&[T]` cannot be an enum payload.
+//
+// An enum payload is heap allocated (typed ABI: `{ i8, iN }` from malloc) and
+// outlives the frame that constructed it, so a header stored in one dangles
+// exactly like a struct field does. codegen_enum_decl had NO type guard at
+// all -- not even EM1's -- and EM2's new resolve_param_type_name Slice arm
+// made `Slice(&[i64])` register cleanly, so `match h { Holder.Slice(s) =>
+// s.len() }` read a 2-word header out of a dead frame and returned garbage.
+//
+// The second source exercises the constructor-argument guard on the same
+// hazard: every enum-ctor branch in codegen_call returns early, before the
+// generic call-argument check at the bottom.
+//
+// Must be a hard codegen error.
+
+enum Holder {
+    Nothing
+    Slice(&[i64])
+}
+
+pub fn main() i64 {
+    return 0
+}

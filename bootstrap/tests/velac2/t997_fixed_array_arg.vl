@@ -1,4 +1,4 @@
-// t997_fixed_array_arg.vl -- M1 hole C2.
+// t997_fixed_array_arg.vl -- M1 hole C2; still a hard error after EM2.
 //
 // A fixed array's symbol value is the raw inline base address; a List<T> is a
 // pointer to a 24-byte header. Passing the former where the latter is expected
@@ -8,6 +8,12 @@
 // The checker cannot backstop this: checker/expr.vl skips argument iteration
 // entirely ("velac1 list access on match-extracted structs unreliable"), so
 // call arguments are never type-checked. The guard has to live in codegen.
+//
+// EM2 does NOT relax this. A bare `[N]T` argument is still header-less and
+// still rejected; what EM2 adds is the `&xs` form, which builds a real
+// `{ptr,len}` header and IS accepted -- see t996_slice::whole() and
+// t997_fixed_array_addr_of. The two spellings now mean different things and
+// only one of them is safe.
 //
 // Must be a hard codegen error.
 

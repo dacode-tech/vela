@@ -1,0 +1,12 @@
+// t996_slice_ann_uninit.vl -- EM2: a slice binding needs an initialiser.
+//
+// `var s: &[i64]` recorded the descriptor with nothing behind it, so `s[0]`
+// GEP'd off whatever the alloca happened to contain. Same hole as
+// t996_slice_ann_int, reached through the None arm of sl_check_bind_opt.
+//
+// Must be a hard codegen error.
+
+pub fn main() i64 {
+    var s: &[i64]
+    return s.len()
+}

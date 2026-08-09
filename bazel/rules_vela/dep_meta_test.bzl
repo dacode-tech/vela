@@ -6,6 +6,13 @@
 #   (c) Grep main.ll for `expect_ir` (must match) and `forbid_ir` (must NOT match).
 #
 # Establishes that .vlmeta entries propagate cross-file typed signatures.
+#
+# EM2 addition: `expect_main_fail = True` + `expect_main_stderr = "..."` flips
+# step (b)/(c) into a negative assertion -- main must be REJECTED and its
+# stderr must contain the substring. That is the only way to test a
+# cross-module diagnostic that depends on a type detail carried by the
+# sidecar (a slice's mutability), because the sidecar has to exist before
+# main is compiled and no other rule sequences those two steps.
 
 load("//bazel/rules_vela:limits.bzl", "TEST_TIMEOUT_RESOLVE")
 
@@ -30,6 +37,65 @@ def _vela_dep_meta_test_impl(ctx):
     forbid_file = ctx.actions.declare_file(ctx.attr.name + "_forbid.txt")
     ctx.actions.write(expect_file, expect_ir)
     ctx.actions.write(forbid_file, forbid_ir)
+
+    if ctx.attr.expect_main_fail:
+        if not ctx.attr.expect_main_stderr:
+            fail("vela_dep_meta_test: expect_main_fail=True requires expect_main_stderr")
+        stderr_file = ctx.actions.declare_file(ctx.attr.name + "_main_stderr_pat.txt")
+        ctx.actions.write(stderr_file, ctx.attr.expect_main_stderr)
+        neg = """#!/bin/sh
+set -eu
+{tmout_resolve}
+VELAC2="{compiler}"
+LIB="{lib}"
+MAIN="{main}"
+EXPECT_STDERR="$(cat {stderr_file})"
+WORK="${{TEST_TMPDIR:-./_dep_meta_work}}"
+mkdir -p "$WORK"
+
+$_VELA_TMOUT "$VELAC2" "$LIB" --emit-meta-dir "$WORK" -o "$WORK/lib.ll" \\
+    > "$WORK/lib_stdout.log" 2> "$WORK/lib_stderr.log" || {{
+    echo "FAIL: lib compile exited non-zero" >&2
+    cat "$WORK/lib_stderr.log" >&2
+    exit 1
+}}
+META="$WORK/{lib_meta}"
+if [ ! -f "$META" ]; then
+    echo "FAIL: expected sidecar not produced: $META" >&2
+    ls -la "$WORK" >&2
+    exit 1
+fi
+
+set +e
+$_VELA_TMOUT "$VELAC2" "$MAIN" --dep-meta "$META" -o "$WORK/main.ll" \\
+    > "$WORK/main_stdout.log" 2> "$WORK/main_stderr.log"
+RC=$?
+set -e
+if [ "$RC" = "0" ]; then
+    echo "FAIL: main compile succeeded but was expected to be rejected" >&2
+    echo "--- sidecar ---" >&2
+    cat "$META" >&2
+    exit 1
+fi
+if ! grep -F -- "$EXPECT_STDERR" "$WORK/main_stderr.log" >/dev/null 2>&1; then
+    echo "FAIL: main rejected (rc=$RC) but stderr lacks: $EXPECT_STDERR" >&2
+    cat "$WORK/main_stderr.log" >&2
+    exit 1
+fi
+echo "PASS: --dep-meta cross-module rejection for {name}"
+exit 0
+""".format(
+            tmout_resolve = TEST_TIMEOUT_RESOLVE,
+            compiler = compiler.short_path,
+            lib = lib_src.short_path,
+            main = main_src.short_path,
+            lib_meta = lib_meta,
+            stderr_file = stderr_file.short_path,
+            name = ctx.attr.name,
+        )
+        ctx.actions.write(script, neg, is_executable = True)
+        runfiles = ctx.runfiles(files = [compiler, lib_src, main_src, stderr_file])
+        return [DefaultInfo(executable = script, runfiles = runfiles)]
 
     content = """#!/bin/sh
 set -eu
@@ -107,6 +173,8 @@ vela_dep_meta_test = rule(
         "main_src": attr.label(mandatory = True, allow_single_file = [".vl"]),
         "expect_ir": attr.string(default = "", doc = "Substring that must appear in main.ll."),
         "forbid_ir": attr.string(default = "", doc = "Substring that must NOT appear in main.ll."),
+        "expect_main_fail": attr.bool(default = False, doc = "main must be REJECTED (see expect_main_stderr)."),
+        "expect_main_stderr": attr.string(default = "", doc = "Substring required in main's stderr when expect_main_fail."),
     },
 )
 

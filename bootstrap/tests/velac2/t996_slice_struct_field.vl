@@ -1,0 +1,13 @@
+// t996_slice_struct_field.vl -- EM2 rejected position: slice-typed struct
+// field. A struct literal is heap-allocated and outlives the frame that
+// holds the header alloca.
+//
+// Must be a hard codegen error.
+
+struct View {
+    data: &[i64]
+}
+
+pub fn main() i64 {
+    return 0
+}

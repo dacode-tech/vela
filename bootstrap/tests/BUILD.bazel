@@ -2419,6 +2419,8 @@ vela_multi_test(
 )
 
 # C2: passing a fixed array to a List<T> parameter read xs[1] as the length.
+# NOT relaxed by EM2 -- a bare `[N]T` argument is still header-less. The safe
+# spelling EM2 adds is `&xs` (t996_slice, t997_fixed_array_addr_of).
 vela_multi_test(
     name = "t997_fixed_array_arg",
     size = "small",
@@ -2448,14 +2450,21 @@ vela_multi_test(
     compiler = "//bootstrap/stage2:velac2",
 )
 
-# C3c: `&xs` -- the escape hatch around every other guard.
-vela_multi_test(
+# C3c (converted by EM2): `&xs` was the escape hatch around every other M1
+# guard and was rejected outright. EM2 gives it a `{ptr,len}` header, so the
+# same source is now a POSITIVE test -- it asserts the extent actually rides
+# along (r.len() == 4) rather than asserting a diagnostic. The escape
+# positions M1 was protecting are still closed; see the t996_slice_* negatives.
+vela_test(
     name = "t997_fixed_array_addr_of",
     size = "small",
-    srcs = ["velac2/t997_fixed_array_addr_of.vl"],
-    expect_compile_fail = True,
-    expect_compile_stderr = "a fixed-size array cannot be taken the address of with '&'",
+    src = "velac2/t997_fixed_array_addr_of.vl",
     compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stdlib_lib",
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+    visibility = ["//visibility:public"],
 )
 
 # C4: out-of-range CONSTANT index on the codegen path. t997_fixed_array_oob
@@ -2479,6 +2488,421 @@ vela_multi_test(
     expect_compile_fail = True,
     expect_compile_stderr = "cannot assign through an index into an immutable fixed-size array",
     compiler = "//bootstrap/stage2:velac2",
+)
+
+# ============================================================
+# EM2: `&[T]` fat-pointer slices
+# (docs/stage2/EMBEDDED_MEMORY.md 2.4 (EM2))
+# ============================================================
+
+# Runtime behaviour: whole-array borrow, sub-slices (aliasing, no copy),
+# inclusive ranges, empty slices, writes through `&mut [T]`, narrow element
+# types, module-const extents, dynamic range bounds, and the string-slice
+# regression guard.
+vela_test(
+    name = "t996_slice",
+    size = "small",
+    src = "velac2/t996_slice.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stdlib_lib",
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+# A slice TEMPORARY -- `xs[a..b][i]`, `(&xs)[i]`, `for y in xs[a..b]`,
+# `xs[a..b][i] = v`, `xs[a..b].len()`. EM2 shipped with a second, Ident-only
+# classifier at every consumption site, so a slice only behaved like one after
+# being bound to a named local; used directly it reached @List.__index /
+# @List.len on a 2-word header (a wrong value for i64, corruption for u8) and
+# the store was dropped outright.
+vela_test(
+    name = "t996_slice_temp",
+    size = "small",
+    src = "velac2/t996_slice_temp.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stdlib_lib",
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+# Dynamic range bounds are clamped to the compile-time extent. Not the
+# deferred TD-ARR-01 index check: an unchecked range poisons `len`, so every
+# later length-driven loop walks off the end of the frame.
+vela_test(
+    name = "t996_slice_range_dyn",
+    size = "small",
+    src = "velac2/t996_slice_range_dyn.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = [
+        "//bootstrap/stage2:stdlib_lib",
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+# EM2 at -O2. The source is deliberately opaque-input (`__vela_clock_ns`
+# feeds the array) with `pub` + `@noinline` callees, because the earlier
+# version of this target reused t996_slice.vl -- where -O2 folded the whole
+# module to two functions with zero slice instructions, so it asserted
+# nothing at all. Here the slice work survives, and the runtime answer is
+# still deterministic (each check subtracts the opaque base back out).
+vela_test(
+    name = "t996_slice_opt",
+    size = "small",
+    src = "velac2/t996_slice_opt.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    compiler_flags = ["-O2"],
+    runtime = [
+        "//bootstrap/stage2:stdlib_lib",
+        "//bootstrap/stage2:stage2_test_runtime_objs",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+# The claim the -O2 target used to make in a comment, actually checked: the
+# out-of-line `@sum_slice(ptr ...)` survives and every call site passes `ptr`
+# (H-S2-009 class), the header alloca is still a `{ ptr, i64 }`, and the
+# List/@slice/malloc runtimes stay out of the slice path even after
+# inlining, SROA and GVN have had a pass at it.
+vela_ir_test(
+    name = "t996_slice_opt_ir",
+    size = "small",
+    src = "velac2/t996_slice_opt.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    compiler_flags = ["-O2"],
+    expect_patterns = [
+        "alloca { ptr, i64 }",
+        "define i64 @sum_slice(ptr",
+        "define void @add_all(ptr",
+        "define i64 @len_of(ptr",
+        "call i64 @sum_slice(ptr",
+        "call void @add_all(ptr",
+        "call i64 @len_of(ptr",
+    ],
+    reject_patterns = [
+        "malloc",
+        "@List.__index",
+        "@List.len",
+        "@slice",
+        "sret",
+        "byval",
+    ],
+)
+
+# IR shape. The reject_patterns are the real guard: pre-EM2 a `&[T]` parameter
+# was an untyped pointer, so `s[i]` lowered to @List.__index, `s.len()` to
+# @List.len and `xs[a..b]` to the malloc+memcpy @slice string runtime.
+vela_ir_test(
+    name = "t996_slice_ir",
+    size = "small",
+    src = "velac2/t996_slice_ir.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_patterns = [
+        # the header type, its alloca, and both field stores
+        "alloca { ptr, i64 }",
+        "getelementptr inbounds nuw { ptr, i64 }",
+        # signature agrees with the call site: one `ptr`, no by-value aggregate
+        "define internal i64 @sum_slice(ptr",
+        "call i64 @sum_slice(ptr",
+        # sub-slice is a plain inbounds GEP on the array, not a copy
+        "getelementptr inbounds i64",
+    ],
+    reject_patterns = [
+        "malloc",
+        "@List.__index",
+        "@List.len",
+        "@List.with_capacity",
+        "@slice",
+        "memcpy",
+        # no by-value aggregate ABI anywhere
+        "sret",
+        "byval",
+    ],
+)
+
+# ------------------------------------------------------------
+# EM2 memory-safety guards. The 2-word header is an `alloca` in the frame
+# that BUILDS it, so every position that outlives that frame is rejected.
+# These use vela_multi_test's negative-compile mode because the diagnostics
+# come from codegen and `--check` never reaches codegen (main.vl).
+# ------------------------------------------------------------
+
+# Returning a slice hands back a pointer into a dead frame. (&dyn has this
+# exact hazard unguarded today -- deliberately not copied here.)
+vela_multi_test(
+    name = "t996_slice_return_type",
+    size = "small",
+    srcs = ["velac2/t996_slice_return_type.vl"],
+    expect_compile_fail = True,
+    expect_compile_stderr = "a slice type '&[T]' is not supported as a function return type",
+    compiler = "//bootstrap/stage2:velac2",
+)
+
+# Same hazard reached through an inferred return: `return &xs`.
+vela_multi_test(
+    name = "t996_slice_return_value",
+    size = "small",
+    srcs = ["velac2/t996_slice_return_value.vl"],
+    expect_compile_fail = True,
+    expect_compile_stderr = "a slice cannot be returned from a function",
+    compiler = "//bootstrap/stage2:velac2",
+)
+
+# A struct outlives the frame holding the header alloca.
+vela_multi_test(
+    name = "t996_slice_struct_field",
+    size = "small",
+    srcs = ["velac2/t996_slice_struct_field.vl"],
+    expect_compile_fail = True,
+    expect_compile_stderr = "a slice type '&[T]' is not supported as a struct field",
+    compiler = "//bootstrap/stage2:velac2",
+)
+
+# Storing a freshly built header into a (malloc'd) struct field.
+vela_multi_test(
+    name = "t996_slice_struct_lit",
+    size = "small",
+    srcs = ["velac2/t996_slice_struct_lit.vl"],
+    expect_compile_fail = True,
+    expect_compile_stderr = "a slice cannot be stored into a struct field",
+    compiler = "//bootstrap/stage2:velac2",
+)
+
+# Closure captures are re-bound in the closure body, in a different frame.
+vela_multi_test(
+    name = "t996_slice_capture",
+    size = "small",
+    srcs = ["velac2/t996_slice_capture.vl"],
+    expect_compile_fail = True,
+    expect_compile_stderr = "cannot capture slice 's' in a closure",
+    compiler = "//bootstrap/stage2:velac2",
+)
+
+# Mutability is part of the type: a shared `&[T]` cannot be written through.
+# Pre-EM2 this fell into codegen_assign's catch-all and silently no-op'd.
+vela_multi_test(
+    name = "t996_slice_write_shared",
+    size = "small",
+    srcs = ["velac2/t996_slice_write_shared.vl"],
+    expect_compile_fail = True,
+    expect_compile_stderr = "cannot assign through an immutable slice",
+    compiler = "//bootstrap/stage2:velac2",
+)
+
+# A `const` array can live in a private `constant` global (.rodata), so a
+# slice of one must never reach a `&mut [T]` parameter.
+vela_multi_test(
+    name = "t996_slice_ro_into_mut",
+    size = "small",
+    srcs = ["velac2/t996_slice_ro_into_mut.vl"],
+    expect_compile_fail = True,
+    expect_compile_stderr = "cannot pass an immutable slice where '&mut [T]' is required",
+    compiler = "//bootstrap/stage2:velac2",
+)
+
+# A shared borrow cannot be widened to `&mut` by re-declaring it -- the
+# annotation is checked against the borrow, not merely believed.
+vela_multi_test(
+    name = "t996_slice_bind_widen",
+    size = "small",
+    srcs = ["velac2/t996_slice_bind_widen.vl"],
+    expect_compile_fail = True,
+    expect_compile_stderr = "cannot bind an immutable slice to a '&mut [T]' declaration",
+    compiler = "//bootstrap/stage2:velac2",
+)
+
+# Re-slicing a slice would need a runtime length compare this tier does not
+# have; pre-EM2 it would have reached @slice and read element bytes as a
+# string length header.
+vela_multi_test(
+    name = "t996_slice_reslice",
+    size = "small",
+    srcs = ["velac2/t996_slice_reslice.vl"],
+    expect_compile_fail = True,
+    expect_compile_stderr = "slicing a '&[T]' slice is not supported yet",
+    compiler = "//bootstrap/stage2:velac2",
+)
+
+# Constant range bounds are checked at compile time (dynamic ones are
+# TD-ARR-01). Without this an out-of-range `getelementptr inbounds` is
+# immediate UB that -O2 exploits.
+vela_multi_test(
+    name = "t996_slice_range_oob",
+    size = "small",
+    srcs = ["velac2/t996_slice_range_oob.vl"],
+    expect_compile_fail = True,
+    expect_compile_stderr = "slice end 7 out of bounds for array of size 4",
+    compiler = "//bootstrap/stage2:velac2",
+)
+
+# A slice header is not a List: the two layouts overlap for their first two
+# words, so passing one where the other is expected reads plausibly and then
+# corrupts on push.
+vela_multi_test(
+    name = "t996_slice_into_list",
+    size = "small",
+    srcs = ["velac2/t996_slice_into_list.vl"],
+    expect_compile_fail = True,
+    expect_compile_stderr = "cannot pass a slice where 'List' is required",
+    compiler = "//bootstrap/stage2:velac2",
+)
+
+# Element types outside the EM1 integer/bool matrix are rejected, not
+# silently mis-addressed.
+vela_multi_test(
+    name = "t996_slice_bad_elem",
+    size = "small",
+    srcs = ["velac2/t996_slice_bad_elem.vl"],
+    expect_compile_fail = True,
+    expect_compile_stderr = "a slice of 'string' is not supported yet",
+    compiler = "//bootstrap/stage2:velac2",
+)
+
+# Checker-level evidence that SliceTypeInfo now CARRIES `mutable`: before EM2
+# resolve.vl dropped it, so `&[i64]` and `&mut [i64]` resolved to the same
+# Type and types_equal/compatible said they matched. The positive half of the
+# pair (t996_check_slice_mut_ok) proves the error is about mutability alone.
+vela_check_test(
+    name = "t996_check_slice_mut",
+    size = "small",
+    src = "velac2/t996_check_slice_mut.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_pass = False,
+    expect_pattern = "type mismatch",
+)
+
+vela_check_test(
+    name = "t996_check_slice_mut_ok",
+    size = "small",
+    src = "velac2/t996_check_slice_mut_ok.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_pass = True,
+    expect_pattern = "type check passed",
+)
+
+# ------------------------------------------------------------
+# EM2 holes closed after the first two reviews. Each of these compiled
+# cleanly and produced a wrong value, a dropped store, an undefined symbol
+# or a use-after-free.
+# ------------------------------------------------------------
+
+# Re-slicing a TEMPORARY slice. The guard existed but used the Ident-only
+# classifier, so `xs[1..4][0..2]` and `(&xs)[0..2]` walked past it into
+# `call ptr @slice(...)` -- and nothing in this tree defines `_slice`, so the
+# program failed at LINK rather than at compile.
+vela_multi_test(
+    name = "t996_slice_reslice_temp",
+    size = "small",
+    srcs = ["velac2/t996_slice_reslice_temp.vl"],
+    expect_compile_fail = True,
+    expect_compile_stderr = "slicing a '&[T]' slice is not supported yet",
+    compiler = "//bootstrap/stage2:velac2",
+)
+
+# `&[T]` as an enum payload. codegen_enum_decl had no type guard at all --
+# not even EM1's -- and EM2's resolve_param_type_name Slice arm made the
+# payload register cleanly, so the match binder read a header out of a dead
+# frame. The second source drives the constructor-argument guard, which every
+# enum-ctor branch in codegen_call would otherwise return early past.
+vela_multi_test(
+    name = "t996_slice_enum_payload",
+    size = "small",
+    srcs = [
+        "velac2/t996_slice_enum_payload.vl",
+        "velac2/t996_slice_enum_payload_use.vl",
+    ],
+    expect_compile_fail = True,
+    expect_compile_stderr = "a slice type '&[T]' is not supported as an enum payload",
+    compiler = "//bootstrap/stage2:velac2",
+)
+
+# `b.p = &xs`. codegen_struct_lit guarded field INITIALISERS; codegen_assign
+# guarded nothing, so the same store spelled as an assignment leaked.
+vela_multi_test(
+    name = "t996_slice_assign_field",
+    size = "small",
+    srcs = ["velac2/t996_slice_assign_field.vl"],
+    expect_compile_fail = True,
+    expect_compile_stderr = "a slice cannot be stored into an assignment target",
+    compiler = "//bootstrap/stage2:velac2",
+)
+
+# `g = &xs` into a module-level var: a use-after-free the moment the function
+# returns. A slice-typed LOCAL remains a legal target (t996_slice::annotated).
+vela_multi_test(
+    name = "t996_slice_assign_global",
+    size = "small",
+    srcs = ["velac2/t996_slice_assign_global.vl"],
+    expect_compile_fail = True,
+    expect_compile_stderr = "cannot assign a slice to 'g'",
+    compiler = "//bootstrap/stage2:velac2",
+)
+
+# `List.push(&xs)`. The typed List/Map methods are intercepted before the
+# typed-ABI `ptype` path where sl_check_arg_mut lives, so the argument guard
+# that catches `take_list(&xs)` never saw this shape.
+vela_multi_test(
+    name = "t996_slice_push_list",
+    size = "small",
+    srcs = ["velac2/t996_slice_push_list.vl"],
+    expect_compile_fail = True,
+    expect_compile_stderr = "a slice cannot be stored into a 'List'",
+    compiler = "//bootstrap/stage2:velac2",
+)
+
+# `const s: &[i64] = 12345`. The annotation set the binding's type
+# unconditionally and the bind check returned early unless the annotation was
+# `&mut`, so an arbitrary integer was laundered into a slice -- `s.len()` then
+# dereferenced 12345 with no diagnostic anywhere in the pipeline.
+vela_multi_test(
+    name = "t996_slice_ann_int",
+    size = "small",
+    srcs = ["velac2/t996_slice_ann_int.vl"],
+    expect_compile_fail = True,
+    expect_compile_stderr = "binding must be initialised with a slice",
+    compiler = "//bootstrap/stage2:velac2",
+)
+
+# Same hole through the missing-initialiser arm.
+vela_multi_test(
+    name = "t996_slice_ann_uninit",
+    size = "small",
+    srcs = ["velac2/t996_slice_ann_uninit.vl"],
+    expect_compile_fail = True,
+    expect_compile_stderr = "an uninitialised slice has no data pointer or length",
+    compiler = "//bootstrap/stage2:velac2",
+)
+
+# Cross-module `&mut [T]`. normalize_type_name collapsed every `&`-prefixed
+# type to the "&ref" sentinel, so the mutability never survived the .vlmeta
+# round trip and the check was inert: a slice of a `const` array reached a
+# `&mut [T]` parameter, the callee stored into .rodata, SIGBUS. The sidecar
+# now records `&mut[i64]` verbatim. Needs the negative mode of
+# vela_dep_meta_test because the sidecar must exist before main is compiled.
+vela_dep_meta_test(
+    name = "t996_slice_xmod_ro",
+    timeout = "short",
+    compiler = "//bootstrap/stage2:velac2",
+    lib_src = "velac2/t996_slice_xmod_lib.vl",
+    main_src = "velac2/t996_slice_xmod_ro_main.vl",
+    expect_main_fail = True,
+    expect_main_stderr = "cannot pass an immutable slice where '&mut [T]' is required",
+)
+
+# The positive half: keeping the descriptor instead of "&ref" must not break
+# the ordinary cross-module call. Both sides still agree on one `ptr`.
+vela_dep_meta_test(
+    name = "t996_slice_xmod_ok",
+    timeout = "short",
+    compiler = "//bootstrap/stage2:velac2",
+    lib_src = "velac2/t996_slice_xmod_lib.vl",
+    main_src = "velac2/t996_slice_xmod_ok_main.vl",
+    expect_ir = "call void @zap(ptr",
+    forbid_ir = "call void @zap(i64",
 )
 
 # H-S2-009 / TD-OPT-01: enum-typed fn parameters must use one representation
@@ -3846,7 +4270,7 @@ test_suite(
 
 test_suite(
     name = "velac2_all",
-    tests = [":" + t for t in _VELAC2_TESTS] + [":" + t for t in _VELAC2_REALWORLD_TESTS] + [":t333_debug_line", ":t334_debug_var", ":t335_cli_flags", ":t336_inline_test", ":t337_inline_fail", ":t338_cross_compile", ":t339_test_filter", ":t340_stdlib_math", ":t341_stdlib_collections", ":t342_stdlib_hash", ":t228_stdlib_fs_io", ":t343_check_basic", ":t344_check_ret_mismatch", ":t345_check_var_mismatch", ":t346_check_binop_err", ":t347_check_if_err", ":t348_check_undef", ":t349_check_immutable", ":t350_check_scope", ":t351_check_trait_basic", ":t352_check_trait_unknown", ":t353_check_self_type", ":t354_check_core_traits", ":t355_check_generic_type", ":t356_check_self_outside_impl", ":t357_check_unknown_generic", ":t358_check_generic_arity", ":t359_check_precedence", ":t360_check_precedence_ok", ":t361_check_init_uninit", ":t362_check_init_ok", ":t363_check_narrowing", ":t364_check_narrowing_cross_sign", ":t365_check_overflow_divzero", ":t366_check_bounds_negative", ":t367_check_init_in_test", ":t368_hir_basic", ":t369_hir_impl_trait", ":t370_hir_dump_names", ":t371_hir_skips_use_test", ":t372_hir_empty", ":t373_hir_multiple_fns", ":t374_mir_basic", ":t375_mir_call", ":t376_mir_if", ":t377_mir_loop", ":t378_mir_vars", ":t379_mir_multi", ":t380_mir_empty", ":t381_typed_infra", ":t382_fn_type_registry", ":t386_net_basic", ":t387_typed_abi_fn", ":t388_typed_abi_methods", ":t389_typed_abi_structs", ":t390_typed_abi_enums", ":t391_typed_abi_strings", ":t392_typed_abi_runtime", ":t393_hir_production", ":t395_mir_production", ":t396_mir_dead_blocks", ":t397_escape_sequences", ":t398_string_concat", ":t399_hex_literals", ":t400_string_len_nested", ":t401_slice_len", ":t402_string_index", ":t403_brace_escape", ":t404_module_const_values", ":t405_cross_module_const", ":t406_struct_field_type", ":t407_type_name_concat", ":t408_enum_payload_multi", ":t409_list_value_methods", ":t410_typed_abi_multiarg", ":t411_multiarg_runtime", ":t412_struct_multifield", ":t413_struct_enum_extract", ":t414_struct_large_fields", ":t415_struct_cross_module", ":t416_struct_abi_ir", ":t417_hir_mir_combined", ":t418_check_struct_types", ":t419_match_struct_field", ":t420_types_equal_ir", ":t421_match_struct_typecheck", ":t422_struct_chain_field", ":t423_struct_ref_pass", ":t424_list_struct_field", ":t425_mir_borrow_escape", ":t426_borrow_conflict", ":t427_escape_diagnostic", ":t428_lifetime_arena", ":t439_check_trait_conformance", ":t440_check_trait_conformance_ok", ":t441_check_where_clause", ":t442_check_where_unknown_trait", ":t443_check_type_param_bound", ":t445_check_multi_bound", ":t453_check_secret_eq_forbidden", ":t454_check_secret_neq_forbidden", ":t455_check_secret_method_ok", ":t456_check_secret_unknown_method", ":t457_check_secret_nested_forbidden", ":t458_check_secret_eq_right", ":t459_check_enum_variant", ":t460_check_call_resolve", ":t461_check_for_type", ":t462_check_match_type", ":t463_test_assert_diff", ":t464_test_assert_contains", ":t465_test_assert_cmp", ":t466_test_fail_msg", ":t467_test_count", ":t468_test_source_loc", ":t469_struct_enum_list_copy", ":t470_nested_enum_struct_copy", ":t471_mir_struct_copy_stress", ":t472_lifetime_scope_cross", ":t473_bitwise_not", ":t474_mir_finish", ":t475_mir_struct_analysis", ":t476_mir_dce", ":t477_dce_intrablock", ":t478_mvs_resolve", ":t479_char_literal", ":t480_module_resolve", ":t481_multi_file_project", ":t482_feature_decl", ":t483_check_feature_dup", ":t484_when_feature_enabled", ":t485_when_feature_disabled", ":t486_config_enable", ":t487_config_disable", ":t488_velaconfig", ":t489b_when_choice", ":t491_error_model", ":t492_effect_basic", ":t493_effect_propagation", ":t494_exhaustive_match_ok", ":t495_exhaustive_match_err", ":t496_exhaustive_match_bool", ":t497_exhaustive_match_wildcard", ":t498_unused_result_err", ":t499_unused_result_ok", ":t500_unused_option_err", ":t501_unused_nonvoid_warn", ":t502_annotation_must_use", ":t503_annotation_deprecated", ":t504_annotation_unknown_err", ":t505_fmt_basic", ":t506_json_types", ":t507_json_parse", ":t508_float_arith", ":t531_foreign_parse", ":t533_foreign_check", ":t534_foreign_call_outside_unsafe", ":t535_foreign_bad_abi", ":t536_foreign_user_collision", ":t550_asm_parse", ":t551_asm_operands", ":t552_fn_annotations", ":t553_volatile_mmio", ":t554_enable_stack", ":t555_stackless_err", ":t556_stackless_ok", ":t557_stackless_regonly", ":t558_stackless_flow_err", ":t559_stackless_frozen_var", ":t560_bare_metal_init", ":t561_stackless_leaf", ":t562_check_stackless_leaf", ":t563_check_stackless_leaf_err", ":t570_bitfield_parse", ":t571_register_periph_parse", ":t572_check_mmio_valid", ":t573_check_mmio_err", ":t574_check_bitfield_overlap", ":t575_check_periph_err", ":t576_check_bitfield_coverage", ":t577_check_periph_dup", ":t578_check_mmio_forward", ":t579_mmio_codegen_ir", ":t580_mmio_bit_math", ":t581_bitslice_ir", ":t582_bitslice_runtime", ":t617_nested_field_assign", ":t674_interp_call", ":t750_avr_native", ":t751_avr_string_width", ":t752_toml_parse", ":t753_manifest_parse", ":t754_use_scan", ":t755_mod_tidy", ":t756_mod_vendor", ":t757_cache_index", ":t758_cache_driver", ":t759_cache_repro", ":t760_cache_concurrent", ":t761_mod_build_plan", ":t762_toml_aot", ":t763_lockfile_parse", ":t764_vendor_manifest_parse", ":t765_mod_build_externals", ":t766_mod_build_parallel", ":t767_mod_build_rbe", ":t768_mod_build_rbe_config", ":t769_mod_build_rbe_loopback", ":t770_worker_serve", ":t771_mod_build_rbe_tcp", ":t772_mod_build_rbe_mixed", ":t773_mod_build_rbe_parallel_tcp", ":t774_mod_build_rbe_failover"] + [":t775_worker_cache"] + [":t776_http_client"] + [":t777_registry_serve"] + [":t778_registry_client"] + [":t779_tar"] + [":t780_mod_vendor_registry"] + [":t781_mod_add_resolve"] + [":t782_mod_build_path_deps"] + [":t783_mod_examples"] + [":t784_mod_cache_e2e"] + [":t826_mod_resolve"] + [":t830_simd_types"] + [":t832_simd_movemask"] + [":t833_simd_scan"] + [":t834_simd_structural"] + [":t835_simd_dispatch"] + [":t840_bench_clock"] + [":t841_json_bench"] + [":t790_tui_backend", ":t791_tui_event", ":t792_tui_buffer", ":t793_tui_menu", ":t794_tui_ansi_backend", ":t795_tui_app", ":t796_tui_menuconfig", ":t797_tui_integration"] + [":" + t for t in _VLMETA_TESTS] + [":" + t for (t, _ex, _fb) in _VLMETA_CONSUMER_TESTS] + [":" + t for t in _VLMETA_RUNTIME_TARGETS] + [":t910_endian_annotations"] + [":t911_tier_gate"] + [":t912_show_profile"] + [":t913_bounds_check"] + [":t914_arena_ops", ":t915_svd_types", ":t916_svd_codegen", ":t917_data_layout", ":t918_endian_verify", ":t919_avr_i32_ops", ":t920_avr_ptr_overflow", ":t926_executor_v2", ":t927_channel_v2", ":t928_timer_heap", ":t929_cancel", ":t930_async_integration"] + [":t959_layout_intrinsics"] + [":bench_async", ":bench_async_lto", ":t998_opt_flag", ":t998_opt_flag_default"] + [":t997_fixed_array", ":t997_fixed_array_ir", ":t997_fixed_array_oob", ":t997_fixed_array_nonconst_size", ":t997_fixed_array_opt", ":t997_fixed_array_capture", ":t997_fixed_array_arg", ":t997_fixed_array_return", ":t997_fixed_array_struct_field", ":t997_fixed_array_addr_of", ":t997_fixed_array_oob_codegen", ":t997_fixed_array_const_nonfold"] + [":t999_enum_param_abi", ":t999_enum_param_abi_opt"],
+    tests = [":" + t for t in _VELAC2_TESTS] + [":" + t for t in _VELAC2_REALWORLD_TESTS] + [":t333_debug_line", ":t334_debug_var", ":t335_cli_flags", ":t336_inline_test", ":t337_inline_fail", ":t338_cross_compile", ":t339_test_filter", ":t340_stdlib_math", ":t341_stdlib_collections", ":t342_stdlib_hash", ":t228_stdlib_fs_io", ":t343_check_basic", ":t344_check_ret_mismatch", ":t345_check_var_mismatch", ":t346_check_binop_err", ":t347_check_if_err", ":t348_check_undef", ":t349_check_immutable", ":t350_check_scope", ":t351_check_trait_basic", ":t352_check_trait_unknown", ":t353_check_self_type", ":t354_check_core_traits", ":t355_check_generic_type", ":t356_check_self_outside_impl", ":t357_check_unknown_generic", ":t358_check_generic_arity", ":t359_check_precedence", ":t360_check_precedence_ok", ":t361_check_init_uninit", ":t362_check_init_ok", ":t363_check_narrowing", ":t364_check_narrowing_cross_sign", ":t365_check_overflow_divzero", ":t366_check_bounds_negative", ":t367_check_init_in_test", ":t368_hir_basic", ":t369_hir_impl_trait", ":t370_hir_dump_names", ":t371_hir_skips_use_test", ":t372_hir_empty", ":t373_hir_multiple_fns", ":t374_mir_basic", ":t375_mir_call", ":t376_mir_if", ":t377_mir_loop", ":t378_mir_vars", ":t379_mir_multi", ":t380_mir_empty", ":t381_typed_infra", ":t382_fn_type_registry", ":t386_net_basic", ":t387_typed_abi_fn", ":t388_typed_abi_methods", ":t389_typed_abi_structs", ":t390_typed_abi_enums", ":t391_typed_abi_strings", ":t392_typed_abi_runtime", ":t393_hir_production", ":t395_mir_production", ":t396_mir_dead_blocks", ":t397_escape_sequences", ":t398_string_concat", ":t399_hex_literals", ":t400_string_len_nested", ":t401_slice_len", ":t402_string_index", ":t403_brace_escape", ":t404_module_const_values", ":t405_cross_module_const", ":t406_struct_field_type", ":t407_type_name_concat", ":t408_enum_payload_multi", ":t409_list_value_methods", ":t410_typed_abi_multiarg", ":t411_multiarg_runtime", ":t412_struct_multifield", ":t413_struct_enum_extract", ":t414_struct_large_fields", ":t415_struct_cross_module", ":t416_struct_abi_ir", ":t417_hir_mir_combined", ":t418_check_struct_types", ":t419_match_struct_field", ":t420_types_equal_ir", ":t421_match_struct_typecheck", ":t422_struct_chain_field", ":t423_struct_ref_pass", ":t424_list_struct_field", ":t425_mir_borrow_escape", ":t426_borrow_conflict", ":t427_escape_diagnostic", ":t428_lifetime_arena", ":t439_check_trait_conformance", ":t440_check_trait_conformance_ok", ":t441_check_where_clause", ":t442_check_where_unknown_trait", ":t443_check_type_param_bound", ":t445_check_multi_bound", ":t453_check_secret_eq_forbidden", ":t454_check_secret_neq_forbidden", ":t455_check_secret_method_ok", ":t456_check_secret_unknown_method", ":t457_check_secret_nested_forbidden", ":t458_check_secret_eq_right", ":t459_check_enum_variant", ":t460_check_call_resolve", ":t461_check_for_type", ":t462_check_match_type", ":t463_test_assert_diff", ":t464_test_assert_contains", ":t465_test_assert_cmp", ":t466_test_fail_msg", ":t467_test_count", ":t468_test_source_loc", ":t469_struct_enum_list_copy", ":t470_nested_enum_struct_copy", ":t471_mir_struct_copy_stress", ":t472_lifetime_scope_cross", ":t473_bitwise_not", ":t474_mir_finish", ":t475_mir_struct_analysis", ":t476_mir_dce", ":t477_dce_intrablock", ":t478_mvs_resolve", ":t479_char_literal", ":t480_module_resolve", ":t481_multi_file_project", ":t482_feature_decl", ":t483_check_feature_dup", ":t484_when_feature_enabled", ":t485_when_feature_disabled", ":t486_config_enable", ":t487_config_disable", ":t488_velaconfig", ":t489b_when_choice", ":t491_error_model", ":t492_effect_basic", ":t493_effect_propagation", ":t494_exhaustive_match_ok", ":t495_exhaustive_match_err", ":t496_exhaustive_match_bool", ":t497_exhaustive_match_wildcard", ":t498_unused_result_err", ":t499_unused_result_ok", ":t500_unused_option_err", ":t501_unused_nonvoid_warn", ":t502_annotation_must_use", ":t503_annotation_deprecated", ":t504_annotation_unknown_err", ":t505_fmt_basic", ":t506_json_types", ":t507_json_parse", ":t508_float_arith", ":t531_foreign_parse", ":t533_foreign_check", ":t534_foreign_call_outside_unsafe", ":t535_foreign_bad_abi", ":t536_foreign_user_collision", ":t550_asm_parse", ":t551_asm_operands", ":t552_fn_annotations", ":t553_volatile_mmio", ":t554_enable_stack", ":t555_stackless_err", ":t556_stackless_ok", ":t557_stackless_regonly", ":t558_stackless_flow_err", ":t559_stackless_frozen_var", ":t560_bare_metal_init", ":t561_stackless_leaf", ":t562_check_stackless_leaf", ":t563_check_stackless_leaf_err", ":t570_bitfield_parse", ":t571_register_periph_parse", ":t572_check_mmio_valid", ":t573_check_mmio_err", ":t574_check_bitfield_overlap", ":t575_check_periph_err", ":t576_check_bitfield_coverage", ":t577_check_periph_dup", ":t578_check_mmio_forward", ":t579_mmio_codegen_ir", ":t580_mmio_bit_math", ":t581_bitslice_ir", ":t582_bitslice_runtime", ":t617_nested_field_assign", ":t674_interp_call", ":t750_avr_native", ":t751_avr_string_width", ":t752_toml_parse", ":t753_manifest_parse", ":t754_use_scan", ":t755_mod_tidy", ":t756_mod_vendor", ":t757_cache_index", ":t758_cache_driver", ":t759_cache_repro", ":t760_cache_concurrent", ":t761_mod_build_plan", ":t762_toml_aot", ":t763_lockfile_parse", ":t764_vendor_manifest_parse", ":t765_mod_build_externals", ":t766_mod_build_parallel", ":t767_mod_build_rbe", ":t768_mod_build_rbe_config", ":t769_mod_build_rbe_loopback", ":t770_worker_serve", ":t771_mod_build_rbe_tcp", ":t772_mod_build_rbe_mixed", ":t773_mod_build_rbe_parallel_tcp", ":t774_mod_build_rbe_failover"] + [":t775_worker_cache"] + [":t776_http_client"] + [":t777_registry_serve"] + [":t778_registry_client"] + [":t779_tar"] + [":t780_mod_vendor_registry"] + [":t781_mod_add_resolve"] + [":t782_mod_build_path_deps"] + [":t783_mod_examples"] + [":t784_mod_cache_e2e"] + [":t826_mod_resolve"] + [":t830_simd_types"] + [":t832_simd_movemask"] + [":t833_simd_scan"] + [":t834_simd_structural"] + [":t835_simd_dispatch"] + [":t840_bench_clock"] + [":t841_json_bench"] + [":t790_tui_backend", ":t791_tui_event", ":t792_tui_buffer", ":t793_tui_menu", ":t794_tui_ansi_backend", ":t795_tui_app", ":t796_tui_menuconfig", ":t797_tui_integration"] + [":" + t for t in _VLMETA_TESTS] + [":" + t for (t, _ex, _fb) in _VLMETA_CONSUMER_TESTS] + [":" + t for t in _VLMETA_RUNTIME_TARGETS] + [":t910_endian_annotations"] + [":t911_tier_gate"] + [":t912_show_profile"] + [":t913_bounds_check"] + [":t914_arena_ops", ":t915_svd_types", ":t916_svd_codegen", ":t917_data_layout", ":t918_endian_verify", ":t919_avr_i32_ops", ":t920_avr_ptr_overflow", ":t926_executor_v2", ":t927_channel_v2", ":t928_timer_heap", ":t929_cancel", ":t930_async_integration"] + [":t959_layout_intrinsics"] + [":bench_async", ":bench_async_lto", ":t998_opt_flag", ":t998_opt_flag_default"] + [":t997_fixed_array", ":t997_fixed_array_ir", ":t997_fixed_array_oob", ":t997_fixed_array_nonconst_size", ":t997_fixed_array_opt", ":t997_fixed_array_capture", ":t997_fixed_array_arg", ":t997_fixed_array_return", ":t997_fixed_array_struct_field", ":t997_fixed_array_addr_of", ":t997_fixed_array_oob_codegen", ":t997_fixed_array_const_nonfold"] + [":t996_slice", ":t996_slice_temp", ":t996_slice_range_dyn", ":t996_slice_opt", ":t996_slice_opt_ir", ":t996_slice_ir", ":t996_slice_return_type", ":t996_slice_return_value", ":t996_slice_struct_field", ":t996_slice_struct_lit", ":t996_slice_capture", ":t996_slice_write_shared", ":t996_slice_ro_into_mut", ":t996_slice_bind_widen", ":t996_slice_reslice", ":t996_slice_reslice_temp", ":t996_slice_range_oob", ":t996_slice_bad_elem", ":t996_slice_into_list", ":t996_slice_enum_payload", ":t996_slice_assign_field", ":t996_slice_assign_global", ":t996_slice_push_list", ":t996_slice_ann_int", ":t996_slice_ann_uninit", ":t996_slice_xmod_ro", ":t996_slice_xmod_ok", ":t996_check_slice_mut", ":t996_check_slice_mut_ok"] + [":t999_enum_param_abi", ":t999_enum_param_abi_opt"],
 )
 
 # ============================================================

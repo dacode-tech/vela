@@ -23,6 +23,9 @@ pub fn type_description(t: &Type) string {
             return "reference to {type_name(&r.elem)}"
         }
         Type.Slice(s) => {
+            if s.mutable {
+                return "mutable slice of {type_name(&s.elem)}"
+            }
             return "slice of {type_name(&s.elem)}"
         }
         Type.Array(a) => {

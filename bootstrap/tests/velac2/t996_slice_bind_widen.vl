@@ -1,0 +1,15 @@
+// t996_slice_bind_widen.vl -- EM2 mutability: a shared borrow cannot be
+// widened to a mutable one by re-declaring it.
+//
+// `const xs: [4]i64 = [...]` with an all-constant initialiser becomes a
+// private `constant [4 x i64]` global (.rodata), so the slice of it is
+// read-only. Accepting the `&mut [i64]` annotation would hand the rest of the
+// function a writable view of read-only storage.
+//
+// Must be a hard codegen error.
+
+pub fn main() i64 {
+    const xs: [4]i64 = [1, 2, 3, 4]
+    const m: &mut [i64] = &xs
+    return m[0]
+}

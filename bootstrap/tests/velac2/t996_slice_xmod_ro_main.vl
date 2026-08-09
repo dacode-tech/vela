@@ -1,0 +1,18 @@
+// t996_slice_xmod_ro_main.vl -- EM2: cross-module `&mut [T]` is enforced.
+//
+// `ro` is a `const` array, so EM1 may place it in a private `constant`
+// global; a slice of it is `&[i64]`, never `&mut [i64]`. Before the .vlmeta
+// descriptor fix this compiled clean, linked, and SIGBUS'd at runtime on the
+// store into .rodata -- while the byte-identical program in a single module
+// was a hard compile error.
+//
+// Must be a hard codegen error when compiled with --dep-meta for the lib.
+
+fn println(s: string) void
+
+pub fn main() i64 {
+    const ro: [4]i64 = [9, 9, 9, 9]
+    zap(&ro)
+    println("unreachable")
+    return 0
+}

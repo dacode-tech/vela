@@ -128,6 +128,9 @@ fn codegen_target_ty_size(ctx: &CodegenCtx) u64
 // M1 fixed-size arrays (from codegen/array_fixed.vl)
 fn fa_reject_escape(ctx: &mut CodegenCtx, e: &Expr, position: string) u64
 
+// EM2 `&[T]` fat-pointer slices (from codegen/slice_fat.vl)
+fn sl_try_addr_of(ctx: &mut CodegenCtx, x: &Expr, base: u64) u64
+
 
 // p3-codegen-ctx-decomp wave 3: free fns extracted from CodegenCtx.
 fn lookup_sym(ctx: &CodegenCtx, name: string) u64
@@ -850,8 +853,13 @@ fn codegen_unary(ctx: &mut CodegenCtx, e: &UnaryExpr) u64 {
             return LLVMBuildZExt(b, cmp, codegen_target_ty_size(ctx), "not")
         }
         TokenKind.Amp => {
-            // M1: `&xs` on a fixed array hands out the raw inline base address
-            // with no extent and no lifetime -- a plain escape hatch.
+            // EM2: `&xs` / `&mut xs` on a fixed array builds a {ptr,len} slice
+            // header in THIS frame and yields its address. Before EM2 this was
+            // a hard error (M1 fa_reject_escape) because a bare base address
+            // carries no extent; the header supplies one. 0 == not a fixed
+            // array, so every other receiver keeps the path below.
+            const sl_amp = sl_try_addr_of(ctx, &e_x, operand)
+            if sl_amp != 0 { return sl_amp }
             const _fa_amp = fa_reject_escape(ctx, &e_x, "taken the address of with '&'")
             // Address-of: for ptr-typed variables (struct, string, List, etc.)
             // stored in allocas, &var loads the pointer value (heap ptr).

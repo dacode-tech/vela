@@ -1,0 +1,124 @@
+// t996_slice_range_dyn.vl -- EM2: dynamic range bounds are clamped.
+//
+// `xs[lo..hi]` with runtime bounds used to emit `len = hi - lo` with no
+// clamp, so `hi = 12` on a `[4]i64` produced a slice claiming length 12.
+// That is NOT the deferred TD-ARR-01 index check: an unchecked INDEX touches
+// one named slot, but a poisoned LEN is read by every later length-driven
+// construct -- `for x in s`, `while i < s.len()`, and any callee that trusts
+// `s.len()` -- so a single bad range walks the whole frame. `xs[a..b]` on a
+// fixed array is also a path that did not exist before EM2.
+//
+// The extent IS a compile-time constant here, so the bounds are clamped to
+// `0 <= lo <= hi <= N` with two selects and no branch. Constant bounds keep
+// their hard error (t996_slice_range_oob) and emit no clamp at all.
+//
+// EXPECT: exit:0
+
+fn println(s: string) void
+
+fn fill(s: &mut [i64], v: i64) void {
+    var i: i64 = 0
+    const n = s.len()
+    for i < n {
+        s[i] = v
+        i = i + 1
+    }
+}
+
+fn total(s: &[i64]) i64 {
+    var t: i64 = 0
+    for x in s {
+        t = t + x
+    }
+    return t
+}
+
+// hi past the extent clamps to N: the callee sees 4 elements, not 12.
+fn over_high() i64 {
+    var xs: [4]i64 = [0, 0, 0, 0]
+    var lo: i64 = 0
+    var hi: i64 = 12
+    const s = xs[lo..hi]
+    fill(s, 7)
+    return s.len() * 1000 + total(&xs)
+}
+
+// lo below zero clamps to 0 -- otherwise the GEP walks backwards off the
+// front of the array and `len` grows instead of shrinking.
+fn under_low() i64 {
+    var xs: [4]i64 = [1, 2, 3, 4]
+    var lo: i64 = 0 - 3
+    var hi: i64 = 2
+    const s = xs[lo..hi]
+    return s.len() * 100 + total(s)
+}
+
+// lo > hi yields an empty slice, never a negative length (which is a huge
+// unsigned trip count the moment anything compares against it).
+fn inverted() i64 {
+    var xs: [4]i64 = [1, 2, 3, 4]
+    var lo: i64 = 3
+    var hi: i64 = 1
+    const s = xs[lo..hi]
+    return s.len() * 100 + total(s)
+}
+
+// Both bounds past the end: empty at the far edge, not an OOB GEP.
+fn both_over() i64 {
+    var xs: [4]i64 = [1, 2, 3, 4]
+    var lo: i64 = 9
+    var hi: i64 = 12
+    const s = xs[lo..hi]
+    return s.len()
+}
+
+// In-range dynamic bounds are unaffected (the case t996_slice already ships).
+fn in_range() i64 {
+    var xs: [6]i64 = [1, 2, 3, 4, 5, 6]
+    var lo: i64 = 1
+    var hi: i64 = 4
+    const s = xs[lo..hi]
+    return s.len() * 100 + total(s)
+}
+
+// An inclusive dynamic range clamps after the +1.
+fn inclusive_over() i64 {
+    var xs: [4]i64 = [1, 2, 3, 4]
+    var lo: i64 = 2
+    var hi: i64 = 9
+    const s = xs[lo..=hi]
+    return s.len() * 100 + total(s)
+}
+
+pub fn main() i64 {
+    // len 4, xs all 7 -> 4000 + 28
+    if over_high() != 4028 {
+        println("FAIL: over_high")
+        return 1
+    }
+    // lo clamps to 0 -> [1,2], len 2, sum 3
+    if under_low() != 203 {
+        println("FAIL: under_low")
+        return 1
+    }
+    if inverted() != 0 {
+        println("FAIL: inverted")
+        return 1
+    }
+    if both_over() != 0 {
+        println("FAIL: both_over")
+        return 1
+    }
+    // len 3, sum 2+3+4
+    if in_range() != 309 {
+        println("FAIL: in_range")
+        return 1
+    }
+    // xs[2..=9] -> xs[2..4], len 2, sum 3+4
+    if inclusive_over() != 207 {
+        println("FAIL: inclusive_over")
+        return 1
+    }
+    println("t996_slice_range_dyn: OK")
+    return 0
+}

@@ -1,0 +1,266 @@
+// t996_slice.vl -- EM2: `&[T]` fat-pointer slices.
+//
+// EM1 gave `[N]T` real inline storage but no way across a function boundary:
+// a bare base address has no extent, so parameter/argument/`&xs`/`xs[a..b]`
+// were all hard errors. EM2 adds a 2-word `{ptr,len}` header, alloca'd in the
+// frame that creates it, and passes its ADDRESS -- one word on the wire, so
+// nothing about the ABI changes.
+//
+// This test locks in the runtime behaviour. The IR-level half (a real
+// `{ ptr, i64 }` header, no malloc, no List.* and no @slice in the slice
+// path) is asserted separately by t996_slice_ir.
+//
+// EXPECT: exit:0
+
+fn println(s: string) void
+
+const CAP: i64 = 5
+
+// -- read through a shared slice parameter -------------------------------
+fn sum(s: &[i64]) i64 {
+    var total: i64 = 0
+    var i: i64 = 0
+    const n = s.len()
+    for i < n {
+        total = total + s[i]
+        i = i + 1
+    }
+    return total
+}
+
+fn first(s: &[i64]) i64 {
+    return s[0]
+}
+
+// A slice parameter is itself a one-word value, so forwarding it on is fine
+// (the header still lives in the frame that built it, which is still alive).
+fn sum_twice(s: &[i64]) i64 {
+    return sum(s) + sum(s)
+}
+
+// -- write through a `&mut [T]` parameter --------------------------------
+fn double_all(s: &mut [i64]) void {
+    var i: i64 = 0
+    const n = s.len()
+    for i < n {
+        s[i] = s[i] * 2
+        i = i + 1
+    }
+}
+
+fn bump_first(s: &mut [i64]) void {
+    s[0] += 100
+}
+
+// -- narrow element types keep their natural width -----------------------
+fn sum_bytes(s: &[u8]) i64 {
+    var total: i64 = 0
+    var i: i64 = 0
+    const n = s.len()
+    for i < n {
+        total = total + s[i]
+        i = i + 1
+    }
+    return total
+}
+
+fn sum_words(s: &[i32]) i64 {
+    var total: i64 = 0
+    var i: i64 = 0
+    const n = s.len()
+    for i < n {
+        total = total + s[i]
+        i = i + 1
+    }
+    return total
+}
+
+fn count_true(s: &[bool]) i64 {
+    var total: i64 = 0
+    var i: i64 = 0
+    const n = s.len()
+    for i < n {
+        if s[i] {
+            total = total + 1
+        }
+        i = i + 1
+    }
+    return total
+}
+
+// -- whole-array borrow ---------------------------------------------------
+fn whole() i64 {
+    var xs: [4]i64 = [1, 2, 3, 4]
+    return sum(&xs) * 100 + first(&xs)
+}
+
+// -- sub-slice: base + lo*sizeof(T), len = hi - lo, NO copy --------------
+fn sub_slices() i64 {
+    var xs: [6]i64 = [1, 2, 3, 4, 5, 6]
+    const mid = xs[1..3]
+    // 2 + 3 == 5, len 2
+    var acc: i64 = sum(mid) * 10 + mid.len()
+    // inclusive range: xs[2..=4] == 3 + 4 + 5 == 12, len 3
+    const tail = xs[2..=4]
+    acc = acc * 100 + sum(tail) * 10 + tail.len()
+    // full extent
+    acc = acc + sum(xs[0..6])
+    // empty slice
+    const empty = xs[2..2]
+    acc = acc + empty.len()
+    return acc
+}
+
+// -- the sub-slice ALIASES the array (no copy) ---------------------------
+fn subslice_aliases() i64 {
+    var xs: [4]i64 = [1, 2, 3, 4]
+    const mid = xs[1..3]
+    bump_first(mid)
+    // xs[1] must have moved, and only xs[1]
+    return xs[0] * 1000 + xs[1] * 10 + xs[2]
+}
+
+// -- mutation through a whole-array borrow -------------------------------
+fn mutate() i64 {
+    var xs: [4]i64 = [1, 2, 3, 4]
+    double_all(&mut xs)
+    return sum(&xs) * 100 + xs[3]
+}
+
+// -- module-const extent --------------------------------------------------
+fn const_sized() i64 {
+    var ys: [CAP]i64 = [10, 20, 30, 40, 50]
+    const s = &ys
+    return s.len() * 1000 + sum(s)
+}
+
+// -- dynamic range bounds (clamped to the extent; t996_slice_range_dyn) --
+fn dynamic_bounds() i64 {
+    var xs: [6]i64 = [1, 2, 3, 4, 5, 6]
+    var lo: i64 = 1
+    var hi: i64 = 4
+    return sum(xs[lo..hi])
+}
+
+// -- narrow-element slices ------------------------------------------------
+fn narrow() i64 {
+    var bytes: [3]u8 = [1, 2, 255]
+    var words: [4]i32 = [0, 0, 0, 0]
+    words[1] = 70000
+    words[2] = 0 - 5
+    var flags: [3]bool = [true, false, true]
+    var acc: i64 = sum_bytes(&bytes)
+    acc = acc + sum_words(&words)
+    acc = acc + count_true(&flags) * 1000
+    return acc
+}
+
+// -- a `const` array yields a read-only slice, still readable ------------
+fn rodata_slice() i64 {
+    const xs: [4]i64 = [7, 8, 9, 10]
+    return sum(&xs) * 10 + sum(xs[2..4])
+}
+
+// -- forwarding a slice parameter to another function --------------------
+fn forwarded() i64 {
+    var xs: [3]i64 = [4, 5, 6]
+    return sum_twice(&xs)
+}
+
+// -- explicitly annotated local bindings ---------------------------------
+// The DECLARED type wins over whatever the borrow produced, so `shared` is a
+// read-only view even though `xs` is a `var`.
+fn annotated() i64 {
+    var xs: [4]i64 = [1, 2, 3, 4]
+    const shared: &[i64] = &xs
+    var acc: i64 = shared.len() * 1000 + shared[1] * 10
+    var m: &mut [i64] = &mut xs
+    m[0] = 9
+    m[3] += 1
+    return acc + xs[0] + xs[3]
+}
+
+// -- `for x in s` iterates through the header, never through List.* -------
+fn sum_iter(s: &[i64]) i64 {
+    var total: i64 = 0
+    for x in s {
+        total = total + x
+    }
+    return total
+}
+
+fn iterate() i64 {
+    var xs: [6]i64 = [1, 2, 3, 4, 5, 6]
+    // whole array, then a sub-slice: the loop bound comes from header field 1
+    return sum_iter(&xs) * 100 + sum_iter(xs[2..5])
+}
+
+// -- a string slice must keep the old @slice behaviour -------------------
+fn strings_unaffected() i64 {
+    const s = "hello world"
+    const part = s.slice(0, 5)
+    return part.len()
+}
+
+pub fn main() i64 {
+    // 10 * 100 + 1
+    if whole() != 1001 {
+        println("FAIL: whole")
+        return 1
+    }
+    // ((5*10 + 2) * 100 + 12*10 + 3) + 21 + 0 == 5200 + 123 + 21 == 5344
+    if sub_slices() != 5344 {
+        println("FAIL: sub_slices")
+        return 1
+    }
+    // xs becomes [1, 102, 3, 4]
+    if subslice_aliases() != 2023 {
+        println("FAIL: subslice_aliases")
+        return 1
+    }
+    // sum [2,4,6,8] == 20; xs[3] == 8
+    if mutate() != 2008 {
+        println("FAIL: mutate")
+        return 1
+    }
+    // 5 * 1000 + 150
+    if const_sized() != 5150 {
+        println("FAIL: const_sized")
+        return 1
+    }
+    // 2 + 3 + 4
+    if dynamic_bounds() != 9 {
+        println("FAIL: dynamic_bounds")
+        return 1
+    }
+    // (1+2+255) + (0 + 70000 + (-5) + 0) + 2*1000
+    if narrow() != 72253 {
+        println("FAIL: narrow")
+        return 1
+    }
+    // 34*10 + 19
+    if rodata_slice() != 359 {
+        println("FAIL: rodata_slice")
+        return 1
+    }
+    if forwarded() != 30 {
+        println("FAIL: forwarded")
+        return 1
+    }
+    // 4*1000 + 2*10 + 9 + 5
+    if annotated() != 4034 {
+        println("FAIL: annotated")
+        return 1
+    }
+    // 21 * 100 + (3+4+5)
+    if iterate() != 2112 {
+        println("FAIL: iterate")
+        return 1
+    }
+    if strings_unaffected() != 5 {
+        println("FAIL: strings_unaffected")
+        return 1
+    }
+    println("t996_slice: OK")
+    return 0
+}

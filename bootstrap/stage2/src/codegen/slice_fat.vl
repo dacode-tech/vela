@@ -1,0 +1,596 @@
+// codegen/slice_fat.vl -- EMBEDDED_MEMORY.md 2.4 (EM2): `&[T]` fat pointers.
+//
+// EM1 (array_fixed.vl) gave `[N]T` real inline storage but no way to cross a
+// function boundary: a bare base address carries no extent, so parameter,
+// return, struct-field, capture, argument, `&xs` and `xs[a..b]` positions were
+// all hard errors. EM2 adds the missing length.
+//
+// Representation -- a slice VALUE is a pointer to a 2-word header allocated
+// with `alloca` in the frame that creates it:
+//
+//     %sl.hdr = alloca { ptr, iN }          ; iN = target native word
+//     store ptr  <elem base>, ptr %sl.data  ; field 0
+//     store iN   <extent>,    ptr %sl.len   ; field 1
+//
+// One word on the wire, so nothing about the existing ABI changes: every
+// boundary in this compiler already moves exactly one native integer or one
+// `ptr` (there is no sret/byval/insertvalue anywhere). The mechanism is the
+// same one DEC-094's `&dyn` fat pointer uses (dyn_dispatch.vl build_dyn_fat_ptr).
+//
+// A rejected alternative was a length-prefixed header like `string`
+// (`len` at `ptr-8`): a sub-slice `xs[2..5]` cannot own the eight bytes in
+// front of its own data -- those bytes are `xs[1]`.
+//
+// Static type: `sym_types` holds a DESCRIPTOR string, `&[i64]` or `&mut[i64]`.
+// Descriptors start with '&', so is_ptr_type() (typed_abi.vl) already
+// classifies them as pointers -- signature, alloca and call argument agree by
+// construction.
+//
+// Deliberately NOT supported -- every one is a hard ctx.error, never a silent
+// miscompile, because the header lives in the CREATOR's frame:
+//   * returning a slice (dangling header),
+//   * a slice as a struct field or a closure capture (same reason),
+//   * slicing a slice, a List or a Map,
+//   * element types other than integer/bool primitives no wider than a word,
+//   * writing through a non-`mut` `&[T]`.
+// Runtime bounds checking on a DYNAMIC index is TD-ARR-01, filed separately.
+// Constant range bounds are a compile error here; DYNAMIC range bounds are
+// clamped to the array's compile-time extent (sl_subslice), because an
+// unchecked range poisons `len` and so walks every later length-driven loop
+// off the end -- a strictly worse failure than one unchecked index.
+//
+// The guards ("may a slice appear here?") live in codegen/slice_guard.vl.
+
+use ast {
+    Expr, TypeExpr, NamedTypeExpr, SliceTypeExpr,
+    IdentExpr, IndexExpr, SliceExpr, RangeExpr, UnaryExpr,
+}
+use token { TokenKind }
+
+fn strlen(s: string) u64
+fn byte_at(s: string, idx: u64) u64
+fn __vela_i64_to_string(v: i64) string
+fn vela_str_concat3(a: string, b: string, c: string) string
+fn __expr_str_eq(a: string, b: string) bool
+
+// -- LLVM C API (link-time resolved) --
+fn LLVMConstInt(ty: u64, val: u64, sign: u64) u64
+fn LLVMTypeOf(v: u64) u64
+fn LLVMBuildAlloca(b: u64, ty: u64, name: string) u64
+fn LLVMBuildStore(b: u64, val: u64, ptr: u64) u64
+fn LLVMBuildLoad2(b: u64, ty: u64, ptr: u64, name: string) u64
+fn LLVMBuildIntToPtr(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildPtrToInt(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildAdd(b: u64, lhs: u64, rhs: u64, name: string) u64
+fn LLVMBuildSub(b: u64, lhs: u64, rhs: u64, name: string) u64
+fn LLVMBuildICmp(b: u64, pred: u64, lhs: u64, rhs: u64, name: string) u64
+fn LLVMBuildSelect(b: u64, cond: u64, then_v: u64, else_v: u64, name: string) u64
+fn LLVMGetInsertBlock(b: u64) u64
+fn LLVMGetBasicBlockParent(bb: u64) u64
+fn LLVMGetEntryBasicBlock(f: u64) u64
+fn LLVMGetFirstInstruction(bb: u64) u64
+fn LLVMPositionBuilderBefore(b: u64, instr: u64) void
+fn LLVMPositionBuilderAtEnd(b: u64, bb: u64) void
+fn vela_make_struct_type_typed(llvm_ctx: u64, types_list: u64, packed: u64) u64
+fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string) u64
+fn vela_build_elem_gep(builder: u64, elem_ty: u64, base: u64, idx: u64, name: string) u64
+
+// -- Codegen helpers defined in sibling files --
+fn codegen_target_ty_size(ctx: &CodegenCtx) u64
+fn codegen_expr(ctx: &mut CodegenCtx, e: &Expr) u64
+fn lookup_sym_type(ctx: &CodegenCtx, name: string) string
+fn apply_compound_op(ctx: &mut CodegenCtx, op: u64, lhs: u64, rhs: u64) u64
+fn is_compound_assign(op: u64) u64
+
+// -- EM1 fixed-array helpers (array_fixed.vl) --
+fn fa_expr_desc(ctx: &CodegenCtx, e: &Expr) string
+fn fa_desc_size(s: string) i64
+fn fa_desc_elem(s: string) string
+fn fa_desc_is_readonly(s: string) bool
+fn fa_make_desc(size: i64, elem: string) string
+fn fa_elem_llvm_ty(ctx: &CodegenCtx, elem: string) u64
+fn fa_index_load(ctx: &mut CodegenCtx, base: u64, idx: u64, desc: string) u64
+fn fa_index_store(ctx: &mut CodegenCtx, base: u64, idx: u64, desc: string, val: u64) u64
+fn fa_try_index_load(ctx: &mut CodegenCtx, e: &IndexExpr) u64
+fn fa_size_is_const(e: &Expr) bool
+fn fa_size_value(e: &Expr) i64
+
+// ============================================================
+// Descriptors: "&[i64]" (shared) and "&mut[i64]" (unique)
+// ============================================================
+
+pub fn sl_make_desc(elem: string, mutable: bool) string {
+    if mutable { return vela_str_concat3("&mut[", elem, "]") }
+    return vela_str_concat3("&[", elem, "]")
+}
+
+// True when `s` is a slice descriptor. Both forms start with '&' (byte 38),
+// which is also how is_ptr_type() recognises them as pointers.
+pub fn sl_is_desc(s: string) bool {
+    const n = strlen(s)
+    if n < 4 { return false }
+    if byte_at(s, 0) != 38 { return false }
+    if byte_at(s, 1) == 91 { return true }
+    if n < 7 { return false }
+    if byte_at(s, 1) != 109 { return false }
+    if byte_at(s, 2) != 117 { return false }
+    if byte_at(s, 3) != 116 { return false }
+    return byte_at(s, 4) == 91
+}
+
+pub fn sl_desc_is_mut(s: string) bool {
+    if sl_is_desc(s) == false { return false }
+    return byte_at(s, 1) != 91
+}
+
+// Element type name: everything between '[' and the trailing ']'.
+pub fn sl_desc_elem(s: string) string {
+    if sl_is_desc(s) == false { return "" }
+    const n = strlen(s)
+    var i: u64 = 1
+    for i < n {
+        if byte_at(s, i) == 91 {
+            if i + 2 > n { return "" }
+            if i + 1 >= n - 1 { return "" }
+            return s.slice(i + 1, n - 1)
+        }
+        i = i + 1
+    }
+    return ""
+}
+
+// Integer and bool primitives only -- exactly the EM1 element matrix. A wider
+// matrix needs the element-store coercion in array_fixed.vl to grow first.
+pub fn sl_elem_supported(elem: string) bool {
+    if __expr_str_eq(elem, "i8") { return true }
+    if __expr_str_eq(elem, "i16") { return true }
+    if __expr_str_eq(elem, "i32") { return true }
+    if __expr_str_eq(elem, "i64") { return true }
+    if __expr_str_eq(elem, "isize") { return true }
+    if __expr_str_eq(elem, "u8") { return true }
+    if __expr_str_eq(elem, "u16") { return true }
+    if __expr_str_eq(elem, "u32") { return true }
+    if __expr_str_eq(elem, "u64") { return true }
+    if __expr_str_eq(elem, "usize") { return true }
+    if __expr_str_eq(elem, "byte") { return true }
+    if __expr_str_eq(elem, "bool") { return true }
+    return false
+}
+
+// `&[T]` / `&mut [T]` annotation -> descriptor, or "" for anything else.
+// Pure: validation (and the diagnostic) lives in sl_check_param_type so the
+// ctx-free callers in decl.vl can keep their signature.
+pub fn sl_desc_from_type_expr(te: &TypeExpr) string {
+    match te {
+        TypeExpr.Slice(s) => {
+            const elem_te = SliceTypeExpr.__field_get_elem(s)
+            var elem = ""
+            match elem_te {
+                TypeExpr.Named(nt) => { elem = NamedTypeExpr.__field_get_name(nt) }
+                _ => {}
+            }
+            if __expr_str_eq(elem, "") { return "" }
+            return sl_make_desc(elem, SliceTypeExpr.__field_get_mutable(s))
+        }
+        _ => { return "" }
+    }
+    return ""
+}
+
+// A `&[T]` / `&mut [T]` annotation on a local binding, or "".
+pub fn sl_ann_desc(te_opt: &Option<TypeExpr>) string {
+    match te_opt {
+        Option.Some(te) => { return sl_desc_from_type_expr(&te) }
+        Option.None => { return "" }
+    }
+    return ""
+}
+
+// ============================================================
+// Symbol / expression classification
+// ============================================================
+
+pub fn sl_sym_desc(ctx: &CodegenCtx, name: string) string {
+    const t = lookup_sym_type(ctx, name)
+    if sl_is_desc(t) { return t }
+    return ""
+}
+
+// Mutability of a slice BORROWED from a fixed array.
+//
+// This is derived from the array's own storage, NOT from the `mut` token in
+// `&mut xs`. Reason: `UnaryExpr.is_mut` is unreadable in the production
+// compiler today. `parser/expr.vl` builds `UnaryExpr{op, op_pos, x}` (three
+// fields) for `not`/`~`/`*` before it builds the four-field `&`-with-`is_mut`
+// form, and `compiler_ll` runs with `emit_meta = False`, so the cross-module
+// struct-literal auto-registration in codegen_struct_lit registers UnaryExpr
+// with THREE fields from the first literal it sees. The `is_mut` store is then
+// silently dropped (index lookup returns -1) while `ast.vl`'s generated
+// `UnaryExpr.__field_get_is_mut` GEPs index 3 of a four-field type -- i.e.
+// reading it is a heap over-read of a 24-byte malloc. This is a pre-existing
+// velac2 bug, independent of EM2; see the EM2 report.
+//
+// Deriving from the array is SAFE in the direction that matters: a `const`
+// array (`:ro`, possibly a private `constant` global in .rodata) can never
+// produce a writable slice. What is lost is only the requirement to WRITE
+// `&mut` -- `&xs` on a `var` array yields `&mut [T]`. When `is_mut` becomes
+// readable this function is the single place to tighten.
+fn sl_borrow_mut(array_desc: string) bool {
+    return fa_desc_is_readonly(array_desc) == false
+}
+
+// THE slice classifier. Static type of any expression whose VALUE is a slice
+// header: an identifier already bound to one, `&xs` / `&mut xs` on a fixed
+// array, and `xs[a..b]`.
+//
+// There used to be a second, Ident-only classifier (`sl_expr_desc`) used at
+// every CONSUMPTION site -- index load, index store, `for x in`, `.len()` and
+// the re-slice guard. That is what made `b[2..5][0]`, `(&b)[0]` and
+// `for y in b[2..5]` fall through to @List.__index / @List.len on a 2-word
+// header (silently wrong for i64, corrupt for narrower elements), made
+// `xs[0..2][0] = 99` a silently dropped store, and let `xs[1..4][0..2]` reach
+// the stage1-only @slice runtime (an undefined symbol at link). Everything is
+// unified here instead: `codegen_expr` on any of these four shapes already
+// yields a header, so the consumption sites need no extra machinery, and a
+// single classifier cannot drift from itself.
+pub fn sl_static_desc(ctx: &CodegenCtx, e: &Expr) string {
+    match e {
+        Expr.Ident(id) => { return sl_sym_desc(ctx, IdentExpr.__field_get_name(id)) }
+        Expr.Unary(u) => {
+            if UnaryExpr.__field_get_op(u) != TokenKind.Amp { return "" }
+            const ux = UnaryExpr.__field_get_x(u)
+            const ad = fa_expr_desc(ctx, &ux)
+            if __expr_str_eq(ad, "") { return "" }
+            return sl_make_desc(fa_desc_elem(ad), sl_borrow_mut(ad))
+        }
+        Expr.Index(ix) => {
+            const ixx = IndexExpr.__field_get_x(ix)
+            const ad = fa_expr_desc(ctx, &ixx)
+            if __expr_str_eq(ad, "") { return "" }
+            match IndexExpr.__field_get_index(ix) {
+                Expr.Range(_) => { return sl_make_desc(fa_desc_elem(ad), sl_borrow_mut(ad)) }
+                _ => { return "" }
+            }
+        }
+        Expr.Slice(se) => {
+            const sx = SliceExpr.__field_get_x(se)
+            const ad = fa_expr_desc(ctx, &sx)
+            if __expr_str_eq(ad, "") { return "" }
+            return sl_make_desc(fa_desc_elem(ad), sl_borrow_mut(ad))
+        }
+        _ => { return "" }
+    }
+    return ""
+}
+
+// ============================================================
+// The header itself
+// ============================================================
+
+// { ptr data, iN len }. LLVM interns literal struct types, so every call
+// returns the same LLVMTypeRef -- creator and consumer cannot drift.
+fn sl_header_ty(ctx: &CodegenCtx) u64 {
+    var fields = List<u64>.new()
+    fields.push(ctx.ty_ptr)
+    fields.push(codegen_target_ty_size(ctx))
+    return vela_make_struct_type_typed(ctx.llvm_ctx, fields, 0)
+}
+
+fn sl_as_ptr(ctx: &mut CodegenCtx, v: u64, hint: string) u64 {
+    if LLVMTypeOf(v) == ctx.ty_ptr { return v }
+    return LLVMBuildIntToPtr(ctx.builder, v, ctx.ty_ptr, hint)
+}
+
+fn sl_as_native(ctx: &mut CodegenCtx, v: u64) u64 {
+    if LLVMTypeOf(v) == ctx.ty_ptr {
+        return LLVMBuildPtrToInt(ctx.builder, v, codegen_target_ty_size(ctx), "sl.len.i")
+    }
+    return v
+}
+
+// An `alloca` in the ENTRY block, then back to where we were.
+//
+// An alloca at an arbitrary insert point is a dynamic stack adjustment that
+// is only released by the epilogue, so `f(xs[a..b])` inside a loop leaked 16
+// bytes per iteration and crashed at a few hundred thousand iterations. In
+// the entry block it is a fixed frame slot, allocated once. Hoisting is safe
+// precisely because the header is dead as soon as the call it feeds returns:
+// nothing reads a header from a previous iteration.
+//
+// This is a compiler-wide pattern (`var t: i64` in a loop has the same shape)
+// and is NOT fixed globally here -- only the slice header is positioned.
+fn sl_entry_alloca(ctx: &mut CodegenCtx, ty: u64, name: string) u64 {
+    const cur = LLVMGetInsertBlock(ctx.builder)
+    if cur == 0 { return LLVMBuildAlloca(ctx.builder, ty, name) }
+    const f = LLVMGetBasicBlockParent(cur)
+    if f == 0 { return LLVMBuildAlloca(ctx.builder, ty, name) }
+    const entry = LLVMGetEntryBasicBlock(f)
+    if entry == 0 { return LLVMBuildAlloca(ctx.builder, ty, name) }
+    const first = LLVMGetFirstInstruction(entry)
+    if first == 0 {
+        LLVMPositionBuilderAtEnd(ctx.builder, entry)
+    } else {
+        LLVMPositionBuilderBefore(ctx.builder, first)
+    }
+    const a = LLVMBuildAlloca(ctx.builder, ty, name)
+    LLVMPositionBuilderAtEnd(ctx.builder, cur)
+    return a
+}
+
+// alloca + two stores. Returns the header ADDRESS (a ptr) -- that address is
+// the slice value everywhere else in this compiler.
+pub fn sl_build_header(ctx: &mut CodegenCtx, data: u64, len: u64) u64 {
+    const hty = sl_header_ty(ctx)
+    const hdr = sl_entry_alloca(ctx, hty, "sl.hdr")
+    const g0 = vela_build_struct_gep(ctx.builder, hty, hdr, 0, "sl.data")
+    LLVMBuildStore(ctx.builder, sl_as_ptr(ctx, data, "sl.data.p"), g0)
+    const g1 = vela_build_struct_gep(ctx.builder, hty, hdr, 1, "sl.len")
+    LLVMBuildStore(ctx.builder, sl_as_native(ctx, len), g1)
+    return hdr
+}
+
+pub fn sl_load_data(ctx: &mut CodegenCtx, hdr: u64) u64 {
+    const hty = sl_header_ty(ctx)
+    const g = vela_build_struct_gep(ctx.builder, hty, sl_as_ptr(ctx, hdr, "sl.hdr.p"), 0, "sl.d.p")
+    return LLVMBuildLoad2(ctx.builder, ctx.ty_ptr, g, "sl.data")
+}
+
+pub fn sl_load_len(ctx: &mut CodegenCtx, hdr: u64) u64 {
+    const hty = sl_header_ty(ctx)
+    const g = vela_build_struct_gep(ctx.builder, hty, sl_as_ptr(ctx, hdr, "sl.hdr.p"), 1, "sl.l.p")
+    return LLVMBuildLoad2(ctx.builder, codegen_target_ty_size(ctx), g, "sl.len")
+}
+
+// Element addressing reuses the EM1 load/store pair (which owns the
+// narrow-element truncate/extend rules) by handing it a one-element fixed
+// descriptor -- fa_index_load/store only ever read the ELEMENT out of it.
+fn sl_elem_desc(desc: string) string {
+    return fa_make_desc(1, sl_desc_elem(desc))
+}
+
+fn sl_zero(ctx: &CodegenCtx) u64 {
+    return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
+}
+
+// The single wording for "this element type is outside the EM1 matrix",
+// shared by `&xs`, `xs[a..b]` and the `&[T]` parameter check. Always returns
+// 1 so callers can `return sl_elem_error(...)` from a u64-valued guard.
+pub fn sl_elem_error(ctx: &mut CodegenCtx, elem: string) u64 {
+    ctx.error(vela_str_concat3("a slice of '", elem,
+        "' is not supported yet; only integer and bool element types are implemented"))
+    return 1
+}
+
+// ============================================================
+// Creation: `&xs` / `&mut xs` on a fixed array
+// ============================================================
+
+// Returns the header address, or 0 when `x` is not a fixed array (caller
+// falls through to its ordinary address-of path). `base` is the already
+// evaluated base address of `x`. The resulting slice's mutability follows
+// sl_borrow_mut -- see the note there for why the `mut` token cannot be read.
+pub fn sl_try_addr_of(ctx: &mut CodegenCtx, x: &Expr, base: u64) u64 {
+    const desc = fa_expr_desc(ctx, x)
+    if __expr_str_eq(desc, "") { return 0 }
+    const elem = fa_desc_elem(desc)
+    if sl_elem_supported(elem) == false {
+        sl_elem_error(ctx, elem)
+        return sl_zero(ctx)
+    }
+    const len = LLVMConstInt(codegen_target_ty_size(ctx), fa_desc_size(desc), 0)
+    return sl_build_header(ctx, base, len)
+}
+
+// ============================================================
+// Creation: `xs[a..b]` sub-slices (no copy)
+// ============================================================
+
+// Compile-time range check for bounds that fold. Returns 1 when reported.
+// Bounds that do NOT fold are clamped instead -- see sl_clamp_bounds.
+fn sl_check_const_range(ctx: &mut CodegenCtx, n: i64, lo_e: &Expr, hi_e: &Expr, incl: bool) u64 {
+    const lo_known = fa_size_is_const(lo_e)
+    const hi_known = fa_size_is_const(hi_e)
+    var lo: i64 = 0
+    var hi: i64 = 0
+    if lo_known { lo = fa_size_value(lo_e) }
+    if hi_known {
+        hi = fa_size_value(hi_e)
+        if incl { hi = hi + 1 }
+    }
+    if lo_known {
+        if lo < 0 {
+            ctx.error(vela_str_concat3("slice start ", __vela_i64_to_string(lo), " is negative"))
+            return 1
+        }
+        if lo > n {
+            ctx.error(vela_str_concat3("slice start ", __vela_i64_to_string(lo),
+                vela_str_concat3(" out of bounds for array of size ", __vela_i64_to_string(n), "")))
+            return 1
+        }
+    }
+    if hi_known {
+        if hi < 0 {
+            ctx.error(vela_str_concat3("slice end ", __vela_i64_to_string(hi), " is negative"))
+            return 1
+        }
+        if hi > n {
+            ctx.error(vela_str_concat3("slice end ", __vela_i64_to_string(hi),
+                vela_str_concat3(" out of bounds for array of size ", __vela_i64_to_string(n), "")))
+            return 1
+        }
+    }
+    if lo_known and hi_known {
+        if lo > hi {
+            ctx.error(vela_str_concat3("slice start ", __vela_i64_to_string(lo),
+                vela_str_concat3(" is greater than end ", __vela_i64_to_string(hi), "")))
+            return 1
+        }
+    }
+    return 0
+}
+
+// LLVMIntSGT / LLVMIntSLT.
+const SL_ICMP_SGT: u64 = 38
+const SL_ICMP_SLT: u64 = 40
+
+fn sl_max(ctx: &mut CodegenCtx, v: u64, lo: u64) u64 {
+    const c = LLVMBuildICmp(ctx.builder, SL_ICMP_SLT, v, lo, "sl.lt")
+    return LLVMBuildSelect(ctx.builder, c, lo, v, "sl.max")
+}
+
+fn sl_min(ctx: &mut CodegenCtx, v: u64, hi: u64) u64 {
+    const c = LLVMBuildICmp(ctx.builder, SL_ICMP_SGT, v, hi, "sl.gt")
+    return LLVMBuildSelect(ctx.builder, c, hi, v, "sl.min")
+}
+
+// data = base + lo*sizeof(T) (one inbounds GEP, no copy); len = hi - lo.
+//
+// When either bound is dynamic they are clamped to `0 <= lo <= hi <= N`. This
+// is NOT the deferred TD-ARR-01 index check: an unchecked *index* touches one
+// slot, but an unchecked *range* writes a `len` that lies, and every later
+// length-driven loop (`for x in s`, `while i < s.len()`) then walks off the
+// end of the frame. `xs[a..b]` on a fixed array is also a path that did not
+// exist before EM2, so nothing is being regressed. The extent is a
+// compile-time constant here, so clamping costs two selects and no branch.
+fn sl_subslice(ctx: &mut CodegenCtx, x: &Expr, desc: string, lo_e: &Expr, hi_e: &Expr, incl: bool) u64 {
+    const elem = fa_desc_elem(desc)
+    if sl_elem_supported(elem) == false {
+        sl_elem_error(ctx, elem)
+        return sl_zero(ctx)
+    }
+    const n = fa_desc_size(desc)
+    if sl_check_const_range(ctx, n, lo_e, hi_e, incl) != 0 {
+        return sl_zero(ctx)
+    }
+    const base = codegen_expr(ctx, x)
+    var lo = sl_as_native(ctx, codegen_expr(ctx, lo_e))
+    var hi = sl_as_native(ctx, codegen_expr(ctx, hi_e))
+    if incl {
+        hi = LLVMBuildAdd(ctx.builder, hi, LLVMConstInt(codegen_target_ty_size(ctx), 1, 0), "sl.incl")
+    }
+    // Both bounds folded => sl_check_const_range already proved them in
+    // range, so emit the clean form the IR test asserts.
+    if fa_size_is_const(lo_e) == false or fa_size_is_const(hi_e) == false {
+        const extent = LLVMConstInt(codegen_target_ty_size(ctx), n, 0)
+        lo = sl_min(ctx, sl_max(ctx, lo, sl_zero(ctx)), extent)
+        hi = sl_min(ctx, sl_max(ctx, hi, lo), extent)
+    }
+    const elem_ty = fa_elem_llvm_ty(ctx, elem)
+    const data = vela_build_elem_gep(ctx.builder, elem_ty, sl_as_ptr(ctx, base, "sl.base.p"), lo, "sl.sub")
+    const len = LLVMBuildSub(ctx.builder, hi, lo, "sl.sublen")
+    return sl_build_header(ctx, data, len)
+}
+
+// Reject slicing anything that is not a `[N]T`: a slice-of-slice would need a
+// runtime length compare this tier does not have, and a List/Map/string
+// receiver still belongs to the @slice runtime path.
+//
+// Uses sl_static_desc, so `xs[1..4][0..2]` and `(&xs)[0..2]` are caught too.
+// Under the old Ident-only classifier they slipped past and emitted
+// `call ptr @slice(...)` -- and nothing in this compiler DEFINES `_slice`
+// (it is a stage1-only runtime entry), so the program failed at link.
+// Returns 1 when a diagnostic was reported.
+fn sl_reject_reslice(ctx: &mut CodegenCtx, x: &Expr) u64 {
+    if __expr_str_eq(sl_static_desc(ctx, x), "") { return 0 }
+    ctx.error("slicing a '&[T]' slice is not supported yet; index elements individually")
+    return 1
+}
+
+// codegen_index entry point for `xs[a..b]`. Returns the sub-slice header, a
+// dummy constant after a diagnostic, or 0 to fall through to @slice.
+pub fn sl_try_range_index(ctx: &mut CodegenCtx, e: &IndexExpr) u64 {
+    const x = IndexExpr.__field_get_x(e)
+    if sl_reject_reslice(ctx, &x) != 0 { return sl_zero(ctx) }
+    const desc = fa_expr_desc(ctx, &x)
+    if __expr_str_eq(desc, "") { return 0 }
+    match IndexExpr.__field_get_index(e) {
+        Expr.Range(r) => {
+            const lo = RangeExpr.__field_get_start(r)
+            const hi = RangeExpr.__field_get_end(r)
+            return sl_subslice(ctx, &x, desc, &lo, &hi, RangeExpr.__field_get_inclusive(r))
+        }
+        _ => { return 0 }
+    }
+    return 0
+}
+
+// codegen_slice entry point. The parser never builds an Expr.Slice for
+// `xs[a..b]` (that is an IndexExpr with a Range index, handled above); this
+// node only appears after the async rewrite, where the bounds are Options and
+// the array's frame may already be gone. Keep it a clean rejection rather
+// than inventing a lowering nothing exercises.
+pub fn sl_try_slice_expr(ctx: &mut CodegenCtx, e: &SliceExpr) u64 {
+    const x = SliceExpr.__field_get_x(e)
+    if sl_reject_reslice(ctx, &x) != 0 { return sl_zero(ctx) }
+    if __expr_str_eq(fa_expr_desc(ctx, &x), "") { return 0 }
+    ctx.error("slicing a fixed-size array is not supported in this position; write 'xs[a..b]' directly")
+    return sl_zero(ctx)
+}
+
+// ============================================================
+// Consumption: s[i], s[i] = v, s.len()
+// ============================================================
+
+// Combined codegen_index dispatcher: slice first, then EM1 fixed array.
+// 0 means "neither" -- the caller falls through to string/List indexing.
+//
+// The receiver is classified with sl_static_desc and then simply evaluated:
+// `s`, `&xs`, `&mut xs` and `xs[a..b]` all produce a header, so `xs[2..5][0]`
+// and `(&xs)[0]` load through the same two instructions a named binding does.
+pub fn sl_try_index_load(ctx: &mut CodegenCtx, e: &IndexExpr) u64 {
+    const x = IndexExpr.__field_get_x(e)
+    const desc = sl_static_desc(ctx, &x)
+    if __expr_str_eq(desc, "") { return fa_try_index_load(ctx, e) }
+    const ie = IndexExpr.__field_get_index(e)
+    const hdr = codegen_expr(ctx, &x)
+    const idx = codegen_expr(ctx, &ie)
+    return fa_index_load(ctx, sl_load_data(ctx, hdr), idx, sl_elem_desc(desc))
+}
+
+// `s[i] = v` / `s[i] op= v`. Returns 0 when the receiver is not a slice (the
+// caller falls through to the EM1 fixed-array store), 1 once the store has
+// been emitted or a diagnostic reported.
+//
+// Lives here rather than inline in codegen_assign so stmt.vl does not grow,
+// and so the mutability rule sits next to the representation it protects.
+pub fn sl_try_index_store(ctx: &mut CodegenCtx, e: &IndexExpr, op: u64, rhs: u64) u64 {
+    const x = IndexExpr.__field_get_x(e)
+    const desc = sl_static_desc(ctx, &x)
+    if __expr_str_eq(desc, "") { return 0 }
+    if sl_desc_is_mut(desc) == false {
+        ctx.error("cannot assign through an immutable slice; declare the binding '&mut [T]'")
+        return 1
+    }
+    const ie = IndexExpr.__field_get_index(e)
+    const hdr = codegen_expr(ctx, &x)
+    const idx = codegen_expr(ctx, &ie)
+    const data = sl_load_data(ctx, hdr)
+    const ed = sl_elem_desc(desc)
+    var val = rhs
+    if is_compound_assign(op) != 0 {
+        val = apply_compound_op(ctx, op, fa_index_load(ctx, data, idx, ed), rhs)
+    }
+    fa_index_store(ctx, data, idx, ed, val)
+    return 1
+}
+
+// `s.len()` on any slice-valued receiver, including a temporary
+// (`xs[a..b].len()`, `(&xs).len()`). 0 means "not a slice" -- the caller
+// continues its own method dispatch. Anything other than `len()` is a hard
+// error so it can never reach @List.*, which would read the ELEMENT bytes as
+// a `{ptr,len,cap}` List header.
+pub fn sl_try_method(ctx: &mut CodegenCtx, recv: &Expr, method: string, argc: u64) u64 {
+    if __expr_str_eq(sl_static_desc(ctx, recv), "") { return 0 }
+    if __expr_str_eq(method, "len") and argc == 0 {
+        const hdr = codegen_expr(ctx, recv)
+        return sl_load_len(ctx, hdr)
+    }
+    ctx.error(vela_str_concat3("method '", method,
+        "' is not available on a slice; only 'len()' and indexing are supported"))
+    return sl_zero(ctx)
+}
+
+pub fn sl_elem_load_at(ctx: &mut CodegenCtx, data: u64, idx: u64, desc: string) u64 {
+    return fa_index_load(ctx, data, idx, sl_elem_desc(desc))
+}
+

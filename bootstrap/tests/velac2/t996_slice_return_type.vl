@@ -1,0 +1,17 @@
+// t996_slice_return_type.vl -- EM2 rejected position: slice return type.
+//
+// The 2-word header is an `alloca` in the callee's frame. Returning its
+// address hands the caller a pointer into a dead frame -- exactly the
+// hazard `&dyn` still has unguarded (DEC-094 build_dyn_fat_ptr).
+//
+// Must be a hard codegen error.
+
+fn borrow() &[i64] {
+    var xs: [4]i64 = [1, 2, 3, 4]
+    return &xs
+}
+
+pub fn main() i64 {
+    const s = borrow()
+    return s[0]
+}

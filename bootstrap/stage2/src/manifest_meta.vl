@@ -204,12 +204,32 @@ fn split_tabs(line: string, llen: u64) List<string> {
 // rest of the typed-ABI machinery (is_ptr_type, resolve_vela_to_llvm_type).
 //   "&Foo"        → "&ref"
 //   "&mut Foo"    → "&ref"
+//   "&[i64]"      → "&[i64]"      (EM2: kept verbatim, see below)
+//   "&mut[i64]"   → "&mut[i64]"
 //   "List<i64>"   → "List"
 //   "Result<X,Y>" → "Result"
 //   "string"      → "string"
 fn normalize_type_name(name: string) string {
     const nlen = strlen(name)
     if nlen == 0 { return "" }
+    // EM2: a slice descriptor is NOT collapsed. "&ref" would still resolve to
+    // `ptr` (so the ABI stayed right), but it erases the element type and the
+    // mutability, which made codegen/slice_guard.vl::sl_check_arg_mut inert
+    // across a module boundary: `pub fn zap(s: &mut [i64])` called with a
+    // slice of a `const` array compiled clean and stored into .rodata
+    // (SIGBUS). The descriptor is is_ptr_type-true and
+    // resolve_vela_to_llvm_type-true by its leading '&', exactly like "&ref",
+    // so nothing downstream needs to know the difference.
+    // Kept ctx-free and dependency-free on purpose: this file is also
+    // compiled into the velac1 bridge build, which excludes slice_fat.vl.
+    if nlen >= 2 {
+        if name.byte_at(0) == 38 and name.byte_at(1) == 91 { return name }
+    }
+    if nlen >= 6 {
+        if name.byte_at(0) == 38 and name.byte_at(1) == 109 and name.byte_at(2) == 117 and name.byte_at(3) == 116 and name.byte_at(4) == 91 {
+            return name
+        }
+    }
     // Reference types collapse to "&ref" (the same sentinel
     // resolve_param_type_for_abi emits for TypeExpr.Ref).
     if name.byte_at(0) == 38 { return "&ref" }

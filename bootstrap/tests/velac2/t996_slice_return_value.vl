@@ -1,0 +1,13 @@
+// t996_slice_return_value.vl -- EM2 rejected position, reached through an
+// inferred return type rather than an annotation.
+//
+// Must be a hard codegen error.
+
+fn borrow() i64 {
+    var xs: [4]i64 = [1, 2, 3, 4]
+    return &xs
+}
+
+pub fn main() i64 {
+    return borrow()
+}

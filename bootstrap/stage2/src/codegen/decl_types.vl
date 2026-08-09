@@ -35,6 +35,9 @@ fn vela_str_concat3(a: string, b: string, c: string) string
 
 // M1 fixed-size arrays (codegen/array_fixed.vl).
 fn fa_reject_type_expr(ctx: &mut CodegenCtx, te: &TypeExpr, position: string) u64
+// EM2 `&[T]` fat-pointer slices (codegen/slice_guard.vl).
+fn sl_reject_type_expr(ctx: &mut CodegenCtx, te: &TypeExpr, position: string) u64
+fn sl_reject_type_exprs(ctx: &mut CodegenCtx, tes: &List<TypeExpr>, position: string) u64
 fn LLVMGetInsertBlock(b: u64) u64
 fn LLVMGetBasicBlockTerminator(bb: u64) u64
 fn LLVMAddGlobal(m: u64, ty: u64, name: string) u64
@@ -207,9 +210,11 @@ pub fn codegen_struct_decl(ctx: &mut CodegenCtx, d: &StructDecl) void {
 
     // M1: inline `[N]T` struct fields need a real struct layout contribution
     // (N*sizeof(T) bytes, not one pointer word). Not implemented yet -- reject.
+    // EM2: `&[T]` is rejected here too -- a struct outlives the frame whose
+    // alloca holds the slice header, so the field would dangle.
     for fa_fi in 0..field_count {
         const fa_fte = FieldDecl.__field_get_type_expr(d.fields[fa_fi])
-        const _fa_fr = fa_reject_type_expr(ctx, &fa_fte, "as a struct field")
+        const _fa_fr = sl_reject_type_expr(ctx, &fa_fte, "as a struct field")
     }
     if ctx.lookup_struct_field_count(d.name) == 0 {
         pre_register_struct_fields(ctx, d)
@@ -713,6 +718,13 @@ pub fn codegen_enum_decl(ctx: &mut CodegenCtx, d: &EnumDecl) void {
         const vtypes = VariantDecl.__field_get_types(variants[i])
         var payload_type = ""
         if List.len(vtypes) > 0 {
+            // EM1/EM2: a payload is heap allocated and outlives the frame that
+            // built it, so neither inline `[N]T` storage nor a `&[T]` header
+            // fits in one. There was no type check here at all before, and
+            // resolve_param_type_name's new Slice arm made `Slice(&[i64])`
+            // register cleanly -- the match binder then read a 2-word header
+            // out of a dead frame.
+            const _sl_ep = sl_reject_type_exprs(ctx, &vtypes, "as an enum payload")
             payload_type = resolve_param_type_name(&vtypes[0])
         }
         ctx.register_enum_tag(d.name, vname, i, payload_type)

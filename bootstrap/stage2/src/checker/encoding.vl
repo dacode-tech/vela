@@ -58,7 +58,7 @@ fn make_error_struct(name: string) Type {
 fn make_byte_slice() Type {
     return Type.Ref(RefTypeInfo{
         mutable: false,
-        elem: Type.Slice(SliceTypeInfo{ elem: TYPE_U8 }),
+        elem: Type.Slice(SliceTypeInfo{ elem: TYPE_U8, mutable: false }),
     })
 }
 

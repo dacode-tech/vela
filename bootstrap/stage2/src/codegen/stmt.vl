@@ -143,6 +143,16 @@ fn fa_is_desc(s: string) bool
 fn fa_reject_escape(ctx: &mut CodegenCtx, e: &Expr, position: string) u64
 fn fa_check_const_index(ctx: &mut CodegenCtx, desc: string, ie: &Expr) u64
 
+// EM2 `&[T]` fat-pointer slices (codegen/slice_fat.vl, codegen/slice_guard.vl)
+fn sl_static_desc(ctx: &CodegenCtx, e: &Expr) string
+fn sl_try_index_store(ctx: &mut CodegenCtx, e: &IndexExpr, op: u64, rhs: u64) u64
+fn sl_reject_escape(ctx: &mut CodegenCtx, e: &Expr, position: string) u64
+fn sl_reject_assign(ctx: &mut CodegenCtx, target: &Expr, value: &Expr) u64
+fn sl_ann_desc(te_opt: &Option<TypeExpr>) string
+fn sl_check_bind(ctx: &mut CodegenCtx, ann: string, init: &Expr) void
+fn sl_check_bind_opt(ctx: &mut CodegenCtx, ann: string, init: &Option<Expr>) void
+fn sl_desc_from_type_expr(te: &TypeExpr) string
+
 // ============================================================
 // codegen_stmt -- main dispatch
 // ============================================================
@@ -283,6 +293,15 @@ fn codegen_var_decl(ctx: &mut CodegenCtx, s: &VarDeclStmt) u64 {
         // MAJOR-4: substitute type-param → concrete (stackless + const paths
         // already do this; the non-stackless var-decl path was missing it).
         type_name = ctx.subst_type(extract_type_annotation(&s.type_expr))
+    }
+    // EM2: an explicit `&[T]` / `&mut [T]` annotation is the DECLARED type and
+    // outranks whatever the initialiser produced. Without this,
+    // `var s: &[i64] = &xs` on a `var` array would inherit the `&mut [i64]`
+    // the borrow yields and silently permit writes through a shared binding.
+    const sl_var_ann = sl_ann_desc(&s.type_expr)
+    if sl_var_ann != "" {
+        sl_check_bind_opt(ctx, sl_var_ann, &s.value)
+        type_name = sl_var_ann
     }
     // M1: `var y = xs` where xs is a fixed array would bind y to the same
     // inline storage, so `y[0] = ..` would mutate xs. Array-by-value copy is
@@ -432,6 +451,12 @@ fn codegen_const_decl(ctx: &mut CodegenCtx, s: &ConstDeclStmt) u64 {
     if type_name == "" {
         type_name = ctx.subst_type(extract_type_annotation(&s.type_expr))
     }
+    // EM2: see the matching note in codegen_var_decl -- the annotation wins.
+    const sl_cst_ann = sl_ann_desc(&s.type_expr)
+    if sl_cst_ann != "" {
+        sl_check_bind(ctx, sl_cst_ann, &s.value)
+        type_name = sl_cst_ann
+    }
     // M1: see the matching guard in codegen_var_decl -- no array copy yet.
     if fa_is_desc(type_name) {
         ctx.error(vela_str_concat3("cannot bind fixed-size array to '", s.name, "': array copy is not supported yet"))
@@ -474,7 +499,9 @@ fn codegen_const_decl(ctx: &mut CodegenCtx, s: &ConstDeclStmt) u64 {
 // Assignment
 // ============================================================
 
-fn apply_compound_op(ctx: &mut CodegenCtx, op: u64, lhs: u64, rhs: u64) u64 {
+// `pub` so codegen/slice_fat.vl::sl_try_index_store can reuse the exact
+// same compound-assign arithmetic as every other assignment target.
+pub fn apply_compound_op(ctx: &mut CodegenCtx, op: u64, lhs: u64, rhs: u64) u64 {
     const b = ctx.builder
     // Ensure operands are i64 (typed-ABI may produce ptr values)
     var l = lhs
@@ -501,7 +528,7 @@ fn apply_compound_op(ctx: &mut CodegenCtx, op: u64, lhs: u64, rhs: u64) u64 {
     return r
 }
 
-fn is_compound_assign(op: u64) u64 {
+pub fn is_compound_assign(op: u64) u64 {
     if op == TokenKind.Assign { return 0 }
     return 1
 }
@@ -590,6 +617,10 @@ fn codegen_field_store_at(ctx: &mut CodegenCtx, recv_val: u64, struct_type: stri
 }
 
 fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
+    // EM2: `g = &xs` / `b.p = &xs` would store a header (and the frame-local
+    // array behind it) somewhere that outlives this frame. codegen_struct_lit
+    // has always guarded its field initialisers; this is the assignment half.
+    if sl_reject_assign(ctx, &s.target, &s.value) != 0 { return 0 }
     // Evaluate the RHS expression
     const rhs = codegen_expr(ctx, &s.value)
 
@@ -786,6 +817,10 @@ fn codegen_assign(ctx: &mut CodegenCtx, s: &AssignStmt) u64 {
             // Any other indexable receiver keeps the historical behaviour
             // (evaluate for side effects only) -- see the catch-all note.
             const ix_x = IndexExpr.__field_get_x(ie)
+            // EM2: `s[i] = v` through a slice header (including a temporary
+            // one -- `xs[a..b][i] = v`). Owns the mutability rule; 0 means the
+            // receiver is not a slice at all.
+            if sl_try_index_store(ctx, ie, s.op, rhs) != 0 { return rhs }
             const ix_desc = fa_expr_desc(ctx, &ix_x)
             if ix_desc == "" {
                 const _ix_target = codegen_expr(ctx, &s.target)
@@ -835,9 +870,10 @@ fn codegen_return(ctx: &mut CodegenCtx, s: &ReturnStmt) u64 {
     }
     match ret_val {
         Option.Some(expr) => {
-            // M1: `return xs` would hand back the address of a dead stack
-            // frame (or a header-less base the caller reads as a List).
-            const _fa_ret = fa_reject_escape(ctx, &expr, "returned from a function")
+            // EM1/EM2: `return xs` hands back the address of a dead stack
+            // frame (or a header-less base the caller reads as a List);
+            // `return s` hands back a slice header alloca'd in THIS frame.
+            const _fa_ret = sl_reject_escape(ctx, &expr, "returned from a function")
             const val = codegen_expr(ctx, &expr)
             var rv = val
             if rv == 0 { rv = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
@@ -910,6 +946,11 @@ pub fn detect_struct_type(expr: &Expr) string {
 pub fn detect_expr_type(ctx: &CodegenCtx, expr: &Expr) string {
     const st = detect_struct_type(expr)
     if st != "" { return st }
+    // EM2: `&xs`, `&mut xs` and `xs[a..b]` all evaluate to a slice header.
+    // Recording the descriptor is what makes `const s = &xs; s[0]` reach the
+    // fat-pointer path instead of List.__index.
+    const sl_t = sl_static_desc(ctx, expr)
+    if sl_t != "" { return sl_t }
 
     match expr {
         Expr.StringLit(_) => { return "string" }
@@ -1064,6 +1105,10 @@ pub fn extract_type_annotation(te_opt: &Option<TypeExpr>) string {
         Option.Some(te) => {
             match te {
                 TypeExpr.Named(n) => { return n.name }
+                // EM2: `&[T]` / `&mut [T]` -> the slice descriptor, so an
+                // annotated-but-uninferable binding still records a slice type
+                // instead of "" (which would send `s[i]` to List.__index).
+                TypeExpr.Slice(_) => { return sl_desc_from_type_expr(te) }
                 TypeExpr.Ref(r) => {
                     // &Type or &mut Type → extract inner type name
                     return ""

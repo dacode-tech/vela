@@ -1,0 +1,16 @@
+// t996_slice_push_list.vl -- EM2: `List.push(&xs)` is an escape.
+//
+// The typed List/Map methods are intercepted in codegen_call BEFORE the
+// typed-ABI `ptype` path where sl_check_arg_mut runs, so the argument checks
+// that catch `take_list(&xs)` (t996_slice_into_list) never saw this one. The
+// header would be stored in the list as an opaque word and read back after
+// its frame is gone.
+//
+// Must be a hard codegen error.
+
+pub fn main() i64 {
+    var xs: [4]i64 = [1, 2, 3, 4]
+    var l = List<i64>.new()
+    l.push(&xs)
+    return l.len()
+}

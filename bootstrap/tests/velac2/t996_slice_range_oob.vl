@@ -1,0 +1,16 @@
+// t996_slice_range_oob.vl -- EM2 compile-time range check.
+//
+// Constant range bounds are checked against the array's extent. Without this
+// the sub-slice `getelementptr inbounds` is immediate UB and -O2 is entitled
+// to delete the alloca (the same failure mode M1's C4 guard exists for).
+//
+// Must be a hard codegen error.
+
+fn sum(s: &[i64]) i64 {
+    return s[0]
+}
+
+pub fn main() i64 {
+    var xs: [4]i64 = [1, 2, 3, 4]
+    return sum(xs[1..7])
+}

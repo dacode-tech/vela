@@ -65,6 +65,10 @@ fn extract_list_elem_type_annotation(te_opt: &Option<TypeExpr>) string
 fn fa_reject_type_expr(ctx: &mut CodegenCtx, te: &TypeExpr, position: string) u64
 fn fa_reject_type_annotation(ctx: &mut CodegenCtx, te_opt: &Option<TypeExpr>, position: string) u64
 fn fa_prescan_module_consts(decls: &List<Decl>) void
+// EM2 `&[T]` fat-pointer slices (codegen/slice_fat.vl, codegen/slice_guard.vl).
+fn sl_check_param_type(ctx: &mut CodegenCtx, te: &TypeExpr) u64
+fn sl_reject_type_annotation(ctx: &mut CodegenCtx, te_opt: &Option<TypeExpr>, position: string) u64
+fn sl_desc_from_type_expr(te: &TypeExpr) string
 fn extract_list_elem_type_from_te(te: &TypeExpr) string
 // P-LIVE-050 Phase 4 registries (free functions in list_elem_types.vl).
 fn set_sym_list_elem_type(ctx: &mut CodegenCtx, name: string, elem_type: string) void
@@ -251,11 +255,13 @@ pub fn codegen_fn_decl(ctx: &mut CodegenCtx, d: &FnDecl) void {
     // is no by-value ABI for them yet, and the pre-M1 lowering (silently to a
     // pointer) would now disagree with the inline representation at the call
     // site. A clean error beats a silent miscompile.
+    // EM2: `&[T]` IS allowed as a parameter (it carries its own length), but
+    // never as a return type -- the header alloca dies with this frame.
     for fa_pi in 0..param_count {
         const fa_pte = Param.__field_get_type_expr(params[fa_pi])
-        const _fa_pr = fa_reject_type_expr(ctx, &fa_pte, "as a function parameter")
+        const _fa_pr = sl_check_param_type(ctx, &fa_pte)
     }
-    const _fa_rr = fa_reject_type_annotation(ctx, &d.ret_type, "as a function return type")
+    const _fa_rr = sl_reject_type_annotation(ctx, &d.ret_type, "as a function return type")
 
     // Mangle method name: Type.method when inside an impl block.
     // Gap A: when re-codegening a mono instantiation (Pass 3), override
@@ -568,6 +574,11 @@ pub fn resolve_param_type_name(te: &TypeExpr) string {
             return resolve_param_type_name(&inner)
         }
         TypeExpr.Generic(g) => { return g.name }
+        // EM2: `&[T]` / `&mut [T]` record the slice DESCRIPTOR, which is what
+        // sym_types must hold for `s[i]` and `s.len()` to reach the fat-pointer
+        // path instead of falling through to List.__index / List.len. It also
+        // starts with '&', so is_ptr_type() already classifies it as a pointer.
+        TypeExpr.Slice(_) => { return sl_desc_from_type_expr(te) }
         _ => { return "" }
     }
     return ""
@@ -576,12 +587,21 @@ pub fn resolve_param_type_name(te: &TypeExpr) string {
 // Helper: resolve a TypeExpr to an LLVM type.
 // Ref types (&T, &mut T) always become ptr.
 // Generic types (List<T>, Map<K,V>) are heap pointers → ptr.
+// Slice types (&[T], &mut [T]) are a pointer to a {ptr,len} header → ptr.
 // Named types use resolve_vela_to_llvm_type.
+//
+// EM2 note: the Slice arm closes a real ABI hole. This function builds every
+// function SIGNATURE, and before EM2 it had no Slice case at all, so `&[T]`
+// fell to the `_` arm and became a native integer -- while codegen/ffi.vl
+// mapped the same TypeExpr to `ptr`. That is the H-S2-009 shape (definition
+// and call site disagreeing on ptr vs int); it was latent only because
+// nothing in tree used a slice.
 pub fn resolve_type_expr_to_llvm(ctx: &CodegenCtx, te: &TypeExpr) u64 {
     match te {
         TypeExpr.Ref(r) => { return ctx.ty_ptr }
         TypeExpr.RawPtr(r) => { return ctx.ty_ptr }
         TypeExpr.Generic(g) => { return ctx.ty_ptr }
+        TypeExpr.Slice(_) => { return ctx.ty_ptr }
         TypeExpr.Named(n) => {
             if n.name != "" {
                 return ctx.resolve_vela_to_llvm_type(n.name)
@@ -613,6 +633,11 @@ fn resolve_param_type_for_abi(te: &TypeExpr) string {
         }
         TypeExpr.Named(n) => { return n.name }
         TypeExpr.Generic(g) => { return g.name }
+        // EM2: hand back the slice descriptor rather than "" (which used to
+        // make `s[i]` fall through to @List.__index). It is is_ptr_type-true
+        // like "&ref", and it additionally carries the mutability the call
+        // site needs to reject `&xs` in a `&mut [T]` slot.
+        TypeExpr.Slice(_) => { return sl_desc_from_type_expr(te) }
         _ => { return "" }
     }
     return ""

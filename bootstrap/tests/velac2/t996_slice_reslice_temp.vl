@@ -1,0 +1,20 @@
+// t996_slice_reslice_temp.vl -- EM2: re-slicing a TEMPORARY slice.
+//
+// t996_slice_reslice covers `s[a..b]` on a slice PARAMETER. These two forms
+// went through the same guard but were classified by the Ident-only
+// sl_expr_desc, so neither was caught: both emitted `call ptr @slice(...)`.
+// Nothing in this compiler DEFINES `_slice` -- it is a stage1-only runtime
+// entry -- so the program built cleanly and then failed at link, which is
+// exactly the failure mode a codegen guard exists to prevent.
+//
+// Must be a hard codegen error.
+
+fn println(s: string) void
+
+pub fn main() i64 {
+    var xs: [8]i64 = [1, 2, 3, 4, 5, 6, 7, 8]
+    const a = xs[1..4][0..2]
+    const b = (&xs)[0..2]
+    println("unreachable")
+    return 0
+}

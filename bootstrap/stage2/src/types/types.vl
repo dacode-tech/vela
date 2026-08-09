@@ -27,6 +27,7 @@ pub struct RefTypeInfo {
 
 pub struct SliceTypeInfo {
     elem: Type
+    mutable: bool
 }
 
 pub struct ArrayTypeInfo {
@@ -118,6 +119,9 @@ pub fn type_name(t: &Type) string {
             return "&{type_name(&r.elem)}"
         }
         Type.Slice(s) => {
+            if s.mutable {
+                return "&mut [{type_name(&s.elem)}]"
+            }
             return "&[{type_name(&s.elem)}]"
         }
         Type.Array(a) => {

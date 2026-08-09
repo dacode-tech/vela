@@ -1,0 +1,20 @@
+// t996_slice_xmod_ok_main.vl -- positive half of the EM2 cross-module pair.
+//
+// The same call with a `var` array must still lower to the typed one-word
+// form `call void @zap(ptr ...)`. This is what proves the descriptor kept in
+// .vlmeta is still is_ptr_type-true: if it were not, the call site would
+// declare an integer parameter while the callee's definition declares `ptr`
+// (the H-S2-009 shape).
+
+fn println(s: string) void
+
+pub fn main() i64 {
+    var xs: [4]i64 = [1, 2, 3, 4]
+    zap(&mut xs)
+    if total(&xs) != 0 - 4 {
+        println("FAIL: zap")
+        return 1
+    }
+    println("t996_slice_xmod_ok: OK")
+    return 0
+}

@@ -1,0 +1,252 @@
+// codegen/slice_guard.vl -- EMBEDDED_MEMORY.md 2.4 (EM2): the `&[T]` guards.
+//
+// Split out of codegen/slice_fat.vl (which owns the representation and the
+// lowering) so both stay inside the 700-LOC cap. Everything here answers one
+// question: may a slice VALUE, or a `&[T]` TYPE, appear in this position?
+//
+// The rule behind every rejection is the same. A slice value is the address
+// of a 2-word `{ptr,len}` header `alloca`'d in the frame that built it, and
+// the elements it points at are usually inline `[N]T` storage in that same
+// frame. So a slice may only travel INWARD (arguments, and locals of the
+// frame that made it). Every outward position -- return, struct field, enum
+// payload, closure capture, global, a caller-visible assignment target --
+// would leave a pointer into a dead frame, so it is a hard ctx.error.
+//
+// The second family here is confusion rather than lifetime: a header is not a
+// `List`, not a `Map`, not a `string` and not a scalar, and a shared `&[T]`
+// must not reach a `&mut [T]` slot.
+
+use ast {
+    Expr, TypeExpr, IdentExpr,
+}
+
+fn vela_str_concat3(a: string, b: string, c: string) string
+fn __expr_str_eq(a: string, b: string) bool
+
+// -- EM1 fixed-array guards (array_fixed.vl) --
+fn fa_reject_escape(ctx: &mut CodegenCtx, e: &Expr, position: string) u64
+fn fa_reject_captures(ctx: &mut CodegenCtx, caps: &List<string>) u64
+fn fa_reject_type_expr(ctx: &mut CodegenCtx, te: &TypeExpr, position: string) u64
+
+// -- EM2 representation (slice_fat.vl) --
+fn sl_is_desc(s: string) bool
+fn sl_desc_is_mut(s: string) bool
+fn sl_desc_elem(s: string) string
+fn sl_elem_supported(elem: string) bool
+fn sl_elem_error(ctx: &mut CodegenCtx, elem: string) u64
+fn sl_desc_from_type_expr(te: &TypeExpr) string
+fn sl_sym_desc(ctx: &CodegenCtx, name: string) string
+fn sl_static_desc(ctx: &CodegenCtx, e: &Expr) string
+
+// ============================================================
+// Positions a slice VALUE cannot survive
+// ============================================================
+
+// `[N]T` and `&[T]` in a position the value cannot survive. Slices are
+// rejected for the same reason `&dyn` should be and is not: the header is an
+// alloca in the CREATOR's frame, so a returned/stored/captured one dangles.
+pub fn sl_reject_escape(ctx: &mut CodegenCtx, e: &Expr, position: string) u64 {
+    if fa_reject_escape(ctx, e, position) != 0 { return 1 }
+    if __expr_str_eq(sl_static_desc(ctx, e), "") { return 0 }
+    ctx.error(vela_str_concat3("a slice cannot be ", position,
+        "; its 2-word header lives in the frame that created it"))
+    return 1
+}
+
+pub fn sl_reject_captures(ctx: &mut CodegenCtx, caps: &List<string>) u64 {
+    var found = fa_reject_captures(ctx, caps)
+    const n = List.len(caps)
+    for i in 0..n {
+        const nm = caps[i]
+        if __expr_str_eq(sl_sym_desc(ctx, nm), "") == false {
+            ctx.error(vela_str_concat3("cannot capture slice '", nm,
+                "' in a closure; its 2-word header lives in the enclosing frame"))
+            found = 1
+        }
+    }
+    return found
+}
+
+// Assignment targets. `codegen_struct_lit` already runs sl_reject_escape on
+// every field initialiser, but `b.p = &xs` and `g = &xs` reach the store
+// through codegen_assign instead, which had no guard at all -- the header
+// (and the array behind it) then outlived the frame with no diagnostic.
+//
+// The one target that IS safe is a slice-typed LOCAL: allocas are
+// function-scoped in this compiler, so a local-to-local slice assignment
+// cannot outlive either side. Module-level `var`/`const` can never be
+// slice-typed (parser/decl_compound.vl only accepts a bare Ident after ':'),
+// so a global always falls into the rejection below.
+pub fn sl_reject_assign(ctx: &mut CodegenCtx, target: &Expr, value: &Expr) u64 {
+    if __expr_str_eq(sl_static_desc(ctx, value), "") { return 0 }
+    match target {
+        Expr.Ident(id) => {
+            const nm = IdentExpr.__field_get_name(id)
+            if __expr_str_eq(sl_sym_desc(ctx, nm), "") == false { return 0 }
+            ctx.error(vela_str_concat3("cannot assign a slice to '", nm,
+                "'; only a '&[T]' / '&mut [T]' local of the same function can hold one"))
+            return 1
+        }
+        _ => {
+            ctx.error("a slice cannot be stored into an assignment target; its 2-word header lives in the frame that created it")
+            return 1
+        }
+    }
+    return 0
+}
+
+// Arguments to the builtin collection methods (List.push, Map.set, ...).
+// Those are intercepted in expr_calls.vl before the typed-ABI `ptype` path
+// where sl_check_arg_mut lives, so a slice handed to one would be stored as
+// an opaque word and read back after its frame is gone.
+pub fn sl_reject_builtin_args(ctx: &mut CodegenCtx, recv_type: string, args: &List<Expr>) u64 {
+    if __expr_str_eq(recv_type, "List") == false {
+        if __expr_str_eq(recv_type, "Map") == false { return 0 }
+    }
+    const n = List.len(args)
+    var found: u64 = 0
+    for i in 0..n {
+        if __expr_str_eq(sl_static_desc(ctx, &args[i]), "") == false {
+            ctx.error(vela_str_concat3("a slice cannot be stored into a '", recv_type,
+                "'; its 2-word header lives in the frame that created it"))
+            found = 1
+        }
+    }
+    return found
+}
+
+// ============================================================
+// Positions a `&[T]` TYPE cannot appear in
+// ============================================================
+
+// Type-annotation positions. `[N]T` keeps its EM1 wording; `&[T]` gets its own.
+pub fn sl_reject_type_expr(ctx: &mut CodegenCtx, te: &TypeExpr, position: string) u64 {
+    if fa_reject_type_expr(ctx, te, position) != 0 { return 1 }
+    match te {
+        TypeExpr.Slice(_) => {
+            ctx.error(vela_str_concat3("a slice type '&[T]' is not supported ", position,
+                "; its 2-word header lives in the frame that created it"))
+            return 1
+        }
+        _ => { return 0 }
+    }
+    return 0
+}
+
+pub fn sl_reject_type_annotation(ctx: &mut CodegenCtx, te_opt: &Option<TypeExpr>, position: string) u64 {
+    match te_opt {
+        Option.Some(te) => { return sl_reject_type_expr(ctx, &te, position) }
+        Option.None => { return 0 }
+    }
+    return 0
+}
+
+// Enum variant payload types. A payload is heap-allocated and outlives the
+// constructing frame, so `Holder.Slice(&[i64])` would hand a match binder a
+// pointer into a dead frame. Without this guard the payload registered
+// cleanly (resolve_param_type_name now maps a Slice type to its descriptor)
+// and `s.len()` on the binder read whatever the stack had reused.
+pub fn sl_reject_type_exprs(ctx: &mut CodegenCtx, tes: &List<TypeExpr>, position: string) u64 {
+    const n = List.len(tes)
+    var found: u64 = 0
+    for i in 0..n {
+        if sl_reject_type_expr(ctx, &tes[i], position) != 0 { found = 1 }
+    }
+    return found
+}
+
+// Parameter position: `[N]T` still rejected (EM1 wording), `&[T]` accepted
+// provided the element type is one this tier can address.
+pub fn sl_check_param_type(ctx: &mut CodegenCtx, te: &TypeExpr) u64 {
+    if fa_reject_type_expr(ctx, te, "as a function parameter") != 0 { return 1 }
+    match te {
+        TypeExpr.Slice(_) => {
+            const desc = sl_desc_from_type_expr(te)
+            if __expr_str_eq(desc, "") {
+                ctx.error("slice element must be a named primitive type; nested slices, refs and generics are not supported yet")
+                return 1
+            }
+            const elem = sl_desc_elem(desc)
+            if sl_elem_supported(elem) == false { return sl_elem_error(ctx, elem) }
+            return 0
+        }
+        _ => { return 0 }
+    }
+    return 0
+}
+
+// ============================================================
+// Binding and argument checks
+// ============================================================
+
+// `var s: &[T] = <init>`. Two rules:
+//
+//  * the initialiser must BE a slice. Before this check the annotation was
+//    believed unconditionally, so `const s: &[i64] = 12345` recorded the
+//    descriptor for `s` and `s.len()` then loaded field 1 of address 12345 --
+//    a SIGSEGV with no diagnostic, and (composed with a dangling store) a
+//    silent use-after-free. Nothing else validates it: checker/expr.vl does
+//    not type-check initialisers against slice annotations.
+//  * a shared borrow cannot be widened to `&mut` by re-declaring it -- same
+//    rule as the call site.
+pub fn sl_check_bind(ctx: &mut CodegenCtx, ann: string, init: &Expr) void {
+    const ad = sl_static_desc(ctx, init)
+    if sl_is_desc(ad) == false {
+        ctx.error(vela_str_concat3("a '", ann,
+            "' binding must be initialised with a slice: '&xs' / '&mut xs' on a fixed-size array, 'xs[a..b]', or another slice"))
+        return
+    }
+    if sl_desc_is_mut(ann) == false { return }
+    if sl_desc_is_mut(ad) { return }
+    ctx.error("cannot bind an immutable slice to a '&mut [T]' declaration; take '&mut' of a 'var' array")
+}
+
+pub fn sl_check_bind_opt(ctx: &mut CodegenCtx, ann: string, init: &Option<Expr>) void {
+    match init {
+        Option.Some(e) => { sl_check_bind(ctx, ann, &e) }
+        Option.None => {
+            ctx.error(vela_str_concat3("a '", ann,
+                "' binding must be initialised with a slice; an uninitialised slice has no data pointer or length"))
+        }
+    }
+}
+
+// Parameter types a slice header is definitely NOT interchangeable with.
+// Deliberately a closed set of concrete names so there are no false
+// positives on `T`, `Self`, `&ref` or an unregistered cross-module name --
+// checker/expr.vl does not type-check call arguments at all, so this is the
+// only place these confusions can be caught.
+fn sl_arg_slot_conflicts(ptype: string) bool {
+    if __expr_str_eq(ptype, "List") { return true }
+    if __expr_str_eq(ptype, "Map") { return true }
+    if __expr_str_eq(ptype, "string") { return true }
+    if sl_elem_supported(ptype) { return true }
+    if __expr_str_eq(ptype, "f32") { return true }
+    if __expr_str_eq(ptype, "f64") { return true }
+    return false
+}
+
+// Call-site checks on a slice-valued argument:
+//  * an immutable slice must not reach a `&mut [T]` parameter -- a `const`
+//    array can be a private `constant` global, so the callee would store into
+//    .rodata (a silent no-op on some targets, P-LIVE-035);
+//  * a slice header must not be handed to a List/Map/string/scalar slot. The
+//    List layout {ptr,len,cap} overlaps the header for the first two words,
+//    so this would "work" for reads of word-sized elements and corrupt
+//    everything else.
+//
+// `ptype` reaches here from resolve_param_type_for_abi in-module and from
+// manifest_meta.vl's normalize_type_name across a module boundary; both now
+// hand back the descriptor verbatim, so the mutability rule holds either way.
+pub fn sl_check_arg_mut(ctx: &mut CodegenCtx, ptype: string, arg: &Expr) void {
+    const ad = sl_static_desc(ctx, arg)
+    if sl_is_desc(ad) == false { return }
+    if sl_arg_slot_conflicts(ptype) {
+        ctx.error(vela_str_concat3("cannot pass a slice where '", ptype,
+            "' is required; a slice is a 2-word ptr+len header, not a collection or a scalar"))
+        return
+    }
+    if sl_desc_is_mut(ptype) == false { return }
+    if sl_desc_is_mut(ad) { return }
+    ctx.error("cannot pass an immutable slice where '&mut [T]' is required; take '&mut' of a 'var' array")
+}

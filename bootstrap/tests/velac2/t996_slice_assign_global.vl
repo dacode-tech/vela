@@ -1,0 +1,23 @@
+// t996_slice_assign_global.vl -- EM2: `g = &xs` is an escape.
+//
+// The Ident arm of codegen_assign had no slice guard either. A module-level
+// `var` outlives every frame, so this is a use-after-free the moment `leak`
+// returns. Composed with the `&[T]`-annotation hole (t996_slice_ann_int) it
+// was a diagnostic-free SIGSEGV.
+//
+// A slice-typed LOCAL is still a legal assignment target -- allocas are
+// function-scoped, so neither side can outlive the other; t996_slice's
+// annotated() covers that.
+//
+// Must be a hard codegen error.
+
+var g: i64 = 0
+
+fn leak() void {
+    var xs: [4]i64 = [1, 2, 3, 4]
+    g = &xs
+}
+
+pub fn main() i64 {
+    return 0
+}

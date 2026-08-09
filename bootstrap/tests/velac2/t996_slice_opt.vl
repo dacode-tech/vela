@@ -1,0 +1,108 @@
+// t996_slice_opt.vl -- EM2 at -O2.
+//
+// The -O2 story is the whole point of the fat pointer on an MCU: a sub-slice
+// is a `getelementptr inbounds`, which hands the optimizer license the -O0
+// pipeline never exercises. This file is shaped so `opt -O2` cannot fold the
+// slice machinery away, which is what makes both the runtime assertion and
+// the companion IR assertions (t996_slice_opt_ir) mean something:
+//
+//   * the array contents come from `__vela_clock_ns()`, so the optimizer
+//     cannot constant-fold any element or any sum;
+//   * every callee is `pub` (external linkage, cannot be deleted) AND
+//     `@noinline` (the call sites survive), so the `ptr` parameter type has
+//     to agree between `define` and both `call`s -- the H-S2-009 shape;
+//   * the result is nevertheless deterministic: each check subtracts the
+//     opaque base back out.
+//
+// Built at -O2 by the t996_slice_opt target.
+//
+// EXPECT: exit:0
+
+fn println(s: string) void
+fn __vela_clock_ns() i64
+
+// Out-of-line reader. `s.len()` is a load of header field 1 and `s[i]` a GEP
+// off header field 0; at -O2 neither may become a List.* call or a constant.
+@noinline
+pub fn sum_slice(s: &[i64]) i64 {
+    var total: i64 = 0
+    var i: i64 = 0
+    const n = s.len()
+    for i < n {
+        total = total + s[i]
+        i = i + 1
+    }
+    return total
+}
+
+// Out-of-line writer through a `&mut [T]`. Proves -O2 does not sink the
+// stores into the (dead) header alloca instead of the array.
+@noinline
+pub fn add_all(s: &mut [i64], d: i64) void {
+    var i: i64 = 0
+    const n = s.len()
+    for i < n {
+        s[i] = s[i] + d
+        i = i + 1
+    }
+}
+
+@noinline
+pub fn len_of(s: &[i64]) i64 {
+    return s.len()
+}
+
+pub fn main() i64 {
+    // Opaque to the optimizer: a clock read.
+    const k = __vela_clock_ns()
+
+    var xs: [6]i64 = [0, 0, 0, 0, 0, 0]
+    var i: i64 = 0
+    for i < 6 {
+        xs[i] = k + i
+        i = i + 1
+    }
+
+    // Call site 1: whole-array borrow. sum == 6k + (0+1+2+3+4+5) == 6k + 15.
+    const whole = sum_slice(&xs) - k * 6
+    if whole != 15 {
+        println("FAIL: whole")
+        return 1
+    }
+
+    // Call site 2: sub-slice. xs[2..5] == k+2, k+3, k+4 => 3k + 9.
+    const mid = sum_slice(xs[2..5]) - k * 3
+    if mid != 9 {
+        println("FAIL: mid")
+        return 1
+    }
+
+    // Extents ride along independently of the values.
+    if len_of(&xs) != 6 {
+        println("FAIL: len whole")
+        return 1
+    }
+    if len_of(xs[2..5]) != 3 {
+        println("FAIL: len sub")
+        return 1
+    }
+
+    // Write through a sub-slice must land in the array, not in a copy.
+    add_all(xs[1..3], 100)
+    const after = sum_slice(&xs) - k * 6
+    if after != 215 {
+        println("FAIL: aliasing write")
+        return 1
+    }
+    if xs[0] - k != 0 {
+        println("FAIL: xs[0] clobbered")
+        return 1
+    }
+    if xs[3] - k != 3 {
+        println("FAIL: xs[3] clobbered")
+        return 1
+    }
+
+    println("t996_slice_opt: OK")
+    return 0
+}

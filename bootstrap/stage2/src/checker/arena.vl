@@ -192,7 +192,7 @@ impl Checker {
                 self.error(call.lp_pos, "cannot allocate type '{type_name(&alloc_type)}' in arena")
                 return Type.Error
             }
-            return Type.Slice(SliceTypeInfo{ elem: alloc_type })
+            return Type.Slice(SliceTypeInfo{ elem: alloc_type, mutable: true })
         }
 
         // Expression syntax: arena.alloc_slice(T, size)
@@ -207,7 +207,7 @@ impl Checker {
                     self.error(call.lp_pos, "cannot allocate type '{type_name(&alloc_type)}' in arena")
                     return Type.Error
                 }
-                return Type.Slice(SliceTypeInfo{ elem: alloc_type })
+                return Type.Slice(SliceTypeInfo{ elem: alloc_type, mutable: true })
             }
             Option.None => {
                 self.error(call.lp_pos, "Arena.alloc_slice() requires a valid type as first argument")

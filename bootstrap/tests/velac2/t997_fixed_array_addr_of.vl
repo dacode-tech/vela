@@ -1,14 +1,52 @@
-// t997_fixed_array_addr_of.vl -- M1 hole C3 (escape via `&`).
+// t997_fixed_array_addr_of.vl -- was M1 hole C3, now the EM2 happy path.
 //
-// `&xs` on a fixed array yields the raw inline base address with no extent and
-// no lifetime attached -- a plain escape hatch out of every other guard in
-// array_fixed.vl (the result is an ordinary i64 that can then be returned,
-// stored or passed anywhere).
+// HISTORY. Under M1 (`[N]T` only), `&ys` yielded the raw inline base address
+// with no extent and no lifetime attached -- a plain escape hatch out of every
+// other guard in array_fixed.vl, since the result was an ordinary i64 that
+// could then be returned, stored or passed anywhere. It was therefore a hard
+// codegen error, and this file asserted that error.
 //
-// Must be a hard codegen error.
+// EM2 (`&[T]` fat pointers) supplies the missing extent: `&ys` now builds a
+// 2-word `{ptr,len}` header in this frame and yields its address. The escape
+// hatch is closed a different way -- the RESULT is typed `&[i64]`, and every
+// position that outlives the frame (return, struct field, closure capture) is
+// still rejected, now by slice_fat.vl. See t996_slice_return_value,
+// t996_slice_struct_lit and t996_slice_capture for those.
+//
+// This file was converted rather than deleted so the behaviour change is
+// recorded where the old assertion lived.
+//
+// EXPECT: exit:0
+
+fn println(s: string) void
+
+fn sum(s: &[i64]) i64 {
+    var total: i64 = 0
+    var i: i64 = 0
+    const n = s.len()
+    for i < n {
+        total = total + s[i]
+        i = i + 1
+    }
+    return total
+}
 
 pub fn main() i64 {
     var ys: [4]i64 = [1, 2, 3, 4]
     const r = &ys
+    // The length rides in the header -- this is exactly what M1 could not do.
+    if r.len() != 4 {
+        println("FAIL: addr_of len")
+        return 1
+    }
+    if r[2] != 3 {
+        println("FAIL: addr_of index")
+        return 1
+    }
+    if sum(r) != 10 {
+        println("FAIL: addr_of sum")
+        return 1
+    }
+    println("t997_fixed_array_addr_of: OK")
     return 0
 }

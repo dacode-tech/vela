@@ -1,0 +1,15 @@
+// t996_check_slice_mut_ok.vl -- positive half of t996_check_slice_mut.
+//
+// Identical shape, both sides `&[i64]`. types_equal must still say these are
+// the same type, so the checker reports nothing. Together the pair shows the
+// new SliceTypeInfo.mutable comparison discriminates on mutability alone and
+// did not simply make all slice types mutually incompatible.
+
+fn same(a: &[i64]) i64 {
+    const b: &[i64] = a
+    return 0
+}
+
+pub fn main() i64 {
+    return 0
+}

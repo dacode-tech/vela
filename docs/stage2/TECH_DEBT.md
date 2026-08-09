@@ -1,7 +1,7 @@
 # Vela Stage2 — Tech Debt & Bootstrap Completion Plan
 
 > Created: 2025-03-15
-> Updated: 2026-08-09 (TD-OPT-01 fixed; TD-OPT-03/TD-ARR-01/TD-DIAG-01 filed; M1 fixed arrays landed) (seedless bootstrap — frozen seed removed)
+> Updated: 2026-08-10 (EM2 slices landed; TD-STRUCT-01 + TD-ALLOCA-01 filed) (seedless bootstrap — frozen seed removed)
 > Status: Active — Phases A–D complete; seedless bootstrap landed (seed/ deleted, velac2_frozen removed)
 > Last tag: stage2-m1 (192/193 velac2 tests pass; 1 pre-existing t386 timeout)
 >
@@ -213,7 +213,7 @@ longer UB, but a struct pointer travelling in an integer slot is not the
 representation the rest of codegen uses. Fixing it needs `current_impl_type` set
 during `pre_register_fn_types`, which it currently is not.
 
-## 🟠 TD-ARR-01 — no bounds check on dynamic `[N]T` indices
+## 🟠 TD-ARR-01 — no bounds check on dynamic `[N]T` / `&[T]` indices
 
 **Severity: HIGH.** `xs[i]` with a runtime `i` lowers to a bare
 `getelementptr inbounds`. Out-of-range access is UB (the `inbounds` makes it
@@ -231,6 +231,87 @@ Not caught by the constant check: `xs[0 - 1]` and `xs[N + 1]`, because the
 folder handles `IntLit`, `BoolLit` and unary-minus-`IntLit` only, not binary
 arithmetic. `xs[-1]` *is* caught. Matching `checker/bounds.vl` exactly needs a
 real constant folder.
+
+**EM2 widened the surface for indices but NOT for ranges.** A slice's length is
+a runtime value, so `s[i]` has no compile-time extent to check against at all.
+Dynamic slice *ranges* (`xs[lo..hi]`) are **clamped** to `0 <= lo <= hi <= N`,
+so `len()` can never lie and a length-driven loop (including `for x in s`)
+cannot walk off the end — that hole was found in review and closed. Only the
+element index remains unchecked, matching `List`.
+
+## 🔴 TD-STRUCT-01 — cross-module struct-literal auto-registration truncates the layout
+
+**Severity: HIGH.** Found while implementing EM2; independently confirmed.
+
+`codegen/expr_compound.vl` — when a struct literal names a type whose layout is
+not registered in the current module (the normal cross-module case, since
+`compiler_ll` ships `emit_meta = False`), codegen auto-registers the layout
+**from the first literal it happens to see**. If that literal omits any field:
+
+- `malloc` is sized to the literal's field count, not the declared count;
+- field indices are assigned by **literal position**, not declaration order, so
+  omitting a non-trailing field **shifts every later index**;
+- the generated `T.__field_get_f` accessors GEP the *declared* index of the
+  *declared* type, so reads past the truncated allocation are a heap over-read,
+  and reads of shifted fields silently return the wrong field.
+
+**Confirmed instances** (survey of all 628 structs):
+
+| struct | declared | first foreign literal | consequence |
+|---|---|---|---|
+| `UnaryExpr` (`ast/ast.vl:454`) | 4 | `parser/expr.vl:143` builds `{op, op_pos, x}` | `is_mut` store dropped; `UnaryExpr.__field_get_is_mut` loads at offset 24 of a 24-byte `malloc` |
+| `Pos` (`token/token.vl:9`) | 4 | `mir/escape.vl:628` builds `{line, col, offset}` | **`file` is field 0** — every later index shifts by one; `__field_get_offset` over-reads. Benign today only because all three values are `0` |
+| `Pos` | 4 | `mir/lifetime.vl:151` | same |
+
+**User-visible consequence.** `checker/expr.vl:361` reads `u.is_mut` to build
+`Type.Ref(RefTypeInfo{ mutable: ... })`. It always reads false, so `&mut x` is
+typed `&T`. Measured on the built velac2:
+
+```
+const a: &mut i64 = &mut x   -> "type mismatch"   (WRONG — valid code rejected)
+const c: &mut i64 = &x       -> "type mismatch"   (correct)
+```
+
+**`&mut` is therefore unusable in any annotated binding.** This is why EM2
+derives slice mutability from the array's storage class rather than the `mut`
+token — the token is unreadable.
+
+**Fix directions**, cheapest first:
+1. **Guard.** In `codegen_struct_lit`, cross-check the auto-registered count
+   against `.vlmeta` when a record exists and `ctx.error` on mismatch. Turns a
+   silent miscompile into a diagnostic; does not fix the layout.
+2. **Source fix (immediate).** Make every literal name every field:
+   `is_mut: false` at `parser/expr.vl:143,147,151,164`; `file: ""` at
+   `mir/escape.vl:628,651` and `mir/lifetime.vl:151`. A grep-able pre-commit
+   check in the H-S2-001 style belongs here.
+3. **Real fix.** Register layouts from `.vlmeta` struct records for every
+   module and make auto-registration error rather than guess. Blocked on
+   `emit_meta = True` for `compiler_ll` (P-LIVE-055/056).
+
+## 🟠 TD-ALLOCA-01 — `alloca` is emitted at the insert point, not the entry block
+
+**Severity: MEDIUM-HIGH.** Every `LLVMBuildAlloca` in codegen is emitted at the
+builder's current position. LLVM's SelectionDAG only turns **entry-block**
+allocas into static frame objects; elsewhere a static-size alloca lowers to a
+dynamic stack adjustment that is never released. Any allocation in a loop body
+grows the stack without bound.
+
+Measured (arm64, 8 MB stack, `-O0` — velac2's default):
+
+| construct | site | result |
+|---|---|---|
+| `var t: i64 = 3` in a loop | `codegen/stmt.vl` var-decl path | SIGSEGV |
+| `var xs: [4]i64` in a loop | `codegen/array_fixed.vl` (EM1) | SIGSEGV |
+| `&dyn` coercion in a loop | `codegen/dyn_dispatch.vl` | same shape |
+
+Crash threshold matches exactly: clean at 100 000 iterations, SIGSEGV at
+600 000 (8 MB / 16 B = 524 288). Generated asm shows `mov sp, x0` in the loop
+body with no matching restore. `-O2` hides it (SROA removes the alloca), which
+is why it went unnoticed.
+
+**EM2's slice header is already fixed** (`sl_entry_alloca` positions the builder
+at the entry block), so slices are strictly better than their surroundings. The
+general fix is an entry-block alloca helper used by every alloca site.
 
 ## 🟡 TD-DIAG-01 — `Checker.error` discards the source position
 
@@ -670,9 +751,31 @@ EM1: [N]T fixed-size arrays ✅ LANDED
   Also revived compile-time bounds checking, which was INVERTED (it had
   rejected every valid constant index against size 0).
   Scope: local var/const bindings only; every escaping position is a hard
-  error. Follow-ups: EM2 (fat-pointer slices), TD-ARR-01 (dynamic bounds).
+  error. Follow-ups: EM2 ✅ LANDED, TD-ARR-01 (dynamic index bounds).
   Guard: t997_fixed_array{,_ir,_opt,_oob,_oob_codegen,_nonconst_size}
   plus 5 negative escape tests.
+
+EM2: &[T] fat-pointer slices ✅ LANDED
+  EM1 gave [N]T inline storage but no extent, so nothing could cross a
+  function boundary. A slice is now a pointer to a 2-word {ptr,len} header
+  alloca'd in the creating frame's ENTRY BLOCK -- one word on the wire,
+  zero ABI change, same mechanism as DEC-094's build_dyn_fat_ptr. Enables
+  &xs, &mut xs, xs[a..b], s[i], s[i] = v, s.len(), `for x in s`, and
+  temporaries like xs[a..b][i].
+  Also closed a latent H-S2-009: resolve_type_expr_to_llvm had no Slice arm
+  and lowered &[T] to a native int while ffi.vl lowered it to ptr; and
+  checker/resolve.vl was dropping SliceTypeExpr.mutable, so &[T] and
+  &mut [T] compared equal.
+  Review found 7 holes in the first cut, all closed: two classifiers had
+  drifted (Ident-only vs full), so temporaries fell through to
+  List.__index -- a silent wrong answer and a silently dropped store;
+  dangling headers via enum payload, field/global assign and List.push;
+  a &[T] annotation laundering an arbitrary integer; cross-module
+  mutability checks inert (wrote to .rodata, SIGBUS); and dynamic ranges
+  producing a len() that lied. Dynamic ranges are now clamped.
+  Exposed TD-STRUCT-01 and TD-ALLOCA-01.
+  Guard: t996_slice{,_opt,_opt_ir,_ir,_temp,_range_dyn} + 14 negatives
+  + t996_check_slice_mut{,_ok} + 2 cross-module tests.
 ```
 
 ---

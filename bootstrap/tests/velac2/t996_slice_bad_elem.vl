@@ -1,0 +1,15 @@
+// t996_slice_bad_elem.vl -- EM2 element-type matrix.
+//
+// Element addressing reuses EM1's load/store pair, which only knows how to
+// truncate/extend integer and bool primitives. Anything else (strings,
+// floats, aggregates, nested slices) is rejected rather than mis-stored.
+//
+// Must be a hard codegen error.
+
+fn take(s: &[string]) i64 {
+    return s.len()
+}
+
+pub fn main() i64 {
+    return 0
+}

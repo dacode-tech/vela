@@ -192,7 +192,7 @@ pub fn mono_substitute_type(t: &Type, param_names: &List<string>, concrete_types
         }
         Type.Slice(s) => {
             const new_elem = mono_substitute_type(&s.elem, param_names, concrete_types)
-            return Type.Slice(SliceTypeInfo{ elem: new_elem })
+            return Type.Slice(SliceTypeInfo{ elem: new_elem, mutable: s.mutable })
         }
         Type.Array(a) => {
             const new_elem = mono_substitute_type(&a.elem, param_names, concrete_types)
@@ -302,7 +302,7 @@ pub fn mono_mk_enum(name: string) Type {
 
 // Test helper: create a Slice type.
 pub fn mono_mk_slice(elem: Type) Type {
-    return Type.Slice(SliceTypeInfo{ elem: elem })
+    return Type.Slice(SliceTypeInfo{ elem: elem, mutable: false })
 }
 
 // Test helper: create an Array type.

@@ -1,0 +1,29 @@
+// t996_slice_ir.vl -- EM2 IR shape.
+//
+// Asserts the fat pointer is what it claims to be: a 2-word `{ ptr, iN }`
+// alloca whose ADDRESS crosses the boundary as a single `ptr`, and that the
+// slice path never touches the allocator, the List runtime, or the @slice
+// string runtime (all three of which the pre-EM2 lowering hit).
+//
+// EXPECT: exit:0
+
+fn sum_slice(s: &[i64]) i64 {
+    var total: i64 = 0
+    var i: i64 = 0
+    const n = s.len()
+    for i < n {
+        total = total + s[i]
+        i = i + 1
+    }
+    return total
+}
+
+pub fn main() i64 {
+    var xs: [4]i64 = [1, 2, 3, 4]
+    const a = sum_slice(&xs)
+    const b = sum_slice(xs[1..3])
+    if a + b != 15 {
+        return 1
+    }
+    return 0
+}

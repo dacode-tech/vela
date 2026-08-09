@@ -73,10 +73,11 @@ fn LLVMBuildSExt(b: u64, val: u64, ty: u64, name: string) u64
 fn LLVMBuildTrunc(b: u64, val: u64, ty: u64, name: string) u64
 fn vela_make_struct_type_i64(ctx: u64, count: u64) u64
 fn vela_build_struct_gep(builder: u64, ty: u64, ptr: u64, idx: u64, name: string) u64
-// M1 fixed-size arrays (from codegen/array_fixed.vl)
-fn fa_try_index_load(ctx: &mut CodegenCtx, e: &IndexExpr) u64
-fn fa_reject_slice(ctx: &mut CodegenCtx, x: &Expr) u64
-fn fa_reject_escape(ctx: &mut CodegenCtx, e: &Expr, position: string) u64
+// EM1 arrays / EM2 slices (codegen/array_fixed.vl, codegen/slice_fat.vl)
+fn sl_try_index_load(ctx: &mut CodegenCtx, e: &IndexExpr) u64
+fn sl_try_range_index(ctx: &mut CodegenCtx, e: &IndexExpr) u64
+fn sl_try_slice_expr(ctx: &mut CodegenCtx, e: &SliceExpr) u64
+fn sl_reject_escape(ctx: &mut CodegenCtx, e: &Expr, position: string) u64
 
 fn endian_swap_on_load(ctx: &mut CodegenCtx, val: u64, sname: string, field_ty: u64) u64
 fn endian_swap_on_store(ctx: &mut CodegenCtx, val: u64, sname: string, field_ty: u64) u64
@@ -430,8 +431,8 @@ pub fn codegen_index(ctx: &mut CodegenCtx, e: &IndexExpr) u64 {
     // For inclusive ranges (..=), adjust end to end+1
     match e.index {
         Expr.Range(range) => {
-            // M1: no slice header for an inline array -- reject (see M2).
-            if fa_reject_slice(ctx, &e.x) != 0 { return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
+            const sl_sub = sl_try_range_index(ctx, e)
+            if sl_sub != 0 { return sl_sub }
             const subject = codegen_expr(ctx, &e.x)
             const start_val = codegen_expr(ctx, &range.start)
             var end_val = codegen_expr(ctx, &range.end)
@@ -458,8 +459,8 @@ pub fn codegen_index(ctx: &mut CodegenCtx, e: &IndexExpr) u64 {
         }
         _ => {}
     }
-    // M1 fixed-size array: GEP + typed load. 0 == not a fixed array.
-    const fa_val = fa_try_index_load(ctx, e)
+    // EM1 array / EM2 slice: GEP + typed load. 0 == neither.
+    const fa_val = sl_try_index_load(ctx, e)
     if fa_val != 0 { return fa_val }
     const arr = codegen_expr(ctx, &e.x)
     const idx = codegen_expr(ctx, &e.index)
@@ -513,12 +514,11 @@ pub fn codegen_index(ctx: &mut CodegenCtx, e: &IndexExpr) u64 {
     return vela_build_call(ctx.builder, fn_ty, fn_ref, index_args, "idx")
 }
 
-// Slice expression: subject[low..high] → @slice(subject, low, high)
-// SliceExpr comes from AST directly (if produced by a desugaring pass).
-// For arr[start..end] parsed as IndexExpr with Range index, see codegen_index above.
+// Slice expression: subject[low..high] → @slice(subject, low, high). Only a
+// desugaring pass builds this; `arr[a..b]` is an IndexExpr with a Range index.
 pub fn codegen_slice(ctx: &mut CodegenCtx, e: &SliceExpr) u64 {
-    // M1: no slice header for an inline array -- reject (see M2).
-    if fa_reject_slice(ctx, &e.x) != 0 { return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
+    const sl_sx = sl_try_slice_expr(ctx, e)
+    if sl_sx != 0 { return sl_sx }
     const subject = codegen_expr(ctx, &e.x)
 
     // Low bound defaults to 0 when omitted (e.g., arr[..end])
@@ -624,7 +624,7 @@ pub fn codegen_struct_lit(ctx: &mut CodegenCtx, e: &StructLitExpr) u64 {
         const init_i = inits[fi]
         const fname = FieldInit.__field_get_name(init_i)
         const fval_expr = FieldInit.__field_get_value(init_i)
-        if fa_reject_escape(ctx, &fval_expr, "stored into a struct field") != 0 { return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
+        if sl_reject_escape(ctx, &fval_expr, "stored into a struct field") != 0 { return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
         const fval = codegen_expr(ctx, &fval_expr)
 
         // Look up field index in struct

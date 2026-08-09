@@ -1,0 +1,18 @@
+// t996_slice_reslice.vl -- EM2 out-of-scope: slicing a slice.
+//
+// A sub-slice of a `[N]T` is checked against the compile-time extent. A slice
+// has only a runtime length, so re-slicing needs a runtime bounds check this
+// tier does not have (TD-ARR-01). Without the guard the expression would fall
+// through to @slice, which reads a length at `ptr-8` -- element bytes.
+//
+// Must be a hard codegen error.
+
+fn mid(s: &[i64]) i64 {
+    const inner = s[1..2]
+    return inner.len()
+}
+
+pub fn main() i64 {
+    var xs: [4]i64 = [1, 2, 3, 4]
+    return mid(&xs)
+}

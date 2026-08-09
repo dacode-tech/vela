@@ -55,6 +55,11 @@ pub fn types_equal(a: &Type, b: &Type) bool {
         Type.Slice(sa) => {
             match b {
                 Type.Slice(sb) => {
+                    // EM2: same rule as Type.Ref -- mutability is part of the
+                    // type, not an annotation on it.
+                    if sa.mutable != sb.mutable {
+                        return false
+                    }
                     return types_equal(&sa.elem, &sb.elem)
                 }
                 _ => {

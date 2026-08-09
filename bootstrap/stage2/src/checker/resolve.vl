@@ -56,8 +56,11 @@ impl Checker {
                 return Type.Ref(RefTypeInfo{ mutable: rp_mut, elem: rp_elem })
             }
             TypeExpr.Slice(s) => {
+                // EM2: `&mut [T]` and `&[T]` are distinct types. Dropping
+                // s.mutable here made them compare equal, so nothing could
+                // enforce "no writes through a shared slice".
                 const elem = self.resolve_type(&s.elem)
-                return Type.Slice(SliceTypeInfo{ elem: elem })
+                return Type.Slice(SliceTypeInfo{ elem: elem, mutable: s.mutable })
             }
             TypeExpr.Array(a) => {
                 // `[N]T` -- fold N to a real extent so array types carry their
