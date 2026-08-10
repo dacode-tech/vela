@@ -42,7 +42,7 @@ Triage every finding as a real bug until the two field indices are shown equal.
 COVERAGE -- read this before treating a pass as an invariant
 ------------------------------------------------------------
 This gate compares roughly **2%** of the field reads in the tree, so a pass is
-evidence, not proof. Measured over `compiler_ll` + `src/`: 5,476 `__field_get_`
+evidence, not proof. Measured over `compiler_ll` + `src/`: 5,471 `__field_get_`
 call sites exist; 979 have a receiver that came from a tracked `%r = call`; 111
 (2.0%) are actually compared. The rest are dropped because
 

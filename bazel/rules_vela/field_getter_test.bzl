@@ -21,7 +21,7 @@
 # silently the moment either struct gains or reorders a field.
 #
 # COVERAGE -- this gate compares roughly 2% of the tree's field reads (111 of
-# 5476 sites; the run prints the full breakdown). The rest have a receiver that
+# 5471 sites; the run prints the full breakdown). The rest have a receiver that
 # did not come from a call, or a callee whose declared return type cannot be
 # resolved. It is cheap and it caught nine real sites, so keep it -- but it is
 # evidence, not a general invariant, and it must not be presented as one.

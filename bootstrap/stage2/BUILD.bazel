@@ -1661,28 +1661,77 @@ exports_files(
 # family). Any NEW dupe fails the test and forces the contributor to
 # rename. To shrink the allowlist later, simply remove an entry and
 # verify the test still passes.
+#
+# SCOPE: `_COMPILER_LL_SRCS`, the exact compilation unit of `compiler_ll` --
+# NOT `glob(["src/**/*.vl"])`. This is a symbol-collision guard, so it must be
+# given the set of files that actually reach one link, and only that set. The
+# union of src/ is not "the same check only stronger": it is a different and
+# wrong question, and it made this test PERMANENTLY RED on 16 false positives
+# (TD-OPT-05f). Both families were mutually exclusive by construction:
+#   * tui_backend_* (12 names) -- defined in src/stdlib/tui/backend_ansi.vl AND
+#     src/stdlib/tui/backend_ncurses.vl, and _COMPILER_LL_SRCS excludes BOTH.
+#     Neither file is compiled at all, so there is no symbol, let alone two.
+#   * json_extract_string / json_parse_value_at / json_skip_array /
+#     json_skip_object -- defined in the tier1/tier2/tier3 parsers, of which
+#     _JSON_TIER_EXCLUDE drops all and _JSON_TIER_SRCS adds back exactly one.
+# The 12 json_* allowlist entries below were removed for the same reason: they
+# were only ever dupes because the union sees every tier at once. What remains
+# is 7 names, and they are real -- each is defined in 2-3 files that ARE all in
+# the unit. This allowlist means "already here, do not add more"; it does NOT
+# mean "benign". Six of the seven are live or latent H-S2-001 bugs (3
+# live-or-conditional, 3 latent; only is_power_of_two is benign), audited
+# and filed as TD-DUP-01 in docs/stage2/TECH_DEBT.md. Renaming them is its own
+# change with its own review -- do not do it here, and do not EXTEND this list.
+# Same class as the union-vs-compilation-unit hazard already
+# documented for struct_lit_layout_bridge_test and t931_field_getter_compiler_ll
+# (see P-LIVE-069).
 pub_fn_dup_test(
     name = "pub_fn_no_new_dupes_test",
     size = "small",
-    srcs = glob(["src/**/*.vl"]),
+    srcs = _COMPILER_LL_SRCS,
     allowlist = [
         "align_up",
         "capability_name",
         "const_int",
         "format_mode_name",
         "is_power_of_two",
-        "json_array_count",
-        "json_array_get",
-        "json_detect_type",
-        "json_object_count",
-        "json_object_get",
-        "json_object_keys",
-        "json_parse_bool",
-        "json_parse_number",
-        "json_parse_string",
-        "json_skip_value",
-        "json_validate",
-        "json_validate_string",
+        "phase_name",
+        "profile_for_target",
+    ],
+)
+
+# TD-OPT-05f: the same guard over the velac1 bootstrap compilation unit.
+# `_BRIDGE_SRCS` is glob(src/**) minus _BRIDGE_OVERRIDES / _SRC_ONLY_EXCLUDES /
+# json tiers, PLUS glob(bridge/**), so a `pub fn` collision between a bridge/
+# file and a compiled src/ file is two `define`s of one symbol (H-S2-001) and
+# was guarded by nothing at all -- the src/-only target above cannot see
+# bridge/ by construction. Modelled on struct_lit_layout_bridge_test, the
+# established precedent for a bridge-scoped twin.
+#
+# Use the _BRIDGE_SRCS list, NOT `glob(src) + glob(bridge)`: a bridge file
+# REPLACES its src counterpart, so the union would report every overridden
+# codegen function (codegen_expr, codegen_stmt, ...) as a collision when in
+# fact only one of the two is ever compiled.
+#
+# The allowlist is identical to the src-side one, and that is a measured
+# result, not a copy: over _BRIDGE_SRCS the dupe set is exactly the same 7
+# names, i.e. every one comes from a src/-vs-src/ pair that survives into both
+# units. ZERO bridge/-vs-src/ collisions exist today, including all 8 top-level
+# names added by TD-OPT-05's bridge/codegen/typed_abi_rt.vl. If a name ever
+# appears here that is not in the src-side list, it is a bridge/-vs-src/ OR a
+# bridge/-vs-bridge/ collision (two bridge/ files can collide with each other,
+# and the src-side target cannot see either) and a live H-S2-001 bug -- rename
+# it, do not allowlist it.
+pub_fn_dup_test(
+    name = "pub_fn_no_new_dupes_bridge_test",
+    size = "small",
+    srcs = _BRIDGE_SRCS,
+    allowlist = [
+        "align_up",
+        "capability_name",
+        "const_int",
+        "format_mode_name",
+        "is_power_of_two",
         "phase_name",
         "profile_for_target",
     ],
@@ -1761,7 +1810,7 @@ vela_ll_binary(
 )
 
 # ============================================================
-# TD-OPT-03 guard on velac2's OWN emitted IR (315 modules).
+# TD-OPT-03 guard on velac2's OWN emitted IR (316 modules).
 #
 # This is the strictest of the two guards: the compiler is the largest Vela
 # program we build, it exercises every lowering path, and its IR is the input
@@ -1776,6 +1825,74 @@ vela_call_abi_test(
     size = "small",
     ll_srcs = [":compiler_ll"],
     max_mismatches = 0,
+)
+
+# ============================================================
+# TD-OPT-05b: the PARAMETER-side twin of t941_return_abi_linked below -- what
+# an LTO build actually sees on the argument side.
+#
+# The per-module ratchet above cannot see this class at all. Measured on this
+# tree:
+#     compiler_ll  (316 modules), per module : 0
+#     injected_ll  (362 modules), per module : 0
+#     injected_ll  linked into one module    : 3580   <- this target
+# A per-module 0 does NOT mean the program's parameter ABI is clean. This is
+# not one module contradicting itself, it is different modules disagreeing with
+# each other about the same symbol, which every per-module scan is blind to by
+# construction (P-LIVE-063). That is the entire reason this target exists.
+#
+# WHY 3580 AND NOT 11627. This number is a second-order effect of TD-OPT-05's
+# Pass 1c (bridge/codegen/typed_abi_rt.vl): its declarations carry typed
+# PARAMETERS, so vela_build_call's TD-OPT-03 argument reconciliation engaged at
+# the same 4844 call sites the return fix retyped, and whole-program parameter
+# mismatches fell 11627 -> 3580 (__vela_string_concat p0/p1 and
+# vela_str_concat3 p0/p1/p2 eliminated entirely). That win landed with NO guard
+# on it -- filed as TD-OPT-05b, closed by this target. Top families remaining:
+# byte_at p0 1036, len p0 818, slice p0 377, eprintln p0 290, eprint p0 180,
+# __libc_exit p0 111 -- i.e. the bare-name family blocked on a bridge Pass 1b
+# (TD-OPT-05e) plus the void/int-width families of the return-side residual.
+#
+# SCOPE: `:injected_ll` is 362 modules and ALREADY CONTAINS `:runtime_ll` (46).
+# Do NOT add `:runtime_ll` to ll_srcs: it duplicates those 46 modules, and
+# stdlib0/runtime/entry.ll -- the only file in the set defining @main -- then
+# collides with itself (`Linking globals named 'main': symbol multiply
+# defined!`).
+#
+# THE NUMBER DEPENDS ON INPUT ORDER, not just the file set, and the parameter
+# side IS order-sensitive -- measured, not assumed. llvm-link keeps the first
+# definition it encounters, so which side of a disagreement survives depends on
+# argument order. Over the SAME 362 files of `:injected_ll` on this tree:
+#     bazel's declared order (compiler modules first) -> 3580  <- this target
+#     alphabetical glob order (stdlib0 first)         -> 5593
+# The 2013-site gap is three families and nothing else (every other family
+# moves by <= 3): `malloc p0` 37 -> 1613, `free p0` 8 -> 253, `strlen p0`
+# 16 -> 213. Alphabetically a different module's `declare` wins the link for
+# each of those -- e.g. `malloc` flips from `declared=i32 passed=i64` to
+# `declared=i64 passed=i32`, the same mechanism the return side's `free`
+# worked example describes below. Both orders are legitimate and neither is a
+# regression against the other -- the return side behaves the same way (1552
+# here vs 1795 alphabetical, measured on this same linked-vs-globbed pair).
+# Re-measure by re-running THIS target; an ad-hoc
+# `llvm-link bazel-bin/.../injected/*.ll` will legitimately report a different
+# number.
+#
+# size = "medium" to match its return-side twin t941_return_abi_linked, and for
+# no other reason. It is NOT justified by the llvm-link cost: the link runs in a
+# separate VelaCallAbiLink *build* action, which test size does not govern at
+# all. Test size governs only the test action, which is `cp` plus python and
+# runs in well under 10s, so bazel emits `WARNING: Test execution time (8.6s
+# excluding execution overhead) outside of range for MODERATE tests. Consider
+# setting timeout="short" or size="small".` -- and emits exactly the same
+# warning for the twin (13.6s, measured in the same run). That suggestion is
+# deliberately ignored so the two targets stay comparable.
+# ============================================================
+
+vela_call_abi_test(
+    name = "t921_call_abi_linked",
+    size = "medium",
+    ll_srcs = [":injected_ll"],
+    link = True,
+    max_mismatches = 3580,
 )
 
 # ============================================================
@@ -1871,14 +1988,14 @@ vela_return_abi_test(
 # deliberately keeps the caller's return type, so a lowering site is the only
 # place the return side can be closed.
 #
-# PARAMETER SIDE, second-order and unguarded. Because Pass 1c's declarations
-# carry typed PARAMS, vela_build_call's TD-OPT-03 argument reconciliation
-# engaged at the same sites. Whole-program parameter mismatches over this same
-# linked module dropped 11627 -> 3580 (measured with scripts/check_call_abi.py;
-# __vela_string_concat p0/p1 and vela_str_concat3 p0/p1/p2 eliminated). There is
-# NO whole-program parameter ratchet -- `vela_call_abi_test` has no `link` attr,
-# unlike this rule -- so that win is not guarded and can silently regress. Filed
-# in TECH_DEBT as a follow-up.
+# PARAMETER SIDE, second-order, and GUARDED since TD-OPT-05b. Because Pass 1c's
+# declarations carry typed PARAMS, vela_build_call's TD-OPT-03 argument
+# reconciliation engaged at the same sites. Whole-program parameter mismatches
+# over this same linked module dropped 11627 -> 3580 (measured with
+# scripts/check_call_abi.py; __vela_string_concat p0/p1 and vela_str_concat3
+# p0/p1/p2 eliminated). That win is held by :t921_call_abi_linked ABOVE, which
+# ratchets it at 3580 -- `vela_call_abi_test` gained the same `link` attr this
+# rule has. TD-OPT-05b is closed; do not re-file it.
 #
 # Residual 1552, and why each family is still here:
 #     963  void_vs_value (eprintln 290, eprint 180, __libc_exit 111,
@@ -1993,7 +2110,7 @@ vela_generated_src_test(
 # manifest_meta.vl, 2 in mir/analysis.vl (the live heap over-read) and 3 in
 # stdlib/fs_io.vl.
 #
-# COVERAGE: this compares ~2% of the tree's field reads (111 of 5476 sites; the
+# COVERAGE: this compares ~2% of the tree's field reads (111 of 5471 sites; the
 # run prints the breakdown). A pass is evidence, not proof -- the remaining
 # 98% are receivers that did not come from a call, or callees whose declared
 # return type cannot be resolved. Do not cite it as a general invariant. See

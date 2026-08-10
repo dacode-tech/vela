@@ -1780,3 +1780,113 @@ If non-null → GEP to read tag byte. Merge via phi node.
 - **Fix path**: either tag `t524_executor_mt` `flaky = True`, or change the
   stress case to assert `spawned == completed` and `active == 0` rather than a
   fixed spawn count.
+
+## P-LIVE-069 — a source-scanning guard must be given the exact list the compiler compiles, and a permanently-red guard is worse than none
+
+- **Discovered**: 2026-08-10, TD-OPT-05f. **Third occurrence of this class** —
+  the first two, struct-lit and field-getter, both landed in `cfb197d`
+  (`stage2/m1: TD-STRUCT-01/TD-FIELD-01 — static guards and their self-tests`)
+  and are named below.
+- **Scope**: build-graph / guard infrastructure. Applies to a check that
+  derives a **link-level** invariant from `.vl` source — today
+  `pub_fn_dup_test` and `vela_field_getter_test`'s `srcs`. It does **not**
+  apply to every guard with a `srcs` glob; see *"When a superset IS correct"*
+  below, which is the part that is easy to over-apply.
+- **Symptom**: `//bootstrap/stage2:pub_fn_no_new_dupes_test` **failed at
+  `cedcd0b`** — it was one of the 38 recorded baseline failures — reporting 16
+  `pub fn` collisions of which **all 16 were false positives**:
+  ```
+  json_extract_string, json_parse_value_at, json_skip_array, json_skip_object,
+  tui_backend_{clear,flush,has_colors,init,move_cursor,print,print_at,
+               read_key,set_attr,set_color,shutdown,size}
+  ```
+- **Root cause**: the rule was `srcs = glob(["src/**/*.vl"])`, i.e. the **union**
+  of the source tree, while the compiler's actual compilation unit is
+  `_COMPILER_LL_SRCS`. Both families are *mutually exclusive by construction* in
+  that unit:
+  - the 12 `tui_backend_*` are defined in `src/stdlib/tui/backend_ansi.vl` **and**
+    `src/stdlib/tui/backend_ncurses.vl`, and `_COMPILER_LL_SRCS` **excludes
+    both** — neither file is compiled, so there is not even one symbol;
+  - the 4 `json_*` are defined in `tier1/`, `tier2/` and `tier3/parse.vl`, of
+    which `_JSON_TIER_EXCLUDE` drops all and `_JSON_TIER_SRCS` adds back
+    **exactly one**.
+  A union scan cannot see either exclusion, so it manufactures a collision out
+  of two files that never coexist.
+- **The general rule**: the question "do two definitions collide at link time?"
+  is only well posed against **one link**. Give a source-scanning guard the same
+  list the `vela_library` it is guarding is built from — `_COMPILER_LL_SRCS` for
+  the velac2 unit, `_BRIDGE_SRCS` for the velac1 bootstrap unit — and add a
+  *second target* for the second unit rather than unioning the two. A union is
+  not "the same check, only stronger": it is a different and wrong question. It
+  can be wrong in **both** directions:
+  - **false positive** (this entry, and `struct_lit_layout_bridge_test`): two
+    files that are never linked together are reported as colliding;
+  - **false negative** (`t931_field_getter_compiler_ll`, commit `cfb197d`): a
+    name with two declared return types is *skipped*, so unioning `src/` with
+    `bridge/` silently **weakens** the check on exactly the overridden codegen
+    files the hazard lives in.
+- **When a superset IS correct — read this before "fixing" the next glob.** The
+  rule above is about *which* guards, not *all* guards. The discriminator is the
+  guard's invariant, and it is already written down in `BUILD.bazel` next to the
+  two targets it exempts:
+  | the invariant is… | source set | why |
+  |---|---|---|
+  | **one link** — "do two definitions collide?" (`pub_fn_dup_test`) | **exact** `vela_library` unit | a collision only exists inside a link; a union invents them |
+  | **attributing emitted IR back to source** (`vela_field_getter_test`) | **exact** unit that produced the `.ll` | a wider list resolves a name to the wrong declaration and silently skips or mis-answers |
+  | **per-file self-consistency** (`vela_struct_lit_test`'s src-side target) | **superset is strictly better** | a struct literal must agree with the declaration it names regardless of which unit either lands in — `struct_lit_layout_test` argues exactly this in-file |
+  | **`srcs` mirror a generator's own inputs** (`vela_generated_src_test`) | **whatever the generator reads**, i.e. `glob(["src/**/*.vl"])` | `enum_registry_regen_test`'s own comment: *"If this list drifts from the generator's own glob the test passes while the tree has moved."* Narrowing it to `_COMPILER_LL_SRCS` reintroduces the exact rot **TD-GEN-01** exists to stop |
+  So `struct_lit_layout_test` and `enum_registry_regen_test` keep
+  `glob(["src/**/*.vl"])` **deliberately**, and narrowing either is a
+  regression, not an application of this pitfall. Note the split inside one
+  rule family: `struct_lit_layout_test` (src, superset, self-consistency) and
+  `struct_lit_layout_bridge_test` (exact `_BRIDGE_SRCS`, because the bridge's
+  *overrides* make the union manufacture duplicate declarations). Ask what the
+  guard asserts before you touch its `srcs`.
+- **Prior instances**: the struct-literal checker and the field-getter guard,
+  both `cfb197d`. `docs/stage2/NEXT_SESSION.md`
+  §6 already says *"Prefer the bazel targets: they scan src/ and the
+  `_BRIDGE_SRCS` set separately, which is what the compiler actually compiles.
+  Scanning the union by hand invents a duplicate declaration for every
+  bridge-overridden struct."* `struct_lit_layout_test` + `struct_lit_layout_bridge_test`
+  are the pattern; `pub_fn_no_new_dupes_test` + `pub_fn_no_new_dupes_bridge_test`
+  now follow it. **The advice existed and was not applied to the neighbouring
+  guard** — when you fix a guard's source set, grep for every other rule in the
+  same BUILD file that takes a `srcs` glob, then run each one through the
+  discriminator table above. Two of them come out as *correct supersets*.
+- **A permanently-red guard is worse than no guard.** It trains everyone to read
+  "38 baseline failures" as noise, and a *real* 17th collision would have
+  arrived inside that noise and been ignored. This one had sat red long enough
+  to be written into the recorded baseline list as expected. If a guard cannot
+  be made green today, the honest move is to narrow its scope until it is, not
+  to leave it failing and document the failure.
+- **Measured consequences of the fix** (`cedcd0b` → this change):
+  | set | files | dupes |
+  |---|---|---|
+  | union `glob(["src/**/*.vl"])` (the bug) | 338 | 35 |
+  | `_COMPILER_LL_SRCS` (velac2 unit) | 316 | **7** |
+  | `_BRIDGE_SRCS` (velac1 bootstrap unit) | 286 | **7**, the same 7 |
+  The allowlist shrank **19 → 7**; the 12 removed entries were all `json_*`
+  tier artefacts. The remaining 7 (`align_up`, `capability_name`, `const_int`,
+  `format_mode_name`, `is_power_of_two`, `phase_name`, `profile_for_target`) are
+  genuine src/-vs-src/ pairs present in both units — and an audit of all seven
+  against emitted IR found **six of the seven are live or latent H-S2-001
+  bugs** (3 live-or-conditional, 3 latent; only `is_power_of_two` is benign).
+  The three sharpest:
+  (`capability_name`, 3 live call sites from *both* definers, so at least one
+  necessarily reads the other file's table; `phase_name`, 1 live call site,
+  wrong iff the other definition wins the link; `const_int`, an arity mismatch
+  on one symbol, latent at 0 call sites). Allowlisted ≠
+  benign; filed as **TD-DUP-01**, and not fixed here because renaming is a
+  source change with its own review. **Zero** bridge/-vs-src/
+  collisions exist, which is the machine confirmation of the hand-check of the
+  8 top-level names TD-OPT-05 added in `bridge/codegen/typed_abi_rt.vl`.
+- **Do not "fix" a union false positive by renaming source.** The 16 names were
+  fine; the source set was wrong. Renaming would have churned working code and
+  left the actual defect — the wrong `srcs` — in place. This is the opposite of
+  the advice for a *true* positive: the 7 that survive the narrowing are real,
+  and for those (TD-DUP-01) renaming is exactly the right fix. Establish which
+  kind you have by checking whether both files are in one compilation unit.
+- **Obsoleted by**: nothing. This is a build-graph discipline, not a velac1
+  limitation; it applies equally after the bridge is retired (at which point the
+  `_BRIDGE_SRCS` twin goes away with it, and only then).
+- **Source**: struggle + review (TD-OPT-05f).

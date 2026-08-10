@@ -245,11 +245,22 @@ extraction (yields inside for/if blocks), `await` inside generators,
 
 ## 6. Known Test Failures (Pre-Existing)
 
+**37 entries** in the full-suite failure list, measured 2026-08-10 with
+`bazel test //bootstrap/... --keep_going` over 788 targets:
+`Executed 35 out of 788 tests: 744 tests pass, 2 fail to build, 35 fail
+locally, and 7 were skipped`. It was **38** through `cedcd0b`;
+`//bootstrap/stage2:pub_fn_no_new_dupes_test` left the list under TD-OPT-05f
+(row below), and that is the *only* difference. Two of the local failures are
+flaky, so the local-fail/skipped split moves (35/7 and 36/8 both observed) and
+the list length can move by one on an unchanged tree: `t386_net_basic` is a
+real network test and `t524_executor_mt` is ~47% flaky (P-LIVE-068). Check
+those two before calling a single new entry a regression.
+
 | Test | Platform | Root Cause | Fix Path |
 |------|----------|------------|----------|
 | t871_json_build_float | All | f64 formatting: produces `5.21e-310` instead of negative number | `__vela_f64_to_string` codegen bug |
 | t972_platform | Linux | `@platform` body skipped on mismatch; `main()` calls it → SIGSEGV | Tag test as darwin/aarch64-only |
-| pub_fn_no_new_dupes_test | All | Duplicate `pub fn` names (json_extract_string, tui_backend_*) across tier1/tier3, ncurses/ansi | Add to allowlist or rename |
+| ~~pub_fn_no_new_dupes_test~~ | All | ✅ **FIXED 2026-08-10 (TD-OPT-05f).** All 16 reported dupes (`json_extract_string`, `json_parse_value_at`, `json_skip_array`, `json_skip_object`, 12 × `tui_backend_*`) were **false positives**: the rule globbed the union of `src/**` instead of `_COMPILER_LL_SRCS`, and neither family has two definitions inside the real compilation unit. Fixed by scoping it to `_COMPILER_LL_SRCS`; allowlist 19 → 7. A `:pub_fn_no_new_dupes_bridge_test` twin now covers `_BRIDGE_SRCS`. Do **not** re-file this, and do **not** "fix" a union false positive by renaming source — see **P-LIVE-069** | — |
 | ~120 tests skipped (Docker arm64) | Linux | `s2rt_isolated_dispatch_shims` target removed (DEC-039), refs not cleaned | Remove dead filegroup refs |
 | t621/t634/t636/t637 | Linux | Isolated worker / process spawn — container environment | Linux-specific runtime |
 | t849/t850 | Linux | Test output format mismatch (`key: value` not `PASS`) | Fix EXPECT comments |
@@ -352,7 +363,7 @@ extraction (yields inside for/if blocks), `await` inside generators,
 | **This file** (`STATUS.md`) | 2026-08-10 | ✅ Current |
 | `SEEDLESS_BOOTSTRAP_PLAN.md` | 2026-07-10 | ✅ Current (completion record) |
 | `SELFHOST_ROADMAP.md` | 2026-04-19 | ⚠️ Stale (frozen-seed chain diagram) |
-| `TECH_DEBT.md` | 2026-08-10 | ✅ Current for TD-OPT-01/02/03 (01+03 FIXED), TD-VAR-01, TD-STRUCT-01 (FIXED), TD-TYPES-02, TD-FIELD-01, TD-ARR-01, TD-ALLOCA-01, TD-DIAG-01; ⚠️ frozen-seed diagram still stale |
+| `TECH_DEBT.md` | 2026-08-10 | ✅ Current for TD-OPT-01/02/03 (01+03 FIXED), TD-OPT-04/05 (05b + 05f DONE), TD-VAR-01, TD-STRUCT-01 (FIXED), TD-TYPES-02, TD-FIELD-01, TD-ARR-01, TD-ALLOCA-01, TD-DIAG-01, TD-ENUM-02, TD-GEN-01, TD-DUP-01, TD-GUARD-01; ⚠️ frozen-seed diagram still stale |
 | `ROADMAP.md` | 2026-04-17 | ⚠️ Stale (frozen-seed phases) |
 | `EXECUTION_PLAN.md` | 2026-04-19 | ✅ M1–M10 task decomposition |
 | `TASKS.md` | 2026-07-11 | ⚠️ Stale (Stage 2.2 "frozen seed") |

@@ -11,9 +11,18 @@
 # `max_mismatches` whenever a family is closed. A count *below* the threshold
 # is reported (not failed) with a "ratchet it down" note.
 #
+# `link = True` llvm-links every input into a single module before scanning.
+# That is what an LTO build actually sees, and it gives a very different --
+# much larger -- number than the per-module scan, because linking replaces a
+# self-consistent wrong `declare` with the real `define`. Do not present a
+# per-module 0 as "this program's parameter ABI is clean"; see
+# docs/stage2/TECH_DEBT.md TD-OPT-05 and the return-side twin
+# //bazel/rules_vela:return_abi_test.bzl, from which this attribute is ported.
+#
 # See scripts/check_call_abi.py and docs/stage2/TECH_DEBT.md TD-OPT-03.
 
 load("//bazel/rules_vela:limits.bzl", "TEST_TIMEOUT_RESOLVE")
+load("//bazel/toolchains/llvm:defs.bzl", "get_llvm_toolchain")
 
 def _compile_srcs(ctx):
     """Compile each .vl src to .ll with the given compiler + flags."""
@@ -39,6 +48,29 @@ def _vela_call_abi_test_impl(ctx):
     ll_files = _compile_srcs(ctx) + ctx.files.ll_srcs
     if not ll_files:
         fail("vela_call_abi_test needs at least one of srcs / ll_srcs")
+
+    if ctx.attr.link:
+        llvm = get_llvm_toolchain(ctx)
+        if not llvm.llvm_link:
+            fail("link = True needs llvm-link in the LLVM toolchain")
+        linked = ctx.actions.declare_file(ctx.attr.name + "_linked.ll")
+        ctx.actions.run_shell(
+            inputs = ll_files,
+            outputs = [linked],
+            # -S keeps it textual so the scanner can read it. Paths go through
+            # argv (`"$@"`), not a params file, so the module ORDER is bazel's
+            # declared order -- and that matters: llvm-link keeps the first
+            # definition it sees, so a different order gives a different (also
+            # valid) mismatch count. See the t921_call_abi_linked comment.
+            command = "{llvm_link} -S \"$@\" -o {out}".format(
+                llvm_link = llvm.llvm_link,
+                out = linked.path,
+            ),
+            arguments = [f.path for f in ll_files],
+            mnemonic = "VelaCallAbiLink",
+            progress_message = "Linking %d modules for call-ABI scan" % len(ll_files),
+        )
+        ll_files = [linked]
 
     # The scanner takes globs; feed it a directory we control so the test is
     # hermetic and does not depend on bazel-bin layout.
@@ -73,6 +105,7 @@ python3 "{scanner}" --glob "$WORK/*.ll" --max {max} --top {top}
 vela_call_abi_test = rule(
     implementation = _vela_call_abi_test_impl,
     test = True,
+    toolchains = ["//bazel/toolchains/llvm:toolchain_type"],
     attrs = {
         "compiler": attr.label(allow_single_file = True, cfg = "exec"),
         "srcs": attr.label_list(
@@ -86,6 +119,11 @@ vela_call_abi_test = rule(
         "ll_srcs": attr.label_list(
             allow_files = [".ll"],
             doc = "Already-built .ll files (e.g. a vela_library target).",
+        ),
+        "link": attr.bool(
+            default = False,
+            doc = "llvm-link all inputs into one module first, i.e. measure " +
+                  "what an LTO build sees rather than each module alone.",
         ),
         "max_mismatches": attr.int(
             mandatory = True,

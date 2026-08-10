@@ -14,12 +14,27 @@
 
 ## H-S2-001: Cross-file `pub fn` name collisions silently link-corrupt velac2_frozen
 
-**Status:** ✅ Pre-commit guard landed in commit 9f12f0b. The bazel
-test `//bootstrap/stage2:pub_fn_no_new_dupes_test` extracts the
-duplicate-name list at build time and fails when any new dupe appears
-outside the 19-name pre-existing allowlist. New `pub fn` additions
-that collide with another file are caught immediately — no runtime
-symptom required.
+**Status:** ✅ Pre-commit guard landed in commit 9f12f0b; **scope corrected and
+a bridge twin added 2026-08-10 (TD-OPT-05f).** Two bazel tests extract the
+duplicate-name list at build time and fail when any new dupe appears outside a
+pre-existing allowlist:
+
+| target | source set | allowlist |
+|---|---|---|
+| `//bootstrap/stage2:pub_fn_no_new_dupes_test` | `_COMPILER_LL_SRCS` (316 files, the velac2 unit) | 7 |
+| `//bootstrap/stage2:pub_fn_no_new_dupes_bridge_test` | `_BRIDGE_SRCS` (286 files, the velac1 bootstrap unit) | 7, the same 7 |
+
+New `pub fn` additions that collide with another file in **either** unit are
+caught immediately — no runtime symptom required. A `bridge/` file colliding
+with a compiled `src/` file was unguarded until the second target existed.
+
+**The first target used to glob the union of `src/**` and was therefore
+permanently RED on 16 false positives** (12 `tui_backend_*` from two files that
+are *both* excluded from the compilation unit, 4 `json_*` from tier1/2/3 of
+which exactly one is compiled), with a 19-name allowlist of which 12 were
+tier artefacts. A collision question is only well posed against one link: give
+these guards the exact `vela_library` source list, never a union. See
+**P-LIVE-069**.
 
 **Symptom (historical, when guard wasn't running):** After splitting a
 file or adding a new `pub fn`, `velac2_frozen` builds cleanly but
@@ -34,20 +49,60 @@ symbol. If their signatures or calling conventions differ even slightly,
 calls from one module end up invoking the wrong implementation, corrupting
 memory nondeterministically.
 
-**Pre-commit check:**
+**Pre-commit check:** run the two bazel targets — they hold the source lists.
+
+```bash
+bazel test //bootstrap/stage2:pub_fn_no_new_dupes_test \
+           //bootstrap/stage2:pub_fn_no_new_dupes_bridge_test --nocache_test_results
+```
+
+The ad-hoc form below is the **union** of `src/`, which is not any compilation
+unit. Be precise about which way it is wrong (P-LIVE-069):
+
+- **For the velac2 unit** it is a strict **superset** of `_COMPILER_LL_SRCS`
+  (338 files vs 316), so it has **no false negatives** there and is a sound
+  *screen* — anything it does not report cannot collide in `compiler_ll`. What
+  it has is false *positives*: it reports the 12 `tui_backend_*` and 4
+  tier-`json_*` names as dupes when none of them can ever collide.
+- **For the bridge unit it is unsound in the false-negative direction too.** It
+  cannot see `bridge/**` at all, so it is not a superset of `_BRIDGE_SRCS` and
+  will silently miss a bridge/-vs-src/ or bridge/-vs-bridge/ collision entirely.
+
+So: usable to see which *files* define a name, and as a never-miss screen for
+`compiler_ll` only. Never a pass/fail signal, and never any signal at all about
+the bridge.
+
 ```bash
 grep -rh "^pub fn " bootstrap/stage2/src --include="*.vl" \
   | awk '{print $3}' | cut -d'(' -f1 | sort | uniq -d
 ```
-Output must be empty for any new additions.
 
 **Workaround:** Prefix new `pub fn` names with a module-scoped tag (e.g.
 `ast_async_*`, `codegen_expr_*`). Discovered during async-codegen iter-2
 when splitting `async_synth.vl` into sibling files leaked names
 colliding with `mir/mir.vl` and `hir/lower_async.vl`.
 
-**Known pre-existing dupes (P-LIVE-010 family, not to be disturbed):**
-`json_*`, `align_up`, `const_int`, `capability_name`, `phase_name`, plus ~14 others.
+**Known pre-existing dupes (P-LIVE-010 family) — exactly seven, identical in
+both compilation units:** `align_up`, `capability_name`, `const_int`,
+`format_mode_name`, `is_power_of_two`, `phase_name`, `profile_for_target`.
+(This line used to read "`json_*` ... plus ~14 others", matching the 19-name
+union-derived allowlist. The `json_*` names were never real: only one JSON tier
+is ever compiled.)
+
+**The allowlist is not to be silently extended — but the code is not to be left
+alone either.** These seven are real collisions inside one link, and an audit
+against emitted IR found **six of the seven are live or latent bugs — 3
+live-or-live-conditional, 3 latent — and only `is_power_of_two` is benign.**
+The three sharpest: `capability_name` (two different lookup tables, 3 live call
+sites from *both* definers, so at least one necessarily resolves wrong whichever
+`define` wins the link), `phase_name` (`BootPhase` vs `StateMachinePhase`, 1
+live call site — wrong *iff* the other definition wins) and `const_int` (an
+**arity mismatch** on one symbol — `define i64 @const_int(i64, i64, i64)` and
+`define i64 @const_int(i64, i64)`, latent only because it has 0 call sites).
+`align_up` is ABI-compatible but has two *different* bodies behind one symbol
+and 10 live call sites. Tracked as **TD-DUP-01**
+in `docs/stage2/TECH_DEBT.md`; the fix is the usual module prefix, and it is a
+source change with its own review, not something to fold into a guard edit.
 
 ## H-S2-002: ✅ FIXED — `&&` no longer accepted by lexer; `||` is valid closure syntax
 
@@ -821,14 +876,14 @@ the original catastrophic `manifest_meta.vl` breakage — both found by reading
 the IR by hand. All are fixed; the guard now reports 0.
 
 **Guard coverage is ~2%, not a general invariant.** Measured over `compiler_ll`:
-5,476 `__field_get_` call sites exist, 979 have a receiver from a tracked
+5,471 `__field_get_` call sites exist, 979 have a receiver from a tracked
 `%r = call`, and 111 (2.0%) are actually compared. 868 are dropped because the
 callee is a mangled `Type.method` whose declared return type the scanner cannot
 resolve, and the remaining ~4,500 have a receiver that is a load, a parameter or
 a phi rather than a call result. Keying `rets` on `Type.method` as well as the
 bare name is what lifted this from 60 sites (1.1%) to 111 with **0** additional
 findings. The run prints the breakdown; do not cite the much larger
-`modules scanned: 315` as coverage.
+`modules scanned: 316` as coverage.
 
 **`src/manifest_meta.vl` — mode 2, catastrophic (fixed).** `struct FieldPair`
 and `struct VariantPair` were declared at the *bottom* of the file, below

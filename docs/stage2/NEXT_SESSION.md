@@ -1,9 +1,9 @@
 # Next Session — Pick-Up Guide
 
 > **Written:** 2026-08-10, end of the async-perf / embedded-memory session
-> **Updated:** 2026-08-10, end of the TD-OPT-05 (partial) session (counts refreshed)
-> **Tree state:** `481c706` (TD-OPT-04 landed), plus the TD-OPT-05 partial
-> change uncommitted in the working tree
+> **Updated:** 2026-08-10, end of the TD-OPT-05b / TD-OPT-05f session (counts refreshed)
+> **Tree state:** `cedcd0b` (TD-OPT-05 partial landed), plus the TD-OPT-05b +
+> TD-OPT-05f guard/test change uncommitted in the working tree (zero IR change)
 > **Read `STATUS.md` first** — it is the single source of truth. This file is
 > the *resume* context: what just happened, what is safe to trust, and the
 > concrete next tasks with enough detail to start without re-deriving anything.
@@ -14,30 +14,39 @@
 
 ```bash
 bazel test //bootstrap/... --keep_going 2>&1 | grep -E "^Executed"
-# EXPECT: "Executed N out of 786 tests: 741 tests pass, 2 fail to build,
-#          36 fail locally, and 7 were skipped"
+# EXPECT: "Executed N out of 788 tests: 744 tests pass, 2 fail to build,
+#          35 fail locally, and 7 were skipped"
 ```
 
 **Keep these two numbers current.** This section's whole purpose is "run this,
 compare the Executed count", so a stale total is the costliest kind of rot here.
-786/741 is after TD-OPT-04, which added 6 targets: `t941_return_abi_compiler_ll`,
-`t941_return_abi_linked`, `t941_return_abi_default`, `t941_return_abi_test_mode`,
+788/744 is after TD-OPT-05b/f, which added 2 targets — `t921_call_abi_linked`
+(the whole-program parameter ratchet, 3580) and `pub_fn_no_new_dupes_bridge_test`
+— **and turned `pub_fn_no_new_dupes_test` green**, so it is +2 total and +3
+passing over TD-OPT-05's 786/741. That in turn was after TD-OPT-04, which added
+6 targets: `t941_return_abi_compiler_ll`, `t941_return_abi_linked`,
+`t941_return_abi_default`, `t941_return_abi_test_mode`,
 `check_return_abi_selftest`, `enum_registry_regen_test`. Before it, 780/735
 after TD-STRUCT-01 (769/724 → 775/730 → 778/733 → 780/735).
 
-Note `t386_net_basic` is a real network test and times out on some machines; if
-you see 37 rather than 36 local failures, check that one before assuming a
-regression.
+Note `t386_net_basic` is a real network test and times out on some machines, and
+`t524_executor_mt` is ~47% flaky (P-LIVE-068); the local-failure count moves
+between 35 and 36 and the skipped count between 7 and 8 on an unchanged tree.
+Check those two before assuming a regression.
 
 **Read the `Executed` line, not the exit status.** Two things look similar and
 are completely different:
 
 | What you see | Meaning |
 |---|---|
-| `Executed N out of 786` + a few `ERROR: ... failed: (Exit 1)` lines | **Normal.** Those are the 2 known fail-to-build targets (`t507_json_parse`, `t759_cache_repro`). |
-| `Executed 0 out of 11` and/or `ERROR: Analysis of target ... failed` | **Broken build graph.** Nothing ran. Fix this before anything else — this exact state hid a broken `velac2_self` for several commits. |
+| `Executed N out of 788` + a few `ERROR: ... failed: (Exit 1)` lines | **Normal.** Those are the 2 known fail-to-build targets (`t507_json_parse`, `t759_cache_repro`). |
+| `Executed 0 out of 11` and/or `ERROR: Analysis of target ... failed` | **Broken build graph.** Nothing ran. Fix this before anything else — this exact state hid a broken `velac2_self` for several commits. A `.bzl` edit is a very plausible cause. |
 
-37 failures are expected and documented (`STATUS.md` §6). **Zero new failures**
+**37** entries are expected in the failure list below (35 local + the 2
+fail-to-build), documented in `STATUS.md` §6. It was **38** through `cedcd0b`;
+`//bootstrap/stage2:pub_fn_no_new_dupes_test` left the list when TD-OPT-05f gave
+it `_COMPILER_LL_SRCS` instead of a union glob of `src/` — all 16 names it
+reported were false positives, see P-LIVE-069. **Zero new failures**
 is the bar for every change. To diff against the baseline:
 
 ```bash
@@ -52,12 +61,14 @@ flipping `FAILED` → `TIMEOUT` came out looking like an improvement. `t386_net_
 does exactly that between runs. Keep `TIMEOUT`, and keep `sort -u`: without `-u`
 a target that is retried appears twice and the diff is noise.
 
-Eight invariants are now machine-guarded. Do not let any of them slip:
+Ten invariants are now machine-guarded. Do not let any of them slip:
 
 | Invariant | Guard |
 |---|---|
 | Self-hosting (velac2 compiles itself, fixed point) | `fixedpoint_{token,lexer,main}`, `repro_velac2_*`, `bootstrap_chain` — all in `:all` |
-| Call/callee **parameter** ABI agreement = 0 | `//bootstrap/stage2:t921_call_abi_compiler_ll`, `//bootstrap/tests:t921_call_abi_{default,test_mode}` |
+| Call/callee **parameter** ABI agreement, per module = 0 | `//bootstrap/stage2:t921_call_abi_compiler_ll`, `//bootstrap/tests:t921_call_abi_{default,test_mode}` |
+| The whole-program **parameter** ABI number cannot drift (TD-OPT-05b) | `//bootstrap/stage2:t921_call_abi_linked`, ratcheted at 3580 (was 11627; second-order effect of TD-OPT-05, 2026-08-10) |
+| No new cross-file `pub fn` collision (H-S2-001), in **either** compilation unit | `//bootstrap/stage2:pub_fn_no_new_dupes_test` (`_COMPILER_LL_SRCS`), `:pub_fn_no_new_dupes_bridge_test` (`_BRIDGE_SRCS`) — TD-OPT-05f |
 | No struct literal disagrees with the declared layout (TD-STRUCT-01) = 0 | `//bootstrap/stage2:struct_lit_layout_test`, `:struct_lit_layout_bridge_test` |
 | No field read goes through another struct's accessor (H-S2-011) = 0 | `//bootstrap/stage2:t931_field_getter_compiler_ll` |
 | Async benchmarks actually do their work | `bench_async`, `bench_async_lto` self-verify and are in `velac2_all` |
@@ -65,7 +76,9 @@ Eight invariants are now machine-guarded. Do not let any of them slip:
 | The whole-program return-ABI number cannot drift (TD-OPT-05) | `//bootstrap/stage2:t941_return_abi_linked`, ratcheted at 1552 (was 6355; TD-OPT-05 partial, 2026-08-10) |
 | `enum_registry.vl` matches its generator (TD-GEN-01) | `//bootstrap/stage2:enum_registry_regen_test` |
 
-Rows 3, 4 and 6 are **threshold-0 gates over ordinary source or IR**, so a false
+The struct-literal, field-getter and per-module return-ABI rows are
+**threshold-0 gates over ordinary source or IR** (they were "rows 3, 4 and 6"
+before this table grew — name them, do not number them), so a false
 positive in the checker breaks the build on innocent code (a `/* */` block
 comment was enough for one; a `;` comment, a `c"..."` string constant and a
 `!"..."` metadata string each produced phantom mismatches in the return-ABI
@@ -102,7 +115,8 @@ that the project's test command had not been running.
 | `fcdb7b0` | **TD-OPT-03** — call/callee ABI mismatches **6029 → 0**, permanently guarded |
 | `7575c19` | **TD-VAR-01** + **the self-host CI gap** |
 | `481c706` | **TD-OPT-04** — return-type mismatches; `compiler_ll` 140 → 0 |
-| *(uncommitted)* | **TD-OPT-05 PARTIAL** — the bridge gained a Pass 1c (`bridge/codegen/typed_abi_rt.vl`, 19 ptr-returning runtime names, eagerly declared). Whole-program **return** mismatches **6355 → 1552**, ratcheted; whole-program **parameter** mismatches **11627 → 3580** as a second-order effect, and *that one is unguarded* (TD-OPT-05b). 4844 call sites over 17 symbols retyped, nothing else changed on the return side. Also corrected: the "velac1 cannot compile `src/codegen/typed_abi.vl`" claim was never established (P-LIVE-065), and `253 free declared=void called=i64` was an input-order artefact, not a family |
+| `cedcd0b` | **TD-OPT-05 PARTIAL** — the bridge gained a Pass 1c (`bridge/codegen/typed_abi_rt.vl`, 19 ptr-returning runtime names, eagerly declared). Whole-program **return** mismatches **6355 → 1552**, ratcheted; whole-program **parameter** mismatches **11627 → 3580** as a second-order effect, which was unguarded at the time and is now ratcheted by `t921_call_abi_linked` (TD-OPT-05b, below). 4844 call sites over 17 symbols retyped, nothing else changed on the return side. Also corrected: the "velac1 cannot compile `src/codegen/typed_abi.vl`" claim was never established (P-LIVE-065), and `253 free declared=void called=i64` was an input-order artefact, not a family |
+| *(uncommitted)* | **TD-OPT-05b + TD-OPT-05f** — pure guard/test infrastructure, **zero IR change**. `vela_call_abi_test` gained the `link` attribute ported from `return_abi_test.bzl`, and `//bootstrap/stage2:t921_call_abi_linked` ratchets the whole-program parameter count at **3580**. `pub_fn_no_new_dupes_test` was permanently RED on **16 false positives** because it globbed the union of `src/**` instead of `_COMPILER_LL_SRCS`; rescoped (now green, allowlist **19 → 7**) and given a `:pub_fn_no_new_dupes_bridge_test` twin over `_BRIDGE_SRCS`. See **P-LIVE-069**. The 7 surviving dupes are real and six are live/latent bugs (3 live-or-conditional, 3 latent; only `is_power_of_two` is benign) — filed as **TD-DUP-01**, not fixed here |
 
 ### Things worth knowing before you trust anything
 
@@ -303,9 +317,21 @@ bazel test //bootstrap/... --keep_going 2>&1 | grep -E "^Executed|^ERROR"
 bazel test //bootstrap/tests:fixedpoint_lexer //bootstrap/tests:bootstrap_chain \
            //bootstrap/tests:repro_velac2_basic --nocache_test_results
 
-# Call-ABI invariant, PARAMETERS (must stay 0)
+# Call-ABI invariant, PARAMETERS (per module -- must stay 0)
 python3 scripts/check_call_abi.py --glob 'bazel-bin/bootstrap/stage2/compiler_ll/*.ll' --max 0
 python3 scripts/check_call_abi.py --glob 'bazel-bin/bootstrap/tests/*.ll' --max 0
+
+# ...and WHOLE-PROGRAM parameters (TD-OPT-05b), ratcheted at 3580. Per module is
+# 0 on both compiler_ll (316) and injected_ll (362); that is not "clean", it is
+# different modules disagreeing with each other. Name the ORDER as well as the
+# set: bazel's declared order gives 3580, an alphabetical glob gives 5593.
+bazel test //bootstrap/stage2:t921_call_abi_linked --nocache_test_results
+
+# pub fn collisions (H-S2-001). TWO targets, one per compilation unit -- do NOT
+# scan the union of src/: it invents 16 false positives from files that are
+# never linked together (P-LIVE-069).
+bazel test //bootstrap/stage2:pub_fn_no_new_dupes_test \
+           //bootstrap/stage2:pub_fn_no_new_dupes_bridge_test --nocache_test_results
 
 # Call-ABI invariant, RETURNS (TD-OPT-04). Three different questions -- read
 # scripts/check_return_abi.py's docstring before trusting any single number.
@@ -334,7 +360,20 @@ python3 scripts/check_return_abi.py --glob 'bazel-bin/bootstrap/stage2/injected_
 # Prefer the bazel targets: they scan src/ and the _BRIDGE_SRCS set separately,
 # which is what the compiler actually compiles. Scanning the union by hand
 # invents a duplicate declaration for every bridge-overridden struct (it is 0
-# today only because CodegenCtx is never constructed cross-file).
+# today only because CodegenCtx is never constructed cross-file). The same rule
+# cost pub_fn_no_new_dupes_test 16 false positives and left it permanently red
+# until TD-OPT-05f -- see P-LIVE-069.
+#
+# But do NOT narrow every guard with a srcs glob. The rule applies to guards
+# whose invariant is ONE LINK ("do two definitions collide?", pub_fn_dup_test)
+# or that ATTRIBUTE EMITTED IR BACK TO SOURCE (vela_field_getter_test): those
+# need the exact vela_library unit. A guard whose invariant is per-file
+# self-consistency, or whose srcs mirror a GENERATOR's own inputs, correctly
+# takes a superset -- struct_lit_layout_test (a literal must match the
+# declaration it names in any unit) and enum_registry_regen_test (its glob must
+# equal the generator's, or the test passes while the tree moves -- TD-GEN-01)
+# both keep glob(["src/**/*.vl"]) deliberately. Narrowing either is a
+# regression. The discriminator table is in P-LIVE-069.
 bazel test //bootstrap/stage2:struct_lit_layout_test \
            //bootstrap/stage2:struct_lit_layout_bridge_test --nocache_test_results
 python3 scripts/check_struct_lit.py bootstrap/stage2/src   # src/ alone, ad hoc

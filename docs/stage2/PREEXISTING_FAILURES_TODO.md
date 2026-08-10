@@ -1,7 +1,9 @@
 # Pre-existing Test Failures — Investigation & Fix Plan
 
 > **Created:** 2026-07-13
-> **Updated:** 2026-07-21 — added t871/t972/s2rt; removed stale seed-refresh recipe
+> **Updated:** 2026-08-10 — `pub_fn_no_new_dupes_test` marked ✅ FIXED (TD-OPT-05f);
+> its 16 "duplicates" were false positives and its rename advice was wrong (P-LIVE-069)
+> **Previously:** 2026-07-21 — added t871/t972/s2rt; removed stale seed-refresh recipe
 >
 > **Current test results (post-seedless bootstrap, commit d8b5e5f):**
 > - macOS ARM64: 223/231 `stage2_all` pass (1 pre-existing: t871 f64)
@@ -68,19 +70,37 @@ removal**. They are tracked for future fix work.
   from the filegroups in `bootstrap/stage2/BUILD.bazel`.
 - **Blocks:** ~120 tests can't build/run in Docker until fixed.
 
-### pub_fn_no_new_dupes_test — duplicate pub fn names (all platforms)
+### ~~pub_fn_no_new_dupes_test~~ — ✅ FIXED 2026-08-10 (TD-OPT-05f)
 
-- **Symptom:** Test fails listing `json_extract_string`,
-  `json_parse_value_at`, `json_skip_array`, `json_skip_object`,
-  `tui_backend_*` as duplicates not in the allowlist.
-- **Root cause:** These `pub fn` names are defined in both
-  `tier1/parse.vl` and `tier3/parse.vl` (and tui backends) — same-name
-  functions across JSON tiers and TUI backends.
-- **Fix path:** Either (a) add them to the allowlist in
-  `BUILD.bazel:pub_fn_dup_test`, or (b) rename one definition to be
-  module-scoped (e.g. `tier3_json_extract_string`).
-- **Blocks:** `bazel test //bootstrap/...` (cascade-skips all tests after
-  this failure). Use `bazel test //bootstrap/tests:stage2_all` instead.
+**This entry was wrong in every part and is kept only so it is not re-derived.**
+It described the 16 reported names (`json_extract_string`,
+`json_parse_value_at`, `json_skip_array`, `json_skip_object`, and 12 ×
+`tui_backend_*`) as real duplicates, prescribed renaming one definition, and
+claimed the failure cascade-skipped the rest of `//bootstrap/...`.
+
+- **All 16 were false positives.** The rule globbed `glob(["src/**/*.vl"])` —
+  the *union* of the source tree — while the compiler's actual compilation unit
+  is `_COMPILER_LL_SRCS`. The 12 `tui_backend_*` come from
+  `src/stdlib/tui/backend_ansi.vl` and `backend_ncurses.vl`, and
+  `_COMPILER_LL_SRCS` excludes **both**, so neither file is compiled and there
+  is not even one symbol. The 4 `json_*` come from the tier1/tier2/tier3
+  parsers, of which `_JSON_TIER_EXCLUDE` drops all and `_JSON_TIER_SRCS` adds
+  back **exactly one**. Two files that are never linked together cannot collide.
+- **The prescribed remedy was the wrong one.** Renaming would have churned
+  working code and left the actual defect — the wrong `srcs` — in place. See
+  **P-LIVE-069**: *do not "fix" a union false positive by renaming source.*
+- **The "Blocks" claim was never true.** A failing test does not cascade-skip
+  the rest of the build; `bazel test //bootstrap/... --keep_going` is and
+  remains the canonical command.
+- **Actual fix:** `srcs = _COMPILER_LL_SRCS`, allowlist 19 → 7 (the 12 removed
+  entries were all `json_*` tier artefacts), plus a new
+  `//bootstrap/stage2:pub_fn_no_new_dupes_bridge_test` over `_BRIDGE_SRCS`.
+  Both are green.
+- **Note:** the 7 surviving allowlist entries are *real* cross-file collisions,
+  and six of them are live or latent wrong-answer bugs (3 live-or-conditional,
+  3 latent; only `is_power_of_two` is benign) — tracked separately as
+  **TD-DUP-01** in [`TECH_DEBT.md`](TECH_DEBT.md). That is a code problem, not a
+  guard problem; the guard is correct as it stands.
 
 ---
 

@@ -1,14 +1,18 @@
 # Vela Stage2 — Tech Debt & Bootstrap Completion Plan
 
 > Created: 2025-03-15
-> Updated: 2026-08-10 (EM2 slices; TD-OPT-03 + TD-VAR-01 + self-host CI gap FIXED; TD-STRUCT-01 FIXED; TD-TYPES-02/TD-FIELD-01 filed; TD-ALLOCA-01 filed; **TD-OPT-04 largely FIXED**, **TD-OPT-05 PARTIAL — 6355 → 1552**, TD-ENUM-02/TD-GEN-01 filed) (seedless bootstrap — frozen seed removed)
+> Updated: 2026-08-10 (EM2 slices; TD-OPT-03 + TD-VAR-01 + self-host CI gap FIXED; TD-STRUCT-01 FIXED; TD-TYPES-02/TD-FIELD-01 filed; TD-ALLOCA-01 filed; **TD-OPT-04 largely FIXED**, **TD-OPT-05 PARTIAL — 6355 → 1552**, **TD-OPT-05b + TD-OPT-05f DONE**, **TD-DUP-01 + TD-GUARD-01 filed**, TD-ENUM-02/TD-GEN-01 filed) (seedless bootstrap — frozen seed removed)
 > Status: Active — Phases A–D complete; seedless bootstrap landed (seed/ deleted, velac2_frozen removed)
-> Last tag: stage2-m1. **Measured 2026-08-10** with
-> `bazel test //bootstrap/... --keep_going`: `741 tests pass, 2 fail to build,
-> 36 fail locally, and 7 were skipped` out of 786. The old "192/193 velac2 tests
+> Last tag: stage2-m1. **Measured 2026-08-10** after TD-OPT-05b/f with
+> `bazel test //bootstrap/... --keep_going`: `744 tests pass, 2 fail to build,
+> 35 fail locally, and 7 were skipped` out of 788 (was `741 / 2 / 36 / 7` out of
+> 786 at `cedcd0b`: +2 new guard targets, and `pub_fn_no_new_dupes_test` went
+> green when TD-OPT-05f gave it the right source set). The old "192/193 velac2 tests
 > pass; 1 pre-existing t386 timeout" line was a tag-era figure over a smaller
 > target set and is retired. Read the `Executed` line, not the exit status. Two
-> of the 36 are **flaky, not deterministic**: `//bootstrap/tests:t386_net_basic`
+> of the local failures are **flaky, not deterministic** — which is why the
+> count moves between 35 and 36 (and the skipped count between 7 and 8) on the
+> same tree: `//bootstrap/tests:t386_net_basic`
 > is a real network test that reports `TIMEOUT` or `FAILED` depending on the
 > machine, and `//bootstrap/tests:t524_executor_mt` is **~47% flaky at baseline**
 > (P-LIVE-068: 8/15 passes at `481c706`). Re-run a single new failure N times in
@@ -146,7 +150,7 @@ Full detail: `.agents/knowledge/patterns/velac2-source-hazards.md` H-S2-009.
 ## ✅ TD-OPT-03 — call/callee ABI mismatches — FIXED
 
 **Status: FIXED.** Intra-module `call`-operand vs callee-signature mismatches
-went **6029 → 0** across all 503 test modules, and the compiler's own 315
+went **6029 → 0** across all 503 test modules, and the compiler's own 316
 modules stayed at 0. Under `llvm-link` (the LTO case this entry existed for)
 a representative module went **44 → 0**.
 
@@ -234,7 +238,8 @@ invisible at `-O0` on x86-64/AArch64 only because they share a register class.
 | test IR, default mode, 510 modules | 142 | **56** | `//bootstrap/tests:t941_return_abi_default` (48 over its 15-file corpus) |
 | test IR, `--test` mode, 527 modules | 174 | **32** | `//bootstrap/tests:t941_return_abi_test_mode` (32) |
 | **linked** production object set, 1 module | 6355 | **1552** | `//bootstrap/stage2:t941_return_abi_linked` — TD-OPT-05, partially closed 2026-08-10 |
-| parameter mismatches (TD-OPT-03) | 0 | **0** | `t921_call_abi_*`, unchanged |
+| parameter mismatches (TD-OPT-03), per module | 0 | **0** | `t921_call_abi_*`, unchanged |
+| **linked** production object set, parameters | 11627 | **3580** | `//bootstrap/stage2:t921_call_abi_linked` — second-order effect of TD-OPT-05, ratcheted 2026-08-10 (TD-OPT-05b) |
 
 Scanner: `scripts/check_return_abi.py`, self-tested by
 `//bootstrap/tests:check_return_abi_selftest` (40 cases) because three of these
@@ -462,7 +467,7 @@ measurement, not something TD-OPT-05 closed. Recorded in place rather than
 deleted silently, per the convention P-LIVE-063 already follows for its own
 corrections.
 
-#### Second-order: the parameter side improved too, and nothing guards it
+#### Second-order: the parameter side improved too, and it is now guarded
 
 Not stated in the first draft of this entry, and worth attributing. Because the
 Pass 1c declarations gained typed **parameters**, `vela_build_call`'s TD-OPT-03
@@ -476,9 +481,13 @@ confirms the shape and confirms that nothing else moved: `+4844 ptrtoint`
 changed" is only true of the *return* side — the parameter side moved, in the
 right direction, by construction.
 
-This win is **unguarded**: `vela_call_abi_test` has no `link` attribute (unlike
-`return_abi_test.bzl`), so there is no whole-program parameter ratchet and a
-regression here is silent. Filed below as **TD-OPT-05b**.
+This win was **unguarded** when first measured — `vela_call_abi_test` had no
+`link` attribute, unlike `return_abi_test.bzl`. **Closed 2026-08-10
+(TD-OPT-05b):** the attribute is ported and
+`//bootstrap/stage2:t921_call_abi_linked` ratchets the number at the
+independently re-measured **3580**. It is order-sensitive like its return-side
+twin: **3580** in bazel's declared order, **5593** alphabetical, over the same
+362 files.
 
 #### Correction: "velac1 cannot compile `src/codegen/typed_abi.vl`" was never established
 
@@ -542,16 +551,20 @@ carries the risk of a much larger IR diff than the 17-symbol one above.
 is a correction to the earlier claim that TD-OPT-04 was the last blocker, and it
 still holds at 1552.
 
-#### Follow-ups filed out of this round (none implemented here)
+#### Follow-ups filed out of this round
+
+Two of them — **TD-OPT-05b** and **TD-OPT-05f** — were implemented immediately
+afterwards, as a separate guard/test-only change with zero IR delta, and are
+struck through below. The rest remain open.
 
 | id | what | why not now |
 |---|---|---|
 | **TD-OPT-05a** | Extend the Pass 1c whitelist to the 23 `define ptr` runtime symbols still in the 91-site `ptr_vs_int` residue (`__vela_malloc`, `vela_fn_type_get_param_type`, `__vela_memcpy`, `fs_cstr_to_string`, `tui_esc_str`, `fs_make_string`, `__vela_mmap_shared_rw`, `__vela_string_data_ptr`) | mechanically identical to what landed; held back only to keep this change's IR diff auditable at exactly 17 symbols |
-| **TD-OPT-05b** | **No whole-program parameter ratchet.** `vela_call_abi_test` has no `link` attribute, so the 11627 → 3580 parameter win measured above is guarded by nothing and can regress silently. Add a `link = True` twin of `t921_call_abi_compiler_ll` over `:injected_ll`, ratcheted at the measured 3580 | a new ratchet target is its own change with its own baseline; adding it inside an ABI fix would conflate "did the fix work" with "is the new gate correct" |
+| ~~**TD-OPT-05b**~~ | ✅ **DONE 2026-08-10.** `vela_call_abi_test` gained the `link` attribute ported from `return_abi_test.bzl`, and `//bootstrap/stage2:t921_call_abi_linked` (`ll_srcs = [":injected_ll"]`, `link = True`, `size = "medium"`) now ratchets the whole-program parameter count at the **measured 3580**. Re-derived independently and confirmed by the target itself. The count is **input-order sensitive**, measured: 3580 in bazel's declared order vs **5593** alphabetical. The 2013-site gap is exactly three families, with every other family moving by ≤ 3: `malloc p0` 37 → 1613, `free p0` 8 → 253, `strlen p0` 16 → 213 — the same first-definition-wins mechanism as the return side's `free` worked example. Per-module is **0** on both `compiler_ll` (316) and `injected_ll` (362), which is exactly why the target exists. Failure was demonstrated by temporarily setting the threshold to 3579 | — |
 | **TD-OPT-05c** | **Void-aware call naming.** Thread an empty value name through every bridge lowering site so the 963 `void_vs_value` sites can adopt a `void` return, mirroring `src/codegen/expr_calls.vl:993-1002`. Only then may `void` join `rt_declared_ret_ty`'s whitelist | touches all five lowering sites plus `vela_build_call`'s callers; a naming change to every call in the compiler deserves its own review |
 | **TD-OPT-05d** | **`int_width` whitelist entry with per-symbol signedness** — `sext` for libc `int` (`__libc_open`/`close`/`lseek`), `zext` only where the C type is unsigned. See the residual table | needs a per-symbol signedness table that does not exist yet; a blanket `zext` is a correctness regression, not a fix |
 | **TD-OPT-05e** | **A bridge Pass 1b** (`pre_register_fn_types`), which is what the `slice` family (377 sites) and the bare-name half of `register_runtime_typed_fns` are blocked on | a new codegen pass over every declaration in every module; largest remaining lever and the largest remaining risk |
-| **TD-OPT-05f** | **`pub_fn_no_new_dupes_test` globs `src/**` only** (`bootstrap/stage2/BUILD.bazel`, the `pub_fn_no_new_dupes_test` rule), yet `_BRIDGE_SRCS` is `src/**` minus excludes **plus** `bridge/**`. A `pub fn` name collision between a `bridge/` file and a compiled `src/` file — two `define`s of one symbol, H-S2-001 — is therefore guarded by no test. All 8 new top-level names in `typed_abi_rt.vl` were checked by hand and none collide, so this is a **missing guard, not a live bug**. Precedent for the fix: `struct_lit_layout_bridge_test` | a test-infrastructure change, independent of this ABI fix |
+| ~~**TD-OPT-05f**~~ | ✅ **DONE 2026-08-10, and it was worse than filed.** As filed this read "a **missing guard, not a live bug**". The missing-guard half is closed by the new `//bootstrap/stage2:pub_fn_no_new_dupes_bridge_test` over `_BRIDGE_SRCS` (precedent: `struct_lit_layout_bridge_test`), which **passes on its first run** — confirming by machine the hand-check of `typed_abi_rt.vl`'s 8 new top-level names, and more generally that there are **zero** bridge/-vs-src/ `pub fn` collisions today. But the description understated the problem: **the existing `pub_fn_no_new_dupes_test` was itself RED at `cedcd0b`** — one of the 38 baseline failures — reporting **16 false positives**, because it globbed the *union* of `src/**` instead of the compilation unit. 12 `tui_backend_*` come from `backend_ansi.vl` + `backend_ncurses.vl`, both of which `_COMPILER_LL_SRCS` excludes, so neither is compiled; `json_extract_string`, `json_parse_value_at`, `json_skip_array` and `json_skip_object` come from tier1/2/3, of which `_JSON_TIER_EXCLUDE` drops all and `_JSON_TIER_SRCS` adds back exactly one. Fixed by giving it `_COMPILER_LL_SRCS` (cf. `t931_field_getter_compiler_ll`, commit `cfb197d`). It now passes, removing a baseline failure, and the allowlist shrank **19 → 7** (the 12 `json_*` entries were artefacts of the same union). Recorded as **P-LIVE-069** — the third occurrence of this class; the first two, struct-lit and field-getter, both landed in `cfb197d` | — |
 | **TD-OPT-05g** | **`bridge/codegen/codegen.vl:606-629` (`codegen_file`) is dead code in the bridge.** Nothing in the bridge source set calls it: `bridge/main.vl:122` calls `codegen_decls`, and the only other `codegen_file` lives in the excluded `src/codegen/codegen_helpers.vl:91`. It carries a duplicate copy of the pass sequence, so the *next* pass added there will silently do nothing. (This also answers "are both Pass 1c wiring points guarded?" — deleting the `codegen_decls` wiring fails `t941_return_abi_linked`; deleting the `codegen_file` wiring changes nothing. Both are kept, because `register_runtime_typed_fns_bridge` is idempotent via its `lookup_fn_type` guard) | deleting a `pub fn` from the bridge is a source-set change; filed rather than done inside an ABI fix |
 | **TD-OPT-05h** | **`bridge/codegen/codegen.vl` is at 697 of its 700-LOC hard cap.** Suggested seam: lift the three inline `test` blocks (~663-697) into a separate test file, or move `codegen_file`/`codegen_decls` + pass orchestration into a new `bridge/codegen/codegen_passes.vl` — which also gives TD-OPT-05e's Pass 1b somewhere to land | pure refactor; would obscure this change's diff |
 | **TD-OPT-05i** | **No test fixture for `rt_declared_ret_ty`'s fallback whitelist.** The aggregate / `f32` / indirect-callee / non-function fallbacks are asserted in comments, not pinned by anything. A `check_return_abi`-style self-test (cf. `check_return_abi_selftest.py`) over a hand-written `.ll` would have caught the `void` case before review | needs a new self-test harness shape; the `void` case was caught by review instead |
@@ -594,6 +607,95 @@ repo (audited).
   the `declare` and *heals* it. For a family whose *calls* are wrong it exposes
   it, hard (6355 above). Always say which side the call sites were on.
   P-LIVE-063.
+
+## 🟠 TD-DUP-01 — six of the seven allowlisted `pub fn` dupes are real H-S2-001 bugs
+
+**Filed 2026-08-10, out of TD-OPT-05f's review. Pre-existing — none of this was
+introduced by that change, which is guard/test-only with zero IR delta. Nothing
+is renamed here: renaming a `pub fn` is a source change with its own review.**
+
+TD-OPT-05f rescoped `//bootstrap/stage2:pub_fn_no_new_dupes_test` from a union
+glob of `src/**` to `_COMPILER_LL_SRCS` and shrank its allowlist 19 → 7. The 12
+entries it removed were **false positives** (P-LIVE-069). The **7 that survive
+are real** — every one is defined 2–3 times inside a single compilation unit —
+and the allowlist's job is only "already here, do not add more". It was never a
+statement that they are harmless. An audit of all seven against source *and*
+emitted IR says three of them are not.
+
+Method: definitions from `grep -rn "^pub fn <name>(" bootstrap/stage2/src/`;
+emitted symbols and call counts from
+`bazel-bin/bootstrap/stage2/compiler_ll/*.ll` (316 modules), counting
+`define …@<name>(` and `call …@<name>(`.
+
+| symbol | definitions (velac2 unit) | emitted IR | call sites in `compiler_ll` | verdict |
+|---|---|---|---|---|
+| `capability_name` | `checker/dep_perms.vl:83` `(cap: u64) string` — 12-entry `CAP_*` table; `runtime/async/executor_variants.vl:105` `(cap: ExecutorCapability) string` — 4-variant enum table | 2 × `define i64 @capability_name(i64)` | **3**, from *both* definers (`dep_perms` 2, `executor_variants` 1) | 🔴 **live wrong answer.** One symbol survives the link, so at least one definer's calls read the *other* file's table. Which side wins is link-order-dependent and pinned by nothing |
+| `phase_name` | `runtime/platform/bare_metal.vl:68` `(phase: BootPhase) string`; `runtime/async/await_state.vl:214` `(phase: StateMachinePhase) string` — two unrelated enums, disjoint strings | 2 × `define i64 @phase_name(i64)` | **1**, from `await_state` | 🔴 **live wrong answer iff `bare_metal`'s definition wins the link.** Nothing decides that deliberately |
+| `align_up` | `types/layout.vl:107` and `runtime/arena_bump.vl:41` — `offset % align`, identical modulo formatting, correct for *any* alignment; `runtime/alloc/arena_ops.vl:124` — `(addr + mask) & (0 - align)`, correct **only for powers of two** | 3 × `define i64 @align_up(i64, i64)` | **10** (`layout` 8, `arena_bump` 1, `arena_ops` 1) | 🟠 **ABI-compatible, semantics differ.** Two distinct bodies behind one symbol. Benign only while every live `align` argument is a power of two — which nothing checks |
+| `const_int` | `codegen/llvm_api.vl:395` `(ty: u64, val: u64, sign_extend: u64) u64`; `mir/mir.vl:305` `(value: i64, typ: Type) MirOp` | `define i64 @const_int(i64, i64, i64)` **and** `define i64 @const_int(i64, i64)` — **arity mismatch on one symbol** | **0** | 🟡 **latent, and the sharpest of the seven.** The moment either is called cross-module the callee reads an argument that was never passed |
+| `profile_for_target` | `runtime/alloc/alloc.vl:256` → `AllocProfile`; `stdlib/tier_registry.vl:151` → `TargetProfile` — genuinely different return structs | 2 × `define i64 @profile_for_target(i64)` (both structs lower to `i64`) | **0** | 🟡 **latent.** A cross-file call gets a pointer to the wrong struct; every subsequent field read is a wild offset |
+| `format_mode_name` | `tools/fmt/formatter.vl:339` and `stdlib/fmt.vl:57`, both `(mode: FormatMode) string` — but **two different `FormatMode` enums** (`FmtWrite/FmtCheck/FmtDiff` vs `Display/Debug/Compact`) | 2 × `define i64 @format_mode_name(i64)` | **0** | 🟡 **latent wrong answer**, same shape as `phase_name` |
+| `is_power_of_two` | `types/layout.vl:94` and `runtime/arena_bump.vl:52` | 2 × `define i64 @is_power_of_two(i64)` | **17** (`layout` 15, `arena_bump` 2) | ✅ **genuinely benign** — the two bodies are identical modulo formatting |
+
+**Live / latent split:** 3 live-or-live-conditional (`capability_name`,
+`phase_name`, `align_up`), 3 latent with 0 call sites today (`const_int`,
+`profile_for_target`, `format_mode_name`), 1 benign (`is_power_of_two`).
+
+Someone had already noticed one of these and worked around it rather than
+fixing it: `runtime/async/executor_variants.vl:114` defines
+`executor_capability_name` whose entire body is `return capability_name(cap)`,
+commented *"provides a unique exported symbol for tests"*.
+
+**Fix path:** module-prefix the loser in each pair — the P-LIVE-010 remedy —
+e.g. `dep_perms_capability_name`, `bare_metal_phase_name`,
+`arena_align_up_pow2`, `mir_const_int`, `alloc_profile_for_target`,
+`fmt_format_mode_name`. Then delete the corresponding allowlist entry from
+**both** `pub_fn_no_new_dupes_test` and `pub_fn_no_new_dupes_bridge_test` (the
+two lists are deliberately literal and deliberately separate) and re-run both.
+
+**Why not now:** this touches `.vl` source in six files across `checker/`,
+`codegen/`, `mir/`, `runtime/` and `stdlib/`, so it changes emitted IR and must
+be reviewed against the ABI ratchets (`t921_call_abi_linked` 3580,
+`t941_return_abi_linked` 1552) rather than folded into a zero-IR-change guard
+commit. It is also not obviously a pure rename: `align_up`'s two bodies are
+*not* equivalent, so picking a winner per call site is a semantic decision, not
+a mechanical one.
+
+## 🟡 TD-GUARD-01 — `pub_fn_dup_test` does not fail closed
+
+**Filed 2026-08-10, out of TD-OPT-05f's review. Pre-existing.** It is filed now
+because TD-OPT-05f is what makes the target load-bearing (it went from
+permanently red and ignored to green and trusted) *and* swapped a self-evident
+`glob()` for a `_COMPILER_LL_SRCS` / `_BRIDGE_SRCS` variable that could silently
+become empty after an unrelated edit.
+
+`bazel/rules_vela/pub_fn_dup_test.bzl:12-19` builds the dupe list with:
+
+```python
+command = ('grep -h "^pub fn " "$@" | awk \'{print $3}\' | ' +
+           "cut -d'(' -f1 | sort | uniq -d > " + dupes_file.path),
+```
+
+Two ways this passes while having checked nothing:
+
+1. **`run_shell` has no `set -e`, and a pipeline's exit status is the last
+   command's** — `uniq`'s. If `grep` partially fails (an unreadable or missing
+   file operand) the action still succeeds and simply emits a *smaller* dupe
+   set. A smaller dupe set is indistinguishable from "no new collisions".
+2. **If `srcs` ever resolves empty**, `grep` gets no file operands and reads
+   **stdin**, which is `/dev/null` under the sandbox. Output is empty, the
+   action succeeds, and the test **passes having scanned zero files**.
+
+There is no counter to catch either, unlike `scripts/check_struct_lit.py`, which
+has a `--max-unparsed` threshold precisely so an unreadable corpus cannot look
+clean.
+
+**Suggested fix:** have the action emit a scanned-file count alongside the dupe
+list and have the test assert it equals `len(ctx.files.srcs)`. At minimum,
+`[ $# -gt 0 ] || exit 1` at the top of the `command`, plus `set -o pipefail`.
+A self-test in the shape of `check_struct_lit_selftest` would be better still.
+
+**Not implemented** — a `.bzl` behaviour change deserves its own baseline run.
 
 ## ✅ TD-VAR-01 — `var x: T = <expr>` ignored the type annotation — FIXED
 
@@ -902,10 +1004,10 @@ a block comment) would both have been caught by it.
 **Guard coverage is ~2%, and partial by construction.** Do not read a pass as a
 general invariant:
 
-- 5,476 `__field_get_` sites exist in `compiler_ll`; 111 (2.0%) are compared.
+- 5,471 `__field_get_` sites exist in `compiler_ll`; 111 (2.0%) are compared.
   868 are dropped because the callee is a mangled `Type.method` the scanner
   cannot resolve, and ~4,500 because the receiver is a load, a parameter or a phi
-  rather than a call result. The run prints the breakdown; `modules scanned: 315`
+  rather than a call result. The run prints the breakdown; `modules scanned: 316`
   is not coverage. Keying `rets` on `Type.method` as well as the bare name lifted
   this from 60 sites (1.1%) to 111 with 0 additional findings — done.
 - The wrong-getter mode is caught. The receiver-pointer mode is **not reliably**
@@ -1405,9 +1507,9 @@ TD-OPT-03: call/callee ABI mismatches ✅ FIXED
   TD-OPT-05 (whole-program, pre-existing, blocks default -O; PARTIAL
   2026-08-10: 6355 -> 1552 by giving the bridge a Pass 1c, 4844 call
   sites over 17 symbols; whole-program PARAMETER mismatches also fell
-  11627 -> 3580 as a second-order effect, and nothing guards that --
-  TD-OPT-05b), TD-ENUM-02, and the residual families in the TD-OPT-04
-  table.
+  11627 -> 3580 as a second-order effect, now ratcheted by
+  t921_call_abi_linked -- TD-OPT-05b, DONE 2026-08-10), TD-ENUM-02, and
+  the residual families in the TD-OPT-04 table.
 
 TD-VAR-01 ✅ FIXED: detect_struct_type assumed every Type.method() returns
   Type, so `var n: i64 = List.len(xs)` allocated a ptr and emitted IR llc
