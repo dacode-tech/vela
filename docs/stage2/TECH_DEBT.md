@@ -1,7 +1,7 @@
 # Vela Stage2 — Tech Debt & Bootstrap Completion Plan
 
 > Created: 2025-03-15
-> Updated: 2026-08-10 (EM2 slices; TD-OPT-03 + TD-VAR-01 + self-host CI gap FIXED; TD-STRUCT-01/TD-ALLOCA-01 filed) (seedless bootstrap — frozen seed removed)
+> Updated: 2026-08-10 (EM2 slices; TD-OPT-03 + TD-VAR-01 + self-host CI gap FIXED; TD-STRUCT-01 FIXED; TD-TYPES-02 filed; TD-ALLOCA-01 filed) (seedless bootstrap — frozen seed removed)
 > Status: Active — Phases A–D complete; seedless bootstrap landed (seed/ deleted, velac2_frozen removed)
 > Last tag: stage2-m1 (192/193 velac2 tests pass; 1 pre-existing t386 timeout)
 >
@@ -310,54 +310,160 @@ so `len()` can never lie and a length-driven loop (including `for x in s`)
 cannot walk off the end — that hole was found in review and closed. Only the
 element index remains unchecked, matching `List`.
 
-## 🔴 TD-STRUCT-01 — cross-module struct-literal auto-registration truncates the layout
+## ✅ TD-STRUCT-01 — cross-module struct-literal auto-registration truncated the layout — FIXED
 
-**Severity: HIGH.** Found while implementing EM2; independently confirmed.
+**Status: FIXED.** All 7 truncating literals now name every declared field at
+its declaration-order position, the silent store-drop is a hard error, and a
+threshold-0 static guard keeps it that way. Direction 3 below (register layouts
+from `.vlmeta`) remains open and is still blocked on `emit_meta`.
 
-`codegen/expr_compound.vl` — when a struct literal names a type whose layout is
-not registered in the current module (the normal cross-module case, since
-`compiler_ll` ships `emit_meta = False`), codegen auto-registers the layout
-**from the first literal it happens to see**. If that literal omits any field:
+**Root cause.** `codegen/expr_compound.vl` — when a struct literal named a type
+whose layout was not registered in the current module (the normal cross-module
+case, since `CodegenCtx` is per source file and `compiler_ll` ships
+`emit_meta = False`), codegen auto-registered the layout **from the first
+literal it happened to see**. If that literal omitted any field:
 
-- `malloc` is sized to the literal's field count, not the declared count;
-- field indices are assigned by **literal position**, not declaration order, so
-  omitting a non-trailing field **shifts every later index**;
+- `malloc` was sized to the literal's field count, not the declared count;
+- field indices were assigned by **literal position**, not declaration order,
+  so omitting a non-trailing field **shifted every later index**;
 - the generated `T.__field_get_f` accessors GEP the *declared* index of the
-  *declared* type, so reads past the truncated allocation are a heap over-read,
-  and reads of shifted fields silently return the wrong field.
+  *declared* type, so reads past the truncated allocation were a heap over-read,
+  and reads of shifted fields silently returned the wrong field.
 
-**Confirmed instances** (survey of all 628 structs):
+**Instances** (survey of all 628 structs):
 
 | struct | declared | first foreign literal | consequence |
 |---|---|---|---|
-| `UnaryExpr` (`ast/ast.vl:454`) | 4 | `parser/expr.vl:143` builds `{op, op_pos, x}` | `is_mut` store dropped; `UnaryExpr.__field_get_is_mut` loads at offset 24 of a 24-byte `malloc` |
-| `Pos` (`token/token.vl:9`) | 4 | `mir/escape.vl:628` builds `{line, col, offset}` | **`file` is field 0** — every later index shifts by one; `__field_get_offset` over-reads. Benign today only because all three values are `0` |
+| `UnaryExpr` (`ast/ast.vl:454`) | 4 | `parser/expr.vl:143` built `{op, op_pos, x}` | `is_mut` store dropped; `UnaryExpr.__field_get_is_mut` loaded at offset 24 of a 24-byte `malloc` |
+| `Pos` (`token/token.vl:9`) | 4 | `mir/escape.vl:628` built `{line, col, offset}` | **`file` is field 0** — every later index shifted by one; `__field_get_offset` over-read. Benign only because all three values were `0` |
 | `Pos` | 4 | `mir/lifetime.vl:151` | same |
 
 **User-visible consequence.** `checker/expr.vl:361` reads `u.is_mut` to build
-`Type.Ref(RefTypeInfo{ mutable: ... })`. It always reads false, so `&mut x` is
-typed `&T`. Measured on the built velac2:
+`Type.Ref(RefTypeInfo{ mutable: ... })`. It always read false, so `&mut x` typed
+as `&T` and **`&mut` was unusable in any annotated binding**
+(`const a: &mut i64 = &mut x` was rejected). This is why EM2 derives slice
+mutability from the array's storage class rather than the `mut` token — the
+token was unreadable.
+
+**What was done:**
+
+- All 7 sites now name every declared field at its declaration-order position
+  (`is_mut: false` at `parser/expr.vl:143,147,151,164`; `file: ""` **first** in
+  the `Pos` literals at `mir/escape.vl:628,651` and `mir/lifetime.vl:151`).
+- `codegen_struct_lit` no longer skips a store when the field is absent from the
+  registered layout — it is a hard `ctx.error` naming struct and field (same
+  policy as H-S2-006). The message covers both causes, because a same-file typo
+  reaches it too and `--check` does *not* reject unknown struct-literal fields.
+- Ratcheting static guard `scripts/check_struct_lit.py`, wired as
+  `//bootstrap/stage2:struct_lit_layout_test` and
+  `:struct_lit_layout_bridge_test` at threshold 0. It flags foreign-file
+  literals that omit a declared field, order the common fields differently from
+  the declaration, or name an undeclared field. A foreign `P{}` naming *no*
+  field is a `missing-field` violation, not a skip: it registers a zero-field
+  layout, which is the worst case of all. Everything the checker cannot parse is
+  counted and also fails the gate via `--max-unparsed 0` — printing the counters
+  was not enough, because `.bazelrc` sets `test --test_output=errors` so the log
+  is invisible on PASS.
+- The checker itself is tested by `//bootstrap/tests:check_struct_lit_selftest`
+  (22 fixture cases + 4 end-to-end checks). It is a threshold-0 gate over
+  ordinary source, so a false positive breaks the build on innocent code, and
+  it previously did exactly that
+  for any literal mentioned inside a `//` comment, a string, a `/* */` block
+  comment (which the lexer *nests*) or a DEC-041 triple-quoted / `r"""` raw
+  multi-line string, and for an `impl Trait for S {` header. The lexical masker
+  is shared with `check_field_getter.py` (`scripts/vela_source_mask.py`) and
+  fails **closed** *for the forms it models*: an unterminated string, char
+  literal, block comment or triple-quoted string masks to end of line/file
+  rather than resuming as code. That guarantee is only as good as its coverage
+  of the lexer — each of the three false-positive classes found in review was a
+  string or comment form the masker did not yet know about, and the triple-quote
+  hole was leaking a bare brace from `tools/mod/namespace.vl:431-436` into the
+  code stream. If a new literal form is added to `lexer.vl`, `mask_code` must
+  learn it in the same commit. The self-test target lives under `//bootstrap/tests` and not
+  `//scripts` on purpose — the canonical command is `bazel test //bootstrap/...`
+  and there are no CI workflows, so a `//scripts` test target never runs (the
+  same orphan-suite failure recorded in STATUS.md for `repro_all`).
+- Regression tests: `//bootstrap/tests:t931_check_mut_ref{,_err}`,
+  `:t931_check_ref_narrow_err`, `:t931_struct_field_typo`,
+  `:t931_xfile_struct_layout`, `:t931_xfile_struct_trunc`.
+
+**Residual limitation — read this before trusting the diagnostic.** The hard
+error only fires when a *later* literal in the same file names the omitted
+field (the `UnaryExpr` shape: one truncating literal, then a complete one). If
+**every** literal of a struct in a file omits the same field, nothing ever asks
+for the missing index, so there is **no diagnostic at any stage** — undersized
+`malloc`, silent over-read in the declaring module, exactly as before the fix.
+For that shape `check_struct_lit.py` is the *only* guard, which is why it is
+wired at threshold 0 and why its own self-test exists (see the `uniform_trunc`
+fixture). Note also that `t931_xfile_struct_layout`'s negative direction is
+**not** deterministic: truncating its literal makes `w_s` read 8 bytes past a
+24-byte `malloc`, which may or may not observably fail.
+
+**`src/codegen/expr_compound.vl` is at exactly 700 lines — the DEC-126 hard cap,
+zero headroom.** The next change to this file has to split it, and it cannot be
+split naively: `BUILD.bazel:121` lists it in `_BRIDGE_OVERRIDES` and both
+`srcs` globs are `glob(["src/**/*.vl"])`, so a new src file exporting
+`pub fn codegen_struct_lit` would duplicate the bridge's symbol (H-S2-001) and
+silently corrupt calls. The natural seam, recorded now so it is not discovered
+under time pressure: **`codegen_struct_lit` (:557-647) plus the field-store
+block, into a new `src/codegen/expr_struct_lit.vl`, adding it to
+`_BRIDGE_OVERRIDES` in the same commit.** That is also where the next fix
+lands: `t931_struct_field_typo/main.vl:11-13` documents that `--check` still
+does **not** reject an unknown struct-literal field, so the diagnostic only
+appears at codegen time.
+
+**Follow-ons filed from this work:** TD-TYPES-02 (the `&mut` narrowing
+behaviour change) and TD-FIELD-01 (the bridge's silent field-getter fallback,
+found by the new hard error). The latter turned out to be a live heap over-read
+in `mir/analysis.vl` and a dead escape-analysis fixed point in `mir/escape.vl`;
+full write-up as H-S2-011 in
+`.agents/knowledge/patterns/velac2-source-hazards.md`.
+
+**Fix directions**, cheapest first — 2 done, 3 open:
+1. ~~**Guard.** Cross-check the auto-registered count against `.vlmeta`.~~ Not
+   viable on this path: there is no `.vlmeta` when `emit_meta = False`, which is
+   the only case that reaches auto-registration. Superseded by the hard error
+   plus the static guard above.
+2. ✅ **Source fix.** Every literal names every field, held by
+   `check_struct_lit.py` at threshold 0.
+3. 🔴 **Real fix.** Register layouts from `.vlmeta` struct records for every
+   module and make auto-registration *error* rather than guess. Blocked on
+   `emit_meta = True` for `compiler_ll` (P-LIVE-055/056). Until then the
+   uniform-truncation gap above stays open.
+
+## 🟠 TD-TYPES-02 — no `&mut T` → `&T` / `&mut [T]` → `&[T]` narrowing coercion
+
+**Severity: MEDIUM.** Binding a mutable borrow to a shared-reference annotation
+is rejected:
 
 ```
-const a: &mut i64 = &mut x   -> "type mismatch"   (WRONG — valid code rejected)
-const c: &mut i64 = &x       -> "type mismatch"   (correct)
+const d: &i64 = &mut x        -> "type mismatch"   (valid code, rejected)
+const s: &[i64] = &mut arr    -> "type mismatch"   (same, for slices)
 ```
 
-**`&mut` is therefore unusable in any annotated binding.** This is why EM2
-derives slice mutability from the array's storage class rather than the `mut`
-token — the token is unreadable.
+`types_equal` (`types/builtin.vl:42-53`) compares `RefTypeInfo.mutable` as part
+of the reference type and there is no subtyping step, so `&mut T` and `&T` are
+simply different types. This is **sound** — it loses completeness, never
+soundness — and it is deliberate, but it is over-strict: `&mut T` should be
+usable everywhere `&T` is.
 
-**Fix directions**, cheapest first:
-1. **Guard.** In `codegen_struct_lit`, cross-check the auto-registered count
-   against `.vlmeta` when a record exists and `ctx.error` on mismatch. Turns a
-   silent miscompile into a diagnostic; does not fix the layout.
-2. **Source fix (immediate).** Make every literal name every field:
-   `is_mut: false` at `parser/expr.vl:143,147,151,164`; `file: ""` at
-   `mir/escape.vl:628,651` and `mir/lifetime.vl:151`. A grep-able pre-commit
-   check in the H-S2-001 style belongs here.
-3. **Real fix.** Register layouts from `.vlmeta` struct records for every
-   module and make auto-registration error rather than guess. Blocked on
-   `emit_meta = True` for `compiler_ll` (P-LIVE-055/056).
+**Why it appeared now.** It was always the rule; it was just unreachable.
+Before TD-STRUCT-01, `UnaryExpr.is_mut` was hard-false, so every `&mut x` typed
+as `&x` and the comparison never had two different mutabilities to compare.
+Making `is_mut` readable made the existing rule bite. The slice half has been
+locked by `t996_check_slice_mut` since EM2 landed, so the two halves are the
+same missing feature and are tracked together here.
+
+**Blast radius is small:** call arguments are not checked against parameter
+types at all today, so `f(&mut x)` into `f(p: &T)` is unaffected. Only annotated
+bindings and returns hit it.
+
+**Fix:** a one-way coercion at the `types_equal` call sites that accept a value
+into an expected type (not in `types_equal` itself, which must stay an
+equivalence for inference). Must cover refs and slices together.
+
+Pinned by `//bootstrap/tests:t931_check_ref_narrow_err` and
+`:t996_check_slice_mut` so the current behaviour cannot drift silently.
 
 ## 🟠 TD-ALLOCA-01 — `alloca` is emitted at the insert point, not the entry block
 

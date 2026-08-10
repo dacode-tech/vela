@@ -1,0 +1,13 @@
+// t931_xfile_struct_trunc/lib.vl -- declaring side of the TD-STRUCT-01
+// diagnostic test. Companion to main.vl.
+
+pub struct W {
+    p: u64
+    q: u64
+    r: u64
+    s: u64
+}
+
+pub fn w_s(w: W) u64 {
+    return w.s
+}

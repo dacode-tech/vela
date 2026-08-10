@@ -148,7 +148,7 @@ fn check_lifetime_term(term: &MirTerminator, body: &MirBody,
                 const scope = op_scope(&r.value, scope_of, num_locals)
                 if scope != SCOPE_STATIC {
                     errors.push(LifetimeError{
-                        pos: Pos{ line: 0, col: 0, offset: 0 },
+                        pos: Pos{ file: "", line: 0, col: 0, offset: 0 },
                         local_name: "<return>",
                         message: "cannot return arena-allocated value",
                     })

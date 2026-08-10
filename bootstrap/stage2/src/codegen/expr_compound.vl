@@ -627,17 +627,17 @@ pub fn codegen_struct_lit(ctx: &mut CodegenCtx, e: &StructLitExpr) u64 {
         if sl_reject_escape(ctx, &fval_expr, "stored into a struct field") != 0 { return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0) }
         const fval = codegen_expr(ctx, &fval_expr)
 
-        // Look up field index in struct
+        // TD-STRUCT-01: silent skip removed. Two causes: the field name is simply
+        // wrong, or an earlier cross-module literal registered a truncated layout.
         const idx = ctx.lookup_struct_field_index(sname, fname)
-        if idx != (0 - 1) {
-            const gep = vela_build_struct_gep(ctx.builder, struct_ty, alloca, idx, "field")
-            if fval != 0 {
-                const swapped = endian_swap_on_store(ctx, fval, sname, codegen_target_ty_size(ctx))
-                LLVMBuildStore(ctx.builder, swapped, gep)
-            } else {
-                LLVMBuildStore(ctx.builder, LLVMConstInt(codegen_target_ty_size(ctx), 0, 0), gep)
-            }
+        if idx == (0 - 1) {
+            ctx.error(vela_str_concat3(vela_str_concat3("struct '", sname, "' has no field '"), fname, "' -- either the field name is wrong, or an earlier cross-module literal registered a truncated layout (TD-STRUCT-01)"))
+            return LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
         }
+        const gep = vela_build_struct_gep(ctx.builder, struct_ty, alloca, idx, "field")
+        var sval = LLVMConstInt(codegen_target_ty_size(ctx), 0, 0)
+        if fval != 0 { sval = endian_swap_on_store(ctx, fval, sname, codegen_target_ty_size(ctx)) }
+        LLVMBuildStore(ctx.builder, sval, gep)
     }
 
     // Convert struct pointer to i64 for internal ABI

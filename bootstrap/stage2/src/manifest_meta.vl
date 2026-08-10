@@ -53,6 +53,33 @@ fn strlen(s: string) u64
 fn vela_make_fn_type_typed(ret: u64, params: u64, vararg: u64) u64
 fn abi_is_typed() i64
 
+// ------------------------------------------------------------------------
+// Token-splitting result types.
+//
+// These MUST be declared above their first use. `parse_field_pair` /
+// `parse_variant_pair` are private and defined near the bottom of the file,
+// so `detect_expr_type` cannot type `const pair = parse_field_pair(...)` at
+// the use site and `pair.name` falls back to the struct-registry getter scan.
+// That scan resolves `<T>.__field_get_<field>` with LLVMGetNamedFunction, so
+// the accessor must already exist in the module -- i.e. the struct decl must
+// have been codegen'd first. With the decls below their use, velac1's bridge
+// codegen (bridge/codegen/expr_compound.vl `return obj`) silently lowered
+// every `pair.name` / `pair.tag` / `pair.payload` to the *receiver pointer*,
+// so the whole vlmeta struct+enum loader registered pointer bits as field
+// names. Surfaced by the TD-STRUCT-01 diagnostic; full write-up and minimal
+// repro in .agents/knowledge/patterns/velac2-source-hazards.md (H-S2-011).
+// ------------------------------------------------------------------------
+struct FieldPair {
+    name: string
+    type_str: string
+}
+
+struct VariantPair {
+    name: string
+    tag: u64
+    payload: string
+}
+
 // Reuse the same slurp pattern as manifest.vl. Returns "" on any I/O
 // error; warns to stderr so the user sees missing dep-meta files.
 pub fn read_dep_meta_file(path_cstr: u64, path: string) string {
@@ -394,19 +421,25 @@ fn load_enum_record(ctx: &mut CodegenCtx, name: string, fields: &List<string>) i
     const fc = fields.len()
     if fc < 3 { return 4 }
     // Skip if any variant of this enum is already registered locally.
+    // H-S2-011: explicit getters. `FieldPair` also has a `name` field and has
+    // fewer fields, so the bridge's field-getter scan resolves a bare
+    // `first.name` to `FieldPair.__field_get_name` -- correct today only
+    // because `name` is index 0 in both structs.
     const first = parse_variant_pair(fields[2])
-    if strlen(first.name) > 0 {
-        if ctx.lookup_enum_tag(name, first.name) != (0 - 1) {
+    const first_name = VariantPair.__field_get_name(&first)
+    if strlen(first_name) > 0 {
+        if ctx.lookup_enum_tag(name, first_name) != (0 - 1) {
             return 4
         }
     }
     var i: u64 = 0
     for i + 2 < fc {
         const pair = parse_variant_pair(fields[i + 2])
-        if strlen(pair.name) > 0 {
+        const pname = VariantPair.__field_get_name(&pair)
+        if strlen(pname) > 0 {
             // Phase 5d.4: register payload type when present so cross-module
             // match-arm bindings see the variant's struct/type.
-            ctx.register_enum_tag(name, pair.name, pair.tag, pair.payload)
+            ctx.register_enum_tag(name, pname, pair.tag, pair.payload)
         }
         i = i + 1
     }
@@ -416,11 +449,6 @@ fn load_enum_record(ctx: &mut CodegenCtx, name: string, fields: &List<string>) i
 // ------------------------------------------------------------------------
 // Helpers for splitting "field:Type" and "variant=tag" tokens.
 // ------------------------------------------------------------------------
-
-struct FieldPair {
-    name: string
-    type_str: string
-}
 
 fn parse_field_pair(s: string) FieldPair {
     const slen = strlen(s)
@@ -445,12 +473,6 @@ fn parse_field_pair(s: string) FieldPair {
         ftype = s.slice(colon + 1, slen)
     }
     return FieldPair{ name: fname, type_str: ftype }
-}
-
-struct VariantPair {
-    name: string
-    tag: u64
-    payload: string
 }
 
 fn parse_variant_pair(s: string) VariantPair {

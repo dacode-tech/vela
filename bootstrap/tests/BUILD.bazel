@@ -4310,7 +4310,7 @@ test_suite(
 
 test_suite(
     name = "velac2_all",
-    tests = [":" + t for t in _VELAC2_TESTS] + [":" + t for t in _VELAC2_REALWORLD_TESTS] + [":t333_debug_line", ":t334_debug_var", ":t335_cli_flags", ":t336_inline_test", ":t337_inline_fail", ":t338_cross_compile", ":t339_test_filter", ":t340_stdlib_math", ":t341_stdlib_collections", ":t342_stdlib_hash", ":t228_stdlib_fs_io", ":t343_check_basic", ":t344_check_ret_mismatch", ":t345_check_var_mismatch", ":t346_check_binop_err", ":t347_check_if_err", ":t348_check_undef", ":t349_check_immutable", ":t350_check_scope", ":t351_check_trait_basic", ":t352_check_trait_unknown", ":t353_check_self_type", ":t354_check_core_traits", ":t355_check_generic_type", ":t356_check_self_outside_impl", ":t357_check_unknown_generic", ":t358_check_generic_arity", ":t359_check_precedence", ":t360_check_precedence_ok", ":t361_check_init_uninit", ":t362_check_init_ok", ":t363_check_narrowing", ":t364_check_narrowing_cross_sign", ":t365_check_overflow_divzero", ":t366_check_bounds_negative", ":t367_check_init_in_test", ":t368_hir_basic", ":t369_hir_impl_trait", ":t370_hir_dump_names", ":t371_hir_skips_use_test", ":t372_hir_empty", ":t373_hir_multiple_fns", ":t374_mir_basic", ":t375_mir_call", ":t376_mir_if", ":t377_mir_loop", ":t378_mir_vars", ":t379_mir_multi", ":t380_mir_empty", ":t381_typed_infra", ":t382_fn_type_registry", ":t386_net_basic", ":t387_typed_abi_fn", ":t388_typed_abi_methods", ":t389_typed_abi_structs", ":t390_typed_abi_enums", ":t391_typed_abi_strings", ":t392_typed_abi_runtime", ":t393_hir_production", ":t395_mir_production", ":t396_mir_dead_blocks", ":t397_escape_sequences", ":t398_string_concat", ":t399_hex_literals", ":t400_string_len_nested", ":t401_slice_len", ":t402_string_index", ":t403_brace_escape", ":t404_module_const_values", ":t405_cross_module_const", ":t406_struct_field_type", ":t407_type_name_concat", ":t408_enum_payload_multi", ":t409_list_value_methods", ":t410_typed_abi_multiarg", ":t411_multiarg_runtime", ":t412_struct_multifield", ":t413_struct_enum_extract", ":t414_struct_large_fields", ":t415_struct_cross_module", ":t416_struct_abi_ir", ":t417_hir_mir_combined", ":t418_check_struct_types", ":t419_match_struct_field", ":t420_types_equal_ir", ":t421_match_struct_typecheck", ":t422_struct_chain_field", ":t423_struct_ref_pass", ":t424_list_struct_field", ":t425_mir_borrow_escape", ":t426_borrow_conflict", ":t427_escape_diagnostic", ":t428_lifetime_arena", ":t439_check_trait_conformance", ":t440_check_trait_conformance_ok", ":t441_check_where_clause", ":t442_check_where_unknown_trait", ":t443_check_type_param_bound", ":t445_check_multi_bound", ":t453_check_secret_eq_forbidden", ":t454_check_secret_neq_forbidden", ":t455_check_secret_method_ok", ":t456_check_secret_unknown_method", ":t457_check_secret_nested_forbidden", ":t458_check_secret_eq_right", ":t459_check_enum_variant", ":t460_check_call_resolve", ":t461_check_for_type", ":t462_check_match_type", ":t463_test_assert_diff", ":t464_test_assert_contains", ":t465_test_assert_cmp", ":t466_test_fail_msg", ":t467_test_count", ":t468_test_source_loc", ":t469_struct_enum_list_copy", ":t470_nested_enum_struct_copy", ":t471_mir_struct_copy_stress", ":t472_lifetime_scope_cross", ":t473_bitwise_not", ":t474_mir_finish", ":t475_mir_struct_analysis", ":t476_mir_dce", ":t477_dce_intrablock", ":t478_mvs_resolve", ":t479_char_literal", ":t480_module_resolve", ":t481_multi_file_project", ":t482_feature_decl", ":t483_check_feature_dup", ":t484_when_feature_enabled", ":t485_when_feature_disabled", ":t486_config_enable", ":t487_config_disable", ":t488_velaconfig", ":t489b_when_choice", ":t491_error_model", ":t492_effect_basic", ":t493_effect_propagation", ":t494_exhaustive_match_ok", ":t495_exhaustive_match_err", ":t496_exhaustive_match_bool", ":t497_exhaustive_match_wildcard", ":t498_unused_result_err", ":t499_unused_result_ok", ":t500_unused_option_err", ":t501_unused_nonvoid_warn", ":t502_annotation_must_use", ":t503_annotation_deprecated", ":t504_annotation_unknown_err", ":t505_fmt_basic", ":t506_json_types", ":t507_json_parse", ":t508_float_arith", ":t531_foreign_parse", ":t533_foreign_check", ":t534_foreign_call_outside_unsafe", ":t535_foreign_bad_abi", ":t536_foreign_user_collision", ":t550_asm_parse", ":t551_asm_operands", ":t552_fn_annotations", ":t553_volatile_mmio", ":t554_enable_stack", ":t555_stackless_err", ":t556_stackless_ok", ":t557_stackless_regonly", ":t558_stackless_flow_err", ":t559_stackless_frozen_var", ":t560_bare_metal_init", ":t561_stackless_leaf", ":t562_check_stackless_leaf", ":t563_check_stackless_leaf_err", ":t570_bitfield_parse", ":t571_register_periph_parse", ":t572_check_mmio_valid", ":t573_check_mmio_err", ":t574_check_bitfield_overlap", ":t575_check_periph_err", ":t576_check_bitfield_coverage", ":t577_check_periph_dup", ":t578_check_mmio_forward", ":t579_mmio_codegen_ir", ":t580_mmio_bit_math", ":t581_bitslice_ir", ":t582_bitslice_runtime", ":t617_nested_field_assign", ":t674_interp_call", ":t750_avr_native", ":t751_avr_string_width", ":t752_toml_parse", ":t753_manifest_parse", ":t754_use_scan", ":t755_mod_tidy", ":t756_mod_vendor", ":t757_cache_index", ":t758_cache_driver", ":t759_cache_repro", ":t760_cache_concurrent", ":t761_mod_build_plan", ":t762_toml_aot", ":t763_lockfile_parse", ":t764_vendor_manifest_parse", ":t765_mod_build_externals", ":t766_mod_build_parallel", ":t767_mod_build_rbe", ":t768_mod_build_rbe_config", ":t769_mod_build_rbe_loopback", ":t770_worker_serve", ":t771_mod_build_rbe_tcp", ":t772_mod_build_rbe_mixed", ":t773_mod_build_rbe_parallel_tcp", ":t774_mod_build_rbe_failover"] + [":t775_worker_cache"] + [":t776_http_client"] + [":t777_registry_serve"] + [":t778_registry_client"] + [":t779_tar"] + [":t780_mod_vendor_registry"] + [":t781_mod_add_resolve"] + [":t782_mod_build_path_deps"] + [":t783_mod_examples"] + [":t784_mod_cache_e2e"] + [":t826_mod_resolve"] + [":t830_simd_types"] + [":t832_simd_movemask"] + [":t833_simd_scan"] + [":t834_simd_structural"] + [":t835_simd_dispatch"] + [":t840_bench_clock"] + [":t841_json_bench"] + [":t790_tui_backend", ":t791_tui_event", ":t792_tui_buffer", ":t793_tui_menu", ":t794_tui_ansi_backend", ":t795_tui_app", ":t796_tui_menuconfig", ":t797_tui_integration"] + [":" + t for t in _VLMETA_TESTS] + [":" + t for (t, _ex, _fb) in _VLMETA_CONSUMER_TESTS] + [":" + t for t in _VLMETA_RUNTIME_TARGETS] + [":t910_endian_annotations"] + [":t911_tier_gate"] + [":t912_show_profile"] + [":t913_bounds_check"] + [":t914_arena_ops", ":t915_svd_types", ":t916_svd_codegen", ":t917_data_layout", ":t918_endian_verify", ":t919_avr_i32_ops", ":t920_avr_ptr_overflow", ":t926_executor_v2", ":t927_channel_v2", ":t928_timer_heap", ":t929_cancel", ":t930_async_integration"] + [":t959_layout_intrinsics"] + [":bench_async", ":bench_async_lto", ":t998_opt_flag", ":t998_opt_flag_default"] + [":t995_var_annotation", ":t995_var_annotation_ir"] + [":t997_fixed_array", ":t997_fixed_array_ir", ":t997_fixed_array_oob", ":t997_fixed_array_nonconst_size", ":t997_fixed_array_opt", ":t997_fixed_array_capture", ":t997_fixed_array_arg", ":t997_fixed_array_return", ":t997_fixed_array_struct_field", ":t997_fixed_array_addr_of", ":t997_fixed_array_oob_codegen", ":t997_fixed_array_const_nonfold"] + [":t996_slice", ":t996_slice_temp", ":t996_slice_range_dyn", ":t996_slice_opt", ":t996_slice_opt_ir", ":t996_slice_ir", ":t996_slice_return_type", ":t996_slice_return_value", ":t996_slice_struct_field", ":t996_slice_struct_lit", ":t996_slice_capture", ":t996_slice_write_shared", ":t996_slice_ro_into_mut", ":t996_slice_bind_widen", ":t996_slice_reslice", ":t996_slice_reslice_temp", ":t996_slice_range_oob", ":t996_slice_bad_elem", ":t996_slice_into_list", ":t996_slice_enum_payload", ":t996_slice_assign_field", ":t996_slice_assign_global", ":t996_slice_push_list", ":t996_slice_ann_int", ":t996_slice_ann_uninit", ":t996_slice_xmod_ro", ":t996_slice_xmod_ok", ":t996_check_slice_mut", ":t996_check_slice_mut_ok"] + [":t999_enum_param_abi", ":t999_enum_param_abi_opt"] + [":t921_call_abi_default", ":t921_call_abi_test_mode"],
+    tests = [":" + t for t in _VELAC2_TESTS] + [":" + t for t in _VELAC2_REALWORLD_TESTS] + [":t333_debug_line", ":t334_debug_var", ":t335_cli_flags", ":t336_inline_test", ":t337_inline_fail", ":t338_cross_compile", ":t339_test_filter", ":t340_stdlib_math", ":t341_stdlib_collections", ":t342_stdlib_hash", ":t228_stdlib_fs_io", ":t343_check_basic", ":t344_check_ret_mismatch", ":t345_check_var_mismatch", ":t346_check_binop_err", ":t347_check_if_err", ":t348_check_undef", ":t349_check_immutable", ":t350_check_scope", ":t351_check_trait_basic", ":t352_check_trait_unknown", ":t353_check_self_type", ":t354_check_core_traits", ":t355_check_generic_type", ":t356_check_self_outside_impl", ":t357_check_unknown_generic", ":t358_check_generic_arity", ":t359_check_precedence", ":t360_check_precedence_ok", ":t361_check_init_uninit", ":t362_check_init_ok", ":t363_check_narrowing", ":t364_check_narrowing_cross_sign", ":t365_check_overflow_divzero", ":t366_check_bounds_negative", ":t367_check_init_in_test", ":t368_hir_basic", ":t369_hir_impl_trait", ":t370_hir_dump_names", ":t371_hir_skips_use_test", ":t372_hir_empty", ":t373_hir_multiple_fns", ":t374_mir_basic", ":t375_mir_call", ":t376_mir_if", ":t377_mir_loop", ":t378_mir_vars", ":t379_mir_multi", ":t380_mir_empty", ":t381_typed_infra", ":t382_fn_type_registry", ":t386_net_basic", ":t387_typed_abi_fn", ":t388_typed_abi_methods", ":t389_typed_abi_structs", ":t390_typed_abi_enums", ":t391_typed_abi_strings", ":t392_typed_abi_runtime", ":t393_hir_production", ":t395_mir_production", ":t396_mir_dead_blocks", ":t397_escape_sequences", ":t398_string_concat", ":t399_hex_literals", ":t400_string_len_nested", ":t401_slice_len", ":t402_string_index", ":t403_brace_escape", ":t404_module_const_values", ":t405_cross_module_const", ":t406_struct_field_type", ":t407_type_name_concat", ":t408_enum_payload_multi", ":t409_list_value_methods", ":t410_typed_abi_multiarg", ":t411_multiarg_runtime", ":t412_struct_multifield", ":t413_struct_enum_extract", ":t414_struct_large_fields", ":t415_struct_cross_module", ":t416_struct_abi_ir", ":t417_hir_mir_combined", ":t418_check_struct_types", ":t419_match_struct_field", ":t420_types_equal_ir", ":t421_match_struct_typecheck", ":t422_struct_chain_field", ":t423_struct_ref_pass", ":t424_list_struct_field", ":t425_mir_borrow_escape", ":t426_borrow_conflict", ":t427_escape_diagnostic", ":t428_lifetime_arena", ":t439_check_trait_conformance", ":t440_check_trait_conformance_ok", ":t441_check_where_clause", ":t442_check_where_unknown_trait", ":t443_check_type_param_bound", ":t445_check_multi_bound", ":t453_check_secret_eq_forbidden", ":t454_check_secret_neq_forbidden", ":t455_check_secret_method_ok", ":t456_check_secret_unknown_method", ":t457_check_secret_nested_forbidden", ":t458_check_secret_eq_right", ":t459_check_enum_variant", ":t460_check_call_resolve", ":t461_check_for_type", ":t462_check_match_type", ":t463_test_assert_diff", ":t464_test_assert_contains", ":t465_test_assert_cmp", ":t466_test_fail_msg", ":t467_test_count", ":t468_test_source_loc", ":t469_struct_enum_list_copy", ":t470_nested_enum_struct_copy", ":t471_mir_struct_copy_stress", ":t472_lifetime_scope_cross", ":t473_bitwise_not", ":t474_mir_finish", ":t475_mir_struct_analysis", ":t476_mir_dce", ":t477_dce_intrablock", ":t478_mvs_resolve", ":t479_char_literal", ":t480_module_resolve", ":t481_multi_file_project", ":t482_feature_decl", ":t483_check_feature_dup", ":t484_when_feature_enabled", ":t485_when_feature_disabled", ":t486_config_enable", ":t487_config_disable", ":t488_velaconfig", ":t489b_when_choice", ":t491_error_model", ":t492_effect_basic", ":t493_effect_propagation", ":t494_exhaustive_match_ok", ":t495_exhaustive_match_err", ":t496_exhaustive_match_bool", ":t497_exhaustive_match_wildcard", ":t498_unused_result_err", ":t499_unused_result_ok", ":t500_unused_option_err", ":t501_unused_nonvoid_warn", ":t502_annotation_must_use", ":t503_annotation_deprecated", ":t504_annotation_unknown_err", ":t505_fmt_basic", ":t506_json_types", ":t507_json_parse", ":t508_float_arith", ":t531_foreign_parse", ":t533_foreign_check", ":t534_foreign_call_outside_unsafe", ":t535_foreign_bad_abi", ":t536_foreign_user_collision", ":t550_asm_parse", ":t551_asm_operands", ":t552_fn_annotations", ":t553_volatile_mmio", ":t554_enable_stack", ":t555_stackless_err", ":t556_stackless_ok", ":t557_stackless_regonly", ":t558_stackless_flow_err", ":t559_stackless_frozen_var", ":t560_bare_metal_init", ":t561_stackless_leaf", ":t562_check_stackless_leaf", ":t563_check_stackless_leaf_err", ":t570_bitfield_parse", ":t571_register_periph_parse", ":t572_check_mmio_valid", ":t573_check_mmio_err", ":t574_check_bitfield_overlap", ":t575_check_periph_err", ":t576_check_bitfield_coverage", ":t577_check_periph_dup", ":t578_check_mmio_forward", ":t579_mmio_codegen_ir", ":t580_mmio_bit_math", ":t581_bitslice_ir", ":t582_bitslice_runtime", ":t617_nested_field_assign", ":t674_interp_call", ":t750_avr_native", ":t751_avr_string_width", ":t752_toml_parse", ":t753_manifest_parse", ":t754_use_scan", ":t755_mod_tidy", ":t756_mod_vendor", ":t757_cache_index", ":t758_cache_driver", ":t759_cache_repro", ":t760_cache_concurrent", ":t761_mod_build_plan", ":t762_toml_aot", ":t763_lockfile_parse", ":t764_vendor_manifest_parse", ":t765_mod_build_externals", ":t766_mod_build_parallel", ":t767_mod_build_rbe", ":t768_mod_build_rbe_config", ":t769_mod_build_rbe_loopback", ":t770_worker_serve", ":t771_mod_build_rbe_tcp", ":t772_mod_build_rbe_mixed", ":t773_mod_build_rbe_parallel_tcp", ":t774_mod_build_rbe_failover"] + [":t775_worker_cache"] + [":t776_http_client"] + [":t777_registry_serve"] + [":t778_registry_client"] + [":t779_tar"] + [":t780_mod_vendor_registry"] + [":t781_mod_add_resolve"] + [":t782_mod_build_path_deps"] + [":t783_mod_examples"] + [":t784_mod_cache_e2e"] + [":t826_mod_resolve"] + [":t830_simd_types"] + [":t832_simd_movemask"] + [":t833_simd_scan"] + [":t834_simd_structural"] + [":t835_simd_dispatch"] + [":t840_bench_clock"] + [":t841_json_bench"] + [":t790_tui_backend", ":t791_tui_event", ":t792_tui_buffer", ":t793_tui_menu", ":t794_tui_ansi_backend", ":t795_tui_app", ":t796_tui_menuconfig", ":t797_tui_integration"] + [":" + t for t in _VLMETA_TESTS] + [":" + t for (t, _ex, _fb) in _VLMETA_CONSUMER_TESTS] + [":" + t for t in _VLMETA_RUNTIME_TARGETS] + [":t910_endian_annotations"] + [":t911_tier_gate"] + [":t912_show_profile"] + [":t913_bounds_check"] + [":t914_arena_ops", ":t915_svd_types", ":t916_svd_codegen", ":t917_data_layout", ":t918_endian_verify", ":t919_avr_i32_ops", ":t920_avr_ptr_overflow", ":t926_executor_v2", ":t927_channel_v2", ":t928_timer_heap", ":t929_cancel", ":t930_async_integration", ":t931_check_mut_ref", ":t931_check_mut_ref_err", ":t931_check_ref_narrow_err", ":t931_struct_field_typo", ":t931_xfile_struct_layout", ":t931_xfile_struct_trunc"] + [":t959_layout_intrinsics"] + [":bench_async", ":bench_async_lto", ":t998_opt_flag", ":t998_opt_flag_default"] + [":t995_var_annotation", ":t995_var_annotation_ir"] + [":t997_fixed_array", ":t997_fixed_array_ir", ":t997_fixed_array_oob", ":t997_fixed_array_nonconst_size", ":t997_fixed_array_opt", ":t997_fixed_array_capture", ":t997_fixed_array_arg", ":t997_fixed_array_return", ":t997_fixed_array_struct_field", ":t997_fixed_array_addr_of", ":t997_fixed_array_oob_codegen", ":t997_fixed_array_const_nonfold"] + [":t996_slice", ":t996_slice_temp", ":t996_slice_range_dyn", ":t996_slice_opt", ":t996_slice_opt_ir", ":t996_slice_ir", ":t996_slice_return_type", ":t996_slice_return_value", ":t996_slice_struct_field", ":t996_slice_struct_lit", ":t996_slice_capture", ":t996_slice_write_shared", ":t996_slice_ro_into_mut", ":t996_slice_bind_widen", ":t996_slice_reslice", ":t996_slice_reslice_temp", ":t996_slice_range_oob", ":t996_slice_bad_elem", ":t996_slice_into_list", ":t996_slice_enum_payload", ":t996_slice_assign_field", ":t996_slice_assign_global", ":t996_slice_push_list", ":t996_slice_ann_int", ":t996_slice_ann_uninit", ":t996_slice_xmod_ro", ":t996_slice_xmod_ok", ":t996_check_slice_mut", ":t996_check_slice_mut_ok"] + [":t999_enum_param_abi", ":t999_enum_param_abi_opt"] + [":t921_call_abi_default", ":t921_call_abi_test_mode"],
 )
 
 # ============================================================
@@ -5791,6 +5791,95 @@ vela_test(
     runtime = [
         "//bootstrap/stage2:stage2_test_runtime_objs",
     ],
+)
+
+# ============================================================
+# TD-STRUCT-01: cross-module struct-literal auto-registration
+#
+# CodegenCtx is per source file and compiler_ll ships emit_meta = False, so a
+# struct declared in another file has its layout GUESSED from the first literal
+# codegen sees in the current file, with `field index = literal position`. A
+# literal that omits a declared field therefore undersizes the malloc and
+# shifts every later index, and a subsequent literal naming the omitted field
+# used to have its store silently dropped.
+#
+# The bug this closes: parser/expr.vl built three of the five UnaryExpr
+# literals without `is_mut`, so `&mut x` lost its mutability and
+# `const a: &mut i64 = &mut x` was rejected as a type mismatch.
+#
+# Static guard: //bootstrap/stage2:struct_lit_layout_test.
+# ============================================================
+
+vela_check_test(
+    name = "t931_check_mut_ref",
+    size = "small",
+    src = "velac2/t931_check_mut_ref.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_pass = True,
+    expect_pattern = "type check passed",
+)
+
+vela_check_test(
+    name = "t931_check_mut_ref_err",
+    size = "small",
+    src = "velac2/t931_check_mut_ref_err.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_pass = False,
+    expect_pattern = "type mismatch",
+)
+
+# End-to-end: the declaring module reads the LAST field of a struct built by a
+# cross-module literal. Deliberately no cross_struct_types, so the layout comes
+# from auto-registration -- the same path that miscompiled UnaryExpr.
+vela_multi_test(
+    name = "t931_xfile_struct_layout",
+    size = "small",
+    srcs = [
+        "velac2/t931_xfile_struct_layout/lib.vl",
+        "velac2/t931_xfile_struct_layout/main.vl",
+    ],
+    expect_src = "velac2/t931_xfile_struct_layout/main.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    runtime = ["//bootstrap/stage2:stage2_test_runtime_objs"],
+)
+
+# A field named by a literal but absent from the registered layout must be a
+# hard error, not a dropped store (same policy as H-S2-006).
+vela_multi_test(
+    name = "t931_xfile_struct_trunc",
+    size = "small",
+    srcs = [
+        "velac2/t931_xfile_struct_trunc/lib.vl",
+        "velac2/t931_xfile_struct_trunc/main.vl",
+    ],
+    expect_src = "velac2/t931_xfile_struct_trunc/main.vl",
+    expect_compile_fail = True,
+    expect_compile_stderr = "TD-STRUCT-01",
+    compiler = "//bootstrap/stage2:velac2",
+)
+
+# The same diagnostic reached through the OTHER cause: a same-file typo, where
+# no cross-module literal exists at all. Pins the reworded message so it cannot
+# regress to blaming cross-module truncation for every unknown field.
+vela_multi_test(
+    name = "t931_struct_field_typo",
+    size = "small",
+    srcs = ["velac2/t931_struct_field_typo/main.vl"],
+    expect_src = "velac2/t931_struct_field_typo/main.vl",
+    expect_compile_fail = True,
+    expect_compile_stderr = "either the field name is wrong",
+    compiler = "//bootstrap/stage2:velac2",
+)
+
+# TD-TYPES-02: `&mut T` does not narrow to `&T`. Mirrors t996_check_slice_mut,
+# which locks the identical rejection for `&mut [T]` -> `&[T]`.
+vela_check_test(
+    name = "t931_check_ref_narrow_err",
+    size = "small",
+    src = "velac2/t931_check_ref_narrow_err.vl",
+    compiler = "//bootstrap/stage2:velac2",
+    expect_pass = False,
+    expect_pattern = "type mismatch",
 )
 
 # H-S2-004: string interpolation supports arbitrary expressions

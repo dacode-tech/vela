@@ -1,0 +1,27 @@
+// t931_check_mut_ref.vl -- TD-STRUCT-01: `&mut` must survive into the checker.
+//
+// `checker/expr.vl` builds `Type.Ref(RefTypeInfo{ mutable: u.is_mut, ... })`
+// from `UnaryExpr.is_mut`. `UnaryExpr` is declared in ast/ast.vl with four
+// fields; `parser/expr.vl` used to build the non-`&` unary literals with only
+// three, and because CodegenCtx is per source file and no .vlmeta is loaded,
+// that first literal auto-registered a THREE-field layout for `UnaryExpr` in
+// parser/expr.vl. The `&mut` literal's `is_mut:` then resolved to index -1 and
+// its store was silently dropped, so `is_mut` read back as false always and
+// every `&mut x` typed as `&x`.
+//
+// Symptom this locks: `const a: &mut i64 = &mut x` reported "type mismatch".
+//
+// Runs under `--check` only -- the type checker is not part of the codegen
+// path (main.vl).
+
+fn main() {
+    var x: i64 = 1
+
+    // The regression: a mutable borrow bound to a `&mut` annotation.
+    const a: &mut i64 = &mut x
+
+    // The control: a shared borrow bound to a `&` annotation. This passed
+    // before the fix too (is_mut was false, which happened to be right here).
+    var y: i64 = 2
+    const b: &i64 = &y
+}

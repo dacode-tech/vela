@@ -625,7 +625,7 @@ fn build_result(body: &MirBody, cfg: &CfgInfo,
         if scope > 0 {
             if esc == ESCAPE_RETURN {
                 errs.push(EscapeError{
-                    pos: Pos{ line: 0, col: 0, offset: 0 },
+                    pos: Pos{ file: "", line: 0, col: 0, offset: 0 },
                     local_name: local_name,
                     message: "arena-allocated value escapes via return",
                 })
@@ -648,7 +648,7 @@ fn build_result(body: &MirBody, cfg: &CfgInfo,
                                 const target_local = body.locals[target_lid]
                                 const target_name = MirLocal.__field_get_name(target_local)
                                 errs.push(EscapeError{
-                                    pos: Pos{ line: 0, col: 0, offset: 0 },
+                                    pos: Pos{ file: "", line: 0, col: 0, offset: 0 },
                                     local_name: local_name,
                                     message: "cross-arena reference: references value from different arena scope",
                                 })

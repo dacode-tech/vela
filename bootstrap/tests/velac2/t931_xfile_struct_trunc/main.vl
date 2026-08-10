@@ -1,0 +1,22 @@
+// t931_xfile_struct_trunc/main.vl -- the TD-STRUCT-01 diagnostic must be a
+// hard error, not a silently dropped store.
+//
+// W is declared in lib.vl, so this file's CodegenCtx learns W's layout from
+// the FIRST literal it sees. That literal is truncated, registering only
+// { p: 0, q: 1 }. The second literal then asks for `r` and `s`, which the
+// registry does not have.
+//
+// Pre-fix, `lookup_struct_field_index` returned -1 and codegen_struct_lit
+// skipped the store with no diagnostic at all: the program compiled, linked
+// and ran, and `w_s` read uninitialised heap. Post-fix it is a hard error
+// naming the struct and the field.
+//
+// This binary is never expected to link or run; the bazel target asserts the
+// diagnostic substring in compile stderr.
+
+fn main() i64 {
+    const truncated = W{ p: 1, q: 2 }
+    const full = W{ p: 3, q: 4, r: 5, s: 42 }
+    const out: i64 = w_s(full)
+    return out
+}

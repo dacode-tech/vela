@@ -1,0 +1,27 @@
+// t931_struct_field_typo/main.vl -- the TD-STRUCT-01 diagnostic must not
+// misattribute a plain typo to a cross-module literal.
+//
+// `W` is declared in THIS file, so codegen_file's Pass 1g pre-registers its
+// full layout before any expression is lowered. There is no cross-module
+// literal anywhere here: `typoo` is simply not a field of `W`. The original
+// message asserted "an earlier cross-module struct literal registered a
+// truncated layout", which is the less common of the two causes and is flatly
+// wrong for this program.
+//
+// Note the type checker does NOT reject this -- `--check` reports "type check
+// passed" -- so this codegen diagnostic is the only thing standing between a
+// misspelled field name and a silently dropped store.
+//
+// The bazel target asserts the substring in compile stderr; this binary is
+// never expected to link or run.
+
+struct W {
+    p: u64
+    q: u64
+}
+
+fn main() i64 {
+    const w = W{ p: 1, q: 2, typoo: 3 }
+    const out: i64 = w.p
+    return out
+}

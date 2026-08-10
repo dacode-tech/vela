@@ -1,0 +1,23 @@
+// t931_xfile_struct_layout/main.vl -- consumer side, positive case.
+//
+// W comes from lib.vl and no .vlmeta manifest is loaded (this target does not
+// set cross_struct_types), so codegen auto-registers W's layout from the
+// literal below: `field index = literal position`, malloc sized to the field
+// count. Naming all four fields in declaration order is what makes that guess
+// agree with lib.vl's declared layout.
+//
+// Expected exit: 42 (u8-safe per P-LIVE-051).
+//
+// NOT a strict negative test. Truncating the literal below does not reliably
+// make this fail: `w_s` would read 8 bytes past a 24-byte malloc, and whatever
+// the allocator left there may well be 42's slot or a zero. Treat this as a
+// positive-direction lock only; the guaranteed detection lives in
+// //bootstrap/stage2:struct_lit_layout_test and in the t931_xfile_struct_trunc
+// diagnostic.
+
+fn main() i64 {
+    const w = W{ p: 1, q: 2, r: 3, s: 42 }
+    const out: i64 = w_s(w)
+    return out
+}
+// EXPECT: exit:42

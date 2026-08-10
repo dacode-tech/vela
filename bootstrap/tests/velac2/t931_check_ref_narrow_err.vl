@@ -1,0 +1,21 @@
+// t931_check_ref_narrow_err.vl -- TD-TYPES-02: no `&mut T` -> `&T` narrowing.
+//
+// Binding a mutable borrow to a shared-reference annotation is rejected.
+// `types_equal` (types/builtin.vl) has always compared `RefTypeInfo.mutable`;
+// before TD-STRUCT-01 was fixed this case *passed* only because
+// `UnaryExpr.is_mut` was unreadable (hard false), so `&mut x` typed as `&x`.
+// Making `is_mut` readable made the comparison meaningful and this rejection
+// appeared. It loses completeness, never soundness.
+//
+// This is deliberate, not a regression: it matches the committed slice
+// precedent, where `&mut [T]` -> `&[T]` is rejected the same way
+// (t996_check_slice_mut). Adding a coercion is tracked as TD-TYPES-02 and
+// must cover refs and slices together; until then this test is what pins the
+// documented behaviour, which nothing enforced before.
+//
+// Runs under `--check` only.
+
+fn main() {
+    var x: i64 = 1
+    const d: &i64 = &mut x
+}

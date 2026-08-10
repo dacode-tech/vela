@@ -140,15 +140,15 @@ impl Parser {
     fn parse_unary(self: &mut Parser) Expr {
         if self.check(TokenKind.Minus) {
             const op_pos = self.advance_pos()
-            return Expr.Unary(UnaryExpr{ op: TokenKind.Minus, op_pos: op_pos, x: self.parse_unary() })
+            return Expr.Unary(UnaryExpr{ op: TokenKind.Minus, op_pos: op_pos, x: self.parse_unary(), is_mut: false })
         }
         if self.check(TokenKind.KwNot) {
             const op_pos = self.advance_pos()
-            return Expr.Unary(UnaryExpr{ op: TokenKind.KwNot, op_pos: op_pos, x: self.parse_unary() })
+            return Expr.Unary(UnaryExpr{ op: TokenKind.KwNot, op_pos: op_pos, x: self.parse_unary(), is_mut: false })
         }
         if self.check(TokenKind.Tilde) {
             const op_pos = self.advance_pos()
-            return Expr.Unary(UnaryExpr{ op: TokenKind.Tilde, op_pos: op_pos, x: self.parse_unary() })
+            return Expr.Unary(UnaryExpr{ op: TokenKind.Tilde, op_pos: op_pos, x: self.parse_unary(), is_mut: false })
         }
         if self.check(TokenKind.Amp) {
             const op_pos = self.advance_pos()
@@ -161,7 +161,7 @@ impl Parser {
         }
         if self.check(TokenKind.Star) {
             const op_pos = self.advance_pos()
-            return Expr.Unary(UnaryExpr{ op: TokenKind.Star, op_pos: op_pos, x: self.parse_unary() })
+            return Expr.Unary(UnaryExpr{ op: TokenKind.Star, op_pos: op_pos, x: self.parse_unary(), is_mut: false })
         }
         return self.parse_postfix()
     }

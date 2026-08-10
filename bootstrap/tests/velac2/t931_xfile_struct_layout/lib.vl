@@ -1,0 +1,21 @@
+// t931_xfile_struct_layout/lib.vl -- declaring side of the TD-STRUCT-01
+// layout test. Companion to main.vl.
+//
+// W is declared HERE, so this file's per-CodegenCtx struct registry has the
+// full four-field layout and `w_s` GEPs index 3 of a `{ i64, i64, i64, i64 }`.
+// main.vl never sees the declaration: it must reconstruct the same layout from
+// its own literal. If main.vl's literal omitted `s`, its malloc would be three
+// words and this read would run off the end of the allocation -- which is
+// exactly the shape of the `UnaryExpr.is_mut` miscompile.
+
+pub struct W {
+    p: u64
+    q: u64
+    r: u64
+    s: u64
+}
+
+// Read the LAST field, in the declaring module, through the declared layout.
+pub fn w_s(w: W) u64 {
+    return w.s
+}

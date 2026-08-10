@@ -1,0 +1,14 @@
+// t931_check_mut_ref_err.vl -- TD-STRUCT-01 negative half.
+//
+// The fix must not make the checker permissive: a SHARED borrow still cannot
+// be bound to a `&mut` annotation. `types_equal` treats mutability as part of
+// the reference type (types/builtin.vl), the same rule EM2 applies to slices
+// (see t996_slice_bind_widen), so this is a "type mismatch".
+//
+// Without this half, `is_mut` could be hard-wired to `true` and
+// t931_check_mut_ref would still pass.
+
+fn main() {
+    var x: i64 = 1
+    const c: &mut i64 = &x
+}
