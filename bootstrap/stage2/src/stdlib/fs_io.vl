@@ -616,13 +616,18 @@ pub fn fs_walk(path: string, max_depth: i64) FsListResult {
             error_path: path,
         }
     }
+    // H-S2-011: explicit getters. `fs_io_walk_into` is defined below this use,
+    // so a bare `r.ok` is resolved by scanning for any already-emitted
+    // `__field_get_ok`; `FsPathResult` wins that scan and is correct only
+    // because ok/error_code/error_path happen to sit at the same indices.
     const r = fs_io_walk_into(path, max_depth, &mut result)
-    if not r.ok {
+    const r_ok = FsWriteResult.__field_get_ok(&r)
+    if not r_ok {
         return FsListResult{
             ok: false,
             entries: result,
-            error_code: r.error_code,
-            error_path: r.error_path,
+            error_code: FsWriteResult.__field_get_error_code(&r),
+            error_path: FsWriteResult.__field_get_error_path(&r),
         }
     }
     return FsListResult{

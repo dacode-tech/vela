@@ -97,6 +97,14 @@ for ANY cross-module struct field read. When in doubt, use the accessor.
 Direct `s.field` access is only safe WITHIN the same module as the struct
 declaration.
 
+**See also H-S2-011**, the *same-file* half of this rule: a field read on a
+value produced by a function defined later in the same file is resolved by a
+name-and-fewest-fields heuristic over the struct registry, and silently reads
+another struct's field or the receiver pointer itself. H-S2-003 covers reads
+across module boundaries; H-S2-011 covers reads within one file that velac1
+cannot type. The mitigation is identical, and it is why "when in doubt, use the
+accessor" is the only advice that never depends on a heuristic.
+
 ## H-S2-004: velac2 string interpolation only accepts simple identifiers — **FIXED** (commits 30455b4, d631206)
 
 **Resolution:** Parser pre-parses each `{...}` slot into an
@@ -687,3 +695,288 @@ Two real facts survive:
 The `-O` crashes are caused by **H-S2-009** (enum parameter ptr/i64
 mismatch), which is independent of debug info. The real fix for H-S2-010
 remains: emit the module flag, then fix whatever DI bugs that surfaces.
+
+## H-S2-011 — a field read on a value produced by a fn defined later in the file is silently miscompiled by the bridge
+
+> Read with **H-S2-003** (P-LIVE-050 field-access discipline) above. H-S2-003 is
+> the cross-module half of the same rule; this is the same-file half.
+
+**Status (2026-08-10): ✅ FIXED at all four known live sites
+(`src/manifest_meta.vl`, `src/mir/analysis.vl`, `src/mir/escape.vl`,
+`src/stdlib/fs_io.vl`). The bridge fallback that causes it is unchanged and is
+now tracked as TD-FIELD-01, with a ratcheting guard
+(`//bootstrap/stage2:t931_field_getter_compiler_ll`) holding the count at 0.**
+
+Found by the TD-STRUCT-01 hard error, which fired on
+`//bootstrap/tests:t912_vlmeta_consume_method` with
+
+```
+codegen: struct 'Holder' has no registered field 'value' -- ... (TD-STRUCT-01)
+```
+
+even though the `.vlmeta` sidecar was correct
+(`struct<TAB>Holder<TAB>value:i64`) and the loader reported
+`loaded vlmeta: fn=1 struct=1`.
+
+### Mechanism
+
+`bridge/codegen/expr_compound.vl` `codegen_field` (~:262-297) cannot type the
+receiver of `recv.field` when `recv` came from a call whose return type is not
+yet known. Instead of failing, it guesses by **name**:
+
+1. scan `ctx.struct_field_names` **backwards** for any struct having a field of
+   that name whose `<T>.__field_get_<field>` already exists in the module
+   (resolved with `LLVMGetNamedFunction`);
+2. among those, prefer the struct with the **fewest fields**
+   (`fc < best_fcount` — a strict `<`, so a tie keeps the one found first in the
+   backwards scan, i.e. the **last-registered** one);
+3. if no struct supplies the name at all, `return obj` — hand back the receiver
+   pointer as if it were the field value.
+
+`src/codegen/expr_compound.vl` handles the same code correctly (direct GEP), so
+this class of bug **self-heals at `velac2_self`** and is only visible in the
+velac1-built `compiler_ll` IR — i.e. in the production `velac2`. That is exactly
+what makes it hard to see.
+
+**Two distinct failure modes follow, and the dominant one is (1):**
+
+**Mode 1 — a different struct's getter is used.** It GEPs *its own* field index
+into *its own* LLVM struct type. The read silently returns a different field, or
+runs off the end of the allocation when the impostor is the larger type.
+
+```vela
+fn strlen(s: string) u64
+struct Other { tag: u64  name: string }        // declared ABOVE the use
+fn use_it() u64 {
+    const p = mk("hello")
+    const n = p.name                            // FP.name is index 0 ...
+    return strlen(n)
+}
+pub fn mk(s: string) FP { return FP{ name: s, type_str: "x" } }
+struct FP { name: string  type_str: string }    // declared BELOW the use
+```
+
+```llvm
+%call = call i64 @mk(...)
+%fget = call i64 @Other.__field_get_name(i64 %call)   ; GEPs index 1, not 0
+%call1 = call i64 @strlen(i64 %fget)                  ; reads FP.type_str
+```
+
+**Mode 2 — `return obj`.** No struct supplies the field name, so the receiver
+pointer itself is returned. Drop `struct Other` from the repro above and it
+becomes:
+
+```llvm
+%call  = call i64 @mk(...)
+%call1 = call i64 @strlen(i64 %call)   ; p.name == p
+```
+
+### Trigger condition
+
+The *function* producing the value must be **defined later in the file** than
+the use, so its return type is not in the registry at the use site.
+
+`private` is **not** required, despite what an earlier version of this entry
+said: making `mk` a `pub fn` while leaving it below the use reproduces both
+modes byte-for-byte (verified with `velac2_bootstrap` on the repro above).
+Only file position matters.
+
+Which mode you get depends on the *struct* declaration position, and for a
+subtle reason. `codegen_file` Pass 1g (`codegen_helpers.vl:127-135`) calls
+`pre_register_struct_fields` over every `Decl.Struct` before Pass 2, so the
+field *registry* is complete regardless of position — but the
+`T.__field_get_f` **accessor functions** are emitted by `codegen_struct_decl`
+in Pass 2, in file order. So:
+
+* struct declared **above** the use → its own getter exists → the fewest-fields
+  scan usually picks it and the code is correct;
+* struct declared **below** the use → only *other* structs' getters exist →
+  mode 1 if any of them has a field of that name, mode 2 if none does.
+
+That is why moving the struct declaration up is a sufficient fix — but note it
+works by *winning a heuristic*, not by resolving the type. Moving the *function*
+above the use is the stronger fix (it yields a direct GEP), and an explicit
+`T.__field_get_f(&r)` call is stronger still.
+
+### Sites found
+
+Detected by SSA-tracking `compiler_ll`'s IR: for `%r = call @f(..)` followed by
+`@S.__field_get_k(%r)`, flag any `S` that is not `f`'s source-declared return
+struct (`scripts/check_field_getter.py`).
+
+That found **nine mode-1 sites**: 4 in `manifest_meta.vl`, 2 in
+`mir/analysis.vl`, 3 in `stdlib/fs_io.vl`. Of those, the 2 in `mir/analysis.vl`
+were a live miscompile and the other 7 were benign index coincidences. **Nine is
+the number to quote** — `check_field_getter.py`, `field_getter_test.bzl` and the
+`t931_field_getter_compiler_ll` comment in `bootstrap/stage2/BUILD.bazel` all say
+nine. An earlier draft said "7", counting only the benign ones; that reads as
+"mode 1 is cosmetic", which the `analysis.vl` pair disproves. Triage every
+finding as a real bug until the two field indices are shown to be equal.
+
+The guard does not see mode 2, so it missed the 5 sites in `mir/escape.vl` and
+the original catastrophic `manifest_meta.vl` breakage — both found by reading
+the IR by hand. All are fixed; the guard now reports 0.
+
+**Guard coverage is ~2%, not a general invariant.** Measured over `compiler_ll`:
+5,476 `__field_get_` call sites exist, 979 have a receiver from a tracked
+`%r = call`, and 111 (2.0%) are actually compared. 868 are dropped because the
+callee is a mangled `Type.method` whose declared return type the scanner cannot
+resolve, and the remaining ~4,500 have a receiver that is a load, a parameter or
+a phi rather than a call result. Keying `rets` on `Type.method` as well as the
+bare name is what lifted this from 60 sites (1.1%) to 111 with **0** additional
+findings. The run prints the breakdown; do not cite the much larger
+`modules scanned: 315` as coverage.
+
+**`src/manifest_meta.vl` — mode 2, catastrophic (fixed).** `struct FieldPair`
+and `struct VariantPair` were declared at the *bottom* of the file, below
+`load_struct_record` / `load_enum_record`. Every `pair.name`, `pair.type_str`,
+`pair.tag`, `pair.payload` lowered to the struct *pointer*:
+
+```llvm
+; before
+%call26 = call i64 @parse_field_pair(i64 %idx25)
+%call27 = call i64 @strlen(i64 %call26)                     ; strlen(struct ptr)
+%call64 = call i64 @CodegenCtx.register_struct_field(..., i64 %call26, ...)
+; after
+%call68 = call i64 @CodegenCtx.register_struct_field(..., i64 %fget65, ...)
+```
+
+So the entire `--dep-meta` struct **and** enum loader registered pointer bits as
+field/variant names. `register_struct_count` was correct (it uses `fields[1]`
+directly), so consumers got the right *field count* with garbage *field names* —
+the worst combination. `strlen(pair.name) > 0` passed only because it was
+reading the pointer's own bytes as a C string. Broken since Phase 5b and
+invisible: `t912`/`t916` only grep the IR for a call-signature substring, which
+comes from the `fn` records, not the `struct`/`enum` records.
+
+Moving both declarations above their use fixed mode 2, but left **mode 1** on
+`.name`: `FieldPair` also has a `name` field and has fewer fields, so it won the
+fewest-fields scan and `parse_variant_pair(..).name` compiled to
+`FieldPair.__field_get_name`. Benign only because `name` is index 0 in both.
+Now read through an explicit `VariantPair.__field_get_name(&pair)`.
+
+**`src/mir/analysis.vl` — mode 1, a live heap over-read (fixed).**
+`struct GenKill` was declared at :135, below its use at :73-75:
+
+```vela
+const gk = block_gen_kill(&blk, num_locals)   // fn defined at :140
+gen.push(gk.gen)
+kill.push(gk.kill)
+```
+
+```llvm
+; before
+%call18 = call i64 @block_gen_kill(i64 %idx, i64 %call)
+%fget20 = call i64 @LivenessInfo.__field_get_gen(i64 %call18)   ; index 2 of {i64 x6}
+%fget23 = call i64 @LivenessInfo.__field_get_kill(i64 %call18)  ; index 3 of {i64 x6}
+; after
+%fget20 = call i64 @GenKill.__field_get_gen(i64 %call18)        ; index 0 of {i64,i64}
+%fget23 = call i64 @GenKill.__field_get_kill(i64 %call18)       ; index 1 of {i64,i64}
+```
+
+`gk` is a two-word `GenKill`, so `compute_liveness` was reading bytes **16..32
+of a 16-byte allocation**. The gen/kill sets were garbage for *every* basic
+block, and they feed dead-code elimination via `mir/dce.vl`.
+
+**`src/mir/escape.vl` — mode 2, escape analysis was a no-op (fixed).**
+`struct StmtResult` (:231) and `struct PropResult` (:579) sat below their uses
+at :195, :209 and :341, :381, :492. No other struct in the module has a field
+named `esc_changed` / `changed`, so codegen fell all the way through to
+`return obj`:
+
+```llvm
+; before
+%call90 = call i64 @process_stmt(...)
+%cond91 = trunc i64 %call90 to i1        ; r.esc_changed == low bit of a malloc ptr
+...
+store i64 %call90, ptr %escape_of        ; escape_of = the pointer, not the list
+; after
+%fget91 = call i64 @StmtResult.__field_get_esc_changed(i64 %call90)
+%cond92 = trunc i64 %fget91 to i1
+```
+
+`malloc` is at least 16-byte aligned, so `trunc <ptr> to i1` is **constantly
+false** and the escape fixed-point loop never propagated anything — escape
+analysis silently returned its initial state. Note this mode is *invisible* to
+the IR guard, because a receiver pointer and a field value are both `i64`.
+
+**`src/stdlib/fs_io.vl` — mode 1, benign by coincidence (fixed anyway).**
+`const r = fs_io_walk_into(...)` at :619 with the fn at :636 resolved `.ok`,
+`.error_code`, `.error_path` through `FsPathResult.__field_get_*` applied to an
+`FsWriteResult`. Correct only because `FsWriteResult{ok,bytes,error_code,
+error_path}` and `FsPathResult{ok,path,error_code,error_path}` both have four
+fields with `ok`/`error_code`/`error_path` at 0/2/3. `FsPathResult` won the
+4-vs-4 tie purely by being declared later (:93 vs :70), which is what the
+backwards scan plus strict `<` selects. Any field added or reordered in either
+struct would have silently broken `fs_walk`. Now read through explicit
+`FsWriteResult.__field_get_*(&r)`.
+
+### Rule
+
+In any file velac1 compiles, when a value comes from a call:
+
+* declare the struct **above** its first use, and
+* prefer defining the producing function above its use, or read the field with
+  an explicit `T.__field_get_f(&r)`.
+
+An explicit getter is the only form that does not depend on a heuristic. The
+`P-LIVE-050` comment style already in `mir/analysis.vl` is the house precedent.
+
+### Which fix to use, and why the four sites were fixed differently
+
+A declaration move is cheaper to read but it works by *winning a heuristic*; an
+explicit getter does not depend on one. The rule actually applied here, and the
+one to follow:
+
+**Move the declaration when the field names are unique in the file.** Then no
+other struct can enter the fewest-fields scan at all, so winning it is not luck.
+That is why `mir/analysis.vl` (`gen`/`kill` — no other struct in the file has
+either) and `mir/escape.vl` (`esc_changed`/`pts_changed`/`changed`) were fixed by
+moving `struct GenKill`, `StmtResult` and `PropResult` above their uses.
+
+**Use an explicit getter when a move cannot help.** A move only guarantees that
+*your* struct's accessor has been emitted; it does not stop a *smaller* struct
+that also has the field from winning. In `manifest_meta.vl`, `FieldPair` (2
+fields) shadows `VariantPair` (2 fields, `name` in both) whichever order they
+are declared in, so `parse_variant_pair(..).name` is read through an explicit
+`VariantPair.__field_get_name(&pair)`. In `stdlib/fs_io.vl`, `FsWriteResult`
+(:70) was *already above* its use at :619 and still lost the 4-vs-4 tie to
+`FsPathResult` (:93), because the scan runs backwards and the comparison is a
+strict `<`; that one is now an explicit `FsWriteResult.__field_get_*(&r)` too.
+
+**Corollary — a move is not a permanent fix.** Adding *any* new struct to one of
+these files with a field of the same name and fewer fields silently takes the
+scan back over, with the declarations exactly where they are. The
+"MUST stay above" comments in `mir/analysis.vl` and `mir/escape.vl` say so
+explicitly. If you need such a struct, rename the field or switch the read to an
+explicit getter.
+
+### Remaining risk — TD-FIELD-01
+
+The bridge fallback is unchanged: it still resolves field reads by name and
+still ends in `return obj`, with no diagnostic in either case. It is now tracked
+as **TD-FIELD-01** in `docs/stage2/TECH_DEBT.md`, guarded by
+`//bootstrap/stage2:t931_field_getter_compiler_ll` at threshold 0.
+
+Guard coverage is partial by construction:
+
+* mode 1 is caught (the wrong `S` is named in the IR) — but only on the ~2% of
+  getter sites the scanner can attribute to a call with a known return type;
+* **mode 2 is not *reliably* detectable** — `return obj` produces no getter call
+  to inspect, and a receiver pointer and a field value are both `i64`. It is not
+  *undetectable*, though: `trunc i64 %<result of a struct-returning call> to i1`
+  is exactly the pattern that found the dead escape fixed point in
+  `mir/escape.vl` by hand, and it is sound because a `malloc` result is at least
+  16-byte aligned so the trunc is constantly false. Bool fields are the
+  highest-value half of mode 2. Recording that subset in the scanner is a filed
+  follow-up under TD-FIELD-01.
+
+Filed follow-ups under **TD-FIELD-01**:
+
+1. the `trunc <struct-returning call result> to i1` mode-2 subset above;
+2. porting the P-LIVE-050 hard error into `bridge/codegen/expr_compound.vl`,
+   which needs a survey first: src files may be relying on the fallback, and the
+   bridge is what builds the compiler;
+3. lifting guard coverage above 2% — the receiver-not-from-a-call majority needs
+   real def-use tracking through loads and phis, not a per-function `%r = call`
+   map.

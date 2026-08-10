@@ -140,6 +140,28 @@ fn add_bit(set: u64, pos: u64) u64 {
     return set | bit(pos)
 }
 
+// Dataflow result types. H-S2-011: these MUST stay above their uses below.
+// Their producing fns are defined further down, so velac1 cannot type the
+// receiver at the use site and resolves `r.esc_changed` / `r.changed` by
+// scanning for an already-emitted `__field_get_` accessor -- emitted in file
+// order. With these decls below the uses there was no candidate, codegen fell
+// through to `return obj`, and every field access lowered to the receiver
+// *pointer*: `if r.esc_changed` became `trunc <malloc ptr> to i1`, constant
+// false, so the fixed-point loop propagated nothing. Position is only half of it:
+// the winner has the FEWEST fields, so a NEW struct here with a `changed`-family
+// field and fewer fields wins anyway. H-S2-011/H-S2-003, velac2-source-hazards.md.
+struct StmtResult {
+    new_escape: List<u64>
+    new_points_to: List<u64>
+    esc_changed: bool
+    pts_changed: bool
+}
+
+struct PropResult {
+    result: List<u64>
+    changed: bool
+}
+
 // ============================================================
 // Main entry point
 // ============================================================
@@ -227,13 +249,6 @@ pub fn analyze_escapes(body: &MirBody, cfg: &CfgInfo,
 // ============================================================
 // Statement processing -- returns updated escape + points-to
 // ============================================================
-
-struct StmtResult {
-    new_escape: List<u64>
-    new_points_to: List<u64>
-    esc_changed: bool
-    pts_changed: bool
-}
 
 fn no_change(esc: &List<u64>, pts: &List<u64>, n: u64) StmtResult {
     return StmtResult{
@@ -576,11 +591,6 @@ fn propagate_from_op(op: &MirOp, dest_lid: u64, body: &MirBody,
 }
 
 // Propagate escape level to all locals that lid points to (transitively)
-struct PropResult {
-    result: List<u64>
-    changed: bool
-}
-
 fn propagate_escape_to_pointees(lid: u64, level: u64,
                                 escape_of: &List<u64>,
                                 points_to: &List<u64>,

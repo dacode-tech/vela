@@ -46,6 +46,29 @@ fn add_bit(set: u64, pos: u64) u64 {
 // Liveness analysis -- backward dataflow
 // ============================================================
 
+// H-S2-011: MUST stay above `compute_liveness`. `block_gen_kill` is defined
+// near the bottom of the file, so at the `const gk = block_gen_kill(..)` use
+// site velac1 does not know `gk`'s type and resolves `gk.gen` / `gk.kill` by
+// scanning the struct registry for any struct with that field name whose
+// `__field_get_` accessor has already been emitted, preferring the fewest
+// fields. Accessors are emitted by codegen_struct_decl in file order, so with
+// this declaration below the use the only candidate was `LivenessInfo`, whose
+// getters GEP index 2 and 3 of a six-word struct -- against a two-word
+// `GenKill` allocation. That read bytes 16..32 of a 16-byte malloc and made
+// gen/kill garbage for every basic block, which then fed mir/dce.vl.
+//
+// Position is only half of it: the winner is the FEWEST-FIELDS candidate, so
+// adding any new struct anywhere in this file with a `gen` or `kill` field and
+// fewer than two fields silently wins the scan even with this declaration
+// where it is. If you need such a struct, name the fields differently or call
+// the accessor explicitly (see manifest_meta.vl, where a move cannot help
+// because FieldPair shadows VariantPair on field count either way).
+// Full write-up in .agents/knowledge/patterns/velac2-source-hazards.md.
+struct GenKill {
+    gen: u64
+    kill: u64
+}
+
 pub struct LivenessInfo {
     num_blocks: u64
     num_locals: u64
@@ -131,11 +154,6 @@ pub fn compute_liveness(body: &MirBody, cfg: &CfgInfo) LivenessInfo {
 // ============================================================
 // Gen/Kill computation per block
 // ============================================================
-
-struct GenKill {
-    gen: u64
-    kill: u64
-}
 
 fn block_gen_kill(blk: &MirBlock, num_locals: u64) GenKill {
     var gen: u64 = 0

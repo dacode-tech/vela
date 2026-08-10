@@ -1,7 +1,7 @@
 # Vela Stage2 — Tech Debt & Bootstrap Completion Plan
 
 > Created: 2025-03-15
-> Updated: 2026-08-10 (EM2 slices; TD-OPT-03 + TD-VAR-01 + self-host CI gap FIXED; TD-STRUCT-01 FIXED; TD-TYPES-02 filed; TD-ALLOCA-01 filed) (seedless bootstrap — frozen seed removed)
+> Updated: 2026-08-10 (EM2 slices; TD-OPT-03 + TD-VAR-01 + self-host CI gap FIXED; TD-STRUCT-01 FIXED; TD-TYPES-02/TD-FIELD-01 filed; TD-ALLOCA-01 filed) (seedless bootstrap — frozen seed removed)
 > Status: Active — Phases A–D complete; seedless bootstrap landed (seed/ deleted, velac2_frozen removed)
 > Last tag: stage2-m1 (192/193 velac2 tests pass; 1 pre-existing t386 timeout)
 >
@@ -464,6 +464,98 @@ equivalence for inference). Must cover refs and slices together.
 
 Pinned by `//bootstrap/tests:t931_check_ref_narrow_err` and
 `:t996_check_slice_mut` so the current behaviour cannot drift silently.
+
+## 🟠 TD-FIELD-01 — bridge `codegen_field` resolves fields by name, silently
+
+**Severity: HIGH** (currently 0 known live sites, but the mechanism is intact
+and produces no diagnostic).
+
+`bridge/codegen/expr_compound.vl` `codegen_field` (~:262-297) cannot type the
+receiver of `r.field` when `r` came from a function defined *later in the same
+file*. Rather than failing, it guesses by name: it scans the struct registry for
+any struct having a field of that name whose `__field_get_` accessor has already
+been emitted, prefers the fewest fields, and calls that accessor. If no struct
+supplies the name it returns the **receiver pointer** as the field value. Both
+outcomes are silent.
+
+`src/codegen/expr_compound.vl` handles the same code correctly, so the bug
+**self-heals at `velac2_self`** and is only present in the velac1-built
+`compiler_ll` — i.e. in the production compiler. That is why it survived so
+long.
+
+Found via TD-STRUCT-01's new hard error. Four live sites, all now fixed:
+
+| site | mode | consequence |
+|---|---|---|
+| `manifest_meta.vl` | receiver pointer, **then** wrong getter | whole `--dep-meta` struct/enum loader registered pointer bits as field names; hoisting the declarations cured that (mode 2) but left 4 mode-1 reads resolving `VariantPair.name` through `FieldPair`'s getter, benign only because `name` is index 0 in both — those needed explicit getters |
+| `mir/analysis.vl` | wrong getter | `LivenessInfo` getters on a `GenKill` value read bytes 16..32 of a 16-byte `malloc`; gen/kill garbage for every block, feeding `mir/dce.vl` |
+| `mir/escape.vl` | receiver pointer | `if r.esc_changed` became `trunc <malloc ptr> to i1` — constantly false, so escape analysis never propagated |
+| `stdlib/fs_io.vl` | wrong getter | `FsPathResult` getters on an `FsWriteResult`; benign only because 3 fields share indices |
+
+Nine mode-1 sites were found in total (4 in `manifest_meta.vl`, 2 in
+`mir/analysis.vl`, 3 in `stdlib/fs_io.vl`). **Quote nine, not seven** — an
+earlier draft counted only the benign ones, which reads as "mode 1 is cosmetic",
+and the `mir/analysis.vl` pair was the worst bug in this task.
+
+**Guard:** `scripts/check_field_getter.py`, wired as
+`//bootstrap/stage2:t931_field_getter_compiler_ll` at threshold 0. It
+SSA-tracks each `.ll` module: for `%r = call @f(..)` followed by
+`@S.__field_get_k(%r)`, it flags any `S` that is not `f`'s source-declared
+return struct. The scanner itself is tested by
+`//bootstrap/tests:check_field_getter_selftest` (7 fixture cases + 3 end-to-end
+checks) — same argument as the struct-literal self-test, and the two defects
+that shipped in the scanner's first version (a signature-join loop with no
+terminator for a brace-less `fn f(..) T` declaration, which fabricated 686
+return types; and `SRC_FN_RE` run over raw source, which read a `pub fn` out of
+a block comment) would both have been caught by it.
+
+**Guard coverage is ~2%, and partial by construction.** Do not read a pass as a
+general invariant:
+
+- 5,476 `__field_get_` sites exist in `compiler_ll`; 111 (2.0%) are compared.
+  868 are dropped because the callee is a mangled `Type.method` the scanner
+  cannot resolve, and ~4,500 because the receiver is a load, a parameter or a phi
+  rather than a call result. The run prints the breakdown; `modules scanned: 315`
+  is not coverage. Keying `rets` on `Type.method` as well as the bare name lifted
+  this from 60 sites (1.1%) to 111 with 0 additional findings — done.
+- The wrong-getter mode is caught. The receiver-pointer mode is **not reliably**
+  detectable, because `return obj` emits no getter call and both a pointer and a
+  field value are `i64`. It is not undetectable: `trunc i64 %<result of a
+  struct-returning call> to i1` is exactly the pattern that found the dead escape
+  fixed point by hand, and it is sound because a `malloc` result is 16-byte
+  aligned so the trunc is constantly false. Bool fields are the highest-value
+  half of mode 2. **Follow-up: add that subset to the scanner.**
+- The gate has **no coverage floor**: it would still PASS if `compared` collapsed
+  from 111 to 0, which is the same silent-coverage-loss mode that
+  `check_field_getter/multiline_string_fn` pins at the fixture level (it asserts
+  `compared: 1`, not merely 0 findings). It is not ratcheted because `compared`
+  has no correct invariant value — a hard 111 would break on any added function.
+  **Follow-up: a loose `--min-compared` floor.**
+
+**Real fix:** port the P-LIVE-050 hard error into
+`bridge/codegen/expr_compound.vl`. Needs a survey first — src files may be
+relying on the fallback, and the bridge is what builds the compiler, so a wrong
+move here breaks the bootstrap. Deferred deliberately.
+
+**Also filed here:**
+
+- **`analyze_escapes` now really runs.** Before the `mir/escape.vl` fix,
+  `changed` was the low bit of a `malloc` pointer, so it was constantly false and
+  the loop exited after one pass. It now runs up to 20 RPO passes, each
+  allocating two `copy_u64_list` per statement — for a result nothing reads:
+  `mir_result_struct_escape_errors()` has no caller in `src/` or `bridge/`. It is
+  on the default compile path (`enable_mir: true`, `main.vl:201`). Measured on
+  the largest source file in the tree (`codegen/expr_calls.vl`, 1404 lines,
+  6 interleaved trials of 10 runs): **0.267 s/run at one pass vs 0.307 s/run at
+  twenty, +0.040 s, +14.9%**. Across a realistic 106-file / 42,783-line sweep the
+  delta is ~0.07 s of ~4.0 s (≈1.7%) and sits inside run-to-run noise. So: real
+  but small, and pure waste until EM3 consumes the result. Either wire the errors
+  into diagnostics or gate the pass.
+- **Lifting coverage above 2%** needs real def-use tracking through loads and
+  phis, not a per-function `%r = call` map.
+
+Full mechanism, minimal repros for both modes, and before/after IR for every
+site: H-S2-011 in `.agents/knowledge/patterns/velac2-source-hazards.md`.
 
 ## 🟠 TD-ALLOCA-01 — `alloca` is emitted at the insert point, not the entry block
 
