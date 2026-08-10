@@ -1469,6 +1469,18 @@ If non-null → GEP to read tag byte. Merge via phi node.
 - **Rule**: any codegen change to a file listed in `_BRIDGE_OVERRIDES` must be
   checked against its bridge twin. A "which bridge/src pairs have diverged"
   audit would be worth its cost.
+- **Extension (2026-08-10, TD-OPT-05): there is a second twin shape, and
+  `_BRIDGE_OVERRIDES` does not list it.** A `bridge/` file can twin a `src/`
+  file that is in `_SRC_ONLY_EXCLUDES` — i.e. one with *no* counterpart in the
+  bridge build at all, so it is by definition absent from `_BRIDGE_OVERRIDES`
+  and an audit driven off that list will never see it.
+  `bridge/codegen/typed_abi_rt.vl` twins the excluded
+  `src/codegen/typed_abi.vl` this way. It is worse than an override twin in two
+  respects: the pair is invisible to any `_BRIDGE_OVERRIDES`-based check, and
+  the two implementations are *deliberately not equivalent* (the bridge's
+  registered set is smaller because the bridge has no Pass 1b — P-LIVE-066), so
+  "make them match" is the wrong repair. Both files must carry an explicit
+  cross-reference stating why they differ; they now do.
 
 ## P-LIVE-061 — `.ll` scanners must strip comments and string-constant payloads
 
@@ -1537,9 +1549,18 @@ If non-null → GEP to read tag byte. Merge via phi node.
   | intra-module return mismatches | **0** | **6355** |
 
   `ptr_vs_int` 5294, `void_vs_value` 963 (**not coercible at all**),
-  `int_width` 98. Largest: `__vela_string_concat`, `__vela_i64_to_string`,
-  `slice`, all `declared=ptr called=i64`; then `eprintln` and `free`,
-  `declared=void called=i64`.
+  `int_width` 98. Largest: `__vela_string_concat` 3735,
+  `__vela_i64_to_string` 768, `slice` 377, all `declared=ptr called=i64`; then
+  `eprintln` 290 and `eprint` 180, `declared=void called=i64`.
+- **CORRECTION (2026-08-10)**: an earlier version of this entry named `free` as a
+  top family of the 6355, with `253 free declared=void called=i64`. That was an
+  **input-order artefact of the 6598 measurement below, not a family.** Of the
+  362 modules, 15 declare `i64 @free(i64)` and 5 declare `void @free(ptr)`. In
+  bazel's declared order the `i64` one survives the link, so the 253
+  `call i64 @free(...)` **match** their callee and are not mismatches at all;
+  only the 8 `call void @free(...)` are, and they sit in `void_vs_value`.
+  Alphabetically the `void` declaration survives and all 253 flip. This is the
+  sharpest available illustration of the "name the ORDER" rule below.
 - **Why per-module is 0 on both sets**: this is not one module contradicting
   itself, it is *different modules disagreeing with each other* about the same
   symbol. Invisible to every per-module scan by construction. Now guarded by
@@ -1573,8 +1594,12 @@ If non-null → GEP to read tag byte. Merge via phi node.
   sites were on*.
 - **Status**: the 6355 are real and pre-date TD-OPT-04. Root cause:
   `velac2`'s own IR is emitted by `velac2_bootstrap`, whose sources exclude
-  `src/codegen/typed_abi.vl` (velac1 cannot compile it), so the bridge compiler
-  never runs `register_runtime_typed_fns`. Filed as **TD-OPT-05**.
+  `src/codegen/typed_abi.vl`, so the bridge compiler never ran
+  `register_runtime_typed_fns` — there was no Pass 1c in the bridge at all.
+  Filed as **TD-OPT-05**; **PARTIALLY CLOSED 2026-08-10, 6355 → 1552** by
+  `bridge/codegen/typed_abi_rt.vl` (19 verified runtime names, 4844 call sites
+  over 17 symbols). The parenthetical "(velac1 cannot compile it)" that used to
+  appear here was **unsupported** — see **P-LIVE-065**.
 
 ## P-LIVE-064 — `call_with_actual_fn_type` / `ctx_call_declared` adopt the declaration, so only use them when it is authoritative
 
@@ -1590,3 +1615,168 @@ If non-null → GEP to read tag byte. Merge via phi node.
 - **Minor**: `call_with_actual_fn_type` discards the caller's value name
   (always `"call"`). Harmless, but an IR-text golden test comparing SSA names
   would break.
+- **A NAMED VOID CALL IS INVALID IR, and nothing in the pipeline guards it.**
+  `call_with_actual_fn_type` handles a `void` return in **two** places
+  (`src/codegen/expr_calls.vl:993-1002`): it returns a constant 0 *and* it sets
+  `call_name = ""`. The second half is easy to miss when porting — the bridge's
+  first cut of `rt_declared_ret_ty` whitelisted `ctx.ty_void` while every caller
+  still passed `"call"`/`"concat"`/`"istr"`. `vela_build_call`
+  (`runtime/llvm_shims.ll`, its `cdone:`/`emit:` and `plain:` blocks) forwards
+  `%nm` to `LLVMBuildCall2` with **no void guard**, so the result is
+  `%call = call void @f()`: `llvm-as` rejects it (*instructions returning void
+  cannot have a name*) and an assertions-ON LLVM aborts. On LLVM 22.1.3 with
+  assertions OFF it is emitted silently and only fails when something re-parses
+  the module. It was unreachable in the bridge only by accident — 0
+  `declare void` in `compiler_ll`'s 316 modules — but `auto_declare_fn`
+  (`bridge/codegen/expr_calls.vl:409-414`) emits straight from the fn-type
+  registry, and `build_and_register_typed_fn_type` (`bridge/codegen/decl.vl:231-238`)
+  *does* register `void` fn types (`var typed_ret = ctx.ty_void` when there is no
+  return annotation); only `get_or_declare_fn`'s
+  `LLVMGetNamedFunction` short-circuit keeps it out, and **adding a bridge
+  Pass 1b arms it.** Rule: if you widen a return-type whitelist to include
+  `void`, you must thread an empty value name through every call site in the same
+  change.
+
+## P-LIVE-065 — "velac1 cannot compile `src/codegen/typed_abi.vl`" was never established, and the real blockers are link-level
+
+- **Discovered**: 2026-08-10, TD-OPT-05.
+- **Scope**: velac1 bootstrap (the `bridge/` path only).
+- **Symptom**: the claim was stated as fact, and **no file in the repo named a
+  single blocking language feature.** It cost the bridge its entire Pass 1c and,
+  through that, 6355 whole-program return-ABI mismatches. The carriers, grepped
+  at `481c706` (all four now corrected):
+  1. `bootstrap/stage2/BUILD.bazel:30-32` — the file header's
+     `src/-only files excluded from bridge build (velac1 can't compile):` list,
+     which named `codegen/typed_abi.vl` explicitly. The most visible one, and it
+     sat ~110 lines above the code that refutes it.
+  2. `bootstrap/stage2/BUILD.bazel:137` — the `_SRC_ONLY_EXCLUDES` header,
+     `Files only in src/ that velac1 cannot compile`.
+  3. `bootstrap/stage2/BUILD.bazel:10-12` — `bridge/ contains ONLY the files
+     where src/ uses features that velac1 cannot compile`.
+  4. `docs/stage2/TECH_DEBT.md` TD-OPT-05, `(velac1 cannot compile it — see
+     _SRC_ONLY_EXCLUDES)`, and `P-LIVE-063` above, `(velac1 cannot compile it)`.
+- **CORRECTION to this entry's own first draft**: it cited `NEXT_SESSION.md:169`
+  as a carrier. **It is not.** That line reads only "whose sources exclude
+  `src/codegen/typed_abi.vl`", which is a true statement about the build.
+  `docs/stage2/BRIDGE_ELIMINATION.md:15` does say "velac1 cannot compile them
+  correctly", but scoped to the bridge's **override** files, where the claim *is*
+  supported by that document's own §29-37. In an entry whose thesis is that an
+  exclusion-list entry is a load-bearing claim, overclaiming how widely the claim
+  is asserted is exactly the wrong error.
+- **Archaeology**: `src/codegen/typed_abi.vl` was created in `cbc3e6c` in `src/`
+  only, at a time when the velac1-compatible sources lived in a separate `seed/`
+  tree that never contained it. The `_SRC_ONLY_EXCLUDES` entry was added later
+  in `01f356e` with no supporting evidence. velac1 was never given the file, so
+  "cannot compile" was never tested.
+- **The four real blockers** (all link-level or miscompile, none a parser gap):
+  1. `codegen_target_ptr_bits` (`typed_abi.vl:362`) is defined only in
+     `src/codegen/codegen_helpers.vl`, itself excluded → undefined symbol.
+  2. `call_with_actual_fn_type` (`typed_abi.vl:443`) is defined only in
+     `src/codegen/expr_calls.vl`, which `bridge/codegen/expr_calls.vl` overrides
+     without providing it → undefined symbol.
+  3. `typed_abi.vl:295` is `ctx.enum_type_names[i] == name`. velac1's
+     `infer_expr_value_kind()` returns `"i64"` for `Expr.Index`, so this
+     compiles to a **pointer** comparison and is silently always false. Use
+     `str_eq(..)` (see `docs/stage2/BRIDGE_ELIMINATION.md:29-37`).
+  4. `typed_abi.vl:378` (`ctx_coerce_args`) takes **and returns** `List<u64>` by
+     value; the bridge only ever uses `List<u64>` as a local.
+- **Rule**: an exclusion list entry is a load-bearing claim about the compiler.
+  Record *which* construct blocks the file, or the exclusion becomes permanent
+  by default and nobody can cost it. All four blockers above look tractable, so
+  the file may well be portable — but that is a separate task from TD-OPT-05.
+- **Status**: partially routed around. `bridge/codegen/typed_abi_rt.vl` supplies
+  the restricted, verified subset of `register_runtime_typed_fns` (19 names,
+  `__vela_*` / `vela_*` / `fmt_*_str` only). Blockers (1) and (2) are sidestepped
+  rather than solved: `rt_result_to_native` covers only the *return* half of
+  `call_with_actual_fn_type` (`vela_build_call` already does the argument half),
+  and `codegen_target_ptr_bits` is not needed at all because the bridge's native
+  integer is the fixed `ctx.ty_i64`. 6355 → 1552.
+
+## P-LIVE-066 — the bridge has no Pass 1b, so `src/`'s "user definition wins" guard does not transfer
+
+- **Discovered**: 2026-08-10, TD-OPT-05.
+- **Scope**: velac1 bootstrap (`bridge/codegen/**`).
+- **Symptom**: none observed — this is the reason a tempting change was **not**
+  made, recorded so the next worker does not make it.
+- **Detail**: `src/codegen/typed_abi.vl`'s `register_rt1/2/3` all open with
+  `if ctx.lookup_fn_type(name) != 0 { return }`. That reads as "never shadow a
+  user definition", and in `src/` it is, because `pre_register_fn_types`
+  (Pass 1b, `src/codegen/codegen_helpers.vl`) has already registered every fn in
+  the file. **`bridge/codegen/codegen.vl` has no Pass 1b at all** — it goes
+  straight from the Pass 1 enum-tag scan to Pass 1d
+  `pre_register_payload_enum_types`. So in the bridge the guard only catches
+  payload-enum ctors, and copying `register_runtime_typed_fns` wholesale would
+  register the bare names `len`, `slice`, `eq`, `is_empty`, `str_eq`, `strlen`
+  and `byte_at` over real user code. Verified inconsistencies that would be
+  silently resolved the wrong way, counted over `bootstrap/stage2/src/**.vl`:
+  `strlen` is declared **`-> u64` in 56 files and `-> i64` in 5** —
+  `checker/tier_gate.vl:16`, `runtime/alloc/arena_ops.vl:11`,
+  `parser/decl_annotations.vl:18`, `stdlib/encoding/json/emit_v2.vl:12`,
+  `stdlib/dual_buffer.vl:24`. (**CORRECTION**: the first draft of this entry said
+  "`-> u64` in ~30 files" and listed only four `-> i64` files, omitting
+  `emit_v2.vl:12`. A `-> u64`/`-> i64` count of 61/5 also appeared in review;
+  61 is the figure for `src/` **plus** `bridge/`: the bridge adds 5
+  (`expr.vl:70`, `expr_calls.vl:68`, `expr_compound.vl:75`, `expr_match.vl:68`,
+  `expr_strings.vl:68`), and 56 + 5 = 61. Bridge decls are not candidates for
+  shadowing. The `src/`-only figure, 56, is the relevant one.)
+  Also `types/types.vl:85` *defines* `pub fn str_eq(..) bool`; `lsp/resolve.vl:16`
+  declares `fn slice(s: string, start: i64, end: i64) string`.
+- **Rule**: when porting a `src/` pass to `bridge/`, list the passes it depends
+  on and check each one exists in the bridge. `src/codegen/codegen_helpers.vl`
+  has Pass 0, 1, 1b, 1c, 1d, 1e, 1f, 1g, 2 and 3 — **there is no Pass 1a; an
+  earlier version of this entry invented one, and a second version then omitted
+  Pass 0 (`fa_prescan_module_consts`, `codegen_helpers.vl:95`).**
+  `bridge/codegen/codegen.vl` implements Pass 1, Pass 1c (new), Pass 1d and
+  Pass 2; **0, 1b, 1e, 1f, 1g and 3 have no bridge counterpart.**
+
+## P-LIVE-067 — registering a typed signature is not enough: `codegen_fn_decl` re-declares from the extern decl
+
+- **Discovered**: 2026-08-10, TD-OPT-05.
+- **Scope**: velac1 bootstrap (`bridge/codegen/**`).
+- **Symptom**: a Pass-1c `ctx.register_fn_type("vela_str_concat3", ptr(ptr,ptr,ptr))`
+  had **zero** effect on the emitted declaration in every module that mattered.
+- **Root cause**: `auto_declare_fn` consults `ctx.lookup_fn_type`, but
+  `codegen_fn_decl` (`bridge/codegen/decl.vl:105-136`) does not — it builds the
+  type with `make_fn_type_all_i64` and only checks `LLVMGetNamedFunction`. A
+  source-level extern decl (`fn vela_str_concat3(a: string, b: string, c: string) string`)
+  near the top of the file therefore wins the race and emits
+  `declare i64 @vela_str_concat3(i64, i64, i64)`. Measured: **100%** of the
+  `vela_str_concat3`, `__vela_page_alloc`, `__vela_get_arg_cstr` and
+  `fmt_*_str` call sites in `compiler_ll` are in such modules, as are 506 of
+  `__vela_string_concat`'s 3764 and 162 of `__vela_i64_to_string`'s 773.
+- **Workaround**: Pass 1c must **emit** the declaration (`LLVMAddFunction`), not
+  merely register the type, so `codegen_fn_decl` takes its `existing != 0` path.
+  See `bridge/codegen/typed_abi_rt.vl::rt_declare`.
+- **Corollary**: do **not** "fix" this by making `codegen_fn_decl`'s no-body path
+  use `lookup_fn_type` generally. `build_and_register_typed_fn_type` runs at
+  `decl.vl:129`, i.e. immediately before, so that would type **every** extern
+  declaration in the bridge — including `fn f(..) string`, which would emit
+  `declare ptr @f(ptr)` against the real `define i64 @f(i64)` that velac2
+  produces for a `string` return (P-LIVE-059). Net effect: many *new*
+  mismatches.
+
+## P-LIVE-068 — `//bootstrap/tests:t524_executor_mt` is flaky and is not in the recorded baseline
+
+- **Discovered**: 2026-08-10, TD-OPT-05 verification.
+- **Scope**: test infrastructure, not a compiler bug.
+- **Symptom**: `t524_stress_10k_8workers` prints e.g. `stress spawned: 9702`
+  where the `// EXPECT:` line says `10000`, and the run fails. It appears as a
+  single new entry when diffing a full-suite failure list, which reads as a
+  regression.
+- **Root cause**: the test spawns 10000 tasks into an executor slot ring while 8
+  worker threads drain it. `executor_mt_spawn` returns 0 when the ring reports
+  full, and the test counts only non-zero returns, so the expected count is
+  scheduling-dependent. Nothing about it is deterministic.
+- **Measured** (15 `--nocache_test_results` runs each, same machine):
+  | tree | pass | fail |
+  |---|---|---|
+  | `481c706` (baseline, in a clean `git worktree`) | 8 | 7 |
+  | `481c706` + TD-OPT-05 | 10 | 5 |
+- **Rule**: when a full-suite diff shows one new failure, re-run it N times in
+  **both** trees before calling it a regression — and use `git worktree` rather
+  than `git stash` so an unrelated pre-existing stash is never disturbed. Also
+  note `t386_net_basic` (a real network test) flips the other way and can
+  *disappear* from the failure list.
+- **Fix path**: either tag `t524_executor_mt` `flaky = True`, or change the
+  stress case to assert `spawned == completed` and `active == 0` rather than a
+  fixed spawn count.

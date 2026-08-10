@@ -1,9 +1,9 @@
 # Next Session — Pick-Up Guide
 
 > **Written:** 2026-08-10, end of the async-perf / embedded-memory session
-> **Updated:** 2026-08-10, end of the TD-STRUCT-01 session (counts refreshed)
-> **Tree state:** `0178b1b`, 11 commits ahead of `989f1d4^`, plus the
-> TD-STRUCT-01 change uncommitted in the working tree
+> **Updated:** 2026-08-10, end of the TD-OPT-05 (partial) session (counts refreshed)
+> **Tree state:** `481c706` (TD-OPT-04 landed), plus the TD-OPT-05 partial
+> change uncommitted in the working tree
 > **Read `STATUS.md` first** — it is the single source of truth. This file is
 > the *resume* context: what just happened, what is safe to trust, and the
 > concrete next tasks with enough detail to start without re-deriving anything.
@@ -42,9 +42,15 @@ is the bar for every change. To diff against the baseline:
 
 ```bash
 bazel test //bootstrap/... --keep_going 2>&1 \
-  | grep -E "^//.*(FAILED|NO STATUS)" | sed 's/ .*//' | sort > /tmp/after.txt
+  | grep -E "^//.*(FAILED|NO STATUS|TIMEOUT)" | sed 's/ .*//' | sort -u > /tmp/after.txt
 # compare with a run from before your change; the lists must be identical
 ```
+
+**`TIMEOUT` is in that pattern deliberately.** It used to read
+`(FAILED|NO STATUS)`, which silently *drops* a timing-out target — so a test
+flipping `FAILED` → `TIMEOUT` came out looking like an improvement. `t386_net_basic`
+does exactly that between runs. Keep `TIMEOUT`, and keep `sort -u`: without `-u`
+a target that is retried appears twice and the diff is noise.
 
 Eight invariants are now machine-guarded. Do not let any of them slip:
 
@@ -56,7 +62,7 @@ Eight invariants are now machine-guarded. Do not let any of them slip:
 | No field read goes through another struct's accessor (H-S2-011) = 0 | `//bootstrap/stage2:t931_field_getter_compiler_ll` |
 | Async benchmarks actually do their work | `bench_async`, `bench_async_lto` self-verify and are in `velac2_all` |
 | Call/callee **return** ABI, per module = 0 (TD-OPT-04) | `//bootstrap/stage2:t941_return_abi_compiler_ll` (also pins cross-module DECLARATION-WRONG at 5) |
-| The whole-program return-ABI number cannot drift (TD-OPT-05) | `//bootstrap/stage2:t941_return_abi_linked`, ratcheted at 6355 |
+| The whole-program return-ABI number cannot drift (TD-OPT-05) | `//bootstrap/stage2:t941_return_abi_linked`, ratcheted at 1552 (was 6355; TD-OPT-05 partial, 2026-08-10) |
 | `enum_registry.vl` matches its generator (TD-GEN-01) | `//bootstrap/stage2:enum_registry_regen_test` |
 
 Rows 3, 4 and 6 are **threshold-0 gates over ordinary source or IR**, so a false
@@ -95,6 +101,8 @@ that the project's test command had not been running.
 | `581618a` | **EM2** — `&[T]` fat-pointer slices |
 | `fcdb7b0` | **TD-OPT-03** — call/callee ABI mismatches **6029 → 0**, permanently guarded |
 | `7575c19` | **TD-VAR-01** + **the self-host CI gap** |
+| `481c706` | **TD-OPT-04** — return-type mismatches; `compiler_ll` 140 → 0 |
+| *(uncommitted)* | **TD-OPT-05 PARTIAL** — the bridge gained a Pass 1c (`bridge/codegen/typed_abi_rt.vl`, 19 ptr-returning runtime names, eagerly declared). Whole-program **return** mismatches **6355 → 1552**, ratcheted; whole-program **parameter** mismatches **11627 → 3580** as a second-order effect, and *that one is unguarded* (TD-OPT-05b). 4844 call sites over 17 symbols retyped, nothing else changed on the return side. Also corrected: the "velac1 cannot compile `src/codegen/typed_abi.vl`" claim was never established (P-LIVE-065), and `253 free declared=void called=i64` was an input-order artefact, not a family |
 
 ### Things worth knowing before you trust anything
 
@@ -162,13 +170,22 @@ in `docs/stage2/TECH_DEBT.md` → TD-OPT-04.
 Three things from that round worth carrying forward:
 
 1. **`-O` is still not defaultable, and TD-OPT-04 was not the last blocker.**
-   **TD-OPT-05** is: the *linked* program has **6355** return mismatches (963 of
-   them `void_vs_value`, which cannot be coerced at all). Per-module it is 0 —
-   this is different modules disagreeing with each other, invisible to any
-   per-module scan. Root cause: `velac2`'s own IR comes from
-   `velac2_bootstrap`, whose sources exclude `src/codegen/typed_abi.vl`, so the
-   bridge never runs `register_runtime_typed_fns`. Ratcheted at 6355 by
-   `t941_return_abi_linked`. Closing it wants the seedless bootstrap.
+   **TD-OPT-05** is: the *linked* program has **1552** return mismatches (down
+   from 6355 — see §1). **963 of them are `void_vs_value`, which cannot be
+   coerced at the call at all, and that is now the clear majority of the
+   remainder** (62%). Per-module it is 0 — this is different modules disagreeing
+   with each other, invisible to any per-module scan. Original root cause:
+   `velac2`'s own IR comes from `velac2_bootstrap`, whose sources exclude
+   `src/codegen/typed_abi.vl`, so the bridge never ran
+   `register_runtime_typed_fns` — it had no Pass 1c at all. It now runs a
+   restricted **bridge-local** Pass 1c (`bridge/codegen/typed_abi_rt.vl`, 19
+   ptr-returning runtime names). Ratcheted at **1552** by
+   `t941_return_abi_linked`. The remaining levers are **void-aware call naming**
+   (the 963; `%call = call void @f()` is invalid IR, so it needs an empty value
+   name threaded through every lowering site), an **`int_width` whitelist entry
+   with per-symbol signedness** (`sext` for libc `int`, not a blanket `zext`),
+   and a **bridge Pass 1b** (unblocks the 377-site `slice` family) — **not** only
+   the seedless bootstrap, as this file previously claimed.
 2. **The chokepoint fix is a trap.** Making `vela_build_call` adopt the callee's
    return type would zero every per-module count while making `fs_path_join`
    *worse* — it would adopt the wrong local `declare`. Rejected deliberately;
@@ -181,8 +198,12 @@ Three things from that round worth carrying forward:
 
 ### 🟠 Next, in rough value order
 
-- **TD-OPT-05** — see above. Blocks default `-O`. Wants the seedless bootstrap,
-  or `register_runtime_typed_fns` made available to the bridge.
+- **TD-OPT-05** 🟠 **PARTIAL** — see above. Still blocks default `-O`. The
+  second branch ("`register_runtime_typed_fns` made available to the bridge") is
+  now partly done: `bridge/codegen/typed_abi_rt.vl` supplies the safe 19-name
+  subset as a bridge-local Pass 1c, closing 4803 of the 6355. The rest needs
+  void-aware call naming, a signedness-aware `int_width` entry, a bridge Pass 1b,
+  or the seedless bootstrap. Follow-ups TD-OPT-05a…k are in `TECH_DEBT.md`.
 - **TD-ENUM-02** — `MirConstKind` is constructed with two different
   representations (`define weak ptr` in its own module, 0-arg `i64` +
   `payload<<8|tag` everywhere else). Dormant; pinned at 5.
@@ -301,8 +322,10 @@ bazel test //bootstrap/stage2:t941_return_abi_compiler_ll \
            //bootstrap/tests:t941_return_abi_test_mode --nocache_test_results
 
 # A per-module 0 does NOT mean the program is clean -- linking is what an LTO
-# build sees, and it reports 6355 (TD-OPT-05). Name the link set: injected_ll
-# alone links; adding runtime_ll fails on a duplicate `main`.
+# build sees, and it reports 1552 (TD-OPT-05; was 6355 before the bridge got a
+# Pass 1c). Name the link set: injected_ll alone links; adding runtime_ll fails
+# on a duplicate `main`. Name the ORDER too -- an ad-hoc glob is alphabetical and
+# gives a different, equally valid number.
 python3 scripts/check_return_abi.py --glob 'bazel-bin/bootstrap/stage2/injected_ll/injected/*.ll' \
   --max 99999 --xmodule --top 10   # per-module 0, xmodule shows the disagreements
 

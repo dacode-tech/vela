@@ -337,8 +337,14 @@ pub fn interp_concat(ctx: &mut CodegenCtx, a: i64, b: i64) i64 {
     var args = List<u64>.new()
     args.push(a)
     args.push(b)
-    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
-    return vela_build_call(ctx.builder, fn_ty, fn_val, args, "concat")
+    // TD-OPT-05: the real definition is `define ptr @__vela_string_concat(ptr,
+    // ptr)` (stdlib0/runtime/string_ops.ll:55) and Pass 1c declares it that
+    // way, so read the return type off the declaration instead of restating it
+    // as i64. This is the single largest family in t941_return_abi_linked.
+    const rty = rt_declared_ret_ty(ctx, fn_val)
+    const fn_ty = vela_make_fn_type_i64(rty, ctx.ty_i64, 2, 0)
+    const raw = vela_build_call(ctx.builder, fn_ty, fn_val, args, "concat")
+    return rt_result_to_native(ctx, raw, rty)
 }
 
 fn interp_eval_expr(ctx: &mut CodegenCtx, expr_text: string) i64 {
@@ -404,14 +410,30 @@ fn interp_to_string(ctx: &mut CodegenCtx, val: i64, type_hint: string) i64 {
         const trunc = LLVMBuildTrunc(ctx.builder, val, LLVMInt1TypeInContext(ctx.llvm_ctx), "bval")
         var args = List<u64>.new()
         args.push(trunc)
-        const fn_ty = LLVMFunctionType(ctx.ty_i64, ctx.ty_i64, 1, 0)
-        return vela_build_call(ctx.builder, fn_ty, fn_val, args, "bstr")
+        // TD-OPT-05: `define ptr @__vela_bool_to_string(i1)`
+        // (stdlib0/runtime/string_ops.ll:131). The previous
+        // LLVMFunctionType(ty_i64, ty_i64, 1, 0) also passed an LLVM *type* as
+        // the parameter-type ARRAY, which only survived because vela_build_call
+        // rebuilds the parameter list from the reconciled operands.
+        // UNMEASURED, unlike the rest of TD-OPT-05: this arm has ZERO call
+        // sites in compiler_ll (316 modules) and stdlib_ll_raw (30), so no gate
+        // and no corpus covers it and it is reasoned, not observed. It was
+        // exercised only by hand-driving velac2_bootstrap. See the TECH_DEBT
+        // follow-up asking for a bootstrap/tests/velac2/ case that
+        // interpolates a bool literal.
+        const brty = rt_declared_ret_ty(ctx, fn_val)
+        const bfn_ty = vela_make_fn_type_i64(brty, ctx.ty_i1, 1, 0)
+        const braw = vela_build_call(ctx.builder, bfn_ty, fn_val, args, "bstr")
+        return rt_result_to_native(ctx, braw, brty)
     }
     const fn_val = get_or_declare_fn(ctx, "__vela_i64_to_string", 1)
     var args = List<u64>.new()
     args.push(val)
-    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 1, 0)
-    return vela_build_call(ctx.builder, fn_ty, fn_val, args, "istr")
+    // TD-OPT-05: `define ptr @__vela_i64_to_string(i64)` (string_ops.ll:100).
+    const rty = rt_declared_ret_ty(ctx, fn_val)
+    const fn_ty = vela_make_fn_type_i64(rty, ctx.ty_i64, 1, 0)
+    const raw = vela_build_call(ctx.builder, fn_ty, fn_val, args, "istr")
+    return rt_result_to_native(ctx, raw, rty)
 }
 
 fn interp_guess_field_type(field_name: string) string {

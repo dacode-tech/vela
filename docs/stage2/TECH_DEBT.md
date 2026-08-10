@@ -1,9 +1,18 @@
 # Vela Stage2 — Tech Debt & Bootstrap Completion Plan
 
 > Created: 2025-03-15
-> Updated: 2026-08-10 (EM2 slices; TD-OPT-03 + TD-VAR-01 + self-host CI gap FIXED; TD-STRUCT-01 FIXED; TD-TYPES-02/TD-FIELD-01 filed; TD-ALLOCA-01 filed; **TD-OPT-04 largely FIXED**, TD-OPT-05/TD-ENUM-02/TD-GEN-01 filed) (seedless bootstrap — frozen seed removed)
+> Updated: 2026-08-10 (EM2 slices; TD-OPT-03 + TD-VAR-01 + self-host CI gap FIXED; TD-STRUCT-01 FIXED; TD-TYPES-02/TD-FIELD-01 filed; TD-ALLOCA-01 filed; **TD-OPT-04 largely FIXED**, **TD-OPT-05 PARTIAL — 6355 → 1552**, TD-ENUM-02/TD-GEN-01 filed) (seedless bootstrap — frozen seed removed)
 > Status: Active — Phases A–D complete; seedless bootstrap landed (seed/ deleted, velac2_frozen removed)
-> Last tag: stage2-m1 (192/193 velac2 tests pass; 1 pre-existing t386 timeout)
+> Last tag: stage2-m1. **Measured 2026-08-10** with
+> `bazel test //bootstrap/... --keep_going`: `741 tests pass, 2 fail to build,
+> 36 fail locally, and 7 were skipped` out of 786. The old "192/193 velac2 tests
+> pass; 1 pre-existing t386 timeout" line was a tag-era figure over a smaller
+> target set and is retired. Read the `Executed` line, not the exit status. Two
+> of the 36 are **flaky, not deterministic**: `//bootstrap/tests:t386_net_basic`
+> is a real network test that reports `TIMEOUT` or `FAILED` depending on the
+> machine, and `//bootstrap/tests:t524_executor_mt` is **~47% flaky at baseline**
+> (P-LIVE-068: 8/15 passes at `481c706`). Re-run a single new failure N times in
+> both trees before calling it a regression.
 >
 > **Note:** The "Current Architecture" diagram below may still reference
 > `velac2_frozen` and `seed/`. These are **stale** — the current path is
@@ -224,7 +233,7 @@ invisible at `-O0` on x86-64/AArch64 only because they share a register class.
 | `compiler_ll`, cross-module DECLARATION WRONG | 25 | **5** | same target, `max_xmodule_wrong` |
 | test IR, default mode, 510 modules | 142 | **56** | `//bootstrap/tests:t941_return_abi_default` (48 over its 15-file corpus) |
 | test IR, `--test` mode, 527 modules | 174 | **32** | `//bootstrap/tests:t941_return_abi_test_mode` (32) |
-| **linked** production object set, 1 module | 6355 | **6355** | `//bootstrap/stage2:t941_return_abi_linked` — see TD-OPT-05 |
+| **linked** production object set, 1 module | 6355 | **1552** | `//bootstrap/stage2:t941_return_abi_linked` — TD-OPT-05, partially closed 2026-08-10 |
 | parameter mismatches (TD-OPT-03) | 0 | **0** | `t921_call_abi_*`, unchanged |
 
 Scanner: `scripts/check_return_abi.py`, self-tested by
@@ -293,7 +302,7 @@ Counts are over the two `//bootstrap/tests` guard corpora (48 default / 32
 | 8 (2 in `--test`) | `str_eq`, `Vec2.eq`, `Point.eq`, `Color.eq` — `i1` vs `i64` | zext at the call, or register the `bool` return; note the TD-VAR-01 "known residue" note first |
 | 5 | `slice` — `define i64` called as `ptr` | resolve against the bare-metal vs host definitions |
 | 5 | `MirConstKind.{Int,Bool,Str,Float,Unit}` (cross-module, so counted by `max_xmodule_wrong` on `compiler_ll`, not in the 48/32) | **TD-ENUM-02** — a dual-*representation* bug, not a declaration typo |
-| — | `puts`, `__vela_raw_cstr` | deliberate; documented at `typed_abi.vl:574-584`. Not part of the 48/32 above — they contribute 0 to all three per-module guards |
+| — | `puts`, `__vela_raw_cstr` | deliberate; documented at `typed_abi.vl:583-594`. Not part of the 48/32 above — they contribute 0 to all three per-module guards |
 
 ### TD-ENUM-02 — `MirConstKind` uses two different representations
 
@@ -314,12 +323,26 @@ it in `enum_registry.vl` would change the representation at 5 construction
 sites, so it is an ABI change, not a declaration fix (H-S2-009 territory).
 Pinned at 5 by `t941_return_abi_compiler_ll`'s `max_xmodule_wrong`.
 
-### TD-OPT-05 — the linked program has 6355 return mismatches, and always did
+### 🟠 TD-OPT-05 (PARTIAL) — the linked program had 6355 return mismatches; 4803 are now closed, 1552 remain
 
-**This is not a regression from TD-OPT-04 and is unchanged by it.** Per-module
-the compiler's IR is clean (0 both pre- and post-injection). Linking exposes
-6355, because this is not one module contradicting itself but *different modules
-disagreeing with each other*:
+**Status: PARTIALLY FIXED 2026-08-10. 6355 → 1552, ratcheted at 1552 by
+`//bootstrap/stage2:t941_return_abi_linked`.**
+
+**This was never a regression from TD-OPT-04 and was unchanged by it.** Per
+module the compiler's IR is clean (0 both pre- and post-injection). Linking
+exposes it, because this is not one module contradicting itself but *different
+modules disagreeing with each other* — invisible to every per-module scan by
+construction (P-LIVE-063).
+
+**Root cause.** `velac2`'s own IR is emitted by `velac2_bootstrap`, whose source
+list excludes `src/codegen/typed_abi.vl` (`_SRC_ONLY_EXCLUDES`), so the bridge
+compiler never ran `register_runtime_typed_fns` — there was no Pass 1c in the
+bridge at all. Every compiler module therefore declared *and* called
+`__vela_string_concat` as all-i64: self-consistent, hence 0 per module, and
+wrong against the real `define ptr @__vela_string_concat(ptr, ptr)`
+(`bootstrap/stage1/stdlib0/runtime/string_ops.ll:55`).
+
+Before (6355):
 
 ```
 ptr_vs_int 5294, void_vs_value 963 (not coercible), int_width 98
@@ -327,23 +350,213 @@ ptr_vs_int 5294, void_vs_value 963 (not coercible), int_width 98
  768 __vela_i64_to_string  declared=ptr  called=i64
  377 slice                 declared=ptr  called=i64
  290 eprintln              declared=void called=i64
- 253 free                  declared=void called=i64
+ 182 vela_str_concat3      declared=ptr  called=i64
 ```
 
-**Root cause:** `velac2`'s own IR is emitted by `velac2_bootstrap`, whose source
-list excludes `src/codegen/typed_abi.vl` (velac1 cannot compile it — see
-`_SRC_ONLY_EXCLUDES`), so the bridge compiler never runs
-`register_runtime_typed_fns`. Every compiler module therefore declares *and*
-calls `__vela_string_concat` as all-i64 — self-consistent, hence 0 per module —
-while the real runtime is `define ptr`.
+#### What was fixed
 
-Closing it needs either `register_runtime_typed_fns` available to the bridge, or
-the seedless bootstrap that retires the bridge entirely
-(`docs/stage2/SEEDLESS_BOOTSTRAP_PLAN.md`). Guarded meanwhile at 6355 by
-`//bootstrap/stage2:t941_return_abi_linked`.
+`bootstrap/stage2/bridge/codegen/typed_abi_rt.vl` (new, 314 LOC) gives the
+bridge a Pass 1c, wired into both `codegen_file` and `codegen_decls`
+(`bridge/codegen/codegen.vl`). It is **not** a port of
+`register_runtime_typed_fns`; three things differ, each for a reason:
+
+1. **The registered set is restricted to 19 `__vela_*` / `vela_*` / `fmt_*_str`
+   names.** `src/`'s `register_rt*` guard with
+   `if ctx.lookup_fn_type(name) != 0 { return }`, which works there only because
+   `pre_register_fn_types` (Pass 1b) has already registered every fn in the
+   file. **The bridge has no Pass 1b** — `bridge/codegen/codegen.vl` goes
+   straight from the Pass 1 enum-tag scan to Pass 1d
+   `pre_register_payload_enum_types`. So that guard is largely ineffective here
+   and bare names would shadow user code. Verified as the concrete hazard:
+   `strlen` is declared `-> u64` in 56 files under `src/` but `-> i64` in five —
+   `checker/tier_gate.vl:16`, `parser/decl_annotations.vl:18`,
+   `runtime/alloc/arena_ops.vl:11`, `stdlib/dual_buffer.vl:24` and
+   `stdlib/encoding/json/emit_v2.vl:12`;
+   `types/types.vl:85` *defines* `pub fn str_eq(..) bool`; `lsp/resolve.vl:16`
+   declares `fn slice(s: string, start: i64, end: i64) string`. Every registered
+   name was checked to have **no** definition in any `.vl` under `src/` or
+   `bridge/`.
+2. **Pass 1c EMITS the declaration** (`LLVMAddFunction`), it does not only
+   register the type. This is load bearing: for `vela_str_concat3`,
+   `__vela_page_alloc`, `__vela_get_arg_cstr` and the `fmt_*_str` family,
+   **100%** of the call sites in `compiler_ll` live in a module that also
+   carries a source-level `fn <name>(..)` extern decl, and `codegen_fn_decl`
+   (`bridge/codegen/decl.vl:105-136`) builds that declaration with
+   `make_fn_type_all_i64`, consulting only `LLVMGetNamedFunction`. Registering
+   the type alone would have been silently overwritten. (Measured:
+   `__vela_string_concat` had 506 of its 3764 sites in such modules,
+   `__vela_i64_to_string` 162 of 773.)
+3. **`register_fn_ret_type` is deliberately NOT called.** That registry drives
+   Vela-level type inference (`expr_is_string`, `guess_receiver_type`, the
+   interpolation type hints), not the ABI, and every module that needs an entry
+   already gets one from its own extern decl in Pass 2.
+
+On the call side, `rt_declared_ret_ty` / `rt_result_to_native` read the return
+type off `LLVMGlobalGetValueType` instead of restating it, at five lowering
+sites: `interp_concat` and both arms of `interp_to_string`
+(`bridge/codegen/expr_strings.vl`), the `string{ptr:,len:}` literal
+(`bridge/codegen/expr_compound.vl`), and the two generic call tails
+`codegen_call` / `codegen_call_with_fn` (`bridge/codegen/expr_calls.vl`).
+`vela_build_call` (`runtime/llvm_shims.ll`) already reconciles the *arguments*
+against the callee (TD-OPT-03) but **deliberately keeps the caller's return
+type**, so a lowering site is the only place the return side can be closed.
+
+**Why touching the two generic call tails was safe, and how that was
+established rather than assumed** (this adopts the declaration, so per
+P-LIVE-064 the intra-module gate is blind to a mistake here): measured over the
+316 modules of `compiler_ll` *before* the change, the bridge emitted **8103
+`declare i64`, 889 `declare ptr` and zero `declare void`**, and every one of the
+889 was a `Type.Variant` payload-enum constructor from Pass 1d — authoritative,
+since `codegen_enum_decl` emits `define ptr` for them under the typed ABI. The
+5 families that *are* declaration-wrong in that corpus
+(`MirConstKind.{Int,Bool,Str,Float,Unit}`, TD-ENUM-02) are declared `i64`, so
+the helpers are a no-op for them. `rt_declared_ret_ty` additionally whitelists
+the return types it will adopt — exactly `ptr`, `i1`, `i8`, `i16`, `i32`, `i64`,
+`f64` — and falls back to the native integer for anything else, so an aggregate
+or an `f32` return cannot be adopted into a pipeline that has no conversion for
+it. **`void` is deliberately NOT on that list**: naming a void call is invalid
+IR (`llvm-as`: *instructions returning void cannot have a name*), and every
+lowering site here passes a name. Do not add it — see the residual table's
+`void_vs_value` row for what closing that family actually requires.
+
+Verified structurally rather than by trusting the ratchets: a before/after diff
+of all 316 `compiler_ll` modules shows **exactly 17 callee names changed return
+type, all i64 → ptr, all 4844 of their call sites, and no other name's return
+type moved at all.** That is a statement about the *return* side only — the
+**parameter** side did move, deliberately and in the right direction; see
+"Second-order" below. The `declare` histogram over `compiler_ll` went
+`8103 i64 / 889 ptr / 0 void` → `7676 i64 / 6893 ptr / 0 void`, and all 316
+modules plus all 30 of `stdlib_ll_raw` still parse under `llvm-as` (LLVM 22.1.3).
+
+#### Residual 1552, with a fix direction per family
+
+| sites | family | direction |
+|---|---|---|
+| 963 | `void_vs_value`, 56 families — `eprintln` 290, `eprint` 180, `__libc_exit` 111, `println` 108, `print` 70, `__vela_volatile_store` 42, `__vela_atomic_store_u64` 28, `__vela_store_byte` 16, `free` 8 (`declared=i64 called=void`, a `[declare]`), … | **not coercible at the call**, and now the majority of the remainder (62% of 1552). The blocker is the **call name**, not the result conversion: `vela_build_call` forwards its `name` argument to `LLVMBuildCall2` with no void guard, and `%call = call void @f()` is invalid IR (`llvm-as`: *instructions returning void cannot have a name*; an assertions-ON LLVM aborts). `rt_result_to_native` already has a correct void arm, but `rt_declared_ret_ty` deliberately does **not** whitelist `void` for exactly this reason. Closing these means threading an empty value name through every lowering site, the way `src/codegen/expr_calls.vl:993-1002` does — its own task |
+| 377 | `slice` — `declare ptr`, `call i64` | a **bare** name. Blocked on the bridge gaining a Pass 1b (or on the seedless bootstrap); registering it today would shadow `lsp/resolve.vl:16` |
+| 98 | `int_width`, 15 families — `__libc_close` 45, `__vela_close` 17, `__libc_open` 13, `__vela_munmap` 7, … (those four are 82 of the 98) | real `i32` returns on libc/syscall wrappers. Same mechanism as the ptr families, just a different whitelist entry — but a plain `zext` is **wrong for signed C returns**: `__libc_open`, `__libc_close` and `__libc_lseek` return a signed `int` where `-1` is the error value, and `zext i32 -1 → i64` gives `4294967295`, breaking every `if fd < 0` (e.g. `src/tools/lint/lint_cli.vl:38`). Signedness must be resolved **per symbol** — `sext` for libc `int`, `zext` only where the C type is unsigned. (`rt_result_to_native`'s existing `zext` is not the bug: it mirrors `src/codegen/expr_calls.vl:1012-1015` and is out of scope until a symbol with an `i32` return is actually whitelisted) |
+| 16 | `__vela_raw_cstr` | **deliberate**, documented at `src/codegen/typed_abi.vl:589-594`: every call site feeds the result straight into another call, so narrowing the return only moves the mismatch |
+| 7 | `__vela_string_concat` | in `bootstrap/stage2/runtime/asm_shims.ll`, a hand-written `.ll`. Not bridge-emitted, so out of reach of any codegen fix |
+| 91 | the rest of `ptr_vs_int`, measured as **62 `declare`-only + 29 with a real `define` in the link** | Only the **62** — `memset` 10, `LLVMFunctionType` 9, `LLVMBuildCall2` 5, `LLVMInt64TypeInContext` 5, … 28 LLVM-C/libc families — have no `define` at all (`_verdict` → NO-DEFINITION), and those are the ones needing a curated table of C prototypes. The other **29 do have a `define`**: `__vela_malloc` 5, `vela_fn_type_get_param_type` 4, `__vela_memcpy` 4, `fs_cstr_to_string` 3, `tui_esc_str` 3, `MirConstKind.*` 6, `fs_make_string` 2, `__vela_mmap_shared_rw` 1, `__vela_string_data_ptr` 1. The **23 non-`MirConstKind`** of those are `define ptr` runtime symbols — *exactly the class Pass 1c just closed*, merely absent from its 19-name whitelist, so a cheap follow-up (**TD-OPT-05a**). The 6 `MirConstKind.*` are TD-ENUM-02, where the declaration is the wrong side |
+
+An earlier version of this table read `~90` for the last row, claimed "no
+`define` is in the link at all" for all of it, and listed `free 8` in it. All
+three were wrong: the count is exactly 91, 29 of them do have a `define`, and
+`free`'s bucket is `void_vs_value` (row 1), so listing it here double-counted it.
+
+Fully closing this still wants either a Pass 1b in the bridge or the seedless
+bootstrap that retires the bridge entirely
+(`docs/stage2/SEEDLESS_BOOTSTRAP_PLAN.md`).
+
+#### Correction: the `253 free declared=void called=i64` row is gone, and that is a fix to the *measurement*
+
+This entry used to list `253 free declared=void called=i64` among the top
+families of the 6355. It is not a family at all. Of the 362 linked modules, **15
+declare `i64 @free(i64)` and 5 declare `void @free(ptr)`**; `llvm-link` keeps the
+first definition it sees, so in `t941_return_abi_linked`'s order (bazel's
+declared order, compiler modules first) the `i64` declaration survives and the
+253 `call i64 @free(...)` **match** their callee. Only the 8 `call void @free(...)`
+are mismatches, and they sit in `void_vs_value`. `253 free declared=void
+called=i64` was therefore an artefact of the **alphabetical-order (6598)**
+measurement, not something TD-OPT-05 closed. Recorded in place rather than
+deleted silently, per the convention P-LIVE-063 already follows for its own
+corrections.
+
+#### Second-order: the parameter side improved too, and nothing guards it
+
+Not stated in the first draft of this entry, and worth attributing. Because the
+Pass 1c declarations gained typed **parameters**, `vela_build_call`'s TD-OPT-03
+argument reconciliation engaged at the same sites. Over the same linked module,
+whole-program **parameter** mismatches dropped **11627 → 3580**
+(`scripts/check_call_abi.py`; `__vela_string_concat` p0/p1 and
+`vela_str_concat3` p0/p1/p2 eliminated entirely). An IR opcode histogram
+confirms the shape and confirms that nothing else moved: `+4844 ptrtoint`
+(return side, one per retyped call), `+5165 inttoptr` and `+22 trunc`
+(parameter side), and **zero delta on all 20 other opcodes**. So "nothing else
+changed" is only true of the *return* side — the parameter side moved, in the
+right direction, by construction.
+
+This win is **unguarded**: `vela_call_abi_test` has no `link` attribute (unlike
+`return_abi_test.bzl`), so there is no whole-program parameter ratchet and a
+regression here is silent. Filed below as **TD-OPT-05b**.
+
+#### Correction: "velac1 cannot compile `src/codegen/typed_abi.vl`" was never established
+
+Verified carriers, grepped rather than assumed — every place that asserted it
+for **this file**, at `481c706`:
+
+- `bootstrap/stage2/BUILD.bazel:30-32` — the file header's `src/-only files
+  excluded from bridge build (velac1 can't compile):` list, which named
+  `codegen/typed_abi.vl` explicitly. The most visible carrier.
+- `bootstrap/stage2/BUILD.bazel:137` — the `_SRC_ONLY_EXCLUDES` header,
+  `Files only in src/ that velac1 cannot compile`.
+- `bootstrap/stage2/BUILD.bazel:10-12` — `bridge/ contains ONLY the files where
+  src/ uses features that velac1 cannot compile`, which implied it for the whole
+  arrangement.
+- `docs/stage2/TECH_DEBT.md` — this entry's own root-cause paragraph, which read
+  `(velac1 cannot compile it — see _SRC_ONLY_EXCLUDES)`.
+- `.agents/stage2/pitfalls-live.md` P-LIVE-063 — the parenthetical
+  `(velac1 cannot compile it)`.
+
+`docs/stage2/BRIDGE_ELIMINATION.md:15` says `velac1 cannot compile them
+correctly`, but scoped to the bridge's **override** files, where the claim *is*
+supported (that document's own §29-37 names the string-`==` miscompile). It is
+adjacent, not a carrier for `typed_abi.vl`.
+
+**`NEXT_SESSION.md:169` is NOT a carrier**, contrary to the first draft of this
+entry and of P-LIVE-065. That line reads only "whose sources exclude
+`src/codegen/typed_abi.vl`" — a true statement about the build. Overclaiming how
+widely an unsupported claim is asserted is the same failure mode as the
+unsupported claim itself, in an entry whose thesis is that exclusion-list
+entries are load-bearing.
+
+Across all of those, **no file named a single blocking feature.** Git
+archaeology: the file was
+created in `cbc3e6c` in `src/` only, at a time when the velac1-compatible
+sources lived in a separate `seed/` tree that never contained it, and the
+`_SRC_ONLY_EXCLUDES` entry was added in `01f356e` with no supporting evidence.
+velac1 was simply never given the file.
+
+The four *real* blockers, identified while doing this work, are all link-level
+or miscompile issues rather than parser gaps:
+
+1. `codegen_target_ptr_bits` (used at `typed_abi.vl:362`) is defined only in
+   `src/codegen/codegen_helpers.vl`, which is itself excluded.
+2. `call_with_actual_fn_type` (used at `typed_abi.vl:443`) is defined only in
+   `src/codegen/expr_calls.vl`, which `bridge/codegen/expr_calls.vl` overrides
+   without providing it.
+3. `typed_abi.vl:295` uses `==` on a list-index string
+   (`ctx.enum_type_names[i] == name`). velac1's `infer_expr_value_kind()`
+   returns `"i64"` for `Expr.Index`, so that compiles to a *pointer* comparison
+   and is silently always false — see `docs/stage2/BRIDGE_ELIMINATION.md:29-37`.
+4. `typed_abi.vl:378` uses `List<u64>` as a by-value parameter *and* return
+   type (`ctx_coerce_args`); the bridge only ever uses `List<u64>` as a local.
+
+This is recorded as **P-LIVE-065**. Whether the whole file could be made
+bridge-compatible was deliberately not attempted here — (1) and (2) need
+bridge-local equivalents, (3) is a one-line `str_eq` fix and (4) needs the list
+threaded differently, so it looks tractable, but it is a separate task and
+carries the risk of a much larger IR diff than the 17-symbol one above.
 
 **`-O` cannot become the default until TD-OPT-05, not merely TD-OPT-04.** That
-is a correction to the earlier claim that TD-OPT-04 was the last blocker.
+is a correction to the earlier claim that TD-OPT-04 was the last blocker, and it
+still holds at 1552.
+
+#### Follow-ups filed out of this round (none implemented here)
+
+| id | what | why not now |
+|---|---|---|
+| **TD-OPT-05a** | Extend the Pass 1c whitelist to the 23 `define ptr` runtime symbols still in the 91-site `ptr_vs_int` residue (`__vela_malloc`, `vela_fn_type_get_param_type`, `__vela_memcpy`, `fs_cstr_to_string`, `tui_esc_str`, `fs_make_string`, `__vela_mmap_shared_rw`, `__vela_string_data_ptr`) | mechanically identical to what landed; held back only to keep this change's IR diff auditable at exactly 17 symbols |
+| **TD-OPT-05b** | **No whole-program parameter ratchet.** `vela_call_abi_test` has no `link` attribute, so the 11627 → 3580 parameter win measured above is guarded by nothing and can regress silently. Add a `link = True` twin of `t921_call_abi_compiler_ll` over `:injected_ll`, ratcheted at the measured 3580 | a new ratchet target is its own change with its own baseline; adding it inside an ABI fix would conflate "did the fix work" with "is the new gate correct" |
+| **TD-OPT-05c** | **Void-aware call naming.** Thread an empty value name through every bridge lowering site so the 963 `void_vs_value` sites can adopt a `void` return, mirroring `src/codegen/expr_calls.vl:993-1002`. Only then may `void` join `rt_declared_ret_ty`'s whitelist | touches all five lowering sites plus `vela_build_call`'s callers; a naming change to every call in the compiler deserves its own review |
+| **TD-OPT-05d** | **`int_width` whitelist entry with per-symbol signedness** — `sext` for libc `int` (`__libc_open`/`close`/`lseek`), `zext` only where the C type is unsigned. See the residual table | needs a per-symbol signedness table that does not exist yet; a blanket `zext` is a correctness regression, not a fix |
+| **TD-OPT-05e** | **A bridge Pass 1b** (`pre_register_fn_types`), which is what the `slice` family (377 sites) and the bare-name half of `register_runtime_typed_fns` are blocked on | a new codegen pass over every declaration in every module; largest remaining lever and the largest remaining risk |
+| **TD-OPT-05f** | **`pub_fn_no_new_dupes_test` globs `src/**` only** (`bootstrap/stage2/BUILD.bazel`, the `pub_fn_no_new_dupes_test` rule), yet `_BRIDGE_SRCS` is `src/**` minus excludes **plus** `bridge/**`. A `pub fn` name collision between a `bridge/` file and a compiled `src/` file — two `define`s of one symbol, H-S2-001 — is therefore guarded by no test. All 8 new top-level names in `typed_abi_rt.vl` were checked by hand and none collide, so this is a **missing guard, not a live bug**. Precedent for the fix: `struct_lit_layout_bridge_test` | a test-infrastructure change, independent of this ABI fix |
+| **TD-OPT-05g** | **`bridge/codegen/codegen.vl:606-629` (`codegen_file`) is dead code in the bridge.** Nothing in the bridge source set calls it: `bridge/main.vl:122` calls `codegen_decls`, and the only other `codegen_file` lives in the excluded `src/codegen/codegen_helpers.vl:91`. It carries a duplicate copy of the pass sequence, so the *next* pass added there will silently do nothing. (This also answers "are both Pass 1c wiring points guarded?" — deleting the `codegen_decls` wiring fails `t941_return_abi_linked`; deleting the `codegen_file` wiring changes nothing. Both are kept, because `register_runtime_typed_fns_bridge` is idempotent via its `lookup_fn_type` guard) | deleting a `pub fn` from the bridge is a source-set change; filed rather than done inside an ABI fix |
+| **TD-OPT-05h** | **`bridge/codegen/codegen.vl` is at 697 of its 700-LOC hard cap.** Suggested seam: lift the three inline `test` blocks (~663-697) into a separate test file, or move `codegen_file`/`codegen_decls` + pass orchestration into a new `bridge/codegen/codegen_passes.vl` — which also gives TD-OPT-05e's Pass 1b somewhere to land | pure refactor; would obscure this change's diff |
+| **TD-OPT-05i** | **No test fixture for `rt_declared_ret_ty`'s fallback whitelist.** The aggregate / `f32` / indirect-callee / non-function fallbacks are asserted in comments, not pinned by anything. A `check_return_abi`-style self-test (cf. `check_return_abi_selftest.py`) over a hand-written `.ll` would have caught the `void` case before review | needs a new self-test harness shape; the `void` case was caught by review instead |
+| **TD-OPT-05j** | **A `bootstrap/tests/velac2/` case interpolating a bool literal**, to give `interp_to_string`'s bool arm any coverage at all — it has **0** call sites in `compiler_ll` (316 modules) and `stdlib_ll_raw` (30), so no gate and no corpus touch it | a new test case, not a compiler change |
+| **TD-OPT-05k** | **`//bootstrap/tests:t524_executor_mt` is ~47% flaky** at baseline (P-LIVE-068: 8/15 pass at `481c706`, 10/15 with this change). Deliberately not fixed here: changing the stress assertion from a fixed spawn count to `spawned == completed and active == 0` is a test-semantics change deserving its own review, and `flaky = True` would mask real nondeterminism | see P-LIVE-068 |
 
 ### TD-GEN-01 — a checked-in generated file with no regeneration guard
 
@@ -1189,8 +1402,12 @@ TD-OPT-03: call/callee ABI mismatches ✅ FIXED
   The original triage was INVERTED for ~3300 sites -- see the entry.
   Return-type mismatches: TD-OPT-04, largely FIXED 2026-08-10
   (compiler_ll 140 -> 0, test IR 142 -> 56 / 174 -> 32). Remaining:
-  TD-OPT-05 (6355 whole-program, pre-existing, blocks default -O),
-  TD-ENUM-02, and the residual families in the TD-OPT-04 table.
+  TD-OPT-05 (whole-program, pre-existing, blocks default -O; PARTIAL
+  2026-08-10: 6355 -> 1552 by giving the bridge a Pass 1c, 4844 call
+  sites over 17 symbols; whole-program PARAMETER mismatches also fell
+  11627 -> 3580 as a second-order effect, and nothing guards that --
+  TD-OPT-05b), TD-ENUM-02, and the residual families in the TD-OPT-04
+  table.
 
 TD-VAR-01 ✅ FIXED: detect_struct_type assumed every Type.method() returns
   Type, so `var n: i64 = List.len(xs)` allocated a ptr and emitted IR llc

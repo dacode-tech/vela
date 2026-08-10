@@ -356,11 +356,16 @@ pub fn codegen_struct_lit(ctx: &mut CodegenCtx, e: &StructLitExpr) u64 {
             }
         }
         const sfn = get_or_declare_fn(ctx, "__vela_string_from_ptr_len", 2)
-        const sft = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, 2, 0)
+        // TD-OPT-05: `define ptr @__vela_string_from_ptr_len(ptr, i64)`
+        // (stdlib0/runtime/string_ops.ll:141). Pass 1c declares it that way; take
+        // the return type from the declaration rather than restating it as i64.
+        const srty = rt_declared_ret_ty(ctx, sfn)
+        const sft = vela_make_fn_type_i64(srty, ctx.ty_i64, 2, 0)
         var sargs = List<u64>.new()
         sargs.push(ptr_val)
         sargs.push(len_val)
-        return vela_build_call(ctx.builder, sft, sfn, sargs, "strlit")
+        const sraw = vela_build_call(ctx.builder, sft, sfn, sargs, "strlit")
+        return rt_result_to_native(ctx, sraw, srty)
     }
 
     // Look up struct field count

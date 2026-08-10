@@ -511,6 +511,16 @@ fn register_rt_ret(ctx: &mut CodegenCtx, name: string, ret_name: string) void {
 }
 
 // Pre-register typed signatures for all runtime functions.
+//
+// TWIN: bridge/codegen/typed_abi_rt.vl::register_runtime_typed_fns_bridge is a
+// second implementation of this ABI rule, needed because this whole file is in
+// _SRC_ONLY_EXCLUDES so the bridge never runs this function (TD-OPT-05,
+// P-LIVE-065). Its registered set is deliberately SMALLER -- 19 `__vela_*` /
+// `vela_*` / `fmt_*_str` names only -- because the bridge has no Pass 1b, so
+// the `lookup_fn_type` user-definition guard that makes the bare names (`len`,
+// `slice`, `str_eq`, `strlen`, ...) safe here does not work there. It also
+// EMITS the declaration, which this function does not need to. Keep the two in
+// sync only for names that appear in both; do not assume parity.
 pub fn register_runtime_typed_fns(ctx: &mut CodegenCtx) void {
     if abi_is_typed() == 0 { return }
 

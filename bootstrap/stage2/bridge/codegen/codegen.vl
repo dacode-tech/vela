@@ -615,6 +615,9 @@ pub fn codegen_file(file: &File, triple: string) CodegenCtx {
             _ => {}
         }
     }
+    // Pass 1c: ptr-returning runtime fns (typed_abi_rt.vl, TD-OPT-05). The
+    // bare-metal guard src/ has is inexpressible here -- see that file.
+    register_runtime_typed_fns_bridge(&mut ctx)
     // Pass 1d: pre-register LLVM types for cross-module payload enums (typed ABI).
     ctx.pre_register_payload_enum_types()
     // Pass 2: full codegen for all declarations.
@@ -637,6 +640,8 @@ pub fn codegen_decls(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
             _ => {}
         }
     }
+    // Pass 1c: typed signatures + declarations for ptr-returning runtime fns.
+    register_runtime_typed_fns_bridge(ctx)
     // Pass 1d: pre-register LLVM types for cross-module payload enums (typed ABI).
     ctx.pre_register_payload_enum_types()
     // Pass 2: full codegen for all declarations.

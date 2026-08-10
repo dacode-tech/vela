@@ -7,29 +7,36 @@
 # Full bootstrap chain (exercised by bootstrap_chain test):
 #   velac0 → velac1 → velac1_self → velac2_bootstrap → velac2 → velac2_self
 #
-# The bridge/ directory contains ONLY the files where src/ uses features
-# that velac1 cannot compile (idiomatic string ==, closures, debug info,
-# large struct fields, full CLI). Everything else comes from src/ directly.
+# The bridge/ directory contains ONLY two kinds of file:
+#   (a) an OVERRIDE of a src/ file that uses features velac1 cannot compile
+#       (idiomatic string ==, closures, debug info, large struct fields, full
+#       CLI) — see _BRIDGE_OVERRIDES; and
+#   (b) a bridge-local REPLACEMENT for functionality lost to
+#       _SRC_ONLY_EXCLUDES, i.e. with no src/ counterpart in the bridge build
+#       at all (currently only codegen/typed_abi_rt.vl).
+# Everything else comes from src/ directly.
 #
-# bridge/ files (13):
+# bridge/ files (13 — verified against the tree; `find bridge -name '*.vl'`):
 #   codegen/codegen.vl       — simplified CodegenCtx (no debug/defer/trait fields)
-#   codegen/codegen_helpers.vl — orchestration + free target helpers (src-only; not in bridge)
 #   codegen/decl.vl          — fn/use/impl/trait/block declarations
 #   codegen/decl_types.vl    — struct + enum declarations
 #   codegen/expr.vl          — core dispatch + literals + ident + binary/unary
 #   codegen/expr_calls.vl    — function/method call codegen
 #   codegen/expr_compound.vl — if, field, index, struct/array lit codegen
-#   codegen/expr_error.vl    — error propagation (?? / or) + test assertions
-#   codegen/expr_intrinsics.vl — fn resolution, inline asm, volatile, intrinsics
 #   codegen/expr_match.vl    — match + parse_int_value
 #   codegen/expr_strings.vl  — string literals + interpolation
 #   codegen/stmt.vl          — core statements (var/const/assign/return)
 #   codegen/stmt_control.vl  — loops + defer codegen
+#   codegen/typed_abi_rt.vl  — Pass 1c: typed ptr-returning runtime decls
+#                              (kind (b): src/codegen/typed_abi.vl is excluded)
 #   main.vl                  — minimal CLI (no HIR/MIR/tools pipeline)
+#   stdlib/encoding/json/json_config.vl — `when feature` free rewrite
 #
-# src/-only files excluded from bridge build (velac1 can't compile):
-#   codegen/stdlib_registry.vl, codegen/target_init.vl,
-#   codegen/test_gen.vl, codegen/typed_abi.vl
+# 41 src/-only files are excluded from the bridge build — see _SRC_ONLY_EXCLUDES
+# below, where each entry carries its own reason. Do NOT restate a blanket
+# reason here: the reasons differ per file, and for codegen/typed_abi.vl the
+# long-standing "velac1 can't compile it" claim was never established at all
+# (P-LIVE-065).
 #
 # Usage:
 #   bazel build //bootstrap/stage2:velac2           # production compiler
@@ -134,11 +141,30 @@ _BRIDGE_OVERRIDES = [
     "src/stdlib/encoding/json/json_config.vl",
 ]
 
-# Files only in src/ that velac1 cannot compile
+# Files only in src/, excluded from the bridge build. 41 active entries (plus 2
+# commented-out ones, which are therefore NOT excluded -- do not count those:
+# miscounting them as 43 is how this header was wrong once already). The reason
+# DIFFERS PER FILE -- see the inline comment on each. Do not add a blanket
+# "velac1 cannot compile these" claim: that header used to be here, and for
+# src/codegen/typed_abi.vl it was never established and cost the bridge its
+# entire Pass 1c (P-LIVE-065). Every new entry gets an inline reason naming the
+# specific construct or symbol that blocks it. The first three below predate
+# that rule and are still unannotated.
 _SRC_ONLY_EXCLUDES = [
     "src/codegen/stdlib_registry.vl",
     "src/codegen/target_init.vl",
     "src/codegen/test_gen.vl",
+    # TD-OPT-05 / P-LIVE-065: for THIS file the "velac1 cannot compile it"
+    # claim was never established -- no commit or doc named a blocking
+    # feature, and velac1 was simply never given the file (created in cbc3e6c
+    # under src/ only, when velac1-compatible sources lived in a separate seed/
+    # tree; this exclude added in 01f356e with no evidence).
+    # The four real blockers are link-level, not parser-level:
+    # codegen_target_ptr_bits and call_with_actual_fn_type are undefined in the
+    # bridge link; typed_abi.vl:295 uses `==` on a list-index string (velac1
+    # pointer-compare miscompile); typed_abi.vl:378 uses List<u64> by value.
+    # bridge/codegen/typed_abi_rt.vl now supplies the restricted, safe subset
+    # (Pass 1c) that this exclusion cost -- see TECH_DEBT.md TD-OPT-05.
     "src/codegen/typed_abi.vl",
     # A4: tbaa.vl calls is_ptr_type (from typed_abi.vl) and vela_tbaa_*
     # shims; bridge/codegen lacks the TBAA init call so no point including.
@@ -1806,29 +1832,93 @@ vela_return_abi_test(
 )
 
 # ============================================================
-# TD-OPT-04: what an LTO build actually sees.
+# TD-OPT-04 / TD-OPT-05: what an LTO build actually sees.
 #
-# The three per-module ratchets above cannot see this class at all. velac2's own
-# IR is emitted by velac2_bootstrap, whose sources EXCLUDE
-# src/codegen/typed_abi.vl (see _SRC_ONLY_EXCLUDES -- velac1 cannot compile it),
-# so the bridge compiler never runs register_runtime_typed_fns. Every compiler
-# module therefore declares AND calls `__vela_string_concat` as all-i64:
-# self-consistent, 0 intra-module -- and wrong against the real
-# `define ptr @__vela_string_concat` in stdlib0/runtime/string_ops.ll.
-#
-# Linking makes it visible, which is the honest measure of the UB:
-#   compiler_ll  (316 modules), per module : 0
-#   injected_ll  (362 modules), per module : 0
-#   injected_ll  linked into one module    : 6355
-#     ptr_vs_int 5294, void_vs_value 963, int_width 98
-#     largest: __vela_string_concat / __vela_i64_to_string / slice, all
-#     declared=ptr called=i64; eprintln and free are declared=void called=i64
-#     and are NOT coercible at the call -- there is no value to cast.
-#
-# Note per-module is 0 on BOTH sets: this is not one module contradicting
+# The three per-module ratchets above cannot see this class at all: per module
+# the count is 0 on BOTH corpora, because this is not one module contradicting
 # itself, it is different modules disagreeing with each other about the same
 # symbol. That is invisible to every per-module scan by construction, which is
 # the whole reason this target exists.
+#
+#   compiler_ll  (316 modules), per module : 0
+#   injected_ll  (362 modules), per module : 0
+#   injected_ll  linked into one module    : 6355 -> 1552   (TD-OPT-05, partial)
+#
+# ORIGINAL CAUSE (6355). velac2's own IR is emitted by velac2_bootstrap, whose
+# sources EXCLUDE src/codegen/typed_abi.vl (see _SRC_ONLY_EXCLUDES), so the
+# bridge compiler never ran register_runtime_typed_fns. Every compiler module
+# therefore declared AND called `__vela_string_concat` as all-i64:
+# self-consistent, 0 intra-module -- and wrong against the real
+# `define ptr @__vela_string_concat` in stdlib0/runtime/string_ops.ll:55.
+#     ptr_vs_int 5294, void_vs_value 963, int_width 98
+#     largest: __vela_string_concat 3735 / __vela_i64_to_string 768 / slice 377,
+#     all declared=ptr called=i64; eprintln 290 and eprint 180 are
+#     declared=void called=i64 and are NOT coercible at the call.
+#
+# WHAT TD-OPT-05 FIXED (6355 -> 1552 here; 4844 call sites retyped across 17
+# symbols in compiler_ll itself, with stdlib_ll_raw retyped the same way).
+# bridge/codegen/typed_abi_rt.vl adds the missing Pass 1c to the bridge. It is
+# NOT a port of register_runtime_typed_fns: it registers only `__vela_*` /
+# `vela_*` / `fmt_*_str` names that are defined ONLY in hand-written runtime
+# .ll and whose real `define` returns `ptr`, and it also EMITS the declaration
+# so a source-level `fn <name>(..)` extern decl later in the file cannot
+# overwrite it with make_fn_type_all_i64. Bare names (`len`, `slice`, `eq`,
+# `str_eq`, `strlen`, `byte_at`) are deliberately excluded: the bridge has no
+# Pass 1b, so the `lookup_fn_type` user-definition guard that makes those safe
+# in src/ does not work here. The call sites now read the return type off the
+# declaration (rt_declared_ret_ty / rt_result_to_native) instead of restating
+# it as i64 -- vela_build_call already reconciles the ARGUMENTS (TD-OPT-03) but
+# deliberately keeps the caller's return type, so a lowering site is the only
+# place the return side can be closed.
+#
+# PARAMETER SIDE, second-order and unguarded. Because Pass 1c's declarations
+# carry typed PARAMS, vela_build_call's TD-OPT-03 argument reconciliation
+# engaged at the same sites. Whole-program parameter mismatches over this same
+# linked module dropped 11627 -> 3580 (measured with scripts/check_call_abi.py;
+# __vela_string_concat p0/p1 and vela_str_concat3 p0/p1/p2 eliminated). There is
+# NO whole-program parameter ratchet -- `vela_call_abi_test` has no `link` attr,
+# unlike this rule -- so that win is not guarded and can silently regress. Filed
+# in TECH_DEBT as a follow-up.
+#
+# Residual 1552, and why each family is still here:
+#     963  void_vs_value (eprintln 290, eprint 180, __libc_exit 111,
+#          println 108, print 70, __vela_volatile_store 42, ... 56 families;
+#          includes `free` 8, declared=i64 called=void, a [declare]) -- NOT
+#          coercible: there is no value to cast, the void has to be known at
+#          the call site. The blocker is the CALL NAME, not the result
+#          conversion: `%call = call void @f()` is invalid IR, so closing these
+#          means threading an empty value name through every lowering site the
+#          way src/codegen/expr_calls.vl:993-1002 does. Not a declaration fix.
+#      98  int_width, 15 families (__libc_close 45, __vela_close 17,
+#          __libc_open 13, __vela_munmap 7, ... -- those four are 82 of the 98)
+#          -- real i32 returns on libc/syscall wrappers. A whitelist entry
+#          closes them, but the extension MUST resolve signedness per symbol:
+#          __libc_open/__libc_close/__libc_lseek return a signed C `int` where
+#          -1 is the error value, and `zext i32 -1 -> i64` = 4294967295 breaks
+#          every `if fd < 0` (e.g. src/tools/lint/lint_cli.vl:38). sext for
+#          those; zext only where the C type is unsigned.
+#     377  `slice` -- a BARE name. src/ declares it inconsistently
+#          (lsp/resolve.vl:16 `fn slice(s: string, start: i64, end: i64)
+#          string`) and the bridge has no Pass 1b, so registering it here would
+#          shadow user code. Needs Pass 1b in the bridge, or the seedless
+#          bootstrap.
+#      16  __vela_raw_cstr -- deliberate, see src/codegen/typed_abi.vl:589-594.
+#       7  __vela_string_concat -- in runtime/asm_shims.ll, a hand-written .ll,
+#          not bridge-emitted.
+#      91  the rest of ptr_vs_int, measured as 62 [declare]-only + 29 with a
+#          real [define] in the link. Only the 62 (memset 10,
+#          LLVMFunctionType 9, LLVMBuildCall2 5, ... 28 LLVM-C/libc families)
+#          have no `define` and so need a curated table of C prototypes. The
+#          other 29 DO have one: __vela_malloc 5, vela_fn_type_get_param_type 4,
+#          __vela_memcpy 4, fs_cstr_to_string 3, tui_esc_str 3,
+#          MirConstKind.* 6, fs_make_string 2, __vela_mmap_shared_rw 1,
+#          __vela_string_data_ptr 1. Of those, the 23 non-MirConstKind ones are
+#          `define ptr` runtime symbols -- exactly the class Pass 1c closed,
+#          merely absent from its 19-name whitelist, so a cheap follow-up.
+#          The 6 MirConstKind.* are TD-ENUM-02, where the declaration is the
+#          wrong side. An earlier version of this table said "~90 ... no
+#          `define` is in the link at all" and also listed `free 8` here; both
+#          were wrong -- `free`'s bucket is void_vs_value, above.
 #
 # SCOPE: `:injected_ll` is 362 modules and ALREADY CONTAINS `:runtime_ll` (46),
 # so the authoritative `define ptr @__vela_string_concat` in
@@ -1840,23 +1930,27 @@ vela_return_abi_test(
 #
 # THE NUMBER DEPENDS ON INPUT ORDER, not just the file set. llvm-link keeps the
 # first definition it encounters, so which side survives a disagreement depends
-# on the order the modules are passed. Over the SAME 362 files:
+# on the order the modules are passed. Over the SAME 362 files, before
+# TD-OPT-05:
 #     bazel's declared order (compiler modules first) -> 6355  <- this target
 #     alphabetical glob order (stdlib0 first)         -> 6598
+# `free` is the worked example, and it is why an earlier top-families list
+# carried `253 free declared=void called=i64` that is now gone: 15 of the 362
+# modules declare `i64 @free(i64)` and 5 declare `void @free(ptr)`. In THIS
+# target's order the i64 one survives, so the 253 `call i64 @free(...)` MATCH
+# their callee and are not mismatches at all (only 8 `call void @free(...)`
+# are). Alphabetically the void one survives and all 253 flip to
+# void_vs_value. So that row was an input-order artefact of the 6598
+# measurement, not a family TD-OPT-05 closed.
 # So "name the set you linked" is necessary but NOT sufficient for
 # reproducibility -- name the order too. Re-measure by re-running THIS target;
-# an ad-hoc `llvm-link bazel-bin/.../injected/*.ll` will legitimately report
-# 6598 and is not a regression.
+# an ad-hoc `llvm-link bazel-bin/.../injected/*.ll` will legitimately report a
+# different number and that is not a regression.
 #
-# This target exists so that number is measured and ratcheted rather than
-# discovered later. It is NOT a regression from this round -- it predates it and
-# is unchanged by it. Closing it needs either register_runtime_typed_fns
-# available to the bridge or the seedless bootstrap that retires the bridge;
-# filed in TECH_DEBT as TD-OPT-05.
-#
-# Do not "fix" this by routing the call sites through the declaration: for the
-# 963 void_vs_value sites there is no representation to cast, and for the json
-# family the declaration is the wrong side (TD-OPT-04, P-LIVE-059).
+# Do not close the rest by routing every call site through its declaration: for
+# the 963 void_vs_value sites there is no representation to cast, and for the
+# json family the declaration is the wrong side (TD-OPT-04, P-LIVE-059,
+# P-LIVE-064). Each family must be fixed where its authority lies.
 # ============================================================
 
 vela_return_abi_test(
@@ -1867,7 +1961,7 @@ vela_return_abi_test(
     # Free ratchet: after linking, `declare` and `define` genuinely do share one
     # module, so unlike the per-module corpora this threshold can actually fire.
     max_declvsdef = 0,
-    max_mismatches = 6355,
+    max_mismatches = 1552,
 )
 
 # ============================================================
