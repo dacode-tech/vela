@@ -1,0 +1,25 @@
+// The `"""` twin of block_comment_fn: `SRC_FN_RE` was matched against raw
+// source, and a DEC-041 multi-line string body was left in the code stream
+// because the masker read the opener as an empty string plus an unterminated
+// quote. A `fn` signature quoted inside a help/template string then supplied a
+// second return type for that bare name, the name became "overloaded", and the
+// real site was silently dropped -- a coverage loss, not a false positive, so
+// nothing failed and nobody noticed.
+
+pub struct Real {
+    a: u64
+}
+
+pub struct Decoy {
+    b: u64
+}
+
+pub fn usage() string {
+    return """
+pub fn produce(x: u64) Decoy
+"""
+}
+
+pub fn produce(x: u64) Real {
+    return Real{ a: x }
+}

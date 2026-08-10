@@ -10,6 +10,11 @@ bootstrap/stage2/build
 tmp/
 bootstrap/tests/.build_stage2/
 
+# Python bytecode. scripts/ holds the build-gate checkers and their self-tests
+# import each other, so running one by hand leaves a __pycache__/ that would
+# otherwise be swept into a `git add .`.
+__pycache__/
+
 # Bazel output symlinks
 bazel-bin
 bazel-out

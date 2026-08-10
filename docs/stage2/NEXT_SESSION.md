@@ -1,7 +1,9 @@
 # Next Session — Pick-Up Guide
 
 > **Written:** 2026-08-10, end of the async-perf / embedded-memory session
-> **Tree state:** clean at `7575c19`, 10 commits ahead of `989f1d4^`
+> **Updated:** 2026-08-10, end of the TD-STRUCT-01 session (counts refreshed)
+> **Tree state:** `0178b1b`, 11 commits ahead of `989f1d4^`, plus the
+> TD-STRUCT-01 change uncommitted in the working tree
 > **Read `STATUS.md` first** — it is the single source of truth. This file is
 > the *resume* context: what just happened, what is safe to trust, and the
 > concrete next tasks with enough detail to start without re-deriving anything.
@@ -12,16 +14,22 @@
 
 ```bash
 bazel test //bootstrap/... --keep_going 2>&1 | grep -E "^Executed"
-# EXPECT: "Executed N out of 769 tests: 724 tests pass, 2 fail to build,
+# EXPECT: "Executed N out of 780 tests: 735 tests pass, 2 fail to build,
 #          36 fail locally, and 7 were skipped"
 ```
+
+**Keep these two numbers current.** This section's whole purpose is "run this,
+compare the Executed count", so a stale total is the costliest kind of rot here.
+780/735 is after TD-STRUCT-01, which added 11 targets in three commits:
+769/724 → 775/730 (6 `t931_*` regression tests) → 778/733 (3 static guard
+targets) → 780/735 (2 checker self-tests).
 
 **Read the `Executed` line, not the exit status.** Two things look similar and
 are completely different:
 
 | What you see | Meaning |
 |---|---|
-| `Executed N out of 769` + a few `ERROR: ... failed: (Exit 1)` lines | **Normal.** Those are the 2 known fail-to-build targets (`t507_json_parse`, `t759_cache_repro`). |
+| `Executed N out of 780` + a few `ERROR: ... failed: (Exit 1)` lines | **Normal.** Those are the 2 known fail-to-build targets (`t507_json_parse`, `t759_cache_repro`). |
 | `Executed 0 out of 11` and/or `ERROR: Analysis of target ... failed` | **Broken build graph.** Nothing ran. Fix this before anything else — this exact state hid a broken `velac2_self` for several commits. |
 
 37 failures are expected and documented (`STATUS.md` §6). **Zero new failures**
@@ -33,13 +41,27 @@ bazel test //bootstrap/... --keep_going 2>&1 \
 # compare with a run from before your change; the lists must be identical
 ```
 
-Three invariants are now machine-guarded. Do not let any of them slip:
+Five invariants are now machine-guarded. Do not let any of them slip:
 
 | Invariant | Guard |
 |---|---|
 | Self-hosting (velac2 compiles itself, fixed point) | `fixedpoint_{token,lexer,main}`, `repro_velac2_*`, `bootstrap_chain` — all in `:all` |
 | Call/callee **parameter** ABI agreement = 0 | `//bootstrap/stage2:t921_call_abi_compiler_ll`, `//bootstrap/tests:t921_call_abi_{default,test_mode}` |
+| No struct literal disagrees with the declared layout (TD-STRUCT-01) = 0 | `//bootstrap/stage2:struct_lit_layout_test`, `:struct_lit_layout_bridge_test` |
+| No field read goes through another struct's accessor (H-S2-011) = 0 | `//bootstrap/stage2:t931_field_getter_compiler_ll` |
 | Async benchmarks actually do their work | `bench_async`, `bench_async_lto` self-verify and are in `velac2_all` |
+
+The two new ones (rows 3 and 4) are **threshold-0 gates over ordinary source**,
+so a false positive in the checker breaks the build on innocent code (a
+`/* */` block comment was enough, before this round). Both checkers therefore have
+their own self-tests — `//bootstrap/tests:check_struct_lit_selftest` and
+`:check_field_getter_selftest`. They live under `//bootstrap/tests` because
+`bazel test //bootstrap/...` is the canonical command and there is no CI: a test
+target in `//scripts` is an orphan that never runs. If you touch either checker,
+run its self-test.
+
+The field-getter gate compares ~2% of the tree's field reads (it prints the
+breakdown). Treat a pass as evidence, not as a general invariant.
 
 ---
 
@@ -88,54 +110,38 @@ that the project's test command had not been running.
 
 ## 2. Recommended order for the next session
 
-### 🔴 First: TD-STRUCT-01 — struct-literal layout truncation
+### ✅ Done: TD-STRUCT-01 — struct-literal layout truncation
 
-**`docs/stage2/TECH_DEBT.md` → TD-STRUCT-01.** I rank this above the `-O`
-prize because it can **silently return the wrong field**.
+**FIXED 2026-08-10.** All 7 truncating literals now name every declared field
+at its declaration-order position, `codegen_struct_lit` raises a hard error
+instead of silently dropping the store, and
+`//bootstrap/stage2:struct_lit_layout_test` (plus the bridge variant) holds the
+count at 0. `const a: &mut i64 = &mut x` type-checks again. Details, the
+residual uniform-truncation gap, and the follow-on IDs are in
+`docs/stage2/TECH_DEBT.md` → TD-STRUCT-01.
 
-`codegen_struct_lit` auto-registers a struct's layout from the *first literal it
-sees* when the type is not registered in the current module (the normal
-cross-module case, since `compiler_ll` ships `emit_meta = False`). If that
-literal omits a field:
-- `malloc` is undersized;
-- field indices are assigned by **literal position**, so omitting a
-  non-trailing field **shifts every later index**;
-- the generated `__field_get_*` accessors GEP the *declared* index, so reads go
-  past the allocation or return the wrong field.
+Two follow-ons were filed rather than folded in:
 
-Confirmed instances (survey of all 628 structs):
+- **TD-TYPES-02** 🟠 — `&mut T` does not narrow to `&T` (nor `&mut [T]` to
+  `&[T]`). Sound but over-strict; it only became reachable once `is_mut` was
+  readable. Pinned by `:t931_check_ref_narrow_err` and `:t996_check_slice_mut`.
+- **TD-FIELD-01** 🟠 — the bridge's `codegen_field` resolves a field by *name*
+  when the receiver's type is unknown, and returns the receiver pointer when
+  even that fails. Found via TD-STRUCT-01's new hard error; it was a live heap
+  over-read in `mir/analysis.vl` and a permanently-false escape-analysis
+  fixed point in `mir/escape.vl`. Nine mode-1 sites in four files, all fixed,
+  and the wrong-getter half is guarded at 0 by
+  `//bootstrap/stage2:t931_field_getter_compiler_ll` — over the ~2% of getter
+  sites it can attribute to a call, which the run prints. The receiver-pointer
+  half is not *reliably* detectable from IR; the `trunc <struct-returning call>
+  to i1` subset is, and is a filed follow-up. Until then declare-above-use
+  discipline is the protection — see H-S2-011, and H-S2-003 beside it.
 
-| struct | declared | first foreign literal | consequence |
-|---|---|---|---|
-| `UnaryExpr` (`ast/ast.vl:454`) | 4 | `parser/expr.vl:143` builds `{op, op_pos, x}` | `is_mut` dropped; the getter loads at offset 24 of a 24-byte malloc |
-| `Pos` (`token/token.vl:9`) | 4 | `mir/escape.vl:628` builds `{line, col, offset}` | **`file` is field 0** — every later index shifts; benign only because the values are all `0` |
-| `Pos` | 4 | `mir/lifetime.vl:151` | same |
+The EM2 workaround noted below can now be revisited: slice mutability no longer
+*has* to come from storage class, because the `mut` token is readable again
+(`codegen/slice_fat.vl`, `sl_borrow_mut`).
 
-**User-visible today:** `checker/expr.vl:361` reads `u.is_mut`, always gets
-false, so `const a: &mut i64 = &mut x` **fails to type-check**. `&mut` is
-unusable in an annotated binding. This is also why EM2 had to derive slice
-mutability from storage class rather than the `mut` token
-(`codegen/slice_fat.vl`, `sl_borrow_mut`) — that workaround can be removed once
-this is fixed.
-
-**Suggested approach, cheapest first:**
-1. *Guard* — in `codegen_struct_lit`, cross-check the auto-registered count
-   against `.vlmeta` when a record exists and `ctx.error` on mismatch. Turns a
-   silent miscompile into a diagnostic.
-2. *Source fix* — make every literal name every field (`is_mut: false` at
-   `parser/expr.vl:143,147,151,164`; `file: ""` at `mir/escape.vl:628,651` and
-   `mir/lifetime.vl:151`), plus a grep-able pre-commit check in the H-S2-001
-   style.
-3. *Real fix* — register layouts from `.vlmeta` for every module; make
-   auto-registration error rather than guess. Blocked on `emit_meta = True` for
-   `compiler_ll` (P-LIVE-055/056).
-
-Do (1)+(2) first; (3) is its own project.
-
-**Start by re-running the survey** to see whether more structs are affected —
-the 628-struct scan found three, but it was a first pass.
-
-### 🔴 Second: TD-OPT-04 — return-type mismatches
+### 🔴 First: TD-OPT-04 — return-type mismatches
 
 The last blocker for making `-O` the default. Freshly measured over
 `bazel-bin/bootstrap/tests/*.ll`: **260 intra-module** return-type mismatches
@@ -267,6 +273,33 @@ bazel test //bootstrap/tests:fixedpoint_lexer //bootstrap/tests:bootstrap_chain 
 python3 scripts/check_call_abi.py --glob 'bazel-bin/bootstrap/stage2/compiler_ll/*.ll' --max 0
 python3 scripts/check_call_abi.py --glob 'bazel-bin/bootstrap/tests/*.ll' --max 0
 
+# Struct-literal layout invariant (TD-STRUCT-01, must stay 0 — and every
+# fail-closed counter must be 0 too, or the gate silently skipped real code).
+# Prefer the bazel targets: they scan src/ and the _BRIDGE_SRCS set separately,
+# which is what the compiler actually compiles. Scanning the union by hand
+# invents a duplicate declaration for every bridge-overridden struct (it is 0
+# today only because CodegenCtx is never constructed cross-file).
+bazel test //bootstrap/stage2:struct_lit_layout_test \
+           //bootstrap/stage2:struct_lit_layout_bridge_test --nocache_test_results
+python3 scripts/check_struct_lit.py bootstrap/stage2/src   # src/ alone, ad hoc
+
+# Wrong-getter field reads (H-S2-011, must stay 0). Prints its own coverage:
+# ~2% of getter sites are actually compared, so a pass is evidence, not proof.
+# The bazel target passes _COMPILER_LL_SRCS — exactly the unit whose IR it reads.
+# The ad-hoc form below passes a superset, which weakens the check.
+bazel test //bootstrap/stage2:t931_field_getter_compiler_ll --nocache_test_results
+python3 scripts/check_field_getter.py \
+  --glob 'bazel-bin/bootstrap/stage2/compiler_ll/*.ll' \
+  --src bootstrap/stage2/src --max 0
+
+# The two checkers' own self-tests. Run these if you touch either checker --
+# both are threshold-0 gates, so a false positive breaks the build.
+bazel test //bootstrap/tests:check_struct_lit_selftest \
+           //bootstrap/tests:check_field_getter_selftest --nocache_test_results
+# ...and prove they are still reachable from the canonical command:
+bazel query 'tests(//bootstrap/...)' | grep selftest
+bazel query 'rdeps(//bootstrap/..., //scripts:check_struct_lit.py)'
+
 # -O2 crash sweep (must stay 0 signal exits)
 V=bazel-bin/bootstrap/stage2/velac2
 for f in bootstrap/tests/velac2/*.vl; do
@@ -285,7 +318,8 @@ for i in $(seq 15); do ./bench_async_bin | grep spawn_poll; done
 ## 7. Reading order for someone new to this work
 
 1. `docs/stage2/STATUS.md` — §7 priority list, §6 known failures
-2. `docs/stage2/TECH_DEBT.md` — TD-STRUCT-01 and TD-OPT-03's tail (TD-OPT-04)
+2. `docs/stage2/TECH_DEBT.md` — TD-OPT-03's tail (TD-OPT-04), plus
+   TD-FIELD-01 and TD-TYPES-02 (both filed out of TD-STRUCT-01)
 3. `docs/stage2/EMBEDDED_MEMORY.md` — §2.3 (`[N]T`), §2.4 (`&[T]`), §4 (plan)
 4. `docs/stage2/ASYNC_PERF_ANALYSIS.md` — §0 (the retraction) before any perf work
 5. `.agents/knowledge/workflows/benchmark-validity.md` — before citing a number

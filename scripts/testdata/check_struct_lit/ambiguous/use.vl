@@ -1,0 +1,3 @@
+// Two foreign declarations of `Dup` with different layouts: the checker
+// cannot tell which one codegen will register, so this must be counted.
+const d = Dup{ a: 1, b: 2 }

@@ -1,0 +1,2 @@
+// Both fields present but in the wrong order: every index is shifted.
+const p = P{ b: 2, a: 1 }

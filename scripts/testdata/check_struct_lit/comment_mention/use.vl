@@ -1,0 +1,4 @@
+// A commented-out literal must not be scanned at all.
+const x: u64 = 1 // historical form was P{ a: 1 }
+// P{ a: 1 }
+const y: u64 = 2 // and P{ b: 2 } here too

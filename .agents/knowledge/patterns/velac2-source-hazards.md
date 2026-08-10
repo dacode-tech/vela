@@ -122,8 +122,11 @@ applies for arbitrary expressions; bool slots print `true`/`false`.
 - Brace-string-with-`\"` inside slot text: sub-parser does not unescape
   backslashes from outer string lexing — write the inner string
   unescaped via raw `r"..."` if you need braces inside the slot.
-- Multi-line `"""..."""` interpolation: the lexer always emits these as
-  `MultiLineRawStringLit`, so interpolation is single-line-only.
+- Multi-line `"""..."""` interpolation: the lexer emits `MultiLineStringLit`
+  for the unprefixed form (`lexer.vl:423`) and `MultiLineRawStringLit` for
+  `r"""` (`lexer.vl:461`) — an earlier draft said "always
+  `MultiLineRawStringLit`", which is wrong. Neither is interpolated, so
+  interpolation is single-line-only either way.
 
 **Original symptom (pre-fix):** `println("x: {f(1)}")` emitted `x: f(1)}`
 literally. The workaround `const v = f(x); println("v: {v}")` is no longer

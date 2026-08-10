@@ -1,0 +1,8 @@
+pub trait Executor {
+    fn go(self: &Self) u64
+}
+
+pub struct BasicExecutor {
+    n: u64
+    m: u64
+}

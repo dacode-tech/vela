@@ -1,0 +1,7 @@
+// Declaring side. `s` is the field every consumer literal omits.
+pub struct W {
+    p: u64
+    q: u64
+    r: u64
+    s: u64
+}

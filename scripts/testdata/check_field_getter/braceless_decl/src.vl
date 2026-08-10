@@ -1,0 +1,20 @@
+// MAJOR 2: a brace-less `fn` DECLARATION must terminate the signature join.
+// Extending until the next `{` walks into the following function and reads its
+// return type as if it were this one's -- 686 fabricated return types over
+// src+bridge, 18 of them real struct names, straight into a threshold-0 gate.
+// (Shape lifted from src/runtime/security/marshal.vl:109-111.)
+
+pub struct Other {
+    value: u64
+}
+
+pub struct MarshalArg {
+    tag: u64
+    value: u64
+}
+
+fn i64_to_u64_bits(v: i64) u64
+
+pub fn marshal_arg_i64(v: i64) MarshalArg {
+    return MarshalArg{ tag: 1, value: i64_to_u64_bits(v) }
+}

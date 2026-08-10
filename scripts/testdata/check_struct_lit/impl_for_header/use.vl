@@ -1,0 +1,9 @@
+// `impl Trait for S {` is a declaration header, not a literal: NOT_A_LITERAL
+// only anchored the keyword immediately before the name, so the TRAIT name was
+// skipped and the STRUCT name matched LIT_RE. It yielded no keys and vanished
+// before any accounting. Expect zero violations AND zero skip counters.
+impl Executor for BasicExecutor {
+    fn go(self: &BasicExecutor) u64 {
+        return self.n
+    }
+}

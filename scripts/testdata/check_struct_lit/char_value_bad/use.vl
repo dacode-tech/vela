@@ -1,0 +1,4 @@
+// Same char-literal shapes but genuinely truncating: masking must not lose
+// the ability to detect the omission.
+const p = P{ a: ')' }
+const q = P{ a: '}' }

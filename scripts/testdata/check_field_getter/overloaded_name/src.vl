@@ -1,0 +1,11 @@
+// An H-S2-001 bare-name collision: two declarations, two return types. The
+// scanner cannot tell which symbol the IR call resolved to, so it must stay
+// silent rather than guess on a threshold-0 gate.
+
+pub struct P {
+    a: u64
+}
+
+pub fn dup(n: u64) P {
+    return P{ a: n }
+}

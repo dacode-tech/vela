@@ -1,0 +1,18 @@
+// velac mangles methods as `Type.method`, and 868 of compiler_ll's getter
+// sites call a mangled name, so a bare-name-only return-type table is blind to
+// all of them. `rets` is keyed both ways; this pins the dotted key.
+
+pub struct Holder {
+    n: u64
+}
+
+pub struct Payload {
+    n: u64
+    m: u64
+}
+
+impl Holder {
+    pub fn produce(self: &Holder) Payload {
+        return Payload{ n: self.n, m: 0 }
+    }
+}

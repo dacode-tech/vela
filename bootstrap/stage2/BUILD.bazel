@@ -40,6 +40,8 @@ load("//bazel/rules_vela:defs.bzl", "llc_object", "vela_archive", "vela_func_typ
 load("//bazel/rules_vela:inject.bzl", "vela_inject_declarations")
 load("//bazel/rules_vela:call_abi_test.bzl", "vela_call_abi_test")
 load("//bazel/rules_vela:pub_fn_dup_test.bzl", "pub_fn_dup_test")
+load("//bazel/rules_vela:struct_lit_test.bzl", "vela_struct_lit_test")
+load("//bazel/rules_vela:field_getter_test.bzl", "vela_field_getter_test")
 
 # ============================================================
 # JSON parser tier selection (kconfig-style build configuration)
@@ -303,20 +305,26 @@ vela_ll_binary(
 # velac2_bootstrap is also exercised by the bootstrap_chain test.
 # ============================================================
 
+# The exact compilation unit of `compiler_ll`, named so that the guards which
+# scan its emitted IR can resolve declarations against the same source list.
+# Passing them `glob(src) + glob(bridge)` instead would add declarations that
+# are not in this unit at all, and duplicate the ones bridge/ overrides.
+_COMPILER_LL_SRCS = glob(
+    ["src/**/*.vl"],
+    # DEC-039 pf-4d-A: isolated_dispatch.vl is now compiled by velac2
+    # into stage2_lib + the velac2 binary itself. The .ll shim
+    # (runtime/isolated_dispatch_shims.ll) is no longer linked into
+    # the velac2-targeted runtime objs filegroup (stage2_runtime_objs)
+    # to avoid duplicate symbol errors. The shim is RETAINED in
+    # stage2_test_runtime_objs for tests that don't link stage2_lib
+    # (t630/t632 declare @isolated foreign blocks but don't call them
+    # at runtime; the no-op shim suffices).
+    exclude = ["src/main.vl", "src/stdlib/tui/backend_ncurses.vl", "src/stdlib/tui/backend_ansi.vl", "src/stdlib/tui/buffer.vl", "src/stdlib/tui/menu.vl", "src/stdlib/tui/dialog.vl", "src/stdlib/tui/app.vl", "src/stdlib/tui/menuconfig.vl", "src/stdlib/prof_accum.vl", "src/stdlib/prof_pprof.vl", "src/stdlib/prof_cli.vl", "src/stdlib/prof_alloc.vl", "src/stdlib/prof_effects.vl"] + _JSON_TIER_EXCLUDE,
+) + ["src/main.vl"] + _JSON_TIER_SRCS
+
 vela_library(
     name = "compiler_ll",
-    srcs = glob(
-        ["src/**/*.vl"],
-        # DEC-039 pf-4d-A: isolated_dispatch.vl is now compiled by velac2
-        # into stage2_lib + the velac2 binary itself. The .ll shim
-        # (runtime/isolated_dispatch_shims.ll) is no longer linked into
-        # the velac2-targeted runtime objs filegroup (stage2_runtime_objs)
-        # to avoid duplicate symbol errors. The shim is RETAINED in
-        # stage2_test_runtime_objs for tests that don't link stage2_lib
-        # (t630/t632 declare @isolated foreign blocks but don't call them
-        # at runtime; the no-op shim suffices).
-        exclude = ["src/main.vl", "src/stdlib/tui/backend_ncurses.vl", "src/stdlib/tui/backend_ansi.vl", "src/stdlib/tui/buffer.vl", "src/stdlib/tui/menu.vl", "src/stdlib/tui/dialog.vl", "src/stdlib/tui/app.vl", "src/stdlib/tui/menuconfig.vl", "src/stdlib/prof_accum.vl", "src/stdlib/prof_pprof.vl", "src/stdlib/prof_cli.vl", "src/stdlib/prof_alloc.vl", "src/stdlib/prof_effects.vl"] + _JSON_TIER_EXCLUDE,
-    ) + ["src/main.vl"] + _JSON_TIER_SRCS,
+    srcs = _COMPILER_LL_SRCS,
     # P-LIVE-050 Phase 5d.4: emit_meta=True turns on the two-pass
     # cross-module .vlmeta pipeline. Pass 1 emits each src's .vlmeta;
     # pass 2 recompiles every src with --dep-meta for sibling + runtime
@@ -1647,6 +1655,46 @@ pub_fn_dup_test(
     ],
 )
 
+# TD-STRUCT-01 guard: no struct literal may disagree with the declared layout
+# of the struct it names. Cross-module literals are the compiler's only source
+# of layout information (CodegenCtx is per file, emit_meta = False), so an
+# omitted or misordered field silently miscompiles every access the declaring
+# module makes. The invariant is 0 -- do not raise max_violations.
+#
+# Source guards are unprefixed and live in this block next to
+# pub_fn_no_new_dupes_test; guards that scan emitted `.ll` carry a t-number and
+# live next to t921_call_abi_compiler_ll at the end of the file. The checker's
+# own self-test is //bootstrap/tests:check_struct_lit_selftest -- it must stay
+# reachable from `//bootstrap/...`, which is the canonical test command.
+# Scope note: this scans all of src/, not _COMPILER_LL_SRCS as the field-getter
+# guard does. The two want different things. This guard checks source
+# self-consistency -- a literal must agree with the declaration it names, which
+# is true regardless of which unit either lands in -- so a superset is strictly
+# better here. The field-getter guard reads emitted IR, so its source list must
+# match the unit that produced the .ll or it attributes the wrong return type.
+vela_struct_lit_test(
+    name = "struct_lit_layout_test",
+    size = "small",
+    srcs = glob(["src/**/*.vl"]),
+    max_violations = 0,
+)
+
+# Same guard over the velac1 bootstrap compilation unit. This uses the exact
+# _BRIDGE_SRCS list, NOT `glob(src) + glob(bridge)`: a bridge file REPLACES its
+# src counterpart (see _BRIDGE_OVERRIDES), so scanning the union is not "the
+# same thing only stronger" -- it invents a duplicate declaration for every
+# overridden struct. `CodegenCtx` is declared with 99 fields in
+# src/codegen/codegen.vl and 40 in bridge/codegen/codegen.vl, and the union
+# makes that an unresolvable duplicate name for any third file's literal, which
+# `ambiguous` now counts toward the threshold. It happened to be 0 only because
+# `CodegenCtx` is never constructed cross-file.
+vela_struct_lit_test(
+    name = "struct_lit_layout_bridge_test",
+    size = "small",
+    srcs = _BRIDGE_SRCS,
+    max_violations = 0,
+)
+
 # ============================================================
 # TUI ncurses demo — interactive example using std.tui with ncurses
 #
@@ -1695,4 +1743,34 @@ vela_call_abi_test(
     size = "small",
     ll_srcs = [":compiler_ll"],
     max_mismatches = 0,
+)
+
+# H-S2-011 / TD-FIELD-01 guard: no field read may go through another struct's
+# accessor. Scans the velac2_bootstrap-built compiler_ll IR, because velac2
+# lowers these as direct GEPs and so hides the bug from its own output. The
+# invariant is 0; it found NINE real sites on its first run: 4 in
+# manifest_meta.vl, 2 in mir/analysis.vl (the live heap over-read) and 3 in
+# stdlib/fs_io.vl.
+#
+# COVERAGE: this compares ~2% of the tree's field reads (111 of 5476 sites; the
+# run prints the breakdown). A pass is evidence, not proof -- the remaining
+# 98% are receivers that did not come from a call, or callees whose declared
+# return type cannot be resolved. Do not cite it as a general invariant. See
+# scripts/check_field_getter.py COVERAGE.
+#
+# Naming: guards that scan emitted `.ll` carry a t-number and are named after
+# the artifact (cf. `t921_call_abi_compiler_ll` directly above); guards that
+# scan source do not (cf. `pub_fn_no_new_dupes_test`, `struct_lit_layout_test`).
+# That is why this one sits here and the two struct-literal guards sit next to
+# the other source guards rather than all three in one block.
+vela_field_getter_test(
+    name = "t931_field_getter_compiler_ll",
+    size = "small",
+    ll_srcs = [":compiler_ll"],
+    # The same list `compiler_ll` is built from. Not src + bridge: a bridge
+    # override redeclares its src counterpart's functions, and a name with two
+    # declared return types is skipped, so the union silently *weakens* the
+    # check on exactly the codegen files the hazard lives in.
+    srcs = _COMPILER_LL_SRCS,
+    max_findings = 0,
 )

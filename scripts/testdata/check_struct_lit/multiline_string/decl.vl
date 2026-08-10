@@ -1,0 +1,5 @@
+// Fixture declaration. Two fields, declaration order x then y.
+pub struct Point {
+    x: u64
+    y: u64
+}

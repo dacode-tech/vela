@@ -1,0 +1,4 @@
+// A string ending in an escaped backslash must close. If the scanner stays
+// "inside a string" the truncating literal below is silently exempted.
+const sep = "c:\\"
+const p = P{ a: 1 }

@@ -1,0 +1,5 @@
+// Generic struct: explicitly-parameterised literals must be checked too.
+pub struct Box {
+    val: u64
+    tag: u64
+}

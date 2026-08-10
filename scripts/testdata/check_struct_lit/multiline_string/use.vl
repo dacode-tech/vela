@@ -1,0 +1,27 @@
+// DEC-041 triple-quoted strings, and the `r`-prefixed raw spelling, span
+// newlines and process no escapes (lexer.vl:410-471). The masker read `r"""` as
+// an empty string `""` followed by an unterminated `"`, so it masked only to
+// end of line and left every multi-line string *body* in the code stream. None
+// of the literals below exists as far as the compiler is concerned.
+pub fn doc() string {
+    const help = """
+usage: build a Point{ x: 1 } like this
+"""
+    const raw = r"""
+also not code: Point{ y: 2 }
+"""
+    return "{help}{raw}"
+}
+
+// The real shape from tools/mod/namespace.vl:431-436: a raw multi-line string
+// whose entire body is a bare brace. Leaking these desynchronises every brace
+// group that follows.
+pub fn braces() string {
+    const lb = r"""
+{
+"""
+    const rb = r"""
+}
+"""
+    return "{lb}{rb}"
+}

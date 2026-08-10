@@ -1,0 +1,6 @@
+// Body indented with a TAB. A width-based field regex parses zero
+// fields here, which silently exempts every literal of this struct.
+pub struct P {
+	a: u64
+	b: u64
+}

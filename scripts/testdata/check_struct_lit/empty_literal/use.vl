@@ -1,0 +1,9 @@
+// A foreign literal that names NO declared field registers a zero-field
+// layout -- the malloc is sized 0 and every access the declaring module makes
+// runs off the end. It used to be an uncounted, unreported silent skip
+// (`if not keys: continue`), which is the worst possible outcome for the one
+// shape STATUS.md says this checker is the only protection for.
+fn use_it() u64 {
+    const p = P{}
+    return 0
+}

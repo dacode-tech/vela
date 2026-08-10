@@ -1,0 +1,4 @@
+// Names every field of the real `Point` in decl.vl, so this must be clean. It
+// is only reported if the phantom 3-field `Point` inside the multi-line string
+// in decl_in_string.vl is treated as a second real declaration.
+const q = Point{ x: 1, y: 2 }

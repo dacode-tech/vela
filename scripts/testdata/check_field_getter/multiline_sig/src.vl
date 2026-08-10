@@ -1,0 +1,18 @@
+// Masking and the new join terminator must not cost detection power: a
+// signature wrapped one parameter per line still has to resolve to Wide.
+
+pub struct Narrow {
+    a: u64
+}
+
+pub struct Wide {
+    a: u64
+    b: u64
+}
+
+pub fn build_wide(
+    p: u64,
+    q: u64,
+) Wide {
+    return Wide{ a: p, b: q }
+}

@@ -1,0 +1,8 @@
+// TD-STRUCT-01 residual gap: EVERY literal of `W` in this file omits `s`, so
+// no later literal ever asks for the omitted field and codegen's hard error
+// never fires. The malloc is three words, the declaring module's
+// `W.__field_get_s` GEPs index 3, and the read runs off the allocation with no
+// diagnostic at any stage. This static checker is the ONLY guard for this
+// shape, which is why it is a threshold-0 build gate.
+const a = W{ p: 1, q: 2, r: 3 }
+const b = W{ p: 4, q: 5, r: 6 }

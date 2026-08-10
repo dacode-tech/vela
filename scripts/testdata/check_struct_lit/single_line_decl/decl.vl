@@ -1,0 +1,2 @@
+// Single-line declaration -- the style the H-S2-011 repro block uses.
+pub struct Q { x: u64  y: u64 }

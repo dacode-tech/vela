@@ -30,6 +30,8 @@ load("//bazel/rules_vela:cache_repro_test.bzl", "vela_cache_repro_test")
 load("//bazel/rules_vela:defs.bzl", "llc_object", "vela_library")
 load("//bazel/rules_vela:test.bzl", "vela_test")
 load("//bazel/rules_vela:multi_test.bzl", "vela_multi_test")
+load("//bazel/rules_vela:field_getter_test.bzl", "vela_field_getter_checker_test")
+load("//bazel/rules_vela:struct_lit_test.bzl", "vela_struct_lit_checker_test")
 load("//bazel/rules_vela:xstruct_ir_diff_test.bzl", "vela_xstruct_ir_diff_test")
 load("//bazel/rules_vela:meta_golden_test.bzl", "vela_meta_golden_test")
 load("//bazel/rules_vela:dep_meta_test.bzl", "vela_dep_meta_missing_test", "vela_dep_meta_multi_test", "vela_dep_meta_test")
@@ -7582,4 +7584,35 @@ vela_call_abi_test(
     compile_flags = ["--test"],
     compiler = "//bootstrap/stage2:velac2",
     max_mismatches = 0,
+)
+
+# ============================================================================
+# Self-tests for the two threshold-0 source-scanning build gates.
+#
+# These live HERE, not in //scripts, because the canonical test command is
+# `bazel test //bootstrap/...` (NEXT_SESSION.md, STATUS.md) and there are no CI
+# workflows. `//scripts:check_struct_lit_selftest` was reachable from neither
+# `tests(//bootstrap/...)` nor `rdeps(//bootstrap/..., ...)`, so the self-test
+# that exists specifically to stop a threshold-0 gate breaking innocent code
+# would never have run. That is the exact failure mode STATUS.md:148 records as
+# this project's own hard-won lesson: `repro_all` was an orphan suite, so
+# nothing guarded self-hosting.
+#
+# The checkers themselves stay in scripts/ (exported via `exports_files`) so
+# they remain runnable by hand; only the test targets move.
+#
+# Guarded targets: //bootstrap/stage2:struct_lit_layout_test,
+# :struct_lit_layout_bridge_test and :t931_field_getter_compiler_ll.
+# ============================================================================
+
+vela_struct_lit_checker_test(
+    name = "check_struct_lit_selftest",
+    size = "small",
+    fixtures = ["//scripts:check_struct_lit_fixtures"],
+)
+
+vela_field_getter_checker_test(
+    name = "check_field_getter_selftest",
+    size = "small",
+    fixtures = ["//scripts:check_field_getter_fixtures"],
 )

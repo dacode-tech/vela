@@ -1,3 +1,34 @@
 package(default_visibility = ["//visibility:public"])
 
-exports_files(["check_call_abi.py"])
+# The checker scripts and their fixtures live here so they stay runnable by
+# hand, but their TEST TARGETS live under //bootstrap/tests: the canonical
+# command is `bazel test //bootstrap/...`, so a test target in this package is
+# an orphan that never runs. See the block at the end of
+# bootstrap/tests/BUILD.bazel.
+exports_files([
+    "check_call_abi.py",
+    "check_struct_lit.py",
+    "check_struct_lit_selftest.py",
+    "check_field_getter.py",
+    "check_field_getter_selftest.py",
+    "vela_source_mask.py",
+])
+
+# Fixtures for //bootstrap/tests:check_struct_lit_selftest. Globbed here rather
+# than in the consuming package because a glob only sees files in its own
+# package.
+filegroup(
+    name = "check_struct_lit_fixtures",
+    srcs = glob(["testdata/check_struct_lit/**/*.vl"]),
+)
+
+# Fixtures for //bootstrap/tests:check_field_getter_selftest. Each case is a
+# `mod.ll` plus the `.vl` sources that declare the return types it is checked
+# against.
+filegroup(
+    name = "check_field_getter_fixtures",
+    srcs = glob([
+        "testdata/check_field_getter/**/*.vl",
+        "testdata/check_field_getter/**/*.ll",
+    ]),
+)

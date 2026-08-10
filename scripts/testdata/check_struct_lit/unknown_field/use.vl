@@ -1,0 +1,2 @@
+// Names a field the declaration does not have: index lookup returns -1.
+const p = P{ a: 1, b: 2, zzz: 3 }

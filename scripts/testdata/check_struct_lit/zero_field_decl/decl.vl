@@ -1,0 +1,5 @@
+// A struct body that does not parse as fields must be reported, because
+// a field-less declaration exempts every literal of that struct.
+pub struct Weird {
+    embed Base
+}

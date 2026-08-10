@@ -1,0 +1,12 @@
+// The lexer supports NESTED block comments (lexer.vl:375-395, depth-counted),
+// so the masker must too. Neither of the literals below exists as far as the
+// compiler is concerned, and reporting either one breaks the build on innocent
+// code.
+fn f() u64 {
+    /* historical form:
+       const p = P{ a: 1 }
+     */
+    /* outer /* inner: P{ a: 1 } */ still commented: P{ b: 2 }
+     */
+    return 1
+}

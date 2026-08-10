@@ -1,0 +1,16 @@
+// One real mode-1 finding, in the shape of the live mir/analysis.vl bug: the
+// call returns GenKill, but the read went through the fewest-fields struct
+// that also has a `gen` field, GEPing index 0 of a smaller LLVM type.
+
+pub struct Wrong {
+    gen: u64
+}
+
+pub struct GenKill {
+    gen: u64
+    kill: u64
+}
+
+pub fn compute_gen_kill() GenKill {
+    return GenKill{ gen: 1, kill: 2 }
+}

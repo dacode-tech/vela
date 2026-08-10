@@ -1,0 +1,10 @@
+// Same-file declarations are pre-registered by codegen_file Pass 1g before
+// any literal is lowered, so a truncating same-file literal is harmless and
+// must NOT be reported. A misspelled field name still must be.
+pub struct S {
+    a: u64
+    b: u64
+}
+
+const ok = S{ a: 1 }
+const bad = S{ a: 1, b: 2, typoo: 3 }

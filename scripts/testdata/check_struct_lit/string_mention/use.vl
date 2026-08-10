@@ -1,0 +1,5 @@
+// Literals named inside string data must not be scanned.
+const msg = "expected P{ a: 1, b: 2 }"
+const one = "truncated P{ a: 1 }"
+const esc = "quote:\" and P{ a: 1 }"
+const both = "P{ b: 2, a: 1 } is misordered"

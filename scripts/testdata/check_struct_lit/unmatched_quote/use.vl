@@ -1,0 +1,8 @@
+// A stray unmatched `'` is not lexable Vela, so the masker must fail CLOSED.
+// The old 12-character char-literal window paired this `'` with the apostrophe
+// in "don't", unmasked the rest of the comment, and reported the mention as a
+// real truncation.
+fn f() u64 {
+    let x = foo' // don't use P{ a: 1 }
+    return x
+}

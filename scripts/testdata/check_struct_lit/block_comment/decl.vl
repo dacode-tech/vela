@@ -1,0 +1,5 @@
+// Fixture declaration. Two fields, declaration order a then b.
+pub struct P {
+    a: u64
+    b: u64
+}

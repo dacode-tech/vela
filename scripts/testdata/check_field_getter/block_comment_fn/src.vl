@@ -1,0 +1,21 @@
+// MAJOR 1b: `^\s*(?:pub\s+)?fn\s` matches an INDENTED `fn` inside a `/* */`
+// block comment. When the commented-out signature is the only one for that
+// bare name, a return type the compiler never sees is attributed to it.
+// The lexer nests block comments (lexer.vl:375-395), so the masker must too.
+
+pub struct A {
+    x: u64
+}
+
+pub struct B {
+    y: u64
+}
+
+/* superseded by A:
+   /* and this inner comment must not close the outer one */
+   pub fn mk(n: u64) B { return B{ y: n } }
+ */
+
+pub fn read_a(a: &A) u64 {
+    return a.x
+}

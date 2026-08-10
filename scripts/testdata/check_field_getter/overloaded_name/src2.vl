@@ -1,0 +1,7 @@
+pub struct Q {
+    a: u64
+}
+
+pub fn dup(n: u64) Q {
+    return Q{ a: n }
+}

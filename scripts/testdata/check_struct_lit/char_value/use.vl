@@ -1,0 +1,6 @@
+// Char-literal field values: `)` must not unbalance paren depth and `}` must
+// not end the brace group early. Both fields are present, so both are clean.
+const p = P{ a: ')', b: 1 }
+const q = P{ a: '}', b: 1 }
+const r = P{ a: '\'', b: 1 }
+const s = P{ a: ',', b: 1 }

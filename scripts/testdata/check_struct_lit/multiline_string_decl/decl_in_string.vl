@@ -1,0 +1,13 @@
+// A declaration inside a multi-line string must not become a phantom duplicate.
+// This is the `"""` twin of block_comment/decl_superseded.vl: STRUCT_RE matching
+// inside the string body made pick_decl see two `Point`s with differing layouts
+// and return ambiguous, and `ambiguous` counts toward --max.
+//
+// The phantom must live in a DIFFERENT file from the literal that trips it: a
+// same-file declaration is exempt (Pass 1g registers it before any literal is
+// lowered), so co-locating them would make this fixture vacuous.
+pub fn template() string {
+    return """
+pub struct Point { x: u64  y: u64  z: u64 }
+"""
+}

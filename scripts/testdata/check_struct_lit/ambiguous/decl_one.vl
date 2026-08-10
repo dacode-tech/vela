@@ -1,0 +1,4 @@
+pub struct Dup {
+    a: u64
+    b: u64
+}
