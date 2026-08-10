@@ -39,6 +39,8 @@
 load("//bazel/rules_vela:defs.bzl", "llc_object", "vela_archive", "vela_func_types_manifest", "vela_library", "vela_ll_binary", "vela_runtime_header_meta")
 load("//bazel/rules_vela:inject.bzl", "vela_inject_declarations")
 load("//bazel/rules_vela:call_abi_test.bzl", "vela_call_abi_test")
+load("//bazel/rules_vela:return_abi_test.bzl", "vela_return_abi_test")
+load("//bazel/rules_vela:generated_src_test.bzl", "vela_generated_src_test")
 load("//bazel/rules_vela:pub_fn_dup_test.bzl", "pub_fn_dup_test")
 load("//bazel/rules_vela:struct_lit_test.bzl", "vela_struct_lit_test")
 load("//bazel/rules_vela:field_getter_test.bzl", "vela_field_getter_test")
@@ -210,6 +212,11 @@ _SRC_ONLY_EXCLUDES = [
     # EM2 guards ("may a slice appear here?"). Split from slice_fat.vl for the
     # 700-LOC cap; excluded for the same reason it is.
     "src/codegen/slice_guard.vl",
+    # TD-OPT-04: DEC-043 bit-slice codegen, split out of expr_compound.vl for
+    # the 700-LOC cap. bridge/codegen/expr_compound.vl still carries its own
+    # inline copy, so including this in the bridge build would duplicate
+    # codegen_bitslice (H-S2-001: cross-file pub fn collisions link-corrupt).
+    "src/codegen/expr_bitslice.vl",
     # Typed HashMap<string, V> codegen
     "src/codegen/map_typed.vl",
     # Map<string, V> value-type tracking (parallel to list_elem_types)
@@ -1743,6 +1750,146 @@ vela_call_abi_test(
     size = "small",
     ll_srcs = [":compiler_ll"],
     max_mismatches = 0,
+)
+
+# ============================================================
+# TD-OPT-04 guard: the RETURN-side twin of t921 above, on the same 316 modules.
+#
+# `max_mismatches = 0` (intra-module) was 140 before this round, 100% of them
+# payload-enum constructors. Closed by making the cross-module enum registry
+# complete -- every variant of a payload enum, not only the payload-bearing
+# ones (see bazel/rules_vela/gen_enum_types.py) -- so
+# pre_register_payload_enum_types registers the true `ptr ()` / `ptr (word)`
+# ctor signature and auto_declare_fn stops emitting `declare i64 @Type.Void()`
+# against a real `define weak ptr @Type.Void()`.
+#
+# `max_xmodule_wrong = 5` is the one that answers "which side is wrong". It
+# resolves each `declare` against the real `define` across all 316 modules,
+# which is the check whose absence made TD-OPT-03's first triage inverted
+# (following it would have created 3331 new mismatches). The 5 are
+# MirConstKind.{Int,Bool,Str,Float,Unit}: a payload enum in its declaring
+# module (`define weak ptr @MirConstKind.Int(i64)`) that every other module
+# both declares AND calls as a 0-arg `i64` using the legacy `payload<<8|tag`
+# packing. That is a dual-REPRESENTATION bug, not a declaration typo, so
+# registering it would change 5 construction sites -- out of scope here and
+# filed in TECH_DEBT as TD-ENUM-02.
+#
+# `max_declvsdef = 0` is weaker than it looks and is NOT a cross-module check:
+# it only fires when one module contains both a `declare` and a `define` of the
+# same name. Across these 316 modules @Type.Void has 12 `declare ptr` and 1
+# `define weak ptr`, with no module carrying both, so this threshold was
+# structurally unable to see the family this very guard closed. (The same
+# symbol has 361 declares post-injection, i.e. over `:injected_ll`; the
+# argument is identical, but do not cite that figure for this corpus.) An earlier version of this comment claimed
+# otherwise; that was false. It is kept because it is free and unambiguous
+# when it does fire.
+#
+# All three numbers are RATCHETS: lower when a family closes, never raise
+# silently. Lives here, not in //bootstrap/tests, for the same reason t921/t931
+# do: `compiler_ll` is package-private and guards that scan emitted `.ll` are
+# named after the artifact and kept next to it.
+#
+# IMPORTANT: 0 here means "no module contradicts itself". It does NOT mean the
+# linked program is clean -- llvm-linking the production object set reports
+# thousands of mismatches, because linking replaces a self-consistent wrong
+# `declare` with the real `define`. See t941_return_abi_linked below and
+# docs/stage2/TECH_DEBT.md TD-OPT-04.
+# ============================================================
+
+vela_return_abi_test(
+    name = "t941_return_abi_compiler_ll",
+    size = "small",
+    ll_srcs = [":compiler_ll"],
+    max_declvsdef = 0,
+    max_mismatches = 0,
+    max_xmodule_wrong = 5,
+)
+
+# ============================================================
+# TD-OPT-04: what an LTO build actually sees.
+#
+# The three per-module ratchets above cannot see this class at all. velac2's own
+# IR is emitted by velac2_bootstrap, whose sources EXCLUDE
+# src/codegen/typed_abi.vl (see _SRC_ONLY_EXCLUDES -- velac1 cannot compile it),
+# so the bridge compiler never runs register_runtime_typed_fns. Every compiler
+# module therefore declares AND calls `__vela_string_concat` as all-i64:
+# self-consistent, 0 intra-module -- and wrong against the real
+# `define ptr @__vela_string_concat` in stdlib0/runtime/string_ops.ll.
+#
+# Linking makes it visible, which is the honest measure of the UB:
+#   compiler_ll  (316 modules), per module : 0
+#   injected_ll  (362 modules), per module : 0
+#   injected_ll  linked into one module    : 6355
+#     ptr_vs_int 5294, void_vs_value 963, int_width 98
+#     largest: __vela_string_concat / __vela_i64_to_string / slice, all
+#     declared=ptr called=i64; eprintln and free are declared=void called=i64
+#     and are NOT coercible at the call -- there is no value to cast.
+#
+# Note per-module is 0 on BOTH sets: this is not one module contradicting
+# itself, it is different modules disagreeing with each other about the same
+# symbol. That is invisible to every per-module scan by construction, which is
+# the whole reason this target exists.
+#
+# SCOPE: `:injected_ll` is 362 modules and ALREADY CONTAINS `:runtime_ll` (46),
+# so the authoritative `define ptr @__vela_string_concat` in
+# stdlib0/runtime/string_ops.ll IS in the link and both sides of the headline
+# family are measured. Do not add `:runtime_ll` to ll_srcs: it duplicates those
+# 46 modules, and stdlib0/runtime/entry.ll -- the only file in the set defining
+# @main -- then collides with itself (`Linking globals named 'main': symbol
+# multiply defined!`).
+#
+# THE NUMBER DEPENDS ON INPUT ORDER, not just the file set. llvm-link keeps the
+# first definition it encounters, so which side survives a disagreement depends
+# on the order the modules are passed. Over the SAME 362 files:
+#     bazel's declared order (compiler modules first) -> 6355  <- this target
+#     alphabetical glob order (stdlib0 first)         -> 6598
+# So "name the set you linked" is necessary but NOT sufficient for
+# reproducibility -- name the order too. Re-measure by re-running THIS target;
+# an ad-hoc `llvm-link bazel-bin/.../injected/*.ll` will legitimately report
+# 6598 and is not a regression.
+#
+# This target exists so that number is measured and ratcheted rather than
+# discovered later. It is NOT a regression from this round -- it predates it and
+# is unchanged by it. Closing it needs either register_runtime_typed_fns
+# available to the bridge or the seedless bootstrap that retires the bridge;
+# filed in TECH_DEBT as TD-OPT-05.
+#
+# Do not "fix" this by routing the call sites through the declaration: for the
+# 963 void_vs_value sites there is no representation to cast, and for the json
+# family the declaration is the wrong side (TD-OPT-04, P-LIVE-059).
+# ============================================================
+
+vela_return_abi_test(
+    name = "t941_return_abi_linked",
+    size = "medium",
+    ll_srcs = [":injected_ll"],
+    link = True,
+    # Free ratchet: after linking, `declare` and `define` genuinely do share one
+    # module, so unlike the per-module corpora this threshold can actually fire.
+    max_declvsdef = 0,
+    max_mismatches = 6355,
+)
+
+# ============================================================
+# TD-GEN-01 / P-LIVE-057: enum_registry.vl is generated AND checked in, and it
+# rotted 13 entries stale, costing 89 of TD-OPT-04's 140 mismatches plus
+# cross-module enum payload resolution. Nothing checked it. Now something does.
+#
+# Note this catches a class the t941 ratchets cannot: if a whole enum rots out
+# of the registry, the call site and the declaration both revert to i64
+# together, staying self-consistent in every module while the declaring module
+# still emits `define weak ptr`. Every t941 target would stay green.
+# ============================================================
+
+vela_generated_src_test(
+    name = "enum_registry_regen_test",
+    size = "small",
+    checked_in = "src/codegen/enum_registry.vl",
+    generator = "//bazel/rules_vela:gen_enum_types.py",
+    root = "bootstrap/stage2/src",
+    # Every file the generator reads. If this list drifts from the generator's
+    # own glob the test passes while the tree has moved.
+    srcs = glob(["src/**/*.vl"]),
 )
 
 # H-S2-011 / TD-FIELD-01 guard: no field read may go through another struct's

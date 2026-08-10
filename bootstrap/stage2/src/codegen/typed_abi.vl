@@ -388,6 +388,68 @@ pub fn ctx_coerce_args(ctx: &CodegenCtx, fn_ty: u64, args: List<u64>) List<u64> 
 }
 
 // ============================================================
+// TD-OPT-04 -- call through the callee's own signature
+// ============================================================
+// Several lowering paths used to build the *call's* FunctionType locally with
+// `vela_make_fn_type_i64(...)` while the callee had already been declared with
+// its true signature by register_runtime_typed_fns. The string-runtime family
+// is the clearest case: all three really return `ptr`
+// (bootstrap/stage1/stdlib0/runtime/string_ops.ll -- __vela_string_concat:55,
+// __vela_i64_to_string:100, __vela_string_from_ptr_len:141), so the emitted
+// `declare ptr @...` was right and the `call i64 @...` was the wrong side.
+// Calling through a FunctionType that disagrees with the callee is UB even
+// under opaque pointers, and LTO turns every `declare` into an IPO-visible
+// `define`, so IPSCCP/ArgumentPromotion/DeadArgElim may legally miscompile it.
+//
+// This reads the declaration instead of restating it, so it structurally
+// cannot drift away from register_runtime_typed_fns the way a second
+// hand-built fn type can. `call_with_actual_fn_type` coerces the arguments to
+// the declared parameter types and converts the result back to the
+// native-width integer that the rest of codegen expects -- for a string that
+// means a ptrtoint, which is exactly the representation
+// `vela_make_lps_global_sized` returns for a plain string literal.
+//
+// No abi_is_typed() branch is needed: when the typed ABI is off,
+// register_runtime_typed_fns returns early, so the declaration is all-i64 and
+// reading it reproduces the previous all-i64 call. The only visible difference
+// is cosmetic -- call_with_actual_fn_type names its result "call", so the SSA
+// name moves from e.g. %strlit to %callN. Nothing reads those names; the
+// fixedpoint and repro_velac2_basic determinism gates still pass.
+fn LLVMGlobalGetValueType(val: u64) u64
+fn vela_build_call(builder: u64, fn_ty: u64, callee: u64, args_list: u64, name: string) u64
+fn vela_make_fn_type_i64(ret: u64, elem: u64, count: u64, vararg: u64) u64
+fn call_with_actual_fn_type(ctx: &mut CodegenCtx, fn_val: u64, actual_fn_ty: u64, arg_vals: &List<u64>, total: u64) u64
+
+// PRECONDITION -- read before adding a caller. This function ADOPTS the
+// callee's declaration. If that declaration is the wrong side, it propagates
+// the error into the call AND hides it from the intra-module scanner, i.e. a
+// green ratchet over a worse program. Confirm the declaration against the real
+// `define` (cross-module: `check_return_abi.py --xmodule`) first.
+//
+// Concrete counterexample already in the tree: `json_build2_finish` is declared
+// `ptr` from a source-level `fn ... string` extern decl, but every definition
+// is `define i64` -- velac2 lowers a `string` RETURN to the native integer even
+// though it types string PARAMETERS as `ptr`. So
+// codegen/json_serialize.vl deliberately does NOT use this helper and says so.
+// See P-LIVE-059 and P-LIVE-064.
+//
+// Note `name` is used only on the fallback path: call_with_actual_fn_type
+// always names its result "call".
+pub fn ctx_call_declared(ctx: &mut CodegenCtx, fn_val: u64, args: &List<u64>, name: string) u64 {
+    const n = List.len(args)
+    if fn_val != 0 {
+        const actual_fn_ty = LLVMGlobalGetValueType(fn_val)
+        if actual_fn_ty != 0 {
+            return call_with_actual_fn_type(ctx, fn_val, actual_fn_ty, args, n)
+        }
+    }
+    // Unresolvable callee (indirect / not a global): keep the historical shape.
+    const ty_native = codegen_target_ty_size(ctx)
+    const fb_ty = vela_make_fn_type_i64(ty_native, ty_native, n, 0)
+    return vela_build_call(ctx.builder, fb_ty, fn_val, args, name)
+}
+
+// ============================================================
 // Runtime typed function registration (A.7)
 // ============================================================
 // Runtime functions (byte_at, slice, len, etc.) are defined in .ll files,

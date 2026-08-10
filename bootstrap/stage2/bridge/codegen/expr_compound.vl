@@ -163,9 +163,26 @@ pub fn codegen_if(ctx: &mut CodegenCtx, e: &IfExpr) u64 {
 
 // Resolve cross-module enum access: call @EnumName.Variant() constructor.
 // Extracted to separate function to keep codegen_field stack frame small.
+//
+// TD-OPT-04: this mirrors src/codegen/expr_compound.vl. A payload enum's
+// constructors ALL return ptr -- codegen_enum_decl emits `ptr ()` even for a
+// bare variant (decl_types.vl) -- so calling one through an `i64 ()` function
+// type disagrees with the real `define weak ptr @Enum.Variant()`. The bits are
+// identical on LP64, which is why it went unnoticed, but it is UB and IPO is
+// entitled to miscompile it. ptrtoint keeps the surrounding i64 pipeline.
 pub fn resolve_cross_module_enum(ctx: &mut CodegenCtx, enum_name: string, variant: string) u64 {
     const ctor_name = vela_str_concat3(enum_name, ".", variant)
     const existing = LLVMGetNamedFunction(ctx.module, ctor_name)
+    if abi_is_typed() != 0 and ctx.enum_type_has_payload(enum_name) {
+        const p_fn_ty = LLVMFunctionType(ctx.ty_ptr, 0, 0, 0)
+        var p_fn_ref = existing
+        if p_fn_ref == 0 {
+            p_fn_ref = LLVMAddFunction(ctx.module, ctor_name, p_fn_ty)
+        }
+        var no_args = List<u64>.new()
+        const ep = vela_build_call(ctx.builder, p_fn_ty, p_fn_ref, no_args, "etag")
+        return LLVMBuildPtrToInt(ctx.builder, ep, ctx.ty_i64, "enum.i64")
+    }
     if existing != 0 {
         const fn_ty = LLVMFunctionType(ctx.ty_i64, 0, 0, 0)
         return vela_build_call(ctx.builder, fn_ty, existing, 0, "etag")

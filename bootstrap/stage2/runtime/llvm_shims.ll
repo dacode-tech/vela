@@ -66,9 +66,17 @@ done:
 ;
 ; The callee's *return* type is deliberately NOT adopted: the rest of codegen
 ; assumes the native-integer result that the caller's `fn_ty` declares, and
-; changing it here would retype every downstream value. Return-type
-; disagreements remain (see TD-OPT-03 notes) and must be fixed at the
-; declaration.
+; changing it here would retype every downstream value.
+;
+; TD-OPT-04 (the return side) is handled elsewhere, and deliberately not here.
+; Adopting the callee's type at this chokepoint was evaluated and REJECTED: for
+; several families the in-module `declare` is itself the wrong side, so adopting
+; it would make the call newly disagree with the real cross-module `define`
+; while turning the intra-module scanner green -- TD-OPT-03's inverted-triage
+; trap with a passing test on top. Instead each family is fixed where its
+; authority lies, and `ctx_call_declared` (src/codegen/typed_abi.vl) is used
+; only where the declaration is known-authoritative. See
+; docs/stage2/TECH_DEBT.md TD-OPT-04.
 
 declare ptr @LLVMIsAFunction(ptr)
 declare ptr @LLVMGlobalGetValueType(ptr)

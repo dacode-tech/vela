@@ -1382,3 +1382,211 @@ If non-null → GEP to read tag byte. Merge via phi node.
 - **Status**: OPEN — sole remaining blocker for compiler_ll emit_meta
   flip, which would close P-LIVE-048 in production and unblock
   Phase 5e.4 (final cleanup of vestigial manifest plumbing).
+
+---
+
+## P-LIVE-057 — A checked-in generated file with no regeneration guard silently rots
+
+- **Discovered**: 2026-08-10, TD-OPT-04.
+- **Symptom**: `bootstrap/stage2/src/codegen/enum_registry.vl` is marked
+  "AUTO-GENERATED … DO NOT EDIT", is checked in, and had been stale for an
+  unknown number of commits. Its header claimed "121 mappings", the file held
+  123, and the current sources yield 174.
+- **Cost**: 89 of TD-OPT-04's 140 return-ABI mismatches. Worse than the ABI
+  bug, `lookup_enum_payload_type` returned `""` cross-module for
+  `Expr.Await`, `Expr.Unsafe`, `Expr.Cast`, `TypeExpr.RawPtr`,
+  `Decl.ForeignBlock/Feature/Bitfield/Register/Periph` and
+  `HirStmt.AwaitPoint/Suspend/Resume/EntrySwitch` — which is precisely the
+  match-arm payload resolution the registry exists to provide.
+- **Rule**: any checked-in generated file needs either a build-time genrule or
+  a test that regenerates and diffs.
+- **Status**: **FIXED 2026-08-10.** `gen_enum_types.py` gained `--root` and
+  `//bootstrap/stage2:enum_registry_regen_test` regenerates and diffs on every
+  `bazel test //bootstrap/...` (rule: `bazel/rules_vela/generated_src_test.bzl`).
+  Verified to fail when one entry is removed. Filed as **TD-GEN-01**.
+- **Note the class the t941 ratchets could NOT catch**, which is why the diff
+  test was required rather than nice-to-have: if a *bare variant* rots out, the
+  call emits `ptr` and the declaration `i64` in the same module, so the
+  intra-module gate fires. But if a *whole enum* rots out,
+  `enum_type_has_payload` goes false and the call site and the declaration
+  revert to `i64` **together** — self-consistent in every module, while the
+  declaring module still emits `define weak ptr` from the AST. Every t941
+  target stays green. `enum_registry.vl` is the only checked-in generated
+  source file in the repo (audited: the other `AUTO-GENERATED` headers are
+  repo-rule outputs that are not checked in).
+- **Related**: the generator's body matcher was `\{([^}]*)\}`, which truncates
+  at the first `}`. That is not a body matcher. Any ad-hoc `.vl` scanner under
+  `bazel/rules_vela/` or `scripts/` that uses the same shape has the same bug;
+  use a brace-balance scan plus anchored per-line patterns.
+
+## P-LIVE-058 — "Self-consistent" is not "correct", and an intra-module scanner cannot tell the difference
+
+- **Discovered**: 2026-08-10, TD-OPT-04. This is the return-side restatement of the
+  lesson TECH_DEBT records as TD-OPT-03's "INVERTED triage".
+- **Symptom**: `bridge/codegen/expr_compound.vl::resolve_cross_module_enum`
+  emitted `call i64` against `declare i64` against a real
+  `define weak ptr @Enum.Variant()`. Because the call and the declaration
+  agreed, `check_return_abi.py --glob ... ` reported **zero** mismatches for
+  those 51 sites. Fixing only the declaration would have converted them into
+  51 *new* mismatches.
+- **Rule**: before fixing a declaration family, count the call sites that
+  currently **agree with the wrong declaration**. That number is your
+  regression risk and it is *not* in the headline count.
+  `check_return_abi.py --xmodule` surfaces it as the `call={...}` split.
+- **Corollary**: always resolve direction against the real `define`,
+  cross-module. `--xmodule` prints a verdict per family for exactly this.
+
+## P-LIVE-059 — A `string`-returning Vela fn compiles to `define i64`, not `define ptr`
+
+- **Discovered**: 2026-08-10, TD-OPT-04, by a worker refusing an incorrect brief.
+- **Symptom**: the typed ABI types string *parameters* as `ptr` but lowers a
+  `string` **return** to the native integer. So a hand-written `.ll` runtime
+  function returning a string (`define ptr @__vela_string_concat`) and a Vela
+  function returning `string` (`define i64 @json_build2_finish`) have
+  **opposite** authoritative return types while producing an identical
+  scanner signature.
+- **Consequence**: `__vela_string_*` and `json_*` point in opposite
+  directions. For the former the `declare ptr` is right and the call was
+  wrong; for the latter the `declare ptr` is the wrong side and the
+  `call i64` was already right. Splitting a TD-OPT-04 family on this axis is
+  mandatory before choosing a fix direction.
+- **Rule**: a source-level extern declaration (`fn f(..) string`, no body) is
+  **not** evidence that the declaration is right — it produces
+  `declare ptr @f(ptr)` from the caller's view while the real definition is
+  `define i64`. Resolve against built artifacts, never source-level decls.
+
+## P-LIVE-060 — `bridge/` and `src/` drift, and the compiler_ll guards measure the *bridge*
+
+- **Discovered**: 2026-08-10, TD-OPT-04.
+- **Symptom**: `resolve_cross_module_enum` had a typed-ABI branch in
+  `src/codegen/expr_compound.vl` and **none** in its `bridge/` twin.
+- **Why it matters**: `compiler_ll` — and therefore `t921_call_abi_compiler_ll`,
+  `t931_field_getter_compiler_ll` and `t941_return_abi_compiler_ll` — is
+  emitted by `velac2_bootstrap`, whose codegen comes from
+  `bridge/codegen/**` per `_BRIDGE_OVERRIDES`. A fix applied only to `src/`
+  **moves those guard numbers by zero**; a fix applied only to `bridge/`
+  leaves `velac2_self` broken.
+- **Rule**: any codegen change to a file listed in `_BRIDGE_OVERRIDES` must be
+  checked against its bridge twin. A "which bridge/src pairs have diverged"
+  audit would be worth its cost.
+
+## P-LIVE-061 — `.ll` scanners must strip comments and string-constant payloads
+
+- **Discovered**: 2026-08-10, TD-OPT-04. Same class as the `/* */` block comment
+  that broke `check_field_getter.py`.
+- **Symptom**: both of these lines make a line-based scanner invent a call
+  site against a real `declare`:
+  ```llvm
+  @.s = private constant [24 x i8] c"  %x = call i64 @f(ptr)\00"
+  ; %z = call i64 @f()
+  ```
+  Reproduced as 2 phantom mismatches. On a **threshold-0** gate that fails the
+  build on innocent IR.
+  There is a **third** shape, found in review: a metadata string,
+  `!0 = !{!"  %x = call i64 @f()"}`. TBAA emission is written but not yet
+  switched on and `--emit-debug` already produces `!DI*` nodes, so it is
+  reachable soon.
+- **Fix**: `strip_ir_noise` in `scripts/check_call_abi.py`, shared by
+  `check_return_abi.py`. Blank `c"..."` and `!"..."` payloads, then truncate at
+  the first `;` **outside** a quoted identifier — LLVM permits `@"Type.Void"`,
+  so a naive `line.split(';')[0]` corrupts those.
+- **The `c"` pattern needs a lookbehind.** `c"(?:[^"\\]|\\.)*"` also matches
+  starting at the `c` *inside* a quoted identifier that ends in `c`:
+  `@"Foo.alloc"(ptr @"g")` collapsed two operands into one, silently dropping a
+  real parameter mismatch. An earlier version of this entry claimed "LLVM always
+  prefixes a string constant with `c`, so this cannot eat a quoted identifier" —
+  **that was false.** Correct pattern: `(?<![\w$.])c"..."`.
+- **Rule**: every threshold-0 gate needs a self-test containing a
+  false-positive fixture — **and the fixture must actually distinguish the fix
+  from the bug.** The first `quoted_identifier` case here was vacuous:
+  `DEF_RE`/`CALL_RE` are `@([\w.$]+)` and cannot match `@"Type.Void"` at all,
+  so it passed with the naive stripper too. The case that works uses a quoted
+  *local* name containing `;` (`%"a;b" = call i64 @f()`), and
+  `check_return_abi_selftest.py` now asserts `strip_ir_noise` directly plus a
+  meta-assertion that the naive version fails it.
+
+## P-LIVE-062 — LLVM 22 normalises `i8*` to `ptr`, so typed pointers are not a mismatch
+
+- **Discovered**: 2026-08-10, TD-OPT-04.
+- **Symptom**: TD-OPT-04's opening notes listed a 15-site `malloc` family
+  ("declared `i8*`, called as `ptr`"). It does not exist. `llvm-as` accepts
+  `declare i8* @malloc(i64)` and `llvm-dis` prints it back as
+  `declare ptr @malloc(i64)` — verified directly.
+- **Rule**: normalise a trailing `*` to `ptr` before comparing LLVM types, and
+  do not trust an ad-hoc `grep` for ABI counts. Two of the six families in
+  TD-OPT-04's original table were measurement artifacts.
+
+## P-LIVE-063 — LTO heals a wrong-`declare` family only when the call sites already agree with the `define`; otherwise it exposes it, massively
+
+- **Discovered**: 2026-08-10, TD-OPT-04. First stated as the flat generalisation
+  "for a return-side declaration bug LTO *heals* rather than exposes", which
+  **review measured and refuted**. Recorded here in corrected form because the
+  narrow claim is true and useful and the general one is dangerous.
+- **True, narrow**: `llvm-link` discards a `declare` when a `define` of the
+  same symbol is in the link. So for the **cross-module payload-enum ctor**
+  family, where the call sites were *already* `ptr` and only the `declare` was
+  wrong, linking removes the disagreement. Measured on
+  `types_types.ll + types_builtin.ll`: 0 after linking, before and after the
+  fix.
+- **False, general**: for a family whose **call sites** are the wrong side,
+  linking does exactly what the standard LTO argument says. Measured over the
+  production post-injection set (`injected_ll`, one linked module):
+
+  | `injected_ll`, 362 modules | per-module | linked |
+  |---|---|---|
+  | intra-module return mismatches | **0** | **6355** |
+
+  `ptr_vs_int` 5294, `void_vs_value` 963 (**not coercible at all**),
+  `int_width` 98. Largest: `__vela_string_concat`, `__vela_i64_to_string`,
+  `slice`, all `declared=ptr called=i64`; then `eprintln` and `free`,
+  `declared=void called=i64`.
+- **Why per-module is 0 on both sets**: this is not one module contradicting
+  itself, it is *different modules disagreeing with each other* about the same
+  symbol. Invisible to every per-module scan by construction. Now guarded by
+  `//bootstrap/stage2:t941_return_abi_linked` (`link = True`) so the number is
+  ratcheted rather than rediscovered.
+- **Name the set AND THE ORDER you linked.** Naming the set is not enough:
+  `llvm-link` keeps the *first* definition it encounters, so which side of a
+  disagreement survives depends on argument order. Over the **identical 362
+  files** of `injected_ll`:
+
+  | order | result |
+  |---|---|
+  | bazel's declared order (compiler modules first) | **6355** |
+  | alphabetical glob order (`stdlib0/*` first) | **6598** |
+
+  Both are legitimate; neither is a regression against the other. The guard
+  pins bazel's order, so re-measure by re-running the target, not by globbing
+  `bazel-bin`.
+
+  Two further traps in the same area: `injected_ll` (362) **already contains**
+  `runtime_ll` (46), so adding `runtime_ll` to a link duplicates them and
+  `stdlib0/runtime/entry.ll` — the only module defining `@main` — collides with
+  itself (`Linking globals named 'main': symbol multiply defined!`); and
+  `compiler_ll` (316, pre-injection) cannot be linked at all
+  (`Linking globals named 'ICMP_SLT': symbol multiply defined!`).
+  An earlier version of this entry attributed the 6355/6598 difference to the
+  file set and the `main` collision to "per-platform crt0 entry points". Both
+  were wrong.
+- **Rule**: never present a per-module 0 as "this program's return ABI is
+  clean", and never restate "LTO heals" without saying *which side the call
+  sites were on*.
+- **Status**: the 6355 are real and pre-date TD-OPT-04. Root cause:
+  `velac2`'s own IR is emitted by `velac2_bootstrap`, whose sources exclude
+  `src/codegen/typed_abi.vl` (velac1 cannot compile it), so the bridge compiler
+  never runs `register_runtime_typed_fns`. Filed as **TD-OPT-05**.
+
+## P-LIVE-064 — `call_with_actual_fn_type` / `ctx_call_declared` adopt the declaration, so only use them when it is authoritative
+
+- **Discovered**: 2026-08-10, TD-OPT-04.
+- **Symptom**: both helpers read the callee's declared signature via
+  `LLVMGlobalGetValueType` and call through it. If the declaration is the
+  wrong side, they propagate the error into the call **and hide it from the
+  intra-module scanner** — a green ratchet over a worse program.
+- **Rule**: confirm the declaration against the real `define` before routing a
+  call site through either helper. This is why
+  `json_serialize.vl::emit_json_serialize` deliberately does **not** use
+  `ctx_call_declared` and carries a comment saying so.
+- **Minor**: `call_with_actual_fn_type` discards the caller's value name
+  (always `"call"`). Harmless, but an IR-text golden test comparing SSA names
+  would break.

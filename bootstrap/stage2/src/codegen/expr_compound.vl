@@ -9,7 +9,7 @@ use ast {
     BinaryExpr, UnaryExpr, CallExpr, FieldExpr, IndexExpr,
     PropagateExpr, FallbackExpr, StructLitExpr, ArrayLitExpr,
     IfExpr, MatchExpr, MatchArm, ClosureExpr, ClosureParam, RangeExpr, SpreadExpr,
-    SliceExpr, FieldInit, BitSliceExpr,
+    SliceExpr, FieldInit,
 }
 use token { TokenKind, pos_line, pos_file }
 use types { str_eq }
@@ -28,20 +28,14 @@ fn mmio_codegen_periph_read(ctx: &mut CodegenCtx, periph_idx: i64, entry_name: s
 fn LLVMConstInt(ty: u64, val: u64, sign: u64) u64
 fn LLVMConstRealOfStringAndSize(ty: u64, text: string, len: u64) u64
 fn LLVMBuildAdd(b: u64, l: u64, r: u64, n: string) u64
-fn LLVMBuildSub(b: u64, l: u64, r: u64, n: string) u64
 fn LLVMBuildMul(b: u64, l: u64, r: u64, n: string) u64
 fn LLVMBuildSDiv(b: u64, l: u64, r: u64, n: string) u64
 fn LLVMBuildSRem(b: u64, l: u64, r: u64, n: string) u64
-fn LLVMBuildAnd(b: u64, l: u64, r: u64, n: string) u64
 fn LLVMBuildOr(b: u64, l: u64, r: u64, n: string) u64
 fn LLVMBuildXor(b: u64, l: u64, r: u64, n: string) u64
-fn LLVMBuildShl(b: u64, l: u64, r: u64, n: string) u64
 fn LLVMBuildAShr(b: u64, l: u64, r: u64, n: string) u64
-fn LLVMBuildLShr(b: u64, l: u64, r: u64, n: string) u64
 fn LLVMBuildNeg(b: u64, v: u64, n: string) u64
 fn LLVMBuildNot(b: u64, v: u64, n: string) u64
-fn LLVMBuildICmp(b: u64, pred: u64, l: u64, r: u64, n: string) u64
-fn LLVMBuildSelect(b: u64, cond: u64, then_v: u64, else_v: u64, n: string) u64
 fn LLVMBuildCall2(b: u64, ty: u64, fn_val: u64, args: u64, count: u64, name: string) u64
 fn LLVMBuildAlloca(b: u64, ty: u64, name: string) u64
 fn LLVMBuildMalloc(b: u64, ty: u64, name: string) u64
@@ -106,6 +100,7 @@ fn abi_is_typed() u64
 fn abi_set_fn_ret(name: string) void
 fn abi_get_fn_ret() string
 fn typed_result_to_i64(builder: u64, val: u64, type_name: string, ty_native: u64, ty_ptr: u64, target_bits: u64) u64
+fn ctx_call_declared(ctx: &mut CodegenCtx, fn_val: u64, args: &List<u64>, name: string) u64
 fn i64_to_typed_arg(builder: u64, val: u64, type_name: string, ty_i1: u64, ty_i8: u64, ty_i16: u64, ty_i32: u64, ty_i64: u64, ty_f64: u64, ty_ptr: u64, target_bits: u64) u64
 fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
 fn digit_str(n: u64) string
@@ -115,7 +110,6 @@ fn digit_str(n: u64) string
 
 // Target query helpers (from codegen.vl -- Wave 1)
 fn codegen_target_ty_size(ctx: &CodegenCtx) u64
-fn codegen_target_ptr_bits(ctx: &CodegenCtx) u64
 
 // ============================================================
 // If expressions
@@ -576,11 +570,15 @@ pub fn codegen_struct_lit(ctx: &mut CodegenCtx, e: &StructLitExpr) u64 {
             }
         }
         const sfn = get_or_declare_fn(ctx, "__vela_string_from_ptr_len", 2)
-        const sft = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
         var sargs = List<u64>.new()
         sargs.push(ptr_val)
         sargs.push(len_val)
-        return vela_build_call(ctx.builder, sft, sfn, sargs, "strlit")
+        // TD-OPT-04: __vela_string_from_ptr_len really returns `ptr`
+        // (string_ops.ll:141) and is declared that way. ctx_call_declared calls
+        // through that declaration and ptrtoint's the result back, preserving
+        // this expression's contract: a string-typed value is a native-width
+        // integer holding the data pointer (same as a plain string literal).
+        return ctx_call_declared(ctx, sfn, &sargs, "strlit")
     }
 
     // Look up struct field count
@@ -676,25 +674,5 @@ pub fn codegen_array_lit(ctx: &mut CodegenCtx, e: &ArrayLitExpr) u64 {
     return list_val
 }
 
-// ============================================================
-// DEC-043: Bit-slice expr.[hi:lo] -- extract bits from integer
-// ============================================================
-
-pub fn codegen_bitslice(ctx: &mut CodegenCtx, e: &BitSliceExpr) u64 {
-    const val = codegen_expr(ctx, &e.x)
-    const hi_val = codegen_expr(ctx, &e.hi)
-    const lo_val = codegen_expr(ctx, &e.lo)
-    const one = LLVMConstInt(codegen_target_ty_size(ctx), 1, 0)
-    const diff = LLVMBuildSub(ctx.builder, hi_val, lo_val, "bs.diff")
-    const width = LLVMBuildAdd(ctx.builder, diff, one, "bs.width")
-    // Guard: width >= target bits → mask = -1 (avoids shl 1, N UB)
-    const c64 = LLVMConstInt(codegen_target_ty_size(ctx), codegen_target_ptr_bits(ctx), 0)
-    const all_ones = LLVMConstInt(codegen_target_ty_size(ctx), 0 - 1, 0)
-    const is_full = LLVMBuildICmp(ctx.builder, 35, width, c64, "bs.full")
-    const shl = LLVMBuildShl(ctx.builder, one, width, "bs.shl")
-    const narrow_mask = LLVMBuildSub(ctx.builder, shl, one, "bs.nmask")
-    const mask = LLVMBuildSelect(ctx.builder, is_full, all_ones, narrow_mask, "bs.mask")
-    const shifted = LLVMBuildLShr(ctx.builder, val, lo_val, "bs.shr")
-    return LLVMBuildAnd(ctx.builder, shifted, mask, "bs.extract")
-}
+// DEC-043 bit-slice `expr.[hi:lo]` moved to codegen/expr_bitslice.vl (700-LOC cap).
 

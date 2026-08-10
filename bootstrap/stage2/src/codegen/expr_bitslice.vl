@@ -1,0 +1,47 @@
+// codegen/expr_bitslice.vl -- DEC-043 bit-slice `expr.[hi:lo]` codegen.
+//
+// Split out of codegen/expr_compound.vl (which owns if/field/index/slice and
+// the struct/array literals) to keep that file inside the 700-LOC cap, the
+// same reason codegen/slice_guard.vl was split out of codegen/slice_fat.vl.
+//
+// This was already a self-contained section behind its own banner there: it
+// shares no helper and no state with the rest of expr_compound.vl, it is the
+// only consumer of BitSliceExpr, and it is reached from exactly one dispatch
+// arm in codegen_expr. Moving it therefore changes no call graph.
+//
+// Compiled by velac1; all LLVM handles are u64.
+
+use ast {
+    BitSliceExpr,
+}
+
+fn LLVMConstInt(ty: u64, val: u64, sign: u64) u64
+fn LLVMBuildAdd(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildSub(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildAnd(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildShl(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildLShr(b: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildICmp(b: u64, pred: u64, l: u64, r: u64, n: string) u64
+fn LLVMBuildSelect(b: u64, cond: u64, then_v: u64, else_v: u64, n: string) u64
+
+// Target query helpers (from codegen.vl -- Wave 1)
+fn codegen_target_ty_size(ctx: &CodegenCtx) u64
+fn codegen_target_ptr_bits(ctx: &CodegenCtx) u64
+
+pub fn codegen_bitslice(ctx: &mut CodegenCtx, e: &BitSliceExpr) u64 {
+    const val = codegen_expr(ctx, &e.x)
+    const hi_val = codegen_expr(ctx, &e.hi)
+    const lo_val = codegen_expr(ctx, &e.lo)
+    const one = LLVMConstInt(codegen_target_ty_size(ctx), 1, 0)
+    const diff = LLVMBuildSub(ctx.builder, hi_val, lo_val, "bs.diff")
+    const width = LLVMBuildAdd(ctx.builder, diff, one, "bs.width")
+    // Guard: width >= target bits → mask = -1 (avoids shl 1, N UB)
+    const c64 = LLVMConstInt(codegen_target_ty_size(ctx), codegen_target_ptr_bits(ctx), 0)
+    const all_ones = LLVMConstInt(codegen_target_ty_size(ctx), 0 - 1, 0)
+    const is_full = LLVMBuildICmp(ctx.builder, 35, width, c64, "bs.full")
+    const shl = LLVMBuildShl(ctx.builder, one, width, "bs.shl")
+    const narrow_mask = LLVMBuildSub(ctx.builder, shl, one, "bs.nmask")
+    const mask = LLVMBuildSelect(ctx.builder, is_full, all_ones, narrow_mask, "bs.mask")
+    const shifted = LLVMBuildLShr(ctx.builder, val, lo_val, "bs.shr")
+    return LLVMBuildAnd(ctx.builder, shifted, mask, "bs.extract")
+}

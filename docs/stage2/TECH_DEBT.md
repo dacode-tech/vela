@@ -1,7 +1,7 @@
 # Vela Stage2 — Tech Debt & Bootstrap Completion Plan
 
 > Created: 2025-03-15
-> Updated: 2026-08-10 (EM2 slices; TD-OPT-03 + TD-VAR-01 + self-host CI gap FIXED; TD-STRUCT-01 FIXED; TD-TYPES-02/TD-FIELD-01 filed; TD-ALLOCA-01 filed) (seedless bootstrap — frozen seed removed)
+> Updated: 2026-08-10 (EM2 slices; TD-OPT-03 + TD-VAR-01 + self-host CI gap FIXED; TD-STRUCT-01 FIXED; TD-TYPES-02/TD-FIELD-01 filed; TD-ALLOCA-01 filed; **TD-OPT-04 largely FIXED**, TD-OPT-05/TD-ENUM-02/TD-GEN-01 filed) (seedless bootstrap — frozen seed removed)
 > Status: Active — Phases A–D complete; seedless bootstrap landed (seed/ deleted, velac2_frozen removed)
 > Last tag: stage2-m1 (192/193 velac2 tests pass; 1 pre-existing t386 timeout)
 >
@@ -189,21 +189,198 @@ i64)` — **creating 3331 new post-link mismatches.**
 Always resolve against the actual `define`, cross-module, before choosing a
 direction.
 
-### Not closed — see TD-OPT-04
+### The return side — see TD-OPT-04 below
 
-**Return-type mismatches: 260 intra-module sites** (re-measured 2026-08-10),
-plus **~62 `declare` lines that still disagree with their real `define`**.
-Largest families: `__vela_string_concat` 69 (declared `ptr`, called as `i64`),
-`fs_path_join` 52 (declared `i64`, called as `ptr`), `__vela_i64_to_string` 46,
-`__vela_string_from_ptr_len` 34, `malloc` 15, `User_json_serialize` 4.
-**The direction differs per family — resolve against the real `define`.** Same UB class, orthogonal fix:
-adopting the callee's return type at the call would retype every downstream
-value (the rest of codegen assumes the native integer), so each one must be
-fixed at the declaration together with its consumers. Largest: `print`,
-`__vela_string_from_ptr_len`, the `LLVM*` FFI headers (declared all-i64),
-`fs_make_dir_p`, `fs_write_file`. Note the `json_*` group runs the *other* way
-(declared `ptr` via `.vlmeta`, defined `i64`) — there the definition needs
-typing, not the declaration.
+The return-type half is TD-OPT-04. **The family table that used to live here
+was superseded on 2026-08-10 and has been removed rather than left to mislead:**
+it reported one "260 intra-module" figure that was actually three different
+corpora with three different family sets, and it listed a 15-site `malloc`
+family that does not exist (LLVM 22 parses `i8*` and prints `ptr`, so
+`declare i8* @malloc` vs `call ptr @malloc` is not a mismatch). See TD-OPT-04
+for the measured numbers.
+
+The one claim from that table that survived verification, and is worth keeping
+here because it is counter-intuitive: **the `json_*` group runs the opposite way
+to the `__vela_string_*` group** — there the *definition* needs typing, not the
+declaration. Root cause is P-LIVE-059: velac2 types a `string` **parameter** as
+`ptr` but lowers a `string` **return** to the native integer, so a hand-written
+`.ll` runtime fn returning a string (`define ptr`) and a Vela fn returning
+`string` (`define i64`) have opposite authoritative return types while producing
+an identical scanner signature.
+
+## ✅ TD-OPT-04 — call/callee **return**-type mismatches — LARGELY FIXED
+
+**Status: the per-module invariant is closed and guarded; one whole-program
+family remains and is now measured.** The return-side twin of TD-OPT-03. Same
+UB: calling through a `FunctionType` that disagrees with the callee is
+undefined in LLVM even under opaque pointers, and `ptr` vs the native word is
+invisible at `-O0` on x86-64/AArch64 only because they share a register class.
+
+### Measured, before → after
+
+| corpus | before | after | guard |
+|---|---|---|---|
+| `compiler_ll`, 316 modules, intra-module | 140 | **0** | `//bootstrap/stage2:t941_return_abi_compiler_ll` |
+| `compiler_ll`, cross-module DECLARATION WRONG | 25 | **5** | same target, `max_xmodule_wrong` |
+| test IR, default mode, 510 modules | 142 | **56** | `//bootstrap/tests:t941_return_abi_default` (48 over its 15-file corpus) |
+| test IR, `--test` mode, 527 modules | 174 | **32** | `//bootstrap/tests:t941_return_abi_test_mode` (32) |
+| **linked** production object set, 1 module | 6355 | **6355** | `//bootstrap/stage2:t941_return_abi_linked` — see TD-OPT-05 |
+| parameter mismatches (TD-OPT-03) | 0 | **0** | `t921_call_abi_*`, unchanged |
+
+Scanner: `scripts/check_return_abi.py`, self-tested by
+`//bootstrap/tests:check_return_abi_selftest` (40 cases) because three of these
+are threshold-0 gates over ordinary IR and a scanner false positive would break
+the build on innocent code.
+
+### What was actually wrong (four independent root causes)
+
+1. **`stdlib_declare_fn` was a THIRD all-i64 declaration path.** TD-OPT-03 found
+   and fixed `auto_declare_fn` and `get_or_declare_test_fn`; this one was
+   missed. It declares all 179 stdlib functions on `use std.X` and ignored the
+   typed fn-type registry that Pass 1b had already populated, so `use std.fs`
+   emitted `declare i64 @fs_path_join(i64, i64)` against a real
+   `define ptr @fs_path_join(ptr, ptr)`. **52 sites.** Fix:
+   `codegen/stdlib_registry.vl` consults `ctx.lookup_fn_type` first.
+
+2. **`enum_registry.vl` was stale, and incomplete by design.** Two bugs in one
+   file. (a) The registry only listed *payload-bearing* variants, but
+   `codegen_enum_decl` emits **every** variant of a payload enum as a
+   ptr-returning ctor — `ptr ()` for a bare one. (b) It was 13 entries stale
+   because the generator's body matcher was `\{([^}]*)\}`, which truncates at
+   the first nested `}`. 123 → 174 entries. **89 of the 140.** Fix:
+   `bazel/rules_vela/gen_enum_types.py` emits all variants of a payload enum and
+   uses a brace-balanced scan. See **TD-GEN-01** for the rot guard.
+
+3. **`bridge/codegen/expr_compound.vl::resolve_cross_module_enum` had no typed
+   branch**, unlike its `src/` twin, so it emitted `i64 ()` for a payload-enum
+   ctor. **51 call sites agreed with the wrong declaration and were therefore
+   invisible to the intra-module scanner** — fixing only (2) would have
+   converted them into 51 new mismatches. This is P-LIVE-058.
+
+4. **Call sites that built an all-i64 fn type against a correctly-typed `ptr`
+   declaration.** `__vela_string_concat` (39), `__vela_string_from_ptr_len`
+   (34), `__vela_i64_to_string` (26) really return `ptr`
+   (`stdlib0/runtime/string_ops.ll:55,141,100`) and were declared that way, but
+   `test_gen.vl` and `expr_compound.vl` restated the type locally as all-i64.
+   `vela_build_call` reconciles operands but deliberately keeps the caller's
+   return type, so the mismatch survived. Fix: new `ctx_call_declared`
+   (`codegen/typed_abi.vl`) reads the declaration via
+   `LLVMGlobalGetValueType` and delegates to the existing
+   `call_with_actual_fn_type`, which ptrtoints the result back into the
+   native-integer pipeline.
+
+### Why the chokepoint fix was rejected
+
+Making `vela_build_call` adopt the callee's return type and coerce the result
+back would have zeroed every per-module count in one place. It was evaluated and
+**rejected.** For `fs_path_join` it would have adopted the *wrong* local
+`declare i64`, making the call newly disagree with the real cross-module
+`define ptr` where it currently agreed — TD-OPT-03's inverted-triage trap with a
+passing test on top. Each family must be fixed where its authority lies. The
+same reasoning is why `ctx_call_declared` carries an explicit precondition and
+why `json_serialize.vl` deliberately does not use it.
+
+### Residual, with the fix direction per family
+
+Counts are over the two `//bootstrap/tests` guard corpora (48 default / 32
+`--test`), which is where they are ratcheted.
+
+| sites | family | direction |
+|---|---|---|
+| 18 | `log_a/log_b/log_c` — `define void` called as `i64` | **not coercible.** There is no value to cast; the void must be known at the call site |
+| 13 (8 in `--test`) | `*_json_serialize` — `define i64` called as `ptr` | definition-side typing |
+| 4 | `json_build2_finish` — `declare ptr`, `call i64` | **the declaration is the WRONG side.** Every `define` in the tree returns `i64`. Do **not** "fix" the call; see P-LIVE-059 |
+| 8 (2 in `--test`) | `str_eq`, `Vec2.eq`, `Point.eq`, `Color.eq` — `i1` vs `i64` | zext at the call, or register the `bool` return; note the TD-VAR-01 "known residue" note first |
+| 5 | `slice` — `define i64` called as `ptr` | resolve against the bare-metal vs host definitions |
+| 5 | `MirConstKind.{Int,Bool,Str,Float,Unit}` (cross-module, so counted by `max_xmodule_wrong` on `compiler_ll`, not in the 48/32) | **TD-ENUM-02** — a dual-*representation* bug, not a declaration typo |
+| — | `puts`, `__vela_raw_cstr` | deliberate; documented at `typed_abi.vl:574-584`. Not part of the 48/32 above — they contribute 0 to all three per-module guards |
+
+### TD-ENUM-02 — `MirConstKind` uses two different representations
+
+`MirConstKind` is a payload enum in its declaring module (primitive payloads, so
+`define weak ptr @MirConstKind.Int(i64)`), but every other module both declares
+**and calls** it as a 0-arg `i64` using the legacy `payload<<8|tag` packing:
+
+```llvm
+mir_mir.ll:595          define weak ptr @MirConstKind.Int(i64 %0)
+mir_builder_expr.ll:51  declare i64 @MirConstKind.Int()        ; 0 params
+mir_builder_expr.ll:35    %tag = call i64 @MirConstKind.Int()
+                          %enum = or i64 (shl i64 %value1, 8), %tag
+```
+
+At link time `%tag` is a `malloc` pointer OR'd into a shifted value. Dormant
+only because nothing outside `mir/mir.vl` matches on `MirConstKind`. Registering
+it in `enum_registry.vl` would change the representation at 5 construction
+sites, so it is an ABI change, not a declaration fix (H-S2-009 territory).
+Pinned at 5 by `t941_return_abi_compiler_ll`'s `max_xmodule_wrong`.
+
+### TD-OPT-05 — the linked program has 6355 return mismatches, and always did
+
+**This is not a regression from TD-OPT-04 and is unchanged by it.** Per-module
+the compiler's IR is clean (0 both pre- and post-injection). Linking exposes
+6355, because this is not one module contradicting itself but *different modules
+disagreeing with each other*:
+
+```
+ptr_vs_int 5294, void_vs_value 963 (not coercible), int_width 98
+3735 __vela_string_concat  declared=ptr  called=i64
+ 768 __vela_i64_to_string  declared=ptr  called=i64
+ 377 slice                 declared=ptr  called=i64
+ 290 eprintln              declared=void called=i64
+ 253 free                  declared=void called=i64
+```
+
+**Root cause:** `velac2`'s own IR is emitted by `velac2_bootstrap`, whose source
+list excludes `src/codegen/typed_abi.vl` (velac1 cannot compile it — see
+`_SRC_ONLY_EXCLUDES`), so the bridge compiler never runs
+`register_runtime_typed_fns`. Every compiler module therefore declares *and*
+calls `__vela_string_concat` as all-i64 — self-consistent, hence 0 per module —
+while the real runtime is `define ptr`.
+
+Closing it needs either `register_runtime_typed_fns` available to the bridge, or
+the seedless bootstrap that retires the bridge entirely
+(`docs/stage2/SEEDLESS_BOOTSTRAP_PLAN.md`). Guarded meanwhile at 6355 by
+`//bootstrap/stage2:t941_return_abi_linked`.
+
+**`-O` cannot become the default until TD-OPT-05, not merely TD-OPT-04.** That
+is a correction to the earlier claim that TD-OPT-04 was the last blocker.
+
+### TD-GEN-01 — a checked-in generated file with no regeneration guard
+
+`enum_registry.vl` is marked "AUTO-GENERATED … DO NOT EDIT", is checked in, and
+had rotted 13 entries stale for an unknown number of commits — costing 89 of the
+140 mismatches above *and* leaving `lookup_enum_payload_type` returning `""`
+cross-module for `Expr.Await`, `TypeExpr.RawPtr`, `HirStmt.*` and five `Decl.*`
+variants (`Bitfield`, `Feature`, `ForeignBlock`, `Periph`, `Register`), which is the match-arm payload resolution the registry exists to
+provide.
+
+**Fixed 2026-08-10** by `//bootstrap/stage2:enum_registry_regen_test`
+(`bazel/rules_vela/generated_src_test.bzl`), which regenerates and diffs on
+every `bazel test //bootstrap/...`; verified to fail when one entry is removed.
+
+Note this catches a class the t941 ratchets cannot: if a *whole enum* rots out,
+`enum_type_has_payload` goes false and the call site and the declaration revert
+to `i64` **together**, staying self-consistent in every module while the
+declaring module still emits `define weak ptr`. Every t941 target would stay
+green. `enum_registry.vl` is the only checked-in generated source file in the
+repo (audited).
+
+### Corrections to earlier notes in this file
+
+- **`malloc` 15 sites: does not exist.** LLVM 22 parses `i8*` and prints it back
+  as `ptr` (verified with `llvm-as`/`llvm-dis`), so `declare i8* @malloc` vs
+  `call ptr @malloc` is not a mismatch. Normalise a trailing `*` to `ptr` before
+  comparing. P-LIVE-062.
+- **"260 intra-module sites" conflated three corpora.** They are 140 / 142 / 174
+  over `compiler_ll` / default test IR / `--test` test IR, with largely disjoint
+  family sets. `fs_path_join` appears only in default mode,
+  `__vela_string_concat` only under `--test`, and the enum-ctor family only in
+  the compiler's own IR — which had never been scanned.
+- **"LTO makes this IPO-visible" is only half true.** For a family whose
+  *declaration* is wrong and whose calls are already right, `llvm-link` discards
+  the `declare` and *heals* it. For a family whose *calls* are wrong it exposes
+  it, hard (6355 above). Always say which side the call sites were on.
+  P-LIVE-063.
 
 ## ✅ TD-VAR-01 — `var x: T = <expr>` ignored the type annotation — FIXED
 
@@ -1010,7 +1187,10 @@ TD-OPT-03: call/callee ABI mismatches ✅ FIXED
   6029 -> 0 across 503 test modules; compiler_ll stays 0; llvm-link case
   44 -> 0. Guarded at threshold 0 by scripts/check_call_abi.py + 3 targets.
   The original triage was INVERTED for ~3300 sites -- see the entry.
-  Remaining: return-type mismatches (TD-OPT-04).
+  Return-type mismatches: TD-OPT-04, largely FIXED 2026-08-10
+  (compiler_ll 140 -> 0, test IR 142 -> 56 / 174 -> 32). Remaining:
+  TD-OPT-05 (6355 whole-program, pre-existing, blocks default -O),
+  TD-ENUM-02, and the residual families in the TD-OPT-04 table.
 
 TD-VAR-01 ✅ FIXED: detect_struct_type assumed every Type.method() returns
   Type, so `var n: i64 = List.len(xs)` allocated a ptr and emitted IR llc

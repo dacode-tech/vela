@@ -6,3 +6,6 @@
 #   load("//bazel/rules_vela:test.bzl", "vela_test")
 
 package(default_visibility = ["//visibility:public"])
+# TD-GEN-01: exported so //bootstrap/stage2:enum_registry_regen_test can run it
+# and diff against the checked-in enum_registry.vl. See generated_src_test.bzl.
+exports_files(["gen_enum_types.py"])

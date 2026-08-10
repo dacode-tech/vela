@@ -323,6 +323,17 @@ pub fn emit_json_serialize(ctx: &mut CodegenCtx, d: &StructDecl) void {
     // result = json_build2_finish(buf_ptr)
     var fin_args = List<u64>.new()
     fin_args.push(buf_ptr)
+    // TD-OPT-04: deliberately NOT routed through ctx_call_declared. The real
+    // definition is `define i64 @json_build2_finish(i64)` -- velac2 lowers a
+    // `string` return to the native-integer ABI, so every emit_v2.vl build in
+    // the tree defines it that way and there is no ptr-returning definition
+    // anywhere. The all-i64 fn1_ty here therefore already agrees with the real
+    // callee. The `declare ptr @json_build2_finish(ptr)` that a module gets
+    // from a source-level `fn ... string` extern decl is the WRONG side, so
+    // adopting it would make this call disagree with the actual define while
+    // turning the intra-module scanner green. See TECH_DEBT TD-OPT-03: "the
+    // json_* group runs the other way -- there the definition needs typing,
+    // not the declaration."
     const result = vela_build_call(ctx.builder, fn1_ty, build2_finish_fn, fin_args, "s.fin")
 
     // json_buf_dealloc(buf_ptr)

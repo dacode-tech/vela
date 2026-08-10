@@ -39,6 +39,55 @@ TYPE_RE = re.compile(
 DEF_RE = re.compile(r'^(define|declare)\b.*?@([\w\.\$]+)\s*\(')
 CALL_RE = re.compile(r'\bcall\b.*?@([\w\.\$]+)\s*\(')
 
+# The `c` must not be the tail of an identifier: `@"Foo.alloc"` ends in `c`,
+# and without the lookbehind this matches from that `c` through the NEXT
+# quoted operand, deleting a real argument. Found in review; latent only
+# because no corpus currently contains a quoted identifier.
+_CSTR_RE = re.compile(r'(?<![\w$.])c"(?:[^"\\]|\\.)*"')
+_MDSTR_RE = re.compile(r'!"(?:[^"\\]|\\.)*"')
+
+
+def strip_ir_noise(line):
+    """Remove the three places `.ll` text can *look* like an instruction.
+
+    All three are real false positives on a threshold-0 gate, and all three
+    were reproduced against this scanner:
+
+        @.s = private constant [24 x i8] c"  %x = call i64 @f(ptr)\\00"
+        ; %z = call i64 @f()
+        !0 = !{!"  %x = call i64 @f()"}
+
+    The first is a string constant whose payload happens to contain IR, the
+    second an ordinary comment, the third a metadata string. Any of them
+    invents a call site against a real `declare`, which fails the build on
+    innocent code. That is the same failure class as the `/* */` block comment
+    that broke check_field_getter, recorded in NEXT_SESSION.md.
+
+    The metadata case is not hypothetical for long: TBAA emission is written
+    but not yet switched on, and `--emit-debug` already produces `!DI*` nodes.
+
+    Handled in this order:
+      1. blank the payload of every `c"..."` string constant and `!"..."`
+         metadata string;
+      2. truncate at the first `;` that is not inside a quoted identifier
+         (LLVM permits `@"Type.Void"` / `%"my var"`, so quote state matters --
+         a naive `line.split(';')[0]` would corrupt those).
+    """
+    line = _CSTR_RE.sub('c""', line)
+    line = _MDSTR_RE.sub('!""', line)
+    out, inq, esc = [], False, False
+    for ch in line:
+        if esc:
+            esc = False
+        elif ch == '\\' and inq:
+            esc = True
+        elif ch == '"':
+            inq = not inq
+        elif ch == ';' and not inq:
+            break
+        out.append(ch)
+    return ''.join(out)
+
 
 def strip_attrs(p):
     p = _ALIGN_RE.sub(' ', p)
@@ -86,7 +135,7 @@ def paren_span(line, open_idx):
 def scan_module(path):
     """Yield (callee, param_index, declared_ty, passed_ty, callee_kind)."""
     with open(path, errors='ignore') as fh:
-        lines = fh.readlines()
+        lines = [strip_ir_noise(ln) for ln in fh]
     sig = {}
     for line in lines:
         m = DEF_RE.match(line)

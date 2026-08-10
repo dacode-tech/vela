@@ -47,6 +47,10 @@ fn codegen_target_ty_size(ctx: &CodegenCtx) u64
 
 fn abi_is_typed() u64
 
+// TD-OPT-04 (codegen/typed_abi.vl): build a call through the callee's own
+// declared signature and convert the result back to the native integer.
+fn ctx_call_declared(ctx: &mut CodegenCtx, fn_val: u64, args: &List<u64>, name: string) u64
+
 fn codegen_block(ctx: &mut CodegenCtx, block: &Block) u64
 fn codegen_decl(ctx: &mut CodegenCtx, decl: &Decl) void
 
@@ -176,13 +180,16 @@ pub fn codegen_test_harness(ctx: &mut CodegenCtx) void {
     const get_fail_fn = get_or_declare_test_fn(ctx, "__vela_test_get_fail_count", 0)
     const get_count_ty = LLVMFunctionType(codegen_target_ty_size(ctx), 0, 0, 0)
 
-    // i64_to_string for printing counts
+    // i64_to_string for printing counts. TD-OPT-04: both of these really
+    // return `ptr` (string_ops.ll:100 / :55) and get_or_declare_test_fn
+    // declares them that way, so their calls go through ctx_call_declared
+    // rather than a locally built all-i64 fn type. It reads the declaration
+    // and ptrtoint's the result, so the values below stay native integers and
+    // the concat -> concat -> raw_cstr -> puts chain is unchanged.
     const i64_to_str_fn = get_or_declare_test_fn(ctx, "__vela_i64_to_string", 1)
-    const i64_to_str_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 1, 0)
 
     // string_concat for building messages
     const concat_fn = get_or_declare_test_fn(ctx, "__vela_string_concat", 2)
-    const concat_ty = vela_make_fn_type_i64(codegen_target_ty_size(ctx), codegen_target_ty_size(ctx), 2, 0)
 
     // Print header: "running N tests"
     const count_str = i64_to_string(emit_count)
@@ -283,11 +290,11 @@ pub fn codegen_test_harness(ctx: &mut CodegenCtx) void {
     // Print "passed: N, failed: N"
     var pc_args = List<u64>.new()
     pc_args.push(pass_count)
-    const pass_str = vela_build_call(ctx.builder, i64_to_str_ty, i64_to_str_fn, pc_args, "ps")
+    const pass_str = ctx_call_declared(ctx, i64_to_str_fn, &pc_args, "ps")
 
     var fc_args = List<u64>.new()
     fc_args.push(fail_count_val)
-    const fail_str = vela_build_call(ctx.builder, i64_to_str_ty, i64_to_str_fn, fc_args, "fs")
+    const fail_str = ctx_call_declared(ctx, i64_to_str_fn, &fc_args, "fs")
 
     // Build summary string: "passed: N, failed: N"
     // Use vela_make_lps_global (length-prefixed) because __vela_string_concat
@@ -296,18 +303,18 @@ pub fn codegen_test_harness(ctx: &mut CodegenCtx) void {
     var c1_args = List<u64>.new()
     c1_args.push(summary_prefix)
     c1_args.push(pass_str)
-    const s1 = vela_build_call(ctx.builder, concat_ty, concat_fn, c1_args, "s1")
+    const s1 = ctx_call_declared(ctx, concat_fn, &c1_args, "s1")
 
     const mid = vela_make_lps_global(ctx.llvm_ctx, ctx.module, ctx.builder, ", failed: ", 10)
     var c2_args = List<u64>.new()
     c2_args.push(s1)
     c2_args.push(mid)
-    const s2 = vela_build_call(ctx.builder, concat_ty, concat_fn, c2_args, "s2")
+    const s2 = ctx_call_declared(ctx, concat_fn, &c2_args, "s2")
 
     var c3_args = List<u64>.new()
     c3_args.push(s2)
     c3_args.push(fail_str)
-    const summary = vela_build_call(ctx.builder, concat_ty, concat_fn, c3_args, "s3")
+    const summary = ctx_call_declared(ctx, concat_fn, &c3_args, "s3")
 
     // Print summary via puts (need raw cstr from vela string)
     // Use __vela_raw_cstr to get C string from vela string

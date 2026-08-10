@@ -14,22 +14,27 @@
 
 ```bash
 bazel test //bootstrap/... --keep_going 2>&1 | grep -E "^Executed"
-# EXPECT: "Executed N out of 780 tests: 735 tests pass, 2 fail to build,
+# EXPECT: "Executed N out of 786 tests: 741 tests pass, 2 fail to build,
 #          36 fail locally, and 7 were skipped"
 ```
 
 **Keep these two numbers current.** This section's whole purpose is "run this,
 compare the Executed count", so a stale total is the costliest kind of rot here.
-780/735 is after TD-STRUCT-01, which added 11 targets in three commits:
-769/724 → 775/730 (6 `t931_*` regression tests) → 778/733 (3 static guard
-targets) → 780/735 (2 checker self-tests).
+786/741 is after TD-OPT-04, which added 6 targets: `t941_return_abi_compiler_ll`,
+`t941_return_abi_linked`, `t941_return_abi_default`, `t941_return_abi_test_mode`,
+`check_return_abi_selftest`, `enum_registry_regen_test`. Before it, 780/735
+after TD-STRUCT-01 (769/724 → 775/730 → 778/733 → 780/735).
+
+Note `t386_net_basic` is a real network test and times out on some machines; if
+you see 37 rather than 36 local failures, check that one before assuming a
+regression.
 
 **Read the `Executed` line, not the exit status.** Two things look similar and
 are completely different:
 
 | What you see | Meaning |
 |---|---|
-| `Executed N out of 780` + a few `ERROR: ... failed: (Exit 1)` lines | **Normal.** Those are the 2 known fail-to-build targets (`t507_json_parse`, `t759_cache_repro`). |
+| `Executed N out of 786` + a few `ERROR: ... failed: (Exit 1)` lines | **Normal.** Those are the 2 known fail-to-build targets (`t507_json_parse`, `t759_cache_repro`). |
 | `Executed 0 out of 11` and/or `ERROR: Analysis of target ... failed` | **Broken build graph.** Nothing ran. Fix this before anything else — this exact state hid a broken `velac2_self` for several commits. |
 
 37 failures are expected and documented (`STATUS.md` §6). **Zero new failures**
@@ -41,7 +46,7 @@ bazel test //bootstrap/... --keep_going 2>&1 \
 # compare with a run from before your change; the lists must be identical
 ```
 
-Five invariants are now machine-guarded. Do not let any of them slip:
+Eight invariants are now machine-guarded. Do not let any of them slip:
 
 | Invariant | Guard |
 |---|---|
@@ -50,15 +55,20 @@ Five invariants are now machine-guarded. Do not let any of them slip:
 | No struct literal disagrees with the declared layout (TD-STRUCT-01) = 0 | `//bootstrap/stage2:struct_lit_layout_test`, `:struct_lit_layout_bridge_test` |
 | No field read goes through another struct's accessor (H-S2-011) = 0 | `//bootstrap/stage2:t931_field_getter_compiler_ll` |
 | Async benchmarks actually do their work | `bench_async`, `bench_async_lto` self-verify and are in `velac2_all` |
+| Call/callee **return** ABI, per module = 0 (TD-OPT-04) | `//bootstrap/stage2:t941_return_abi_compiler_ll` (also pins cross-module DECLARATION-WRONG at 5) |
+| The whole-program return-ABI number cannot drift (TD-OPT-05) | `//bootstrap/stage2:t941_return_abi_linked`, ratcheted at 6355 |
+| `enum_registry.vl` matches its generator (TD-GEN-01) | `//bootstrap/stage2:enum_registry_regen_test` |
 
-The two new ones (rows 3 and 4) are **threshold-0 gates over ordinary source**,
-so a false positive in the checker breaks the build on innocent code (a
-`/* */` block comment was enough, before this round). Both checkers therefore have
-their own self-tests — `//bootstrap/tests:check_struct_lit_selftest` and
-`:check_field_getter_selftest`. They live under `//bootstrap/tests` because
+Rows 3, 4 and 6 are **threshold-0 gates over ordinary source or IR**, so a false
+positive in the checker breaks the build on innocent code (a `/* */` block
+comment was enough for one; a `;` comment, a `c"..."` string constant and a
+`!"..."` metadata string each produced phantom mismatches in the return-ABI
+scanner). All three checkers therefore have their own self-tests —
+`//bootstrap/tests:check_struct_lit_selftest`, `:check_field_getter_selftest` and
+`:check_return_abi_selftest`. They live under `//bootstrap/tests` because
 `bazel test //bootstrap/...` is the canonical command and there is no CI: a test
-target in `//scripts` is an orphan that never runs. If you touch either checker,
-run its self-test.
+target in `//scripts` is an orphan that never runs. If you touch any of the three
+checkers, run its self-test.
 
 The field-getter gate compares ~2% of the tree's field reads (it prints the
 breakdown). Treat a pass as evidence, not as a general invariant.
@@ -141,38 +151,41 @@ The EM2 workaround noted below can now be revisited: slice mutability no longer
 *has* to come from storage class, because the `mut` token is readable again
 (`codegen/slice_fat.vl`, `sl_borrow_mut`).
 
-### 🔴 First: TD-OPT-04 — return-type mismatches
+### ✅ Done: TD-OPT-04 — return-type mismatches
 
-The last blocker for making `-O` the default. Freshly measured over
-`bazel-bin/bootstrap/tests/*.ll`: **260 intra-module** return-type mismatches
-plus ~62 `declare`/`define` disagreements.
+**LARGELY FIXED 2026-08-10.** `compiler_ll` 140 → 0, default-mode test IR
+142 → 56, `--test` 174 → 32, parameter invariant still 0. Four independent root
+causes, none of which was what this file predicted — full write-up, the residual
+table with a fix direction per family, and the corrections to the old numbers are
+in `docs/stage2/TECH_DEBT.md` → TD-OPT-04.
 
-| callee | declared | called as | sites |
-|---|---|---|---|
-| `__vela_string_concat` | `ptr` | `i64` | 69 |
-| `fs_path_join` | `i64` | `ptr` | 52 |
-| `__vela_i64_to_string` | `ptr` | `i64` | 46 |
-| `__vela_string_from_ptr_len` | `ptr` | `i64` | 34 |
-| `malloc` | `i8*` | `ptr` | 15 |
-| `User_json_serialize` | `i64` | `ptr` | 4 |
+Three things from that round worth carrying forward:
 
-**Why this is harder than TD-OPT-03 was.** The parameter side had a single
-chokepoint (`vela_build_call`) where coercion could be applied structurally.
-The return side does not: adopting the callee's return type at the call would
-retype every downstream value, and the rest of codegen assumes the native
-integer. So each family must be fixed at its **declaration** together with its
-consumers.
+1. **`-O` is still not defaultable, and TD-OPT-04 was not the last blocker.**
+   **TD-OPT-05** is: the *linked* program has **6355** return mismatches (963 of
+   them `void_vs_value`, which cannot be coerced at all). Per-module it is 0 —
+   this is different modules disagreeing with each other, invisible to any
+   per-module scan. Root cause: `velac2`'s own IR comes from
+   `velac2_bootstrap`, whose sources exclude `src/codegen/typed_abi.vl`, so the
+   bridge never runs `register_runtime_typed_fns`. Ratcheted at 6355 by
+   `t941_return_abi_linked`. Closing it wants the seedless bootstrap.
+2. **The chokepoint fix is a trap.** Making `vela_build_call` adopt the callee's
+   return type would zero every per-module count while making `fs_path_join`
+   *worse* — it would adopt the wrong local `declare`. Rejected deliberately;
+   see TECH_DEBT for why.
+3. **Two of the six families in the old table here were measurement artifacts.**
+   `malloc` 15 never existed (LLVM 22 normalises `i8*` to `ptr`), and "260
+   intra-module" was three corpora conflated. The families are largely disjoint
+   per corpus, which is why there are now three per-module guards plus a linked
+   one.
 
-**Direction differs per family — resolve against the real `define`, cross-module,
-before choosing.** The `json_*` group runs opposite to the rest (declared `ptr`
-via `.vlmeta`, defined `i64`); there the *definition* needs typing, not the
-declaration. This is exactly the trap my TD-OPT-03 triage fell into.
+### 🟠 Next, in rough value order
 
-A measurement script for the return side is worth writing as the first step
-(mirror `scripts/check_call_abi.py`, which already has the parsing machinery)
-and adding as a fourth ratcheting guard.
-
-### 🟠 Then, in rough value order
+- **TD-OPT-05** — see above. Blocks default `-O`. Wants the seedless bootstrap,
+  or `register_runtime_typed_fns` made available to the bridge.
+- **TD-ENUM-02** — `MirConstKind` is constructed with two different
+  representations (`define weak ptr` in its own module, 0-arg `i64` +
+  `payload<<8|tag` everywhere else). Dormant; pinned at 5.
 
 - **TD-ARR-01** — no bounds check on dynamic `[N]T` / `&[T]` **indices**.
   (Dynamic slice *ranges* are already clamped.) `codegen/bounds_check.vl`
@@ -269,9 +282,29 @@ bazel test //bootstrap/... --keep_going 2>&1 | grep -E "^Executed|^ERROR"
 bazel test //bootstrap/tests:fixedpoint_lexer //bootstrap/tests:bootstrap_chain \
            //bootstrap/tests:repro_velac2_basic --nocache_test_results
 
-# Call-ABI invariant (must stay 0)
+# Call-ABI invariant, PARAMETERS (must stay 0)
 python3 scripts/check_call_abi.py --glob 'bazel-bin/bootstrap/stage2/compiler_ll/*.ll' --max 0
 python3 scripts/check_call_abi.py --glob 'bazel-bin/bootstrap/tests/*.ll' --max 0
+
+# Call-ABI invariant, RETURNS (TD-OPT-04). Three different questions -- read
+# scripts/check_return_abi.py's docstring before trusting any single number.
+#   --max               intra-module: does a module contradict itself
+#   --max-declvsdef     same-module declare-vs-define only, NOT cross-module
+#   --max-xmodule-wrong cross-module: which SIDE is wrong. The only one that
+#                       can answer that, and the check whose absence made
+#                       TD-OPT-03's first triage inverted.
+python3 scripts/check_return_abi.py --glob 'bazel-bin/bootstrap/stage2/compiler_ll/*.ll' \
+  --max 0 --max-declvsdef 0 --max-xmodule-wrong 5
+bazel test //bootstrap/stage2:t941_return_abi_compiler_ll \
+           //bootstrap/stage2:t941_return_abi_linked \
+           //bootstrap/tests:t941_return_abi_default \
+           //bootstrap/tests:t941_return_abi_test_mode --nocache_test_results
+
+# A per-module 0 does NOT mean the program is clean -- linking is what an LTO
+# build sees, and it reports 6355 (TD-OPT-05). Name the link set: injected_ll
+# alone links; adding runtime_ll fails on a duplicate `main`.
+python3 scripts/check_return_abi.py --glob 'bazel-bin/bootstrap/stage2/injected_ll/injected/*.ll' \
+  --max 99999 --xmodule --top 10   # per-module 0, xmodule shows the disagreements
 
 # Struct-literal layout invariant (TD-STRUCT-01, must stay 0 — and every
 # fail-closed counter must be 0 too, or the gate silently skipped real code).
@@ -292,10 +325,14 @@ python3 scripts/check_field_getter.py \
   --glob 'bazel-bin/bootstrap/stage2/compiler_ll/*.ll' \
   --src bootstrap/stage2/src --max 0
 
-# The two checkers' own self-tests. Run these if you touch either checker --
-# both are threshold-0 gates, so a false positive breaks the build.
+# The three checkers' own self-tests. Run these if you touch any checker --
+# all are threshold-0 gates, so a false positive breaks the build.
 bazel test //bootstrap/tests:check_struct_lit_selftest \
-           //bootstrap/tests:check_field_getter_selftest --nocache_test_results
+           //bootstrap/tests:check_field_getter_selftest \
+           //bootstrap/tests:check_return_abi_selftest --nocache_test_results
+# ...and the generated-source rot guard (TD-GEN-01): enum_registry.vl is
+# checked in AND generated, and was 13 entries stale.
+bazel test //bootstrap/stage2:enum_registry_regen_test --nocache_test_results
 # ...and prove they are still reachable from the canonical command:
 bazel query 'tests(//bootstrap/...)' | grep selftest
 bazel query 'rdeps(//bootstrap/..., //scripts:check_struct_lit.py)'
