@@ -342,7 +342,10 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     const fn_ty = vela_make_fn_type_i64(rty, ctx.ty_i64, arg_count, 0)
 
     // Use shim for all calls (P-LIVE-014: velac1 can't construct C arrays)
-    const raw = vela_build_call(ctx.builder, fn_ty, callee, arg_vals, "call")
+    // TD-OPT-05c: the name MUST come from rt_call_name -- a void call cannot
+    // carry one and LLVMBuildCall2 does not check.
+    const cname = rt_call_name(ctx, rty, "call")
+    const raw = vela_build_call(ctx.builder, fn_ty, callee, arg_vals, cname)
     return rt_result_to_native(ctx, raw, rty)
 }
 
@@ -356,10 +359,11 @@ pub fn codegen_call_with_fn(ctx: &mut CodegenCtx, fn_val: u64, e: &CallExpr) u64
         if arg_val == 0 { arg_val = LLVMConstInt(ctx.ty_i64, 0, 0) }
         arg_vals.push(arg_val)
     }
-    // TD-OPT-05: same reasoning as codegen_call above.
+    // TD-OPT-05 / TD-OPT-05c: same reasoning as codegen_call above.
     const rty = rt_declared_ret_ty(ctx, fn_val)
     const fn_ty = vela_make_fn_type_i64(rty, ctx.ty_i64, arg_count, 0)
-    const raw = vela_build_call(ctx.builder, fn_ty, fn_val, arg_vals, "call")
+    const cname = rt_call_name(ctx, rty, "call")
+    const raw = vela_build_call(ctx.builder, fn_ty, fn_val, arg_vals, cname)
     return rt_result_to_native(ctx, raw, rty)
 }
 

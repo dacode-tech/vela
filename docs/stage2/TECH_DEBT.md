@@ -1,13 +1,16 @@
 # Vela Stage2 — Tech Debt & Bootstrap Completion Plan
 
 > Created: 2025-03-15
-> Updated: 2026-08-10 (EM2 slices; TD-OPT-03 + TD-VAR-01 + self-host CI gap FIXED; TD-STRUCT-01 FIXED; TD-TYPES-02/TD-FIELD-01 filed; TD-ALLOCA-01 filed; **TD-OPT-04 largely FIXED**, **TD-OPT-05 PARTIAL — 6355 → 1552**, **TD-OPT-05b + TD-OPT-05f DONE**, **TD-DUP-01 + TD-GUARD-01 filed**, TD-ENUM-02/TD-GEN-01 filed) (seedless bootstrap — frozen seed removed)
+> Updated: 2026-08-11 (EM2 slices; TD-OPT-03 + TD-VAR-01 + self-host CI gap FIXED; TD-STRUCT-01 FIXED; TD-TYPES-02/TD-FIELD-01 filed; TD-ALLOCA-01 filed; **TD-OPT-04 largely FIXED**, **TD-OPT-05 PARTIAL — 6355 → 1552 → 663**, **TD-OPT-05b + TD-OPT-05f + TD-OPT-05c DONE**, **TD-OPT-05l/m filed**, **TD-DUP-01 + TD-GUARD-01 filed**, TD-ENUM-02/TD-GEN-01 filed) (seedless bootstrap — frozen seed removed)
 > Status: Active — Phases A–D complete; seedless bootstrap landed (seed/ deleted, velac2_frozen removed)
-> Last tag: stage2-m1. **Measured 2026-08-10** after TD-OPT-05b/f with
-> `bazel test //bootstrap/... --keep_going`: `744 tests pass, 2 fail to build,
-> 35 fail locally, and 7 were skipped` out of 788 (was `741 / 2 / 36 / 7` out of
-> 786 at `cedcd0b`: +2 new guard targets, and `pub_fn_no_new_dupes_test` went
-> green when TD-OPT-05f gave it the right source set). The old "192/193 velac2 tests
+> Last tag: stage2-m1. **Measured 2026-08-11** after TD-OPT-05c with
+> `bazel test //bootstrap/... --keep_going`: `746 tests pass, 2 fail to build,
+> 35 fail locally, and 7 were skipped` out of 790 (was `744 / 2 / 35 / 7` out of
+> 788 after TD-OPT-05b/f: +2 new targets, `//bootstrap/stage2:rt_typed_names_test`
+> and its checker self-test `//bootstrap/tests:check_rt_typed_names_selftest`,
+> both green on their first run; and before that `741 / 2 / 36 / 7` out of 786
+> at `cedcd0b`). The 37-entry failure list is byte-identical to the 788-target
+> run. The old "192/193 velac2 tests
 > pass; 1 pre-existing t386 timeout" line was a tag-era figure over a smaller
 > target set and is retired. Read the `Executed` line, not the exit status. Two
 > of the local failures are **flaky, not deterministic** — which is why the
@@ -237,9 +240,9 @@ invisible at `-O0` on x86-64/AArch64 only because they share a register class.
 | `compiler_ll`, cross-module DECLARATION WRONG | 25 | **5** | same target, `max_xmodule_wrong` |
 | test IR, default mode, 510 modules | 142 | **56** | `//bootstrap/tests:t941_return_abi_default` (48 over its 15-file corpus) |
 | test IR, `--test` mode, 527 modules | 174 | **32** | `//bootstrap/tests:t941_return_abi_test_mode` (32) |
-| **linked** production object set, 1 module | 6355 | **1552** | `//bootstrap/stage2:t941_return_abi_linked` — TD-OPT-05, partially closed 2026-08-10 |
+| **linked** production object set, 1 module | 6355 | **663** | `//bootstrap/stage2:t941_return_abi_linked` — TD-OPT-05 2026-08-10 (→1552) then TD-OPT-05c 2026-08-11 (→663) |
 | parameter mismatches (TD-OPT-03), per module | 0 | **0** | `t921_call_abi_*`, unchanged |
-| **linked** production object set, parameters | 11627 | **3580** | `//bootstrap/stage2:t921_call_abi_linked` — second-order effect of TD-OPT-05, ratcheted 2026-08-10 (TD-OPT-05b) |
+| **linked** production object set, parameters | 11627 | **2800** | `//bootstrap/stage2:t921_call_abi_linked` — second-order effect of TD-OPT-05 (→3580, ratcheted by TD-OPT-05b) then TD-OPT-05c (→2800) |
 
 Scanner: `scripts/check_return_abi.py`, self-tested by
 `//bootstrap/tests:check_return_abi_selftest` (40 cases) because three of these
@@ -328,9 +331,10 @@ it in `enum_registry.vl` would change the representation at 5 construction
 sites, so it is an ABI change, not a declaration fix (H-S2-009 territory).
 Pinned at 5 by `t941_return_abi_compiler_ll`'s `max_xmodule_wrong`.
 
-### 🟠 TD-OPT-05 (PARTIAL) — the linked program had 6355 return mismatches; 4803 are now closed, 1552 remain
+### 🟠 TD-OPT-05 (PARTIAL) — the linked program had 6355 return mismatches; 5692 are now closed, 663 remain
 
-**Status: PARTIALLY FIXED 2026-08-10. 6355 → 1552, ratcheted at 1552 by
+**Status: PARTIALLY FIXED 2026-08-10 (6355 → 1552) and 2026-08-11 by
+TD-OPT-05c (1552 → 663, its own section below), ratcheted at 663 by
 `//bootstrap/stage2:t941_return_abi_linked`.**
 
 **This was never a regression from TD-OPT-04 and was unchanged by it.** Per
@@ -397,8 +401,10 @@ bridge a Pass 1c, wired into both `codegen_file` and `codegen_decls`
    already gets one from its own extern decl in Pass 2.
 
 On the call side, `rt_declared_ret_ty` / `rt_result_to_native` read the return
-type off `LLVMGlobalGetValueType` instead of restating it, at five lowering
-sites: `interp_concat` and both arms of `interp_to_string`
+type off `LLVMGlobalGetValueType` instead of restating it, at six lowering
+sites in five functions (the "five" here read "five lowering sites" until
+TD-OPT-05c had to count them; `interp_to_string` has two arms):
+`interp_concat` and both arms of `interp_to_string`
 (`bridge/codegen/expr_strings.vl`), the `string{ptr:,len:}` literal
 (`bridge/codegen/expr_compound.vl`), and the two generic call tails
 `codegen_call` / `codegen_call_with_fn` (`bridge/codegen/expr_calls.vl`).
@@ -424,6 +430,15 @@ IR (`llvm-as`: *instructions returning void cannot have a name*), and every
 lowering site here passes a name. Do not add it — see the residual table's
 `void_vs_value` row for what closing that family actually requires.
 
+> **SUPERSEDED 2026-08-11 by TD-OPT-05c.** The paragraph above is the state at
+> `cedcd0b` and is kept for the history; read it in the past tense. `void` **is**
+> on the whitelist now, all six lowering sites take their name from
+> `rt_call_name` (which returns `""` for a void return), and "Do not add it" no
+> longer applies. What *does* still apply is the reason: adding `void` without
+> the empty call name emits invalid IR — and per **P-LIVE-070** an
+> assertions-off LLVM will emit it and let `bazel build` succeed anyway. See
+> the TD-OPT-05c section below.
+
 Verified structurally rather than by trusting the ratchets: a before/after diff
 of all 316 `compiler_ll` modules shows **exactly 17 callee names changed return
 type, all i64 → ptr, all 4844 of their call sites, and no other name's return
@@ -433,11 +448,14 @@ type moved at all.** That is a statement about the *return* side only — the
 `8103 i64 / 889 ptr / 0 void` → `7676 i64 / 6893 ptr / 0 void`, and all 316
 modules plus all 30 of `stdlib_ll_raw` still parse under `llvm-as` (LLVM 22.1.3).
 
-#### Residual 1552, with a fix direction per family
+#### Residual 1552 as measured 2026-08-10, with a fix direction per family
+
+The `void_vs_value` row is now closed to 74 — see TD-OPT-05c below. The rest is
+unchanged, which is itself the check that TD-OPT-05c moved nothing else.
 
 | sites | family | direction |
 |---|---|---|
-| 963 | `void_vs_value`, 56 families — `eprintln` 290, `eprint` 180, `__libc_exit` 111, `println` 108, `print` 70, `__vela_volatile_store` 42, `__vela_atomic_store_u64` 28, `__vela_store_byte` 16, `free` 8 (`declared=i64 called=void`, a `[declare]`), … | **not coercible at the call**, and now the majority of the remainder (62% of 1552). The blocker is the **call name**, not the result conversion: `vela_build_call` forwards its `name` argument to `LLVMBuildCall2` with no void guard, and `%call = call void @f()` is invalid IR (`llvm-as`: *instructions returning void cannot have a name*; an assertions-ON LLVM aborts). `rt_result_to_native` already has a correct void arm, but `rt_declared_ret_ty` deliberately does **not** whitelist `void` for exactly this reason. Closing these means threading an empty value name through every lowering site, the way `src/codegen/expr_calls.vl:993-1002` does — its own task |
+| ~~963~~ **74** | `void_vs_value`, 56 families — `eprintln` 290, `eprint` 180, `__libc_exit` 111, `println` 108, `print` 70, `__vela_volatile_store` 42, `__vela_atomic_store_u64` 28, `__vela_store_byte` 16, `free` 8 (`declared=i64 called=void`, a `[declare]`), … | ✅ **889 closed 2026-08-11 by TD-OPT-05c** (own section below). The diagnosis in this row was right about the blocker — `vela_build_call` forwards its `name` to `LLVMBuildCall2` with no void guard and `%call = call void @f()` is invalid IR — but **incomplete**: threading an empty name is necessary and not sufficient, because the bridge emitted no `declare void` at all for a call site to adopt. 74 remain (59 + 12 + 2 + 1): 59 bare stdlib-shim names held back deliberately, 12 `[declare]`-only (`free` + 4 LLVM-C families), 2 `List.clear` (method path, never reaches `rt_declared_ret_ty`), 1 `__vela_user_main` (definition is the wrong side) |
 | 377 | `slice` — `declare ptr`, `call i64` | a **bare** name. Blocked on the bridge gaining a Pass 1b (or on the seedless bootstrap); registering it today would shadow `lsp/resolve.vl:16` |
 | 98 | `int_width`, 15 families — `__libc_close` 45, `__vela_close` 17, `__libc_open` 13, `__vela_munmap` 7, … (those four are 82 of the 98) | real `i32` returns on libc/syscall wrappers. Same mechanism as the ptr families, just a different whitelist entry — but a plain `zext` is **wrong for signed C returns**: `__libc_open`, `__libc_close` and `__libc_lseek` return a signed `int` where `-1` is the error value, and `zext i32 -1 → i64` gives `4294967295`, breaking every `if fd < 0` (e.g. `src/tools/lint/lint_cli.vl:38`). Signedness must be resolved **per symbol** — `sext` for libc `int`, `zext` only where the C type is unsigned. (`rt_result_to_native`'s existing `zext` is not the bug: it mirrors `src/codegen/expr_calls.vl:1012-1015` and is out of scope until a symbol with an `i32` return is actually whitelisted) |
 | 16 | `__vela_raw_cstr` | **deliberate**, documented at `src/codegen/typed_abi.vl:589-594`: every call site feeds the result straight into another call, so narrowing the return only moves the mismatch |
@@ -488,6 +506,14 @@ This win was **unguarded** when first measured — `vela_call_abi_test` had no
 independently re-measured **3580**. It is order-sensitive like its return-side
 twin: **3580** in bazel's declared order, **5593** alphabetical, over the same
 362 files.
+
+> **SUPERSEDED 2026-08-11 by TD-OPT-05c.** Read the two numbers above as the
+> state at `5887196`. The target now ratchets at **2800**, and the order pair is
+> **2800 / 4813** over the same 362 files — a further second-order effect of the
+> void half of Pass 1c, which retyped the `eprintln` / `eprint` / `__libc_exit`
+> / `println` / `print` `p0` families out of existence. The 2013-site gap
+> between the two orders is unchanged, because the three families that cause it
+> (`malloc`, `free`, `strlen`) are untouched by either round.
 
 #### Correction: "velac1 cannot compile `src/codegen/typed_abi.vl`" was never established
 
@@ -549,7 +575,7 @@ carries the risk of a much larger IR diff than the 17-symbol one above.
 
 **`-O` cannot become the default until TD-OPT-05, not merely TD-OPT-04.** That
 is a correction to the earlier claim that TD-OPT-04 was the last blocker, and it
-still holds at 1552.
+still holds at 663.
 
 #### Follow-ups filed out of this round
 
@@ -561,7 +587,7 @@ struck through below. The rest remain open.
 |---|---|---|
 | **TD-OPT-05a** | Extend the Pass 1c whitelist to the 23 `define ptr` runtime symbols still in the 91-site `ptr_vs_int` residue (`__vela_malloc`, `vela_fn_type_get_param_type`, `__vela_memcpy`, `fs_cstr_to_string`, `tui_esc_str`, `fs_make_string`, `__vela_mmap_shared_rw`, `__vela_string_data_ptr`) | mechanically identical to what landed; held back only to keep this change's IR diff auditable at exactly 17 symbols |
 | ~~**TD-OPT-05b**~~ | ✅ **DONE 2026-08-10.** `vela_call_abi_test` gained the `link` attribute ported from `return_abi_test.bzl`, and `//bootstrap/stage2:t921_call_abi_linked` (`ll_srcs = [":injected_ll"]`, `link = True`, `size = "medium"`) now ratchets the whole-program parameter count at the **measured 3580**. Re-derived independently and confirmed by the target itself. The count is **input-order sensitive**, measured: 3580 in bazel's declared order vs **5593** alphabetical. The 2013-site gap is exactly three families, with every other family moving by ≤ 3: `malloc p0` 37 → 1613, `free p0` 8 → 253, `strlen p0` 16 → 213 — the same first-definition-wins mechanism as the return side's `free` worked example. Per-module is **0** on both `compiler_ll` (316) and `injected_ll` (362), which is exactly why the target exists. Failure was demonstrated by temporarily setting the threshold to 3579 | — |
-| **TD-OPT-05c** | **Void-aware call naming.** Thread an empty value name through every bridge lowering site so the 963 `void_vs_value` sites can adopt a `void` return, mirroring `src/codegen/expr_calls.vl:993-1002`. Only then may `void` join `rt_declared_ret_ty`'s whitelist | touches all five lowering sites plus `vela_build_call`'s callers; a naming change to every call in the compiler deserves its own review |
+| ~~**TD-OPT-05c**~~ | ✅ **DONE 2026-08-11. 1552 → 663 (889 of the 963 `void_vs_value` sites), parameter side 3580 → 2800.** As filed this was only half the work, and the filed half would have been a **no-op on its own** — see the dedicated section below. `rt_call_name` landed as specified and `void` joined `rt_declared_ret_ty`'s whitelist, but before this change the bridge emitted **zero `declare void` and zero `define void`** across all 316 modules of `compiler_ll`, so there was no void declaration for any call site to adopt. Closing the family also needed a **void half of Pass 1c** — 30 names in `register_runtime_void_fns` — which the filed description did not mention. New guard: `//bootstrap/stage2:rt_typed_names_test` | — |
 | **TD-OPT-05d** | **`int_width` whitelist entry with per-symbol signedness** — `sext` for libc `int` (`__libc_open`/`close`/`lseek`), `zext` only where the C type is unsigned. See the residual table | needs a per-symbol signedness table that does not exist yet; a blanket `zext` is a correctness regression, not a fix |
 | **TD-OPT-05e** | **A bridge Pass 1b** (`pre_register_fn_types`), which is what the `slice` family (377 sites) and the bare-name half of `register_runtime_typed_fns` are blocked on | a new codegen pass over every declaration in every module; largest remaining lever and the largest remaining risk |
 | ~~**TD-OPT-05f**~~ | ✅ **DONE 2026-08-10, and it was worse than filed.** As filed this read "a **missing guard, not a live bug**". The missing-guard half is closed by the new `//bootstrap/stage2:pub_fn_no_new_dupes_bridge_test` over `_BRIDGE_SRCS` (precedent: `struct_lit_layout_bridge_test`), which **passes on its first run** — confirming by machine the hand-check of `typed_abi_rt.vl`'s 8 new top-level names, and more generally that there are **zero** bridge/-vs-src/ `pub fn` collisions today. But the description understated the problem: **the existing `pub_fn_no_new_dupes_test` was itself RED at `cedcd0b`** — one of the 38 baseline failures — reporting **16 false positives**, because it globbed the *union* of `src/**` instead of the compilation unit. 12 `tui_backend_*` come from `backend_ansi.vl` + `backend_ncurses.vl`, both of which `_COMPILER_LL_SRCS` excludes, so neither is compiled; `json_extract_string`, `json_parse_value_at`, `json_skip_array` and `json_skip_object` come from tier1/2/3, of which `_JSON_TIER_EXCLUDE` drops all and `_JSON_TIER_SRCS` adds back exactly one. Fixed by giving it `_COMPILER_LL_SRCS` (cf. `t931_field_getter_compiler_ll`, commit `cfb197d`). It now passes, removing a baseline failure, and the allowlist shrank **19 → 7** (the 12 `json_*` entries were artefacts of the same union). Recorded as **P-LIVE-069** — the third occurrence of this class; the first two, struct-lit and field-getter, both landed in `cfb197d` | — |
@@ -570,6 +596,240 @@ struck through below. The rest remain open.
 | **TD-OPT-05i** | **No test fixture for `rt_declared_ret_ty`'s fallback whitelist.** The aggregate / `f32` / indirect-callee / non-function fallbacks are asserted in comments, not pinned by anything. A `check_return_abi`-style self-test (cf. `check_return_abi_selftest.py`) over a hand-written `.ll` would have caught the `void` case before review | needs a new self-test harness shape; the `void` case was caught by review instead |
 | **TD-OPT-05j** | **A `bootstrap/tests/velac2/` case interpolating a bool literal**, to give `interp_to_string`'s bool arm any coverage at all — it has **0** call sites in `compiler_ll` (316 modules) and `stdlib_ll_raw` (30), so no gate and no corpus touch it | a new test case, not a compiler change |
 | **TD-OPT-05k** | **`//bootstrap/tests:t524_executor_mt` is ~47% flaky** at baseline (P-LIVE-068: 8/15 pass at `481c706`, 10/15 with this change). Deliberately not fixed here: changing the stress assertion from a fixed spawn count to `spawned == completed and active == 0` is a test-semantics change deserving its own review, and `flaky = True` would mask real nondeterminism | see P-LIVE-068 |
+| **TD-OPT-05l** | **The 19 bare stdlib-shim void names** — `conf_buf_set` 9, `net_exit` 8, `tui_move_cursor` 7, `abi_set_fn_ret` 5, `stackless_pre_stack_set` 5, `conf_buf_set_str` 4, `net_sleep_ms` 4, `fs_buf_store_byte` 3, `fs_buf_free` 2, `tcp_store_byte_at` 2, `abi_set_typed` 2, `fs_libc_free` 1, `udp_store_byte_at` 1, `conf_fclose` 1, `tui_clear_screen` 1, `tui_enter_raw_mode` 1, `tui_hide_cursor` 1, `tui_show_cursor` 1, `tui_exit_raw_mode` 1 = **59 sites**. All 19 were audited to the same standard as the 30 that landed: a single `define void` in a hand-written runtime `.ll`, zero bodied `.vl` definitions anywhere under `src/`/`bridge/`, and one declaration shape each. Adding them is 19 lines in `register_runtime_void_fns` | mechanically identical to what landed, and held back for the same reason TD-OPT-05a was: to keep this change's IR diff auditable. Each name also costs 316 unused `declare` lines, which is why the cutoff was drawn at a family's site count rather than "register everything that passes" |
+| **TD-OPT-05m** | **`bridge/codegen/typed_abi_rt.vl` is 576 LOC, past the 500-LOC target** (hard cap 700). Note *where* it is: 160 lines of code, 375 of comment, 41 blank. The obvious seam — `register_runtime_void_fns` + the four `register_rt_void*` helpers into `bridge/codegen/typed_abi_rt_void.vl` — moves ~55 **code** lines and leaves the header (~130 comment lines) and the PRECONDITION block (~65) exactly where they are, i.e. it does not address the actual growth. A split that helps has to take one of those blocks with it | a new bridge file is a source-set change; filed rather than done inside an ABI fix, exactly as TD-OPT-05g was |
+
+### ✅ TD-OPT-05c (DONE 2026-08-11) — the 963 `void_vs_value` sites: 889 closed, and the filed task was half the fix
+
+**`//bootstrap/stage2:t941_return_abi_linked` 1552 → 663; the parameter-side
+twin `:t921_call_abi_linked` 3580 → 2800 as a second-order effect.** Both
+re-ratcheted, both demonstrated to fail at *N*−1.
+
+#### The filed task would have been a no-op on its own
+
+TD-OPT-05c was filed as "thread an empty value name through every bridge
+lowering site so the 963 `void_vs_value` sites can adopt a `void` return …
+only then may `void` join `rt_declared_ret_ty`'s whitelist". That is exactly
+half of what closing the family takes, and doing only that half changes **zero
+bytes of IR**. `rt_declared_ret_ty` reads the return type off the callee's
+declaration *in the module being compiled*, and measured before this change the
+bridge emitted, over all 316 modules of `compiler_ll`:
+
+```
+7676 declare i64    6893 declare ptr    0 declare void    0 define void
+```
+
+`codegen_fn_decl` (`bridge/codegen/decl.vl:94`) hard-codes `ret_ty = ctx.ty_i64`
+for every function it emits, declaration or definition. So there was no `void`
+in the whole compilation unit for a lowering site to adopt, and whitelisting
+`void` would have been dead code. **The 963 sites are a declaration problem
+wearing a call-site problem's clothes**; the call name is the *precondition*,
+not the fix.
+
+#### Both halves
+
+1. **`rt_call_name(ctx, ret_ty, name)`** in `bridge/codegen/typed_abi_rt.vl`
+   returns `""` when `ret_ty` is `ctx.ty_void` and `name` otherwise. **All six**
+   lowering sites route their call name through it — six sites in **five**
+   functions, because `interp_to_string` has two arms, and the two counts get
+   conflated every time this is written down: `interp_concat`
+   (`expr_strings.vl:344`), `interp_to_string`'s bool arm (`:428`) and its i64
+   arm (`:438`), the `string{ptr:,len:}` literal (`expr_compound.vl:362`), and
+   `codegen_call` (`expr_calls.vl:341`) / `codegen_call_with_fn` (`:363`).
+   Four of the six can never see a void callee today, and are threaded anyway:
+   the rule is per call site, not per callee. `void` then joined
+   `rt_declared_ret_ty`'s whitelist.
+2. **A void half of Pass 1c**, `register_runtime_void_fns`, registering and
+   eagerly declaring **30** void-returning runtime names. This is what makes
+   the caller's declaration agree with the real `define`.
+
+#### The failure mode this prevents is deferred, and that is measured
+
+Worth recording because it dictates how a regression here is caught. Setting
+`rt_call_name` to `return name` unconditionally and rebuilding **does not
+fail**: LLVM's C API accepts a name on a void call, and the textual printer
+emits `%call = call void @eprintln(..)`, so
+`bazel build //bootstrap/stage2:compiler_ll` reports success over 316 invalid
+modules. Only a consumer of the IR objects —
+
+```
+llvm-as: …_src_driver.ll:198:3: error: instructions returning void cannot have a name
+  %call = call void @eprintln(ptr inttoptr (…))
+```
+
+— i.e. `llc`, or an assertions-ON LLVM at build time. The toolchain here
+(LLVM 22.1.3, Homebrew) is assertions-OFF. **Verification of this class must
+run `llvm-as` over the emitted modules; a green `bazel build` proves nothing.**
+Done here for all 346 modules of `compiler_ll` (316) + `stdlib_ll_raw` (30).
+
+#### The registered void set, and the criteria every name met
+
+30 names: `print`, `println`, `eprint`, `eprintln`, `__libc_exit`,
+`__vela_free`, `__vela_volatile_store`, `__vela_atomic_store_u64`,
+`__vela_store_byte`, `__vela_store_i64`, `__vela_thread_yield`,
+`__vela_thread_sleep_ns`, `__vela_tls_set`, `__vela_tls_key_delete`,
+`__vela_call_wake_fn`, `__vela_eventfd_signal_fd`, `__vela_proc_exit`,
+`vela_tbaa_init`, `vela_tbaa_tag_i64`, `vela_tbaa_tag_f64`,
+`vela_tbaa_tag_ptr`, the eight `vela_fn_add_*` / `vela_fn_set_section` attribute
+shims, and `vela_opt_set_level`.
+
+Each was checked against three things, and the third is new — the ptr set of
+TD-OPT-05 did not need it:
+
+1. **Its real `define`**, return *and* parameter types, read off the built
+   artifact and transcribed into the comment above its group in the table.
+   P-LIVE-064/P-LIVE-059: a source-level extern decl is not evidence and points
+   the other way.
+2. **No bodied `fn <name>(..) { .. }`** anywhere the bridge compiler is handed
+   source. Zero found across all of `src/**` + `bridge/**` + `runtime/**` —
+   386 files, the union the gate scans.
+3. **Every extern declaration of the name agrees on `void`.** 293 declarations
+   over 158 of the 316 `_COMPILER_LL_SRCS` modules — of which 226 are the four
+   io names (`println` 116, `eprintln` 79, `eprint` 19, `print` 12) — one shape
+   each. This matters because `print` / `println` / `eprint` / `eprintln` are
+   the **only registered names that are not prefix-reserved**; TD-OPT-05 was
+   able to restrict itself to `__vela_*` / `vela_*` / `__libc_*` / `fmt_*_str`
+   and this cannot.
+
+(1) is unmechanisable from `.vl` sources; (2) and (3) are now machine-checked
+on every `bazel test //bootstrap/...` by **`//bootstrap/stage2:rt_typed_names_test`**
+(`scripts/check_rt_typed_names.py`, `bazel/rules_vela/rt_typed_names_test.bzl`).
+It passes on its first run and reports **344** declarations over the 386 files
+it scans, all `void` — a different corpus from the 293 above, and the two are
+named separately on purpose. `expect_names = 49` is its fail-closed pin, and it
+pins the **count, not the set**: swapping one name for another still passes
+there, and the definition/return-type scans against the new name are what
+actually protect.
+
+The gate globs `src/**` + `bridge/**` + `runtime/**`, a **superset** of any one
+`vela_library`'s srcs, and that is deliberate — the discriminator is
+P-LIVE-069's (a new row was added to its table for this shape). Its invariant is
+not "does this one link collide?" but "for any file the bridge is ever handed,
+no definition shadows the table", and grepping every
+`compiler = ":velac2_bootstrap"` gives **six** independently drifting lists plus
+one probe: `_COMPILER_LL_SRCS` (316); `_STDLIB_MODULES` (30, a *subset* of it,
+not an addition); `compiler_ll_json_tier2` (6) and `_tier3` (3), which are two
+lists rather than one; the five `prof_*` singletons; the **18** `runtime/*.vl`
+per config behind `vela_runtime_header_meta` (15 `_RUNTIME_HEADERS` plus three
+one-file `select()`s — 26 distinct across all branches, and 35 is the *glob*,
+not the list); and `//bootstrap/tests:bootstrap_chain`, which hands the bridge
+an arbitrary user program. Src-side union: **330** under the default json tier,
+out of the 338 `src/**/*.vl` in the tree — the 7 `tui/*` files are the only ones
+no configuration compiles. The gate's glob is a deliberately wider 386. The first draft of the glob omitted `runtime/**` and that was a live
+hole — `runtime/process_ffi_shims_*.vl:28` declares `__vela_eventfd_signal_fd`,
+a registered name. The `bootstrap_chain` probe is not covered and cannot be;
+that test only greps its output for `^define `.
+
+#### The checker had three false negatives of its own, over two review rounds
+
+All three were found in review, and all three hid a **definition** — the one
+thing the gate exists to find — while reporting PASS. They are listed in the
+order they were found because the third was *introduced by the fix for the
+first two*, which is the part worth remembering:
+
+* `pub fn println(s: string) void` with the `{` on the **next line** was
+  classified as an extern declaration. The tree already writes signatures that
+  way (`src/tools/mod/namespace.vl`).
+* `pub fn println<T>(s: T) void {` matched nothing at all, so it was invisible
+  rather than misfiled.
+* the fix for those two anchored its head match on
+  `^[ \t]*(?:pub[ \t]+)?fn`, which silently drops **every other modifier the
+  grammar allows before `fn`**. `src/parser/decl.vl` accepts a DEC-011 effect
+  ident there — `is_effect_ident` (`src/parser/parser.vl:107-136`) returns true
+  for `io`, `async`, `alloc`, `blocking` — and annotations need not be on their
+  own line. So `async fn println(s: string) void { .. }` was invisible again,
+  and `--max-unparsed` could not help because nothing matched at all.
+
+`field_getter_test.bzl` records that *its* checker's first version shipped with
+the same class of defect. The fix is two splits, not one:
+
+* **find, then classify the signature** — anchor on `fn <table name>` and
+  classify with a balanced `<>`/`()` walk that spans lines, rather than one
+  regex that does both;
+* **find, then classify the prefix** — the head match is deliberately *not*
+  `^`-anchored. It matches `fn <name>` anywhere and validates the text between
+  start-of-line and `fn` separately (`_FN_PREFIX_RE`: annotations, then `pub`,
+  then one effect ident). **An unrecognised prefix is UNPARSED, never
+  invisible**, which is what stops modifier number five becoming hole number
+  four. Do not re-anchor this regex.
+
+A `--max-unparsed` counter defaulting to 0 backs both: an unclassifiable
+signature is a failure, not an assumed declaration, mirroring
+`check_struct_lit.py`'s discipline.
+**`//bootstrap/tests:check_rt_typed_names_selftest`** pins **29 assertions** (28
+countable fixture cases plus a direct `parse_table` check that short-circuits):
+all
+three false negatives, the two return-type rot modes, the **five**
+lexical-masking false-positive shapes (including the DEC-041 triple-quoted
+branch of `vela_source_mask.py`, which nothing else in the repo's self-tests
+reaches), multi-line/generic/annotated/effect-qualified signatures, and every
+fail-closed counter. It is the **fourth** self-test for the fourth threshold-0
+gate, and every branch was verified load-bearing by mutation: identity-masking
+fails six cases (the five masking fixtures plus `trailing_comment_after_decl`,
+whose unmasked `// stdlib0/io/io.ll:38` lands in the return-type slice), dropping the effect-ident alternative fails two, making the
+prefix check fail-open fails one, re-enabling Python's universal-newline
+translation fails one, and reverting either signature-classifier branch fails
+its own case. The two `unparsed` fixtures assert `could not be classified` and
+`1 unparsed`, never the bare word `unparsed` — the summary line always contains
+`N unparsed`, so a bare substring assertion passes under a fail-open mutation.
+Review caught that too.
+
+#### Why `println` / `eprintln` are safe despite five non-void definitions
+
+`runtime/platform/{riscv64,x86_64,arm32,avr,aarch64}_crt0.ll` define
+`i64 @println(i64)`, `i32 @println(i32)` and `i16 @println(i16)`. They are never
+in the same link as this table: `crt0` reaches only `vela_qemu_test`, whose
+`compiler` attribute is `//bootstrap/stage2:velac2` — the `src/` compiler, whose
+own Pass 1c sits behind `not codegen_target_is_bare_metal`, the guard this
+bridge file structurally cannot express (its `CodegenCtx` has no `target_flags`
+field). `velac2_bootstrap` builds the host compiler and host stdlib and nothing
+else. **If the bridge ever gains a target, this group must move behind that
+guard first**, and that is the one hazard this change adds.
+
+#### Structural verification, not just green ratchets
+
+Per P-LIVE-064 the intra-module gate is blind to a mistake in a declaration
+this change *adopts*, so the result was checked directly:
+
+| check | before | after |
+|---|---|---|
+| `declare` histogram over `compiler_ll` | 7676 i64 / 6893 ptr / **0 void** | 7379 i64 / **6893 ptr** / 9480 void |
+| distinct names with `declare void` | 0 | **exactly the 30 registered**, 316 modules each (30 × 316 = 9480) |
+| `define void` in `compiler_ll` | 0 | **0** |
+| `llvm-as` over `compiler_ll` + `stdlib_ll_raw` | 346/346 | **346/346** |
+| per-module return mismatches (`compiler_ll`) | 0 | **0** |
+| per-module parameter mismatches (`compiler_ll`) | 0 | **0** |
+| cross-module DECLARATION WRONG families | 5 (`MirConstKind.*`) | **5, unchanged** |
+
+`declare ptr` unchanged at 6893 is the check that none of TD-OPT-05's 17 retyped
+symbols moved. (`declare noalias ptr`, 189, is counted separately from
+`declare ptr` in every row here; keep that convention or the "unchanged" claim
+stops meaning anything.) The 297 `declare i64` that disappeared are these 30
+names and only these: 293 are source-level extern decls `codegen_fn_decl` no
+longer builds all-i64, counted independently over `_COMPILER_LL_SRCS` — **not**
+the figure the gate prints, which is 344 over a wider corpus — and the other 4
+are modules that *call* one of the names without declaring it, where
+`auto_declare_fn` used to invent the signature.
+
+#### Residual 74, and the order-sensitivity pair
+
+| sites | what | why still here |
+|---|---|---|
+| 59 | the 19 bare stdlib-shim names | deliberate — **TD-OPT-05l** |
+| 12 | `free` 8 + `LLVMSetLinkage` / `LLVMSetInitializer` / `LLVMSetGlobalConstant` / `LLVMDisposeMessage` | `[declare]`-only: no `define` exists anywhere in the link, so there is no authoritative side to adopt (P-LIVE-064). Wants the curated table of real C prototypes the `ptr_vs_int` residue also wants. `free` additionally would flip which declaration wins the link for its 253 matching sites |
+| 2 | `List.clear` | reached via `codegen_method_call`, which builds its own all-i64 fn type and never calls `rt_declared_ret_ty` |
+| 1 | `__vela_user_main` | `declared=i64 called=void`: the **definition** is the wrong side, and no declaration table can fix that |
+
+Input order still matters and the pair was re-measured over the same 362 files:
+bazel's declared order **663** (this target), alphabetical **906**. The
+parameter side: **2800** vs **4813** — a 2013-site gap that is *identical* to
+the pre-TD-OPT-05c one (5593 − 3580), as expected, since `malloc`/`free`/`strlen`
+are untouched by this table.
+
+**`-O` as default is still blocked**, now at 663 rather than 1552. The two
+largest remaining levers are both TD-OPT-05e (a bridge Pass 1b): `slice` alone
+is 377 of the 663 on the return side and `byte_at`/`len`/`slice` are 2231 of the
+2800 on the parameter side.
 
 ### TD-GEN-01 — a checked-in generated file with no regeneration guard
 
@@ -655,8 +915,8 @@ two lists are deliberately literal and deliberately separate) and re-run both.
 
 **Why not now:** this touches `.vl` source in six files across `checker/`,
 `codegen/`, `mir/`, `runtime/` and `stdlib/`, so it changes emitted IR and must
-be reviewed against the ABI ratchets (`t921_call_abi_linked` 3580,
-`t941_return_abi_linked` 1552) rather than folded into a zero-IR-change guard
+be reviewed against the ABI ratchets (`t921_call_abi_linked` 2800,
+`t941_return_abi_linked` 663) rather than folded into a zero-IR-change guard
 commit. It is also not obviously a pure rename: `align_up`'s two bodies are
 *not* equivalent, so picking a winner per call site is a semantic decision, not
 a mechanical one.
@@ -1508,8 +1768,10 @@ TD-OPT-03: call/callee ABI mismatches ✅ FIXED
   2026-08-10: 6355 -> 1552 by giving the bridge a Pass 1c, 4844 call
   sites over 17 symbols; whole-program PARAMETER mismatches also fell
   11627 -> 3580 as a second-order effect, now ratcheted by
-  t921_call_abi_linked -- TD-OPT-05b, DONE 2026-08-10), TD-ENUM-02, and
-  the residual families in the TD-OPT-04 table.
+  t921_call_abi_linked -- TD-OPT-05b, DONE 2026-08-10; then 1552 -> 663
+  and 3580 -> 2800 on 2026-08-11 by TD-OPT-05c, which gave Pass 1c a
+  void half (30 names) and the lowering sites a void-aware call name),
+  TD-ENUM-02, and the residual families in the TD-OPT-04 table.
 
 TD-VAR-01 ✅ FIXED: detect_struct_type assumed every Type.method() returns
   Type, so `var n: i64 = List.len(xs)` allocated a ptr and emitted IR llc

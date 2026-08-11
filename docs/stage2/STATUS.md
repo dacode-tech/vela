@@ -1,6 +1,6 @@
 # Stage 2 — Status & Unfinished Work
 
-> **Last updated:** 2026-08-10
+> **Last updated:** 2026-08-11
 > **Purpose:** Single-source-of-truth for what's done, what's broken, and what's
 > next. This is the **TOC (table of contents)** for all stage2 work — every
 > detailed plan doc links from here, and every status change flows back here.
@@ -142,7 +142,7 @@ compiles `src/` directly.
 | HIR lowering | ✅ | 153/153 files pass `--hir` |
 | MIR analysis | ✅ | Borrow, escape, lifetime, DCE passes |
 | Codegen (LLVM IR) | ✅ | i64 ABI default; typed ABI optional |
-| Optimizer (`-O0`..`-Oz`) | ⚠️ | In-process LLVM pass manager wired (R2). **Opt-in; default unchanged and byte-identical.** Parameter-side call/callee ABI is now a guarded invariant at 0 (TD-OPT-03 fixed); return-side mismatches remain (TD-OPT-04) before `-O` can be the default |
+| Optimizer (`-O0`..`-Oz`) | ⚠️ | In-process LLVM pass manager wired (R2). **Opt-in; default unchanged and byte-identical.** Parameter-side call/callee ABI is now a guarded invariant at 0 (TD-OPT-03 fixed); return-side mismatches remain before `-O` can be the default — **TD-OPT-05**, not TD-OPT-04: per module 0, whole-program 663 (was 6355) as of TD-OPT-05c |
 | Fixed arrays `[N]T` | ⚠️ | Real `[N x T]` via `alloca`/`.rodata` + GEP, zero heap (EM1). Local `var`/`const` bindings; **borrowable as `&[T]`** (EM2). Still invalid as a by-value parameter, return type, struct field, closure capture or bare call argument; no whole-array copy |
 | Slices `&[T]` / `&mut [T]` | ⚠️ | EM2 fat pointer: 2-word `{ptr,len}` header in the creator's entry block, address on the wire (zero ABI change). `&xs`, `xs[a..b]`, `s[i]`, `s[i] = v`, `s.len()`, `for x in s`, temporaries. Dynamic ranges clamped. **Hard errors:** return, struct field, enum payload, global/field assign, closure capture, re-slice, non-int/bool elements, writes through a shared `&[T]`. No dynamic *index* check (TD-ARR-01); `&mut [T]` does not narrow to `&[T]` (TD-TYPES-02) |
 | Self-host | ✅ | velac2 compiles itself (fixed point). **Guarded**: `fixedpoint_*`, `repro_velac2_*` and `bootstrap_chain` are in `:all` as of 2026-08-10 — previously `repro_all` was an orphan suite and `bazel test //bootstrap/...` aborted at analysis, so nothing guarded self-hosting |
@@ -245,10 +245,14 @@ extraction (yields inside for/if blocks), `await` inside generators,
 
 ## 6. Known Test Failures (Pre-Existing)
 
-**37 entries** in the full-suite failure list, measured 2026-08-10 with
-`bazel test //bootstrap/... --keep_going` over 788 targets:
-`Executed 35 out of 788 tests: 744 tests pass, 2 fail to build, 35 fail
-locally, and 7 were skipped`. It was **38** through `cedcd0b`;
+**37 entries** in the full-suite failure list, re-measured 2026-08-11 with
+`bazel test //bootstrap/... --keep_going` over 790 targets:
+`Executed 36 out of 790 tests: 746 tests pass, 2 fail to build, 35 fail
+locally, and 7 were skipped`. The list is **byte-identical** to the 2026-08-10
+run over 788 targets (`744 / 2 / 35 / 7`); TD-OPT-05c added two targets,
+`//bootstrap/stage2:rt_typed_names_test` and
+`//bootstrap/tests:check_rt_typed_names_selftest`, both of which pass. It was **38** through
+`cedcd0b`;
 `//bootstrap/stage2:pub_fn_no_new_dupes_test` left the list under TD-OPT-05f
 (row below), and that is the *only* difference. Two of the local failures are
 flaky, so the local-fail/skipped split moves (35/7 and 36/8 both observed) and
@@ -286,10 +290,17 @@ those two before calling a single new entry a regression.
    fallback, which was a live heap over-read in `mir/analysis.vl` and a dead
    escape-analysis fixed point in `mir/escape.vl` — both fixed, mechanism
    guarded at 0 by `:t931_field_getter_compiler_ll`).
-2. **TD-OPT-04 — return-type mismatches** 🔴 260 intra-module sites + ~62
-   `declare`/`define` disagreements. **The last blocker for `-O` as default.**
-   Harder than TD-OPT-03: no single chokepoint, and the fix direction differs
-   per family — resolve against the real `define` before choosing.
+2. **TD-OPT-05 — whole-program return-type mismatches** 🟠 **the last blocker
+   for `-O` as default**, and it is TD-OPT-05, not TD-OPT-04 (that correction
+   was made 2026-08-10). Per module the count is **0**; *linked*, which is what
+   an LTO build sees, it is **663** — down from 6355 via TD-OPT-05 (Pass 1c,
+   19 ptr names) and TD-OPT-05c (its void half, 30 names, 2026-08-11).
+   Ratcheted by `//bootstrap/stage2:t941_return_abi_linked`. No single
+   chokepoint, and the fix direction differs per family — resolve against the
+   real `define` before choosing. The largest remaining lever by far is
+   **TD-OPT-05e, a bridge Pass 1b**: `slice` is 377 of the 663 on the return
+   side and `byte_at` + `len` + `slice` are 2231 of the 2800 on the parameter
+   side.
 3. **EM3 — consume the escape analysis that already runs.** MIR reports ~479
    stack-promotable allocations per compile and codegen ignores all of them,
    heap-allocating every struct literal. Pure win on every target.
@@ -316,10 +327,10 @@ those two before calling a single new entry a regression.
    yet segmented (Phase 1: top-level yields only). Phase 2 will add.
 
 ### P2: Robustness
-1. **Return-type mismatches (TD-OPT-04)** — 260 intra-module sites plus ~62
-   `declare`/`define` disagreements (re-measured 2026-08-10). The *parameter*
-   side is a guarded invariant at 0 (TD-OPT-03); the return side is per-site.
-   See P0 above.
+1. **Return-type mismatches (TD-OPT-04 / TD-OPT-05)** — per module **0** on
+   `compiler_ll` since TD-OPT-04; whole-program **663** (was 6355) and
+   parameter-side **2800** (was 11627), both ratcheted, re-measured 2026-08-11
+   after TD-OPT-05c. See P0 above.
 2. **`List.is_empty` / `Map.contains` return `i1`, not `i64`** (TD-VAR-01
    residue) — an *unannotated* `var e = xs.is_empty()` still infers `List` and
    gets a `ptr` alloca. Does not crash; the annotated form is correct.
@@ -360,10 +371,10 @@ those two before calling a single new entry a regression.
 ### Status & planning
 | Doc | Last updated | Status |
 |-----|-------------|--------|
-| **This file** (`STATUS.md`) | 2026-08-10 | ✅ Current |
+| **This file** (`STATUS.md`) | 2026-08-11 | ✅ Current |
 | `SEEDLESS_BOOTSTRAP_PLAN.md` | 2026-07-10 | ✅ Current (completion record) |
 | `SELFHOST_ROADMAP.md` | 2026-04-19 | ⚠️ Stale (frozen-seed chain diagram) |
-| `TECH_DEBT.md` | 2026-08-10 | ✅ Current for TD-OPT-01/02/03 (01+03 FIXED), TD-OPT-04/05 (05b + 05f DONE), TD-VAR-01, TD-STRUCT-01 (FIXED), TD-TYPES-02, TD-FIELD-01, TD-ARR-01, TD-ALLOCA-01, TD-DIAG-01, TD-ENUM-02, TD-GEN-01, TD-DUP-01, TD-GUARD-01; ⚠️ frozen-seed diagram still stale |
+| `TECH_DEBT.md` | 2026-08-11 | ✅ Current for TD-OPT-01/02/03 (01+03 FIXED), TD-OPT-04/05 (05b + 05c + 05f DONE; 05l/05m filed), TD-VAR-01, TD-STRUCT-01 (FIXED), TD-TYPES-02, TD-FIELD-01, TD-ARR-01, TD-ALLOCA-01, TD-DIAG-01, TD-ENUM-02, TD-GEN-01, TD-DUP-01, TD-GUARD-01; ⚠️ frozen-seed diagram still stale |
 | `ROADMAP.md` | 2026-04-17 | ⚠️ Stale (frozen-seed phases) |
 | `EXECUTION_PLAN.md` | 2026-04-19 | ✅ M1–M10 task decomposition |
 | `TASKS.md` | 2026-07-11 | ⚠️ Stale (Stage 2.2 "frozen seed") |
@@ -372,7 +383,7 @@ those two before calling a single new entry a regression.
 | `ASYNC_PERF_ANALYSIS.md` | 2026-08-09 | ✅ Current (2026-08-02 LTO claim retracted, §0) |
 | `ASYNC_PROFILES.md` | 2026-08-09 | ✅ Current (design; throughput/balanced/compact profiles) |
 | `EMBEDDED_MEMORY.md` | 2026-08-10 | ✅ Current (arena + container analysis; EM1 + EM2 done) |
-| `NEXT_SESSION.md` | 2026-08-10 | ✅ Current — session pick-up guide; read first when resuming |
+| `NEXT_SESSION.md` | 2026-08-11 | ✅ Current — session pick-up guide; read first when resuming |
 
 ### Bootstrap
 | Doc | Status |

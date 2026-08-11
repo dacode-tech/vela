@@ -27,6 +27,7 @@ load("//bazel/rules_vela:inline_test.bzl", "vela_inline_test")
 load("//bazel/rules_vela:ir_test.bzl", "vela_ir_test")
 load("//bazel/rules_vela:repro_test.bzl", "vela_repro_test", "vela_fixedpoint_test", "vela_fixedpoint_build_test")
 load("//bazel/rules_vela:return_abi_test.bzl", "vela_return_abi_checker_test", "vela_return_abi_test")
+load("//bazel/rules_vela:rt_typed_names_test.bzl", "vela_rt_typed_names_checker_test")
 load("//bazel/rules_vela:cache_repro_test.bzl", "vela_cache_repro_test")
 load("//bazel/rules_vela:defs.bzl", "llc_object", "vela_library")
 load("//bazel/rules_vela:test.bzl", "vela_test")
@@ -7708,10 +7709,10 @@ vela_return_abi_test(
 )
 
 # ============================================================================
-# Self-tests for the three threshold-0 build gates.
+# Self-tests for the four threshold-0 build gates.
 #
-# Two scan source (struct-lit, field-getter); the third scans emitted IR
-# (return-ABI), so "source-scanning" no longer covers the set.
+# Three scan source (struct-lit, field-getter, rt-typed-names); the fourth
+# scans emitted IR (return-ABI), so "source-scanning" no longer covers the set.
 #
 # These live HERE, not in //scripts, because the canonical test command is
 # `bazel test //bootstrap/...` (NEXT_SESSION.md, STATUS.md) and there are no CI
@@ -7726,7 +7727,8 @@ vela_return_abi_test(
 # they remain runnable by hand; only the test targets move.
 #
 # Guarded targets: //bootstrap/stage2:struct_lit_layout_test,
-# :struct_lit_layout_bridge_test and :t931_field_getter_compiler_ll.
+# :struct_lit_layout_bridge_test, :t931_field_getter_compiler_ll,
+# :t941_return_abi_compiler_ll and :rt_typed_names_test.
 # ============================================================================
 
 vela_struct_lit_checker_test(
@@ -7745,5 +7747,16 @@ vela_field_getter_checker_test(
 # the runner, so this one takes no `fixtures` attribute.
 vela_return_abi_checker_test(
     name = "check_return_abi_selftest",
+    size = "small",
+)
+
+# Fourth gate, fourth self-test (TD-OPT-05c). Also inline fixtures. Two of its
+# cases -- `bodied_brace_next_line` and `bodied_generic` -- are the two FALSE
+# NEGATIVES the checker's first version shipped with and review caught; both
+# hid a definition shadowing a Pass 1c registered name while the gate said
+# PASS. Verified load-bearing by mutation (reverting either classifier branch
+# fails the corresponding case).
+vela_rt_typed_names_checker_test(
+    name = "check_rt_typed_names_selftest",
     size = "small",
 )

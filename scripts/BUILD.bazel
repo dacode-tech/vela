@@ -13,6 +13,8 @@ exports_files([
     "check_struct_lit_selftest.py",
     "check_field_getter.py",
     "check_field_getter_selftest.py",
+    "check_rt_typed_names.py",
+    "check_rt_typed_names_selftest.py",
     "vela_source_mask.py",
 ])
 

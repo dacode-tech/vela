@@ -1,9 +1,10 @@
 # Next Session — Pick-Up Guide
 
 > **Written:** 2026-08-10, end of the async-perf / embedded-memory session
-> **Updated:** 2026-08-10, end of the TD-OPT-05b / TD-OPT-05f session (counts refreshed)
-> **Tree state:** `cedcd0b` (TD-OPT-05 partial landed), plus the TD-OPT-05b +
-> TD-OPT-05f guard/test change uncommitted in the working tree (zero IR change)
+> **Updated:** 2026-08-11, end of the TD-OPT-05c session (counts refreshed)
+> **Tree state:** `5887196` (TD-OPT-05b/f guards landed), plus the TD-OPT-05c
+> change uncommitted in the working tree — the void half of Pass 1c, a real IR
+> change: `t941_return_abi_linked` 1552 → 663, `t921_call_abi_linked` 3580 → 2800
 > **Read `STATUS.md` first** — it is the single source of truth. This file is
 > the *resume* context: what just happened, what is safe to trust, and the
 > concrete next tasks with enough detail to start without re-deriving anything.
@@ -14,16 +15,19 @@
 
 ```bash
 bazel test //bootstrap/... --keep_going 2>&1 | grep -E "^Executed"
-# EXPECT: "Executed N out of 788 tests: 744 tests pass, 2 fail to build,
+# EXPECT: "Executed N out of 790 tests: 746 tests pass, 2 fail to build,
 #          35 fail locally, and 7 were skipped"
 ```
 
 **Keep these two numbers current.** This section's whole purpose is "run this,
 compare the Executed count", so a stale total is the costliest kind of rot here.
-788/744 is after TD-OPT-05b/f, which added 2 targets — `t921_call_abi_linked`
-(the whole-program parameter ratchet, 3580) and `pub_fn_no_new_dupes_bridge_test`
-— **and turned `pub_fn_no_new_dupes_test` green**, so it is +2 total and +3
-passing over TD-OPT-05's 786/741. That in turn was after TD-OPT-04, which added
+790/746 is after TD-OPT-05c, which added 2 targets —
+`//bootstrap/stage2:rt_typed_names_test` (the Pass 1c signature-table guard) and
+`//bootstrap/tests:check_rt_typed_names_selftest` (that checker's own self-test,
+the fourth) — both green on their first run, so +2 total and +2 passing. Before it, 788/744 after TD-OPT-05b/f, which added 2 targets
+(`t921_call_abi_linked`, the whole-program parameter ratchet, and
+`pub_fn_no_new_dupes_bridge_test`) **and turned `pub_fn_no_new_dupes_test`
+green**, i.e. +2 total and +3 passing over TD-OPT-05's 786/741. That in turn was after TD-OPT-04, which added
 6 targets: `t941_return_abi_compiler_ll`, `t941_return_abi_linked`,
 `t941_return_abi_default`, `t941_return_abi_test_mode`,
 `check_return_abi_selftest`, `enum_registry_regen_test`. Before it, 780/735
@@ -39,11 +43,12 @@ are completely different:
 
 | What you see | Meaning |
 |---|---|
-| `Executed N out of 788` + a few `ERROR: ... failed: (Exit 1)` lines | **Normal.** Those are the 2 known fail-to-build targets (`t507_json_parse`, `t759_cache_repro`). |
+| `Executed N out of 790` + a few `ERROR: ... failed: (Exit 1)` lines | **Normal.** Those are the 2 known fail-to-build targets (`t507_json_parse`, `t759_cache_repro`). |
 | `Executed 0 out of 11` and/or `ERROR: Analysis of target ... failed` | **Broken build graph.** Nothing ran. Fix this before anything else — this exact state hid a broken `velac2_self` for several commits. A `.bzl` edit is a very plausible cause. |
 
 **37** entries are expected in the failure list below (35 local + the 2
-fail-to-build), documented in `STATUS.md` §6. It was **38** through `cedcd0b`;
+fail-to-build), documented in `STATUS.md` §6. Unchanged by TD-OPT-05c —
+verified by list diff, not just by count. It was **38** through `cedcd0b`;
 `//bootstrap/stage2:pub_fn_no_new_dupes_test` left the list when TD-OPT-05f gave
 it `_COMPILER_LL_SRCS` instead of a union glob of `src/` — all 16 names it
 reported were false positives, see P-LIVE-069. **Zero new failures**
@@ -61,33 +66,37 @@ flipping `FAILED` → `TIMEOUT` came out looking like an improvement. `t386_net_
 does exactly that between runs. Keep `TIMEOUT`, and keep `sort -u`: without `-u`
 a target that is retried appears twice and the diff is noise.
 
-Ten invariants are now machine-guarded. Do not let any of them slip:
+Eleven invariants are now machine-guarded. Do not let any of them slip:
 
 | Invariant | Guard |
 |---|---|
 | Self-hosting (velac2 compiles itself, fixed point) | `fixedpoint_{token,lexer,main}`, `repro_velac2_*`, `bootstrap_chain` — all in `:all` |
 | Call/callee **parameter** ABI agreement, per module = 0 | `//bootstrap/stage2:t921_call_abi_compiler_ll`, `//bootstrap/tests:t921_call_abi_{default,test_mode}` |
-| The whole-program **parameter** ABI number cannot drift (TD-OPT-05b) | `//bootstrap/stage2:t921_call_abi_linked`, ratcheted at 3580 (was 11627; second-order effect of TD-OPT-05, 2026-08-10) |
+| The whole-program **parameter** ABI number cannot drift (TD-OPT-05b) | `//bootstrap/stage2:t921_call_abi_linked`, ratcheted at **2800** (was 11627 → 3580 → 2800; second-order effect of TD-OPT-05 then TD-OPT-05c) |
 | No new cross-file `pub fn` collision (H-S2-001), in **either** compilation unit | `//bootstrap/stage2:pub_fn_no_new_dupes_test` (`_COMPILER_LL_SRCS`), `:pub_fn_no_new_dupes_bridge_test` (`_BRIDGE_SRCS`) — TD-OPT-05f |
 | No struct literal disagrees with the declared layout (TD-STRUCT-01) = 0 | `//bootstrap/stage2:struct_lit_layout_test`, `:struct_lit_layout_bridge_test` |
 | No field read goes through another struct's accessor (H-S2-011) = 0 | `//bootstrap/stage2:t931_field_getter_compiler_ll` |
 | Async benchmarks actually do their work | `bench_async`, `bench_async_lto` self-verify and are in `velac2_all` |
 | Call/callee **return** ABI, per module = 0 (TD-OPT-04) | `//bootstrap/stage2:t941_return_abi_compiler_ll` (also pins cross-module DECLARATION-WRONG at 5) |
-| The whole-program return-ABI number cannot drift (TD-OPT-05) | `//bootstrap/stage2:t941_return_abi_linked`, ratcheted at 1552 (was 6355; TD-OPT-05 partial, 2026-08-10) |
+| The whole-program return-ABI number cannot drift (TD-OPT-05) | `//bootstrap/stage2:t941_return_abi_linked`, ratcheted at **663** (was 6355 → 1552 → 663; TD-OPT-05 partial then TD-OPT-05c) |
+| Nothing contradicts the bridge's Pass 1c signature table (TD-OPT-05c) | `//bootstrap/stage2:rt_typed_names_test` — no bodied definition of a registered name, and every declaration of a registered `void` name agrees |
 | `enum_registry.vl` matches its generator (TD-GEN-01) | `//bootstrap/stage2:enum_registry_regen_test` |
 
-The struct-literal, field-getter and per-module return-ABI rows are
-**threshold-0 gates over ordinary source or IR** (they were "rows 3, 4 and 6"
-before this table grew — name them, do not number them), so a false
+The struct-literal, field-getter, per-module return-ABI and Pass-1c-table rows
+are **threshold-0 gates over ordinary source or IR** (they were "rows 3, 4 and
+6" before this table grew — name them, do not number them), so a false
 positive in the checker breaks the build on innocent code (a `/* */` block
 comment was enough for one; a `;` comment, a `c"..."` string constant and a
 `!"..."` metadata string each produced phantom mismatches in the return-ABI
-scanner). All three checkers therefore have their own self-tests —
-`//bootstrap/tests:check_struct_lit_selftest`, `:check_field_getter_selftest` and
-`:check_return_abi_selftest`. They live under `//bootstrap/tests` because
-`bazel test //bootstrap/...` is the canonical command and there is no CI: a test
-target in `//scripts` is an orphan that never runs. If you touch any of the three
-checkers, run its self-test.
+scanner). A false **negative** is quieter and worse: `check_rt_typed_names`'s
+first version classified `fn println(..) void` with the `{` on the next line as
+a declaration, so a definition shadowing a Pass 1c name reported PASS. All four
+checkers therefore have their own self-tests —
+`//bootstrap/tests:check_struct_lit_selftest`, `:check_field_getter_selftest`,
+`:check_return_abi_selftest` and `:check_rt_typed_names_selftest`. They live
+under `//bootstrap/tests` because `bazel test //bootstrap/...` is the canonical
+command and there is no CI: a test target in `//scripts` is an orphan that never
+runs. If you touch any of the four checkers, run its self-test.
 
 The field-getter gate compares ~2% of the tree's field reads (it prints the
 breakdown). Treat a pass as evidence, not as a general invariant.
@@ -116,7 +125,8 @@ that the project's test command had not been running.
 | `7575c19` | **TD-VAR-01** + **the self-host CI gap** |
 | `481c706` | **TD-OPT-04** — return-type mismatches; `compiler_ll` 140 → 0 |
 | `cedcd0b` | **TD-OPT-05 PARTIAL** — the bridge gained a Pass 1c (`bridge/codegen/typed_abi_rt.vl`, 19 ptr-returning runtime names, eagerly declared). Whole-program **return** mismatches **6355 → 1552**, ratcheted; whole-program **parameter** mismatches **11627 → 3580** as a second-order effect, which was unguarded at the time and is now ratcheted by `t921_call_abi_linked` (TD-OPT-05b, below). 4844 call sites over 17 symbols retyped, nothing else changed on the return side. Also corrected: the "velac1 cannot compile `src/codegen/typed_abi.vl`" claim was never established (P-LIVE-065), and `253 free declared=void called=i64` was an input-order artefact, not a family |
-| *(uncommitted)* | **TD-OPT-05b + TD-OPT-05f** — pure guard/test infrastructure, **zero IR change**. `vela_call_abi_test` gained the `link` attribute ported from `return_abi_test.bzl`, and `//bootstrap/stage2:t921_call_abi_linked` ratchets the whole-program parameter count at **3580**. `pub_fn_no_new_dupes_test` was permanently RED on **16 false positives** because it globbed the union of `src/**` instead of `_COMPILER_LL_SRCS`; rescoped (now green, allowlist **19 → 7**) and given a `:pub_fn_no_new_dupes_bridge_test` twin over `_BRIDGE_SRCS`. See **P-LIVE-069**. The 7 surviving dupes are real and six are live/latent bugs (3 live-or-conditional, 3 latent; only `is_power_of_two` is benign) — filed as **TD-DUP-01**, not fixed here |
+| `5887196` | **TD-OPT-05b + TD-OPT-05f** — pure guard/test infrastructure, **zero IR change**. `vela_call_abi_test` gained the `link` attribute ported from `return_abi_test.bzl`, and `//bootstrap/stage2:t921_call_abi_linked` ratchets the whole-program parameter count at **3580**. `pub_fn_no_new_dupes_test` was permanently RED on **16 false positives** because it globbed the union of `src/**` instead of `_COMPILER_LL_SRCS`; rescoped (now green, allowlist **19 → 7**) and given a `:pub_fn_no_new_dupes_bridge_test` twin over `_BRIDGE_SRCS`. See **P-LIVE-069**. The 7 surviving dupes are real and six are live/latent bugs (3 live-or-conditional, 3 latent; only `is_power_of_two` is benign) — filed as **TD-DUP-01**, not fixed here |
+| *(uncommitted)* | **TD-OPT-05c** — the `void_vs_value` family. Two halves, and the filed task was only one of them: `rt_call_name` gives every void call an empty SSA name (naming a void call is invalid IR) at all six `rt_declared_ret_ty` call sites, in five functions and `void` joins `rt_declared_ret_ty`'s whitelist — but that alone is a **no-op**, because before this change the bridge emitted **0 `declare void`** over all 316 `compiler_ll` modules, so there was nothing to adopt. The other half is a **void set in Pass 1c**, 30 names in `register_runtime_void_fns`, each checked against its real `define`. Whole-program **return** mismatches **1552 → 663** (889 of 963 void sites), **parameter** **3580 → 2800**. New guard `//bootstrap/stage2:rt_typed_names_test` (globs `src/** + bridge/** + runtime/**` — the union of every `compiler = ":velac2_bootstrap"` input, six lists) plus its self-test `//bootstrap/tests:check_rt_typed_names_selftest`, the fourth, added after review found the checker's first version had **two false negatives** that hid a definition while reporting PASS. Follow-ups **TD-OPT-05l** (19 bare shim names, 59 sites) and **TD-OPT-05m** (LOC) filed |
 
 ### Things worth knowing before you trust anything
 
@@ -184,22 +194,24 @@ in `docs/stage2/TECH_DEBT.md` → TD-OPT-04.
 Three things from that round worth carrying forward:
 
 1. **`-O` is still not defaultable, and TD-OPT-04 was not the last blocker.**
-   **TD-OPT-05** is: the *linked* program has **1552** return mismatches (down
-   from 6355 — see §1). **963 of them are `void_vs_value`, which cannot be
-   coerced at the call at all, and that is now the clear majority of the
-   remainder** (62%). Per-module it is 0 — this is different modules disagreeing
-   with each other, invisible to any per-module scan. Original root cause:
-   `velac2`'s own IR comes from `velac2_bootstrap`, whose sources exclude
-   `src/codegen/typed_abi.vl`, so the bridge never ran
+   **TD-OPT-05** is: the *linked* program has **663** return mismatches (down
+   from 6355 → 1552 → 663 — see §1). Per-module it is 0 — this is different
+   modules disagreeing with each other, invisible to any per-module scan.
+   Original root cause: `velac2`'s own IR comes from `velac2_bootstrap`, whose
+   sources exclude `src/codegen/typed_abi.vl`, so the bridge never ran
    `register_runtime_typed_fns` — it had no Pass 1c at all. It now runs a
    restricted **bridge-local** Pass 1c (`bridge/codegen/typed_abi_rt.vl`, 19
-   ptr-returning runtime names). Ratcheted at **1552** by
-   `t941_return_abi_linked`. The remaining levers are **void-aware call naming**
-   (the 963; `%call = call void @f()` is invalid IR, so it needs an empty value
-   name threaded through every lowering site), an **`int_width` whitelist entry
-   with per-symbol signedness** (`sext` for libc `int`, not a blanket `zext`),
-   and a **bridge Pass 1b** (unblocks the 377-site `slice` family) — **not** only
-   the seedless bootstrap, as this file previously claimed.
+   ptr-returning + 30 void-returning runtime names). Ratcheted at **663** by
+   `t941_return_abi_linked`.
+   **The `void_vs_value` lever is spent**: 889 of its 963 closed by TD-OPT-05c,
+   74 left. Note what that round corrected — "void-aware call naming" as filed
+   was necessary but *not sufficient*, and on its own changes zero bytes of IR,
+   because the bridge emitted no `declare void` for a call site to adopt. The
+   two remaining levers are an **`int_width` whitelist entry with per-symbol
+   signedness** (98 sites; `sext` for libc `int`, not a blanket `zext`) and a
+   **bridge Pass 1b** (377-site `slice`, and by far the biggest one — it is also
+   `byte_at` 1036 + `len` 818 on the parameter side) — **not** only the seedless
+   bootstrap, as this file previously claimed.
 2. **The chokepoint fix is a trap.** Making `vela_build_call` adopt the callee's
    return type would zero every per-module count while making `fs_path_join`
    *worse* — it would adopt the wrong local `declare`. Rejected deliberately;
@@ -212,12 +224,16 @@ Three things from that round worth carrying forward:
 
 ### 🟠 Next, in rough value order
 
-- **TD-OPT-05** 🟠 **PARTIAL** — see above. Still blocks default `-O`. The
-  second branch ("`register_runtime_typed_fns` made available to the bridge") is
-  now partly done: `bridge/codegen/typed_abi_rt.vl` supplies the safe 19-name
-  subset as a bridge-local Pass 1c, closing 4803 of the 6355. The rest needs
-  void-aware call naming, a signedness-aware `int_width` entry, a bridge Pass 1b,
-  or the seedless bootstrap. Follow-ups TD-OPT-05a…k are in `TECH_DEBT.md`.
+- **TD-OPT-05** 🟠 **PARTIAL** — see above. Still blocks default `-O`, now at
+  **663** rather than 1552. The second branch ("`register_runtime_typed_fns`
+  made available to the bridge") is now largely done:
+  `bridge/codegen/typed_abi_rt.vl` supplies a safe 49-name subset as a
+  bridge-local Pass 1c (19 ptr from TD-OPT-05, 30 void from TD-OPT-05c),
+  closing 5692 of the 6355. The rest needs a signedness-aware `int_width`
+  entry, a bridge Pass 1b, or the seedless bootstrap. Follow-ups TD-OPT-05a…m
+  are in `TECH_DEBT.md`; **TD-OPT-05e (Pass 1b) is now the single largest
+  remaining lever on both sides**, and TD-OPT-05l is 59 more void sites for
+  19 lines of table.
 - **TD-ENUM-02** — `MirConstKind` is constructed with two different
   representations (`define weak ptr` in its own module, 0-arg `i64` +
   `payload<<8|tag` everywhere else). Dormant; pinned at 5.
@@ -321,10 +337,10 @@ bazel test //bootstrap/tests:fixedpoint_lexer //bootstrap/tests:bootstrap_chain 
 python3 scripts/check_call_abi.py --glob 'bazel-bin/bootstrap/stage2/compiler_ll/*.ll' --max 0
 python3 scripts/check_call_abi.py --glob 'bazel-bin/bootstrap/tests/*.ll' --max 0
 
-# ...and WHOLE-PROGRAM parameters (TD-OPT-05b), ratcheted at 3580. Per module is
+# ...and WHOLE-PROGRAM parameters (TD-OPT-05b/c), ratcheted at 2800. Per module is
 # 0 on both compiler_ll (316) and injected_ll (362); that is not "clean", it is
 # different modules disagreeing with each other. Name the ORDER as well as the
-# set: bazel's declared order gives 3580, an alphabetical glob gives 5593.
+# set: bazel's declared order gives 2800, an alphabetical glob gives 4813.
 bazel test //bootstrap/stage2:t921_call_abi_linked --nocache_test_results
 
 # pub fn collisions (H-S2-001). TWO targets, one per compilation unit -- do NOT
@@ -348,12 +364,28 @@ bazel test //bootstrap/stage2:t941_return_abi_compiler_ll \
            //bootstrap/tests:t941_return_abi_test_mode --nocache_test_results
 
 # A per-module 0 does NOT mean the program is clean -- linking is what an LTO
-# build sees, and it reports 1552 (TD-OPT-05; was 6355 before the bridge got a
+# build sees, and it reports 663 (TD-OPT-05 + 05c; was 6355 before the bridge got a
 # Pass 1c). Name the link set: injected_ll alone links; adding runtime_ll fails
 # on a duplicate `main`. Name the ORDER too -- an ad-hoc glob is alphabetical and
 # gives a different, equally valid number.
 python3 scripts/check_return_abi.py --glob 'bazel-bin/bootstrap/stage2/injected_ll/injected/*.ll' \
   --max 99999 --xmodule --top 10   # per-module 0, xmodule shows the disagreements
+
+# The bridge's Pass 1c signature table (TD-OPT-05, TD-OPT-05c). Nothing in the
+# sources the bridge compiles may define a registered name, and every
+# declaration of a registered VOID name must agree. expect_names = 49 is a
+# fail-closed pin -- bump it in the same commit that changes the table.
+bazel test //bootstrap/stage2:rt_typed_names_test --nocache_test_results
+
+# THE IR MUST BE PARSED, NOT JUST BUILT. A green `bazel build compiler_ll`
+# proves very little: LLVM's C API is assertions-OFF here, so it will happily
+# emit `%call = call void @f()` -- invalid IR that only llvm-as/llc rejects
+# ("instructions returning void cannot have a name"). Measured, TD-OPT-05c.
+# Any change to a lowering site's call NAME or RETURN TYPE needs this:
+bazel build //bootstrap/stage2:compiler_ll //bootstrap/stage2:stdlib_ll_raw
+for f in bazel-bin/bootstrap/stage2/{compiler_ll,stdlib_ll_raw}/*.ll; do
+  llvm-as "$f" -o /dev/null || echo "INVALID: $f"
+done   # 346 modules; silence is the pass condition
 
 # Struct-literal layout invariant (TD-STRUCT-01, must stay 0 — and every
 # fail-closed counter must be 0 too, or the gate silently skipped real code).

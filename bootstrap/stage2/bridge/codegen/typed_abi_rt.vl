@@ -14,9 +14,10 @@
 // object set exposed 6355 return-ABI mismatches -- see P-LIVE-063 and
 // //bootstrap/stage2:t941_return_abi_linked.
 //
-// This is the bridge-local subset of that registration, plus the two helpers
+// This is the bridge-local subset of that registration, plus the three helpers
 // the call sites need to take a return type from a declaration instead of
-// restating it.
+// restating it, and to name the resulting call legally (rt_call_name --
+// TD-OPT-05c).
 //
 // WHY THE REGISTERED SET IS DELIBERATELY SMALL
 // -------------------------------------------
@@ -36,21 +37,42 @@
 // `pub fn str_eq(..) bool`; lsp/resolve.vl:16 declares
 // `fn slice(s: string, start: i64, end: i64) string`.
 //
-// So the registered set is restricted to `__vela_*` / `vela_*` / `fmt_*_str`
-// names that are (a) defined ONLY in hand-written runtime .ll, verified by
-// grepping for a definition in every .vl under src/ and bridge/ (there are
-// none), and (b) whose real `define` returns `ptr` -- verified individually,
-// per P-LIVE-064, against the built artifact and not against a source-level
-// extern decl (P-LIVE-059: a source-level `fn f(..) string` produces
-// `declare ptr @f(ptr)` while a Vela fn RETURNING string compiles to
-// `define i64`, so the two point in opposite directions).
+// So the registered set is restricted to reserved-prefix names -- `__vela_*`,
+// `vela_*`, `__libc_*`, `fmt_*_str` -- that are (a) defined ONLY in
+// hand-written runtime .ll, verified by grepping for a definition in every .vl
+// the bridge compiler is handed, and (b) whose real `define` return type is
+// what the table states -- verified individually, per P-LIVE-064, against the
+// built artifact and not against a source-level extern decl (P-LIVE-059: a
+// source-level `fn f(..) string` produces `declare ptr @f(ptr)` while a Vela fn
+// RETURNING string compiles to `define i64`, so the two point in opposite
+// directions).
+//
+// TD-OPT-05c's void set relaxes the prefix rule for exactly four names --
+// `print`, `println`, `eprint`, `eprintln`, which are the stdlib's own I/O
+// entry points and cannot be prefixed -- and pays for it with a criterion the
+// ptr set did not need: every extern declaration of such a name, anywhere the
+// bridge compiler is handed source, must agree on the return type. Criteria
+// (a) and this third one are machine-checked by
+// //bootstrap/stage2:rt_typed_names_test; (b) cannot be, because its evidence
+// is a hand-written .ll, and is cited per group at each registration below.
 //
 // Out of scope on purpose:
-//   * `void` families (eprintln, eprint, println, print, __libc_exit,
-//     __vela_volatile_store, ...) -- there is no value to cast, AND naming a
-//     void call is invalid IR, so this needs an empty call name threaded
-//     through every lowering site first. See the PRECONDITION below; `void` is
-//     deliberately absent from rt_declared_ret_ty's whitelist.
+//   * `free` (8 sites) and the four LLVM-C void families (LLVMSetLinkage,
+//     LLVMSetInitializer, LLVMSetGlobalConstant, LLVMDisposeMessage) -- these
+//     have NO `define` anywhere in the link, only a `declare`, so adopting one
+//     is adopting an unverifiable side (P-LIVE-064). They need the curated
+//     table of real C prototypes that TD-OPT-05a/the ptr_vs_int residue wants.
+//   * `__vela_user_main` -- `declared=i64 called=void`, i.e. the DEFINITION is
+//     the wrong side (codegen_fn_decl emits every fn as `define i64`). A
+//     declaration table cannot fix a definition.
+//   * `List.clear` -- reached through codegen_method_call, which builds its own
+//     all-i64 fn type and never consults rt_declared_ret_ty.
+//   * the 19 bare stdlib-shim void names (`conf_*`, `net_*`, `tui_*`, `fs_*`,
+//     `tcp_*`, `udp_*`, `abi_set_*`, `stackless_pre_stack_set`; 59 sites in
+//     total, enumerated per name in TECH_DEBT.md TD-OPT-05l). Each passes
+//     every criterion above -- checked, not assumed -- and is mechanically
+//     identical to what is registered here. Held back only to keep this
+//     change's IR diff proportionate, exactly as TD-OPT-05a was.
 //   * int-width families (__libc_close, __libc_open, __vela_close). These need
 //     per-symbol signedness before they can be adopted: libc `int` returns use
 //     -1 as the error value, so a blanket `zext` breaks `if fd < 0`.
@@ -119,8 +141,9 @@ fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
 // Pass 1c: typed runtime declarations
 // ============================================================
 
-// Every name in the registered set returns `ptr`, so the helpers below fix the
-// return type rather than taking it as a parameter. Modelled on
+// Every name registered by THESE helpers returns `ptr`, so they fix the return
+// type rather than taking it as a parameter; the register_rt_void* siblings
+// below do the same for `void` (TD-OPT-05c). Modelled on
 // src/codegen/typed_abi.vl:464-495 (register_rt1/2/3) but they also emit the
 // declaration -- see "REGISTRATION ORDER" above for why that is required here.
 
@@ -167,6 +190,42 @@ fn register_rt_ptr3ptr(ctx: &mut CodegenCtx, name: string) void {
     params.push(ctx.ty_ptr)
     params.push(ctx.ty_ptr)
     const fn_ty = vela_make_fn_type_typed(ctx.ty_ptr, params, 0)
+    rt_declare(ctx, name, fn_ty)
+}
+
+// -- void-returning shapes (TD-OPT-05c) --
+//
+// Same helpers, `void` in the return slot. Spelled out per arity rather than
+// taking a List from the caller so the call sites stay a single line each and
+// keep the shape of register_rt_ptr* above.
+
+fn register_rt_void0(ctx: &mut CodegenCtx, name: string) void {
+    var params = List<u64>.new()
+    const fn_ty = vela_make_fn_type_typed(ctx.ty_void, params, 0)
+    rt_declare(ctx, name, fn_ty)
+}
+
+fn register_rt_void1(ctx: &mut CodegenCtx, name: string, p0: u64) void {
+    var params = List<u64>.new()
+    params.push(p0)
+    const fn_ty = vela_make_fn_type_typed(ctx.ty_void, params, 0)
+    rt_declare(ctx, name, fn_ty)
+}
+
+fn register_rt_void2(ctx: &mut CodegenCtx, name: string, p0: u64, p1: u64) void {
+    var params = List<u64>.new()
+    params.push(p0)
+    params.push(p1)
+    const fn_ty = vela_make_fn_type_typed(ctx.ty_void, params, 0)
+    rt_declare(ctx, name, fn_ty)
+}
+
+fn register_rt_void3(ctx: &mut CodegenCtx, name: string, p0: u64, p1: u64, p2: u64) void {
+    var params = List<u64>.new()
+    params.push(p0)
+    params.push(p1)
+    params.push(p2)
+    const fn_ty = vela_make_fn_type_typed(ctx.ty_void, params, 0)
     rt_declare(ctx, name, fn_ty)
 }
 
@@ -220,6 +279,147 @@ pub fn register_runtime_typed_fns_bridge(ctx: &mut CodegenCtx) void {
     register_rt_ptr0(ctx, "fmt_fslash_str")
     register_rt_ptr0(ctx, "fmt_backspace_str")
     register_rt_ptr0(ctx, "fmt_formfeed_str")
+
+    register_runtime_void_fns(ctx)
+}
+
+// TD-OPT-05c: the void-returning half of Pass 1c. 889 of the 963
+// `void_vs_value` sites in //bootstrap/stage2:t941_return_abi_linked.
+//
+// Split out of register_runtime_typed_fns_bridge only for LOC; it is one pass,
+// and calling it from anywhere else would skip the abi_is_typed() gate.
+//
+// EVERY name below was checked, one at a time, against three things:
+//   1. its real `define` in the built artifact -- return type AND parameter
+//      types, transcribed into the comment above each group (P-LIVE-064: a
+//      source-level extern decl is NOT evidence, it points the other way);
+//   2. no `fn <name>(..) {` -- a definition with a body -- anywhere in the
+//      bridge compiler's ENTIRE compilation set. That set is closed: six
+//      source lists, sized and enumerated in
+//      bazel/rules_vela/rt_typed_names_test.bzl -- one copy of that list is
+//      enough, do not re-derive it here. Union: 330 src files (NOT 346;
+//      _STDLIB_MODULES's 30 are a subset of _COMPILER_LL_SRCS's 316) plus 18
+//      under runtime/. The gate globs a deliberately wider 386.
+//      If a definition ever appeared, codegen_fn_decl would
+//      take its `existing != 0` path, emit `define void @f` and then
+//      `LLVMBuildRet i64 0` into it -- caught loudly by llc, but caught
+//      earlier by //bootstrap/stage2:rt_typed_names_test, which is what makes
+//      this a structural check instead of a hand audit;
+//   3. every extern declaration of the name inside that set agrees on `void`.
+//      This is the criterion the ptr set did not need: `print`, `println`,
+//      `eprint` and `eprintln` are not prefix-reserved. Measured over
+//      _COMPILER_LL_SRCS: 293 declarations of these 30 names across 158 of the
+//      316 modules, all `void`, zero definitions -- of which 226 are the four
+//      io names (println 116, eprintln 79, eprint 19, print 12), one shape
+//      each (`fn <name>(s: string) void`). Over the WIDER set the gate
+//      actually scans (src/** + bridge/** + runtime/**, 386 files) it is 344
+//      declarations, still all `void`; the two corpora are named separately
+//      here because quoting one figure under the other's heading is how the
+//      first draft of this comment was wrong. A user redefinition of one of
+//      those would in any case already be an H-S2-001 collision with the
+//      stdlib's own `pub fn println` (stdlib0/io/io.ll).
+//
+// WHY THE crt0 `println` / `eprintln` ARE NOT A COUNTEREXAMPLE. Five bare-metal
+// crt0s DO define these names non-void -- `define i64 @println(i64)`
+// (runtime/platform/riscv64_crt0.ll:122, x86_64_crt0.ll:88,
+// aarch64_crt0.ll:116), `i32` (arm32_crt0.ll:115), `i16` (avr_crt0.ll:138).
+// They are never in the same link
+// as this table: crt0 is only ever passed to `vela_qemu_test`, whose compiler
+// attribute is //bootstrap/stage2:velac2 -- the src/ compiler, whose own Pass
+// 1c is behind the `not codegen_target_is_bare_metal` guard that this file
+// structurally cannot express (see NO BARE-METAL GUARD above). velac2_bootstrap
+// builds the host compiler, the host stdlib and the runtime headers -- no
+// target-specific artifact, and no crt0. (It is also handed one arbitrary user
+// program, //bootstrap/tests:bootstrap_chain's stage0/t001_int_arith.vl, whose
+// output that test only greps for `^define `.) If the bridge ever gains a
+// target, this group must move behind that guard first.
+fn register_runtime_void_fns(ctx: &mut CodegenCtx) void {
+    // stdlib0/io/io.ll -- :14 print, :38 println, :55 eprint, :71 eprintln,
+    // all `define void @f(ptr %s)`. 648 sites, the largest group here.
+    register_rt_void1(ctx, "print", ctx.ty_ptr)
+    register_rt_void1(ctx, "println", ctx.ty_ptr)
+    register_rt_void1(ctx, "eprint", ctx.ty_ptr)
+    register_rt_void1(ctx, "eprintln", ctx.ty_ptr)
+
+    // stdlib0/runtime/libc_shims.ll:50
+    //   define void @__libc_exit(i32 %code) noreturn
+    // The i32 is real; vela_build_call truncates the native-width argument.
+    // `noreturn` is deliberately not restated -- an attribute mismatch between
+    // a declaration and its definition is not UB, and inventing one here would
+    // be a second, unverified claim about the callee.
+    register_rt_void1(ctx, "__libc_exit", ctx.ty_i32)
+
+    // stdlib0/runtime/platform.ll:77 (platform_linux.ll:56)
+    //   define void @__vela_free(ptr %ptr)
+    register_rt_void1(ctx, "__vela_free", ctx.ty_ptr)
+
+    // stdlib0/collections/map.ll:535
+    //   define void @__vela_volatile_store(i64 %addr, i64 %val)
+    register_rt_void2(ctx, "__vela_volatile_store", ctx.ty_i64, ctx.ty_i64)
+
+    // runtime/async/atomic_shims.ll:26
+    //   define void @__vela_atomic_store_u64(i64 %ptr_raw, i64 %val, i64 %ordering)
+    register_rt_void3(ctx, "__vela_atomic_store_u64", ctx.ty_i64, ctx.ty_i64, ctx.ty_i64)
+
+    // runtime/fmt_helpers.ll:104
+    //   define void @__vela_store_byte(ptr %buf, i64 %offset, i64 %val)
+    // The `ptr` is real even though two of the three declaration shapes in
+    // src/ spell the first parameter `i64` (`dual_buffer.vl:17`,
+    // `encoding/json/emit_v2.vl:186`; the `buf: &u8` shape has the other four
+    // declarations). The artifact is authoritative -- P-LIVE-064.
+    register_rt_void3(ctx, "__vela_store_byte", ctx.ty_ptr, ctx.ty_i64, ctx.ty_i64)
+
+    // runtime/dual_buffer_helpers.ll:14
+    //   define void @__vela_store_i64(i64 %base, i64 %offset, i64 %val)
+    register_rt_void3(ctx, "__vela_store_i64", ctx.ty_i64, ctx.ty_i64, ctx.ty_i64)
+
+    // runtime/async/thread_shims.ll -- :135 __vela_thread_yield,
+    // :142 __vela_thread_sleep_ns(i64), :115 __vela_tls_set(i64, i64),
+    // :108 __vela_tls_key_delete(i64). Registered as a whole family: leaving a
+    // sibling out is how `fmt_tab_str` became a 7-site residue in TD-OPT-05.
+    register_rt_void0(ctx, "__vela_thread_yield")
+    register_rt_void1(ctx, "__vela_thread_sleep_ns", ctx.ty_i64)
+    register_rt_void1(ctx, "__vela_tls_key_delete", ctx.ty_i64)
+    register_rt_void2(ctx, "__vela_tls_set", ctx.ty_i64, ctx.ty_i64)
+
+    // runtime/async/call_shims.ll:31
+    //   define void @__vela_call_wake_fn(i64 %fn_ptr, i64 %executor_ptr, i64 %task_id)
+    register_rt_void3(ctx, "__vela_call_wake_fn", ctx.ty_i64, ctx.ty_i64, ctx.ty_i64)
+
+    // runtime/process_ffi_shims_{stub,darwin,linux_aarch64,linux_x86_64}.ll
+    //   define void @__vela_eventfd_signal_fd(i32 %fd, i64 %val)
+    // All four platform variants carry the identical signature (checked); the
+    // BUILD `select()` links exactly one.
+    register_rt_void2(ctx, "__vela_eventfd_signal_fd", ctx.ty_i32, ctx.ty_i64)
+
+    // runtime/isolated_worker_main_shim.ll:21
+    //   define void @__vela_proc_exit(i32 %rc)
+    register_rt_void1(ctx, "__vela_proc_exit", ctx.ty_i32)
+
+    // runtime/tbaa_shims.ll -- :61 vela_tbaa_init, :159/:179/:199 the three
+    // vela_tbaa_tag_* , all `define void @f(i64)`.
+    register_rt_void1(ctx, "vela_tbaa_init", ctx.ty_i64)
+    register_rt_void1(ctx, "vela_tbaa_tag_i64", ctx.ty_i64)
+    register_rt_void1(ctx, "vela_tbaa_tag_f64", ctx.ty_i64)
+    register_rt_void1(ctx, "vela_tbaa_tag_ptr", ctx.ty_i64)
+
+    // runtime/asm_shims.ll -- the whole `vela_fn_*` attribute family is
+    // `define void @f(i64, i64)`: :187 add_naked, :217 add_stackless,
+    // :241 add_entry_attrs, :263 add_isr_attrs, :281 add_inline_hint,
+    // :295 add_alwaysinline, :309 add_noinline, :323 set_section.
+    register_rt_void2(ctx, "vela_fn_add_naked", ctx.ty_i64, ctx.ty_i64)
+    register_rt_void2(ctx, "vela_fn_add_stackless", ctx.ty_i64, ctx.ty_i64)
+    register_rt_void2(ctx, "vela_fn_add_entry_attrs", ctx.ty_i64, ctx.ty_i64)
+    register_rt_void2(ctx, "vela_fn_add_isr_attrs", ctx.ty_i64, ctx.ty_i64)
+    register_rt_void2(ctx, "vela_fn_add_inline_hint", ctx.ty_i64, ctx.ty_i64)
+    register_rt_void2(ctx, "vela_fn_add_alwaysinline", ctx.ty_i64, ctx.ty_i64)
+    register_rt_void2(ctx, "vela_fn_add_noinline", ctx.ty_i64, ctx.ty_i64)
+    register_rt_void2(ctx, "vela_fn_set_section", ctx.ty_i64, ctx.ty_i64)
+
+    // runtime/abi_flags.ll:57 define void @vela_opt_set_level(i64 %val).
+    // Its two `abi_set_*` siblings in the same file are NOT registered -- see
+    // the bare-name group in the header. Not an oversight.
+    register_rt_void1(ctx, "vela_opt_set_level", ctx.ty_i64)
 }
 
 // ============================================================
@@ -228,9 +428,9 @@ pub fn register_runtime_typed_fns_bridge(ctx: &mut CodegenCtx) void {
 // vela_build_call (runtime/llvm_shims.ll) already reconciles the *arguments*
 // against the callee's own signature (TD-OPT-03) but DELIBERATELY keeps the
 // caller's return type, so a lowering site is the only place a return-side
-// disagreement can be closed. These two helpers do that without restating the
-// signature, so they cannot drift away from register_runtime_typed_fns_bridge
-// the way a second hand-built fn type can.
+// disagreement can be closed. These three helpers do that without restating
+// the signature, so they cannot drift away from
+// register_runtime_typed_fns_bridge the way a second hand-built fn type can.
 //
 // PRECONDITION -- read before adding a caller. This ADOPTS the callee's
 // declaration. If the declaration is the wrong side it propagates the error
@@ -239,26 +439,59 @@ pub fn register_runtime_typed_fns_bridge(ctx: &mut CodegenCtx) void {
 // the ONLY non-i64 return types the bridge ever declares are
 //   (a) `ptr` for payload-enum constructors, from Pass 1d
 //       pre_register_payload_enum_types -- authoritative, codegen_enum_decl
-//       emits `define ptr` for them under the typed ABI; and
-//   (b) `ptr` for the names in register_runtime_typed_fns_bridge above, each
-//       checked against its real `define`.
-// Measured over the 316 modules of compiler_ll before this change: 8103
-// `declare i64`, 889 `declare ptr` (all of them `Type.Variant` enum ctors),
-// zero `declare void`. The 5 families that ARE declaration-wrong there
+//       emits `define ptr` for them under the typed ABI;
+//   (b) `ptr` for the 19 names in register_runtime_typed_fns_bridge above,
+//       each checked against its real `define`; and
+//   (c) `void` for the 30 names in register_runtime_void_fns above, likewise
+//       (TD-OPT-05c). This clause did not exist before 05c and its absence
+//       WAS the reason `void` could be excluded from the whitelist below.
+//
+// Declare histogram over the 316 modules of compiler_ll, all three states
+// (`declare noalias ptr`, 189, is counted separately from `declare ptr`
+// throughout -- keep the convention or the "unchanged" claim breaks):
+//   before TD-OPT-05   8103 i64 /  889 ptr /    0 void
+//   after  TD-OPT-05   7676 i64 / 6893 ptr /    0 void
+//   after  TD-OPT-05c  7379 i64 / 6893 ptr / 9480 void   <- current tree
+// The 889 in the first row is `Type.Variant` enum ctors and has nothing to do
+// with the 889 void call sites TD-OPT-05c closed, ~250 lines above. Two
+// different numbers; do not merge them.
+//
+// The 5 families that ARE declaration-wrong in that corpus
 // (MirConstKind.{Int,Bool,Str,Float,Unit}, TD-ENUM-02) are declared `i64`, so
 // these helpers are a no-op for them and cannot make them worse.
 //
-// `void` IS DELIBERATELY NOT IN THE WHITELIST, and must not be added on its
-// own. Every caller of these helpers passes a non-empty value name ("call",
-// "concat", "istr", "strlit", "bstr") through vela_build_call to
-// LLVMBuildCall2, which has no void guard, and `%call = call void @f()` is
-// INVALID IR -- llvm-as rejects it with "instructions returning void cannot
-// have a name", and an assertions-ON LLVM aborts. src/ handles this in TWO
-// places (src/codegen/expr_calls.vl:993-1002): it converts the result AND sets
-// `call_name = ""`. So closing the 963 residual `void_vs_value` sites means
-// threading an empty call name through every one of these lowering sites, not
-// adding a whitelist entry -- its own task. Excluding void here makes it fall
-// through to the ctx.ty_i64 fallback, i.e. exactly the pre-TD-OPT-05 IR.
+// ONE PATH COULD PRODUCE A `void` DECLARATION THAT IS *NOT* FROM THE TABLE,
+// and 05c changed its failure mode, so it is written down rather than left to
+// be rediscovered: build_and_register_typed_fn_type (bridge/codegen/decl.vl)
+// registers `typed_ret = ctx.ty_void` for any Vela fn with no return
+// annotation, and auto_declare_fn (bridge/codegen/expr_calls.vl) will
+// LLVMAddFunction a registry type. It provably never fires today -- `declare
+// void` in compiler_ll is exactly the 30 table names, 316 modules each -- but
+// BEFORE 05c such a declaration fell back to i64 and produced a countable ABI
+// mismatch, whereas now it produces `call void` plus a constant zero, i.e. a
+// silently discarded return value. If it ever fires, that is the shape to look
+// for.
+//
+// `void` IS IN THE WHITELIST SINCE TD-OPT-05c, AND ONLY BECAUSE rt_call_name
+// EXISTS. `%call = call void @f()` is INVALID IR -- llvm-as rejects it with
+// "instructions returning void cannot have a name", and an assertions-ON LLVM
+// aborts -- but see the note on rt_call_name: an assertions-OFF LLVM, which is
+// what this toolchain ships, emits it happily and the build still "succeeds".
+// Until 05c every caller of these helpers passed a non-empty value name
+// straight through to LLVMBuildCall2, which has no void guard, so whitelisting
+// `void` on its own would have emitted invalid IR at every void call site.
+// src/ handles this in TWO places (src/codegen/expr_calls.vl:993-1002): it
+// converts the result AND sets `call_name = ""`. The bridge now does the same
+// via rt_call_name, which EVERY caller of rt_declared_ret_ty must route its
+// name through. There are SIX such call sites in five functions, and all six
+// were converted -- count them before concluding one was missed:
+//   expr_calls.vl:341    "call"     codegen_call
+//   expr_calls.vl:363    "call"     codegen_call_with_fn
+//   expr_strings.vl:344  "concat"   interp_concat
+//   expr_strings.vl:428  "bstr"     interp_to_string, bool arm
+//   expr_strings.vl:438  "istr"     interp_to_string, i64 arm
+//   expr_compound.vl:362 "strlit"   codegen_struct_lit, the string literal
+// Adding a SEVENTH without routing it through rt_call_name re-opens the bug.
 
 // The LLVM return type to build the call's FunctionType with. Falls back to the
 // native integer -- i.e. to the historical all-i64 behaviour, byte for byte --
@@ -273,6 +506,10 @@ pub fn rt_declared_ret_ty(ctx: &CodegenCtx, fn_val: u64) u64 {
     if fn_ty == 0 { return ctx.ty_i64 }
     const rty = LLVMGetReturnType(fn_ty)
     if rty == 0 { return ctx.ty_i64 }
+    // TD-OPT-05c. Safe ONLY in combination with rt_call_name below -- see the
+    // PRECONDITION. rt_result_to_native supplies the i64 zero the rest of the
+    // bridge's all-i64 pipeline expects in place of the absent result.
+    if rty == ctx.ty_void { return rty }
     if rty == ctx.ty_ptr { return rty }
     if rty == ctx.ty_i1 { return rty }
     if rty == ctx.ty_i8 { return rty }
@@ -281,6 +518,32 @@ pub fn rt_declared_ret_ty(ctx: &CodegenCtx, fn_val: u64) u64 {
     if rty == ctx.ty_i64 { return rty }
     if rty == ctx.ty_f64 { return rty }
     return ctx.ty_i64
+}
+
+// The SSA value name to build a call of declared return type `ret_ty` with.
+// TD-OPT-05c: EVERY vela_build_call whose fn type was built from
+// rt_declared_ret_ty must take its name from here. LLVMBuildCall2 has no void
+// guard and `%call = call void @f()` is invalid IR, so a void return must be
+// left unnamed; LLVM prints such a call without a `%x =` prefix.
+//
+// The empty string is a real Vela string literal, not 0: vela_build_call does
+// `inttoptr i64 %name to ptr` and hands the result to LLVMBuildCall2, which
+// dereferences it. Passing 0 would be a null deref, not an empty name. This
+// mirrors `call_name = ""` in src/codegen/expr_calls.vl:993-1002.
+//
+// THE FAILURE THIS PREVENTS IS DEFERRED, NOT IMMEDIATE -- measured, because it
+// changes how it must be tested. Making this function `return name`
+// unconditionally and rebuilding does NOT fail: LLVM's C API accepts the name
+// on a void call and the textual printer emits `%call = call void @eprintln(..)`,
+// so `bazel build //bootstrap/stage2:compiler_ll` reports success over 316
+// invalid modules. It is llvm-as/the verifier that rejects it -- "instructions
+// returning void cannot have a name" (LLVM 22.1.3), i.e. llc, at whatever
+// downstream target consumes the IR. An assertions-ON LLVM would abort at
+// build time instead. So a regression here is caught by a .ll consumer, never
+// by the compiler_ll build itself; verify with llvm-as over compiler_ll/*.ll.
+pub fn rt_call_name(ctx: &CodegenCtx, ret_ty: u64, name: string) string {
+    if ret_ty == ctx.ty_void { return "" }
+    return name
 }
 
 // Convert a call result of declared type `ret_ty` back into the native-width
@@ -293,12 +556,11 @@ pub fn rt_declared_ret_ty(ctx: &CodegenCtx, fn_val: u64) u64 {
 // ".i64" would be a lie there. Matches typed_abi.vl's own "p.nat" markers.
 pub fn rt_result_to_native(ctx: &mut CodegenCtx, raw: u64, ret_ty: u64) u64 {
     if ret_ty == ctx.ty_i64 { return raw }
-    // Unreachable via rt_declared_ret_ty by construction: `void` is excluded
-    // from its whitelist (see PRECONDITION -- naming a void call is invalid
-    // IR). Kept only so the returned *value* stays well-defined if a caller
-    // ever supplies a void type directly -- it cannot rescue such a caller,
-    // because by the time this runs the invalid named void call has already
-    // been emitted. The real blocker is the call NAME; see PRECONDITION.
+    // LIVE since TD-OPT-05c (it was unreachable before, when `void` was
+    // excluded from rt_declared_ret_ty's whitelist). `raw` is the void call
+    // itself and has no usable value, so it is deliberately NOT read: the
+    // all-i64 pipeline downstream gets a constant zero, matching what every
+    // void call already evaluated to when the ABI pretended it returned i64.
     if ret_ty == ctx.ty_void { return LLVMConstInt(ctx.ty_i64, 0, 0) }
     if ret_ty == ctx.ty_ptr {
         return LLVMBuildPtrToInt(ctx.builder, raw, ctx.ty_i64, "r.nat")

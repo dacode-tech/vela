@@ -364,7 +364,8 @@ pub fn codegen_struct_lit(ctx: &mut CodegenCtx, e: &StructLitExpr) u64 {
         var sargs = List<u64>.new()
         sargs.push(ptr_val)
         sargs.push(len_val)
-        const sraw = vela_build_call(ctx.builder, sft, sfn, sargs, "strlit")
+        const sname = rt_call_name(ctx, srty, "strlit")
+        const sraw = vela_build_call(ctx.builder, sft, sfn, sargs, sname)
         return rt_result_to_native(ctx, sraw, srty)
     }
 

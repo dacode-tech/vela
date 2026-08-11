@@ -343,7 +343,11 @@ pub fn interp_concat(ctx: &mut CodegenCtx, a: i64, b: i64) i64 {
     // as i64. This is the single largest family in t941_return_abi_linked.
     const rty = rt_declared_ret_ty(ctx, fn_val)
     const fn_ty = vela_make_fn_type_i64(rty, ctx.ty_i64, 2, 0)
-    const raw = vela_build_call(ctx.builder, fn_ty, fn_val, args, "concat")
+    // TD-OPT-05c: rt_declared_ret_ty can now yield void, which cannot be named.
+    // Unreachable for THIS callee (`__vela_string_concat` returns ptr), but the
+    // rule is per call site, not per callee -- see typed_abi_rt.vl PRECONDITION.
+    const cname = rt_call_name(ctx, rty, "concat")
+    const raw = vela_build_call(ctx.builder, fn_ty, fn_val, args, cname)
     return rt_result_to_native(ctx, raw, rty)
 }
 
@@ -423,7 +427,8 @@ fn interp_to_string(ctx: &mut CodegenCtx, val: i64, type_hint: string) i64 {
         // interpolates a bool literal.
         const brty = rt_declared_ret_ty(ctx, fn_val)
         const bfn_ty = vela_make_fn_type_i64(brty, ctx.ty_i1, 1, 0)
-        const braw = vela_build_call(ctx.builder, bfn_ty, fn_val, args, "bstr")
+        const bname = rt_call_name(ctx, brty, "bstr")
+        const braw = vela_build_call(ctx.builder, bfn_ty, fn_val, args, bname)
         return rt_result_to_native(ctx, braw, brty)
     }
     const fn_val = get_or_declare_fn(ctx, "__vela_i64_to_string", 1)
@@ -432,7 +437,8 @@ fn interp_to_string(ctx: &mut CodegenCtx, val: i64, type_hint: string) i64 {
     // TD-OPT-05: `define ptr @__vela_i64_to_string(i64)` (string_ops.ll:100).
     const rty = rt_declared_ret_ty(ctx, fn_val)
     const fn_ty = vela_make_fn_type_i64(rty, ctx.ty_i64, 1, 0)
-    const raw = vela_build_call(ctx.builder, fn_ty, fn_val, args, "istr")
+    const iname = rt_call_name(ctx, rty, "istr")
+    const raw = vela_build_call(ctx.builder, fn_ty, fn_val, args, iname)
     return rt_result_to_native(ctx, raw, rty)
 }
 

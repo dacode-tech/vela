@@ -1598,8 +1598,11 @@ If non-null → GEP to read tag byte. Merge via phi node.
   `register_runtime_typed_fns` — there was no Pass 1c in the bridge at all.
   Filed as **TD-OPT-05**; **PARTIALLY CLOSED 2026-08-10, 6355 → 1552** by
   `bridge/codegen/typed_abi_rt.vl` (19 verified runtime names, 4844 call sites
-  over 17 symbols). The parenthetical "(velac1 cannot compile it)" that used to
-  appear here was **unsupported** — see **P-LIVE-065**.
+  over 17 symbols), then **→ 663 on 2026-08-11 by TD-OPT-05c** (a void half of
+  the same table, 30 more names, plus `rt_call_name` at all six lowering sites;
+  889 of the 963 `void_vs_value` sites). Whole-program parameters followed:
+  11627 → 3580 → **2800**. The parenthetical "(velac1 cannot compile it)" that
+  used to appear here was **unsupported** — see **P-LIVE-065**.
 
 ## P-LIVE-064 — `call_with_actual_fn_type` / `ctx_call_declared` adopt the declaration, so only use them when it is authoritative
 
@@ -1636,6 +1639,20 @@ If non-null → GEP to read tag byte. Merge via phi node.
   Pass 1b arms it.** Rule: if you widen a return-type whitelist to include
   `void`, you must thread an empty value name through every call site in the same
   change.
+- **Update 2026-08-11 (TD-OPT-05c): the rule was followed; the supporting fact
+  above has rotted and is kept only for the history.** `compiler_ll` now has
+  **9480** `declare void`, not 0 — exactly the 30 names of Pass 1c's void half,
+  316 modules each. `rt_call_name` (`bridge/codegen/typed_abi_rt.vl`) supplies
+  the empty name at all six `rt_declared_ret_ty` call sites, and `void` joined
+  the whitelist **in the same change**, which is what this bullet asked for.
+  What did NOT change is the `auto_declare_fn` /
+  `build_and_register_typed_fn_type` path: it still never fires, and a bridge
+  Pass 1b (TD-OPT-05e) still arms it — but its failure mode is now WORSE, not
+  better. Before 05c a stray `void` declaration fell back to `i64` and produced
+  a countable ABI mismatch; now it produces `call void` plus a constant zero,
+  i.e. a **silently discarded return value**. Re-read this bullet before
+  landing Pass 1b. See also **P-LIVE-070** for why "the build was green" is not
+  evidence that any of this is right.
 
 ## P-LIVE-065 — "velac1 cannot compile `src/codegen/typed_abi.vl`" was never established, and the real blockers are link-level
 
@@ -1685,12 +1702,16 @@ If non-null → GEP to read tag byte. Merge via phi node.
   by default and nobody can cost it. All four blockers above look tractable, so
   the file may well be portable — but that is a separate task from TD-OPT-05.
 - **Status**: partially routed around. `bridge/codegen/typed_abi_rt.vl` supplies
-  the restricted, verified subset of `register_runtime_typed_fns` (19 names,
-  `__vela_*` / `vela_*` / `fmt_*_str` only). Blockers (1) and (2) are sidestepped
-  rather than solved: `rt_result_to_native` covers only the *return* half of
+  a restricted, verified subset of `register_runtime_typed_fns` — **49 names as
+  of 2026-08-11**: 19 ptr-returning (TD-OPT-05) plus 30 void-returning
+  (TD-OPT-05c). The prefix rule is *no longer* `__vela_*` / `vela_*` /
+  `fmt_*_str` only: `__libc_exit` and the four bare io names
+  (`print`/`println`/`eprint`/`eprintln`) are in it too — see P-LIVE-066 for the
+  extra criterion that buys. Blockers (1) and (2) are sidestepped rather than
+  solved: `rt_result_to_native` covers only the *return* half of
   `call_with_actual_fn_type` (`vela_build_call` already does the argument half),
   and `codegen_target_ptr_bits` is not needed at all because the bridge's native
-  integer is the fixed `ctx.ty_i64`. 6355 → 1552.
+  integer is the fixed `ctx.ty_i64`. 6355 → 1552 → **663**.
 
 ## P-LIVE-066 — the bridge has no Pass 1b, so `src/`'s "user definition wins" guard does not transfer
 
@@ -1728,6 +1749,21 @@ If non-null → GEP to read tag byte. Merge via phi node.
   Pass 0 (`fa_prescan_module_consts`, `codegen_helpers.vl:95`).**
   `bridge/codegen/codegen.vl` implements Pass 1, Pass 1c (new), Pass 1d and
   Pass 2; **0, 1b, 1e, 1f, 1g and 3 have no bridge counterpart.**
+- **Update 2026-08-11 (TD-OPT-05c): a bare name CAN be registered without Pass
+  1b — but only under a third criterion, and only with a gate enforcing it.**
+  This entry's examples (`len`, `slice`, `eq`, `is_empty`, `str_eq`, `strlen`,
+  `byte_at`) are all still excluded and the reasoning above is unchanged; what
+  the entry did not say is *what would make a bare name safe*. TD-OPT-05c
+  registered four — `print`, `println`, `eprint`, `eprintln` — on this basis:
+  (a) no bodied definition anywhere the bridge is handed source; (b) the real
+  `define` read off the built artifact; and **(c) every extern declaration of
+  the name in that whole set agrees on the return type**. It is (c) that
+  substitutes for the missing Pass 1b, and it is exactly the criterion `slice`
+  and `strlen` fail — which is why the counter-examples above are still
+  counter-examples. (c) is only trustworthy because it is machine-checked on
+  every build by `//bootstrap/stage2:rt_typed_names_test`; without that gate it
+  is a hand audit that rots on the next commit, so do not apply this update to
+  a new name without extending the gate's coverage to it.
 
 ## P-LIVE-067 — registering a typed signature is not enough: `codegen_fn_decl` re-declares from the extern decl
 
@@ -1828,13 +1864,14 @@ If non-null → GEP to read tag byte. Merge via phi node.
 - **When a superset IS correct — read this before "fixing" the next glob.** The
   rule above is about *which* guards, not *all* guards. The discriminator is the
   guard's invariant, and it is already written down in `BUILD.bazel` next to the
-  two targets it exempts:
+  three targets it exempts:
   | the invariant is… | source set | why |
   |---|---|---|
   | **one link** — "do two definitions collide?" (`pub_fn_dup_test`) | **exact** `vela_library` unit | a collision only exists inside a link; a union invents them |
   | **attributing emitted IR back to source** (`vela_field_getter_test`) | **exact** unit that produced the `.ll` | a wider list resolves a name to the wrong declaration and silently skips or mis-answers |
   | **per-file self-consistency** (`vela_struct_lit_test`'s src-side target) | **superset is strictly better** | a struct literal must agree with the declaration it names regardless of which unit either lands in — `struct_lit_layout_test` argues exactly this in-file |
   | **`srcs` mirror a generator's own inputs** (`vela_generated_src_test`) | **whatever the generator reads**, i.e. `glob(["src/**/*.vl"])` | `enum_registry_regen_test`'s own comment: *"If this list drifts from the generator's own glob the test passes while the tree has moved."* Narrowing it to `_COMPILER_LL_SRCS` reintroduces the exact rot **TD-GEN-01** exists to stop |
+  | **"anywhere the compiler is HANDED source"** (`vela_rt_typed_names_test`, added 2026-08-11) | **union of every `compiler = ":velac2_bootstrap"` input**, i.e. `glob(["src/**", "bridge/**", "runtime/**"])` | the invariant is about the compiler's *inputs*, not about any one link. There are **six** such lists and they drift independently; the first draft of this glob named four and omitted `runtime/**`, which is where `runtime/process_ffi_shims_*.vl:28` declares a registered table name. Note this row is only fail-closed for the *definition* half — a stray **declaration** in a never-compiled file could still false-positive, which is the ordinary P-LIVE-069 class. 35 of the 344 scanned void declarations are from such files today (25 bridge/, 7 src/ = 6 tui/\* + tier0, 3 the unpicked `process_ffi_shims_*` variants) and all agree; if one ever disagrees, narrow the glob rather than widen the table |
   So `struct_lit_layout_test` and `enum_registry_regen_test` keep
   `glob(["src/**/*.vl"])` **deliberately**, and narrowing either is a
   regression, not an application of this pitfall. Note the split inside one
@@ -1890,3 +1927,65 @@ If non-null → GEP to read tag byte. Merge via phi node.
   limitation; it applies equally after the bridge is retired (at which point the
   `_BRIDGE_SRCS` twin goes away with it, and only then).
 - **Source**: struggle + review (TD-OPT-05f).
+
+## P-LIVE-070 — a green `bazel build` does not mean the emitted IR is valid; LLVM's C API is assertions-OFF here
+
+- **Discovered**: 2026-08-11, TD-OPT-05c, while trying to *demonstrate* that a
+  guard was load-bearing. The demonstration is the finding.
+- **Scope**: any change to what the compiler emits — an SSA value name, a
+  return type, an operand type. Applies to both `src/codegen` and
+  `bridge/codegen`, and to every stage that produces `.ll` without immediately
+  feeding it to `llc`.
+- **Symptom**: `rt_call_name` was temporarily neutered to `return name`, so
+  every void call would be named. `%call = call void @f()` is **invalid LLVM
+  IR**. Expected: a build failure. Actual:
+
+  ```
+  $ bazel build //bootstrap/stage2:compiler_ll
+  INFO: Build completed successfully, 323 total actions
+  ```
+
+  316 modules of invalid IR, produced and written out without a complaint.
+- **Root cause**: `LLVMBuildCall2` forwards the name to `Value::setName`, whose
+  "instructions returning void cannot have a name" check is an **assertion**.
+  The toolchain here (Homebrew LLVM 22.1.3) is an optimised, assertions-OFF
+  build, so the check is compiled out and the textual printer emits the illegal
+  form verbatim. `vela_build_call`
+  (`bootstrap/stage2/runtime/llvm_shims.ll:243`) adds no guard of its own —
+  deliberately, it is a thin shim — so nothing in the pipeline objects.
+  The error surfaces only in a **consumer** of the IR:
+
+  ```
+  llvm-as: ..._src_driver.ll:198:3: error: instructions returning void cannot have a name
+    %call = call void @eprintln(ptr inttoptr (...))
+  ```
+
+  i.e. at `llc`, in some other target, possibly in someone else's change.
+- **Rule**: **verify emitted IR by parsing it, not by building it.**
+
+  ```bash
+  bazel build //bootstrap/stage2:compiler_ll //bootstrap/stage2:stdlib_ll_raw
+  for f in bazel-bin/bootstrap/stage2/{compiler_ll,stdlib_ll_raw}/*.ll; do
+    llvm-as "$f" -o /dev/null || echo "INVALID: $f"
+  done   # 346 modules; silence is the pass condition
+  ```
+
+  This is already the habit for *counting* things (`check_return_abi.py` and
+  friends all read `.ll`), and the same reflex has to extend to *validity*. The
+  ABI scanners cannot substitute: they compare declared-vs-called types and are
+  perfectly happy with a named void call.
+- **Corollary for "prove the guard is load-bearing"**, which is a standing
+  review demand on this project: for a codegen guard, "I deleted it and the
+  build failed" may be **unavailable as evidence**. Delete it and run the IR
+  through `llvm-as` instead. The TD-OPT-05 round's own demonstration —
+  *"deleting the `codegen_decls` wiring fails `t941_return_abi_linked`"* — works
+  only because that guard's effect is something a scanner counts. A validity
+  guard has no such counter.
+- **Do not conclude "so build with assertions ON".** That would catch it at the
+  right moment, but an assertions-ON LLVM is a different toolchain from the one
+  the project ships against, and swapping it is not a substitute for parsing the
+  artifact you actually produced. Both, ideally; the `llvm-as` loop costs ~40s
+  and needs no new dependency.
+- **Obsoleted by**: nothing. It is a property of LLVM's C API and of release
+  builds of LLVM generally, not of velac1 or of the bridge.
+- **Source**: struggle (TD-OPT-05c).
