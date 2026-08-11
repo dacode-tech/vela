@@ -25,7 +25,8 @@
 // the state at 1a0e97d and is kept for the history; read the sentence
 // "THE BRIDGE HAS NO PASS 1B" in the past tense. It now has one:
 // bridge/codegen/local_fn_defs.vl::collect_local_fn_defs, threaded to rt_declare
-// as `local_defs` and wired at both call sites in bridge/codegen/codegen.vl.
+// as `local_defs` at its ONE wiring point, `codegen_decls` in
+// bridge/codegen/codegen_passes.vl (TD-OPT-05g/h; long version at local_fn_defs.vl:139).
 // What that changes and -- more importantly -- what it does NOT change is
 // spelled out under "WHAT PASS 1B DOES AND DOES NOT BUY" below. The registered
 // set itself is UNCHANGED by phase 1: it is still exactly the 49 names (45
@@ -42,9 +43,9 @@
 // The register_rt* helpers in src/ guard with
 // `if ctx.lookup_fn_type(name) != 0 { return }` so a user definition wins.
 // That guard works in src/ only because pre_register_fn_types (Pass 1b) has
-// already registered every fn in the file. THE BRIDGE HAS NO PASS 1B:
-// bridge/codegen/codegen.vl goes straight from the Pass 1 enum-tag scan to
-// Pass 1d pre_register_payload_enum_types. So the guard here is much weaker,
+// already registered every fn in the file. THE BRIDGE HAD NO PASS 1B:
+// its pass sequence (now bridge/codegen/codegen_passes.vl) went straight from
+// the Pass 1 enum-tag scan to Pass 1d. So the guard here is much weaker,
 // and a bare name such as `len`, `slice`, `eq`, `is_empty`, `str_eq`,
 // `strlen` or `byte_at` would shadow real user code -- src/ declares several
 // of those with mutually inconsistent signatures. Measured over src/**.vl:
@@ -69,8 +70,8 @@
 // counter-examples above by which hazard they are and the split is exact:
 //   * `str_eq` -- types/types.vl:85 DEFINES `pub fn str_eq(..) bool`. That is
 //     the definition hazard, and Pass 1b is what makes it safe. It does NOT make
-//     `str_eq` registrable: it has 28 extern declarations over the gate's 387
-//     files and they disagree, 11 `-> bool` against 17 `-> i64`, so it fails
+//     `str_eq` registrable: it has 28 extern declarations over the gate's files
+//     and they disagree, 11 `-> bool` against 17 `-> i64`, so it fails
 //     criterion (c) too. Phase 1 closes one of its two blockers, not both.
 //   * `slice` -- lsp/resolve.vl:16 only DECLARES it, and `strlen` is declared
 //     `-> u64` in 56 files and `-> i64` in 5. Those are declaration
@@ -381,8 +382,7 @@ pub fn register_runtime_typed_fns_bridge(ctx: &mut CodegenCtx, local_defs: &List
 //      bazel/rules_vela/rt_typed_names_test.bzl -- one copy of that list is
 //      enough, do not re-derive it here. Union: 330 src files (NOT 346;
 //      _STDLIB_MODULES's 30 are a subset of _COMPILER_LL_SRCS's 316) plus 18
-//      under runtime/. The gate globs a deliberately wider 387 (386 before
-//      local_fn_defs.vl).
+//      under runtime/. The gate globs a wider set, sized only in that .bzl file.
 //      If a definition ever appeared, codegen_fn_decl would
 //      take its `existing != 0` path, emit `define void @f` and then
 //      `LLVMBuildRet i64 0` into it -- caught loudly by llc, but caught
@@ -395,7 +395,7 @@ pub fn register_runtime_typed_fns_bridge(ctx: &mut CodegenCtx, local_defs: &List
 //      316 modules, all `void`, zero definitions -- of which 226 are the four
 //      io names (println 116, eprintln 79, eprint 19, print 12), one shape
 //      each (`fn <name>(s: string) void`). Over the WIDER set the gate
-//      actually scans (src/** + bridge/** + runtime/**, 387 files) it is 344
+//      actually scans (src/** + bridge/** + runtime/**) it is 344
 //      declarations, still all `void`; the two corpora are named separately
 //      here because quoting one figure under the other's heading is how the
 //      first draft of this comment was wrong. A user redefinition of one of

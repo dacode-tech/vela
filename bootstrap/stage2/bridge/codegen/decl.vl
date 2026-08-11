@@ -63,7 +63,8 @@ fn vela_make_named_struct_typed(ctx: u64, name: string, types_list: u64, packed:
 // LINKAGE_EXTERNAL=0, LINKAGE_INTERNAL=8
 
 // ============================================================
-// Forward declaration needed by codegen.vl
+// Forward declaration needed by codegen_passes.vl (was codegen.vl before
+// TD-OPT-05h moved the pass sequence out).
 // ============================================================
 
 // codegen_decl — main dispatch for all declaration types.

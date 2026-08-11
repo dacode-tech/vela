@@ -1,13 +1,40 @@
 # Next Session — Pick-Up Guide
 
 > **Written:** 2026-08-10, end of the async-perf / embedded-memory session
-> **Updated:** 2026-08-11, end of the TD-OPT-05e phase-1 session (counts refreshed)
+> **Updated:** 2026-08-11, end of the TD-OPT-05g/h session (counts refreshed)
 > **Tree state:** `1a0e97d` (TD-OPT-05c landed — the void half of Pass 1c:
 > `t941_return_abi_linked` 1552 → 663, `t921_call_abi_linked` 3580 → 2800), plus
 > the TD-OPT-05e **phase 1** change uncommitted in the working tree — the bridge's
 > Pass 1b guard. Deliberately a **zero-byte IR change**: all 316 `compiler_ll`
 > modules byte-identical at `a3299742…`, both ratchets unmoved at 663 / 2800, one
-> new green target (`//bootstrap/tests:t942_bridge_pass1b_ir`)
+> new green target (`//bootstrap/tests:t942_bridge_pass1b_ir`), plus
+> **TD-OPT-05g/h** on top of it, also uncommitted: `bridge/codegen/codegen.vl`
+> 700 → 661 by splitting the pass sequence into the new
+> `bridge/codegen/codegen_passes.vl`, and the dead `codegen_file` deleted. Also
+> a zero-byte IR change, and **for this one read the seed-side evidence, not the
+> `compiler_ll` digest** — the digest is corroboration and is structurally
+> incapable of catching a bridge-side regression, because `_COMPILER_LL_SRCS` is
+> `glob(["src/**/*.vl"])` and `compiler_ll` therefore contains **0 of 316** bridge
+> modules (verified: `ls bazel-bin/bootstrap/stage2/compiler_ll/*.ll | grep -c
+> bridge` = 0). The load-bearing check is that the two moved functions come out
+> **byte-identical** when velac1 recompiles them from their new home with the same
+> `seed_func_types.tsv` — `codegen_decls` 3373 bytes and
+> `codegen_target_ty_size` 404 bytes, register numbering included — and that
+> `codegen.ll`'s whole-module diff is **266 deleted / 0 added**, i.e. pure
+> excision, with all 121 surviving `define`s byte-identical. `codegen_passes.vl`'s
+> own header states this correctly and is the place to re-derive it from.
+> Corroborating: same `compiler_ll` digest, `diff -rq` silent, 663 / 2800
+> unmoved, **no new targets and no change to the 791 / 747 / 37 figures below**
+> (`rt_typed_names_test` now reports 388 scanned files rather than 387, which is
+> the glob growing by one bridge file, not a behaviour change). The digest is
+> `a3299742736ab188c8e6772adb9da5e74407b08be47d19b0635bbeb392f7797e` and the
+> **recipe is part of it** — `cd bazel-bin/bootstrap/stage2/compiler_ll &&
+> shasum -a 256 *.ll | shasum -a 256`, i.e. per-file sha256 in basename-sorted
+> order then a digest of that listing. The plausible "hashes only" variant gives
+> `df0f6eb1…` and `cat *.ll | shasum -a 256` gives `15f3ad0b…`; neither is a
+> regression, so check the recipe before believing one.
+> A second review round on 2026-08-12 corrected TD-OPT-05h's *comments* only —
+> including one fabricated velac1 rule — and moved no IR; see its TECH_DEBT row.
 > **Read `STATUS.md` first** — it is the single source of truth. This file is
 > the *resume* context: what just happened, what is safe to trust, and the
 > concrete next tasks with enough detail to start without re-deriving anything.
@@ -40,9 +67,15 @@ green**, i.e. +2 total and +3 passing over TD-OPT-05's 786/741. That in turn was
 after TD-STRUCT-01 (769/724 → 775/730 → 778/733 → 780/735).
 
 Note `t386_net_basic` is a real network test and times out on some machines, and
-`t524_executor_mt` is ~47% flaky (P-LIVE-068); the local-failure count moves
-between 35 and 36 and the skipped count between 7 and 8 on an unchanged tree.
-Check those two before assuming a regression.
+`t524_executor_mt` is ~47% flaky (P-LIVE-068), so the split moves on an unchanged
+tree — and so does the **pass** count, because a flake moves a target between the
+pass and local-fail columns. Only the 791 total is fixed. Two full runs on one
+tree, 2026-08-12: **747/2/35/7** (37-entry failure list) and **746/2/36/7**
+(38 = the same list plus `t524_executor_mt`, which passed 3 of 5 isolated
+re-runs). Compare the **37-entry failure list**, not the split. (Corrected
+2026-08-12: this said the counts move "between 35 and 36" and "between 7 and 8"
+with the pass count fixed at 747, which allows the impossible `36/8`. See
+TD-DOC-01.) Check those two targets before assuming a regression.
 
 **Read the `Executed` line, not the exit status.** Two things look similar and
 are completely different:
@@ -335,10 +368,30 @@ Both are recorded in `.agents/knowledge/workflows/benchmark-validity.md`
    `git worktree`s, or run sequentially.
 2. **Check the test *count*, not the exit status.** See §0.
 
-Also: several files sit at **exactly 700 LOC**, the hard cap
-(`array_fixed.vl` is now 697, `expr_compound.vl` is 700). Adding one line
-breaks the build discipline. The natural seams are already identified —
-`slice_guard.vl` was split out of `slice_fat.vl` for exactly this reason.
+Also, on the 700-LOC cap — **all four figures in this paragraph were re-measured
+2026-08-12 and two were stale**. It used to read "several files sit at *exactly*
+700 LOC, the hard cap (`array_fixed.vl` is now 697, `expr_compound.vl` is 700)".
+`array_fixed.vl` is 697 ✓, but `src/codegen/expr_compound.vl` is **678** — it was
+700 at `e6e6778` and TD-OPT-04 (`481c706`) took it down; the same stale claim was
+in `TECH_DEBT.md`'s **`## ✅ TD-STRUCT-01`** section (`:1292` today, `:1158` at
+`04d9756`; cite the heading, not the line — the first draft of this pointer said
+`:1172`, which matched neither tree, and `:1258` went stale within the same
+session) and is corrected there too. The only file under `src/` +
+`bridge/` at *exactly* 700 today is `src/tools/configure/configure_cli.vl`. And
+700 is a cap on new work, not a description of the tree: **23** of the 353 files
+exceed it, `src/codegen/expr_calls.vl` by 2× (1404). Do not quote "the hard cap"
+as though it were enforced.
+The natural seams are already identified — `slice_guard.vl` was split out of
+`slice_fat.vl` for exactly this reason. `bridge/codegen/codegen.vl` was a third;
+TD-OPT-05h took it to **661** and `bridge/codegen/typed_abi_rt.vl` is the tight
+one at **669 of 700** (TD-OPT-05m), and it is also the file phase 2 must edit.
+**On the 500-LOC target in `bridge/codegen/codegen.vl`: `pub struct CodegenCtx`
+and its 40 methods are 545 of the 661 lines, and moving them out is possible but
+not mechanical — read P-LIVE-071 before trying.** It is not a velac1 limitation
+(TD-OPT-05h's first draft said it was, and was wrong); it is a silent miscompile
+with a measured cost and a closed escape hatch. P-LIVE-071 in
+`.agents/stage2/pitfalls-live.md` is the only full statement of it; do not
+re-derive it from the summaries in TD-OPT-05h's row or `codegen_passes.vl`.
 
 ---
 

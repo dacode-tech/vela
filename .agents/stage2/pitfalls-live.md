@@ -198,7 +198,7 @@ Entry format:
 - **Root cause**: Field access result had no type tracking. `detect_expr_type` and chained call handler didn't look up struct field types from registry.
 - **Partial fix (W1.5)**: `infer_field_expr_type()` recursively resolves field types. `detect_expr_type` and chained call handler use it before heuristic fallbacks. `expr_is_string` early-returns for known non-string types. Works for some patterns but **not all** — see LPS regression below.
 - **LPS regression (2026-04-07)**: After switching from C-strings to length-prefix strings (LPS), the W1.5 fix proved insufficient for bridge/ code. With C-strings, `len()` called `strlen()` on List pointers → returned small garbage (4–8) → loops usually found elements. With LPS, `len()` reads `*(i64*)(ptr-8)` → gets heap metadata (32–48 on Linux glibc) → massive out-of-bounds access → SIGSEGV in `strcmp(0x1, ...)`. macOS worked by luck (different malloc metadata layout).
-- **LPS workaround (2026-04-07)**: Changed all `.len()` → `List.len(x)` in bridge/codegen/codegen.vl (10 sites), bridge/codegen/expr.vl (1 site), bridge/main.vl (1 site). This is a **call-site workaround**, not a root cause fix.
+- **LPS workaround (2026-04-07)**: Changed all `.len()` → `List.len(x)` in bridge/codegen/codegen.vl (10 sites), bridge/codegen/expr.vl (1 site), bridge/main.vl (1 site). (2026-08-11, TD-OPT-05h: two of the `codegen.vl` sites moved to the new `bridge/codegen/codegen_passes.vl` — one with `codegen_decls`, one deleted with the dead `codegen_file`. The rule is unchanged and applies to the new file: `List.len(x)`, never `x.len()`.) This is a **call-site workaround**, not a root cause fix.
 - **Remaining risk**: Any NEW `.len()` call on a List field in bridge/ code will silently call string `len()` and crash on Linux. See P-LIVE-045 for the `guess_receiver_type` ambiguity in src/ code.
 - **True fix**: Requires velac2 self-hosting with proper type resolution, or fixing velac1's `infer_field_expr_type` to cover all patterns.
 - **Test**: t406_struct_field_type (8 assertions incl. chained c.items.len(), c.name.len())
@@ -1720,9 +1720,16 @@ If non-null → GEP to read tag byte. Merge via phi node.
 
 > **TITLE SUPERSEDED 2026-08-11 by TD-OPT-05e phase 1. The bridge now HAS a Pass
 > 1b** (`bootstrap/stage2/bridge/codegen/local_fn_defs.vl`,
-> `collect_local_fn_defs`), wired at both `register_runtime_typed_fns_bridge`
-> call sites in `bridge/codegen/codegen.vl` and threaded to `rt_declare` as
-> `local_defs`. Read the title and the "Detail" section below in the past tense.
+> `collect_local_fn_defs`), wired at the `register_runtime_typed_fns_bridge`
+> call site and threaded to `rt_declare` as `local_defs`.
+> **CORRECTED 2026-08-11 (TD-OPT-05h): "wired at BOTH call sites in
+> `bridge/codegen/codegen.vl`" — as this read until then — is now wrong in both
+> halves.** There is exactly ONE wiring point, and it is in the new
+> `bridge/codegen/codegen_passes.vl`. The second site was the duplicate pass
+> sequence inside `codegen_file`, which had zero callers in the bridge source set
+> and was deleted (TD-OPT-05g). Anywhere in this file or in `docs/stage2/` that
+> still says "both call sites" or "both wiring points", read it as pre-05h.
+> Read the title and the "Detail" section below in the past tense.
 > Three things this does **not** change, because getting any of them wrong
 > re-opens the whole of TD-OPT-05:
 > 1. It is **not** a port of `pre_register_fn_types`. It collects LLVM symbol
@@ -1739,7 +1746,10 @@ If non-null → GEP to read tag byte. Merge via phi node.
 >
 > **And the counter-example list below is now measurably wrong about which names
 > it applies to.** Re-measured with `check_rt_typed_names.py`'s own classifier
-> over the 387 files `//bootstrap/stage2:rt_typed_names_test` scans, against the
+> over the 387 files `//bootstrap/stage2:rt_typed_names_test` scanned at that
+> date (**388 since TD-OPT-05h added `bridge/codegen/codegen_passes.vl`, which
+> declares and defines no table name, so every figure below stands as
+> measured**), against the
 > real `define`s in `//bootstrap/stage2:injected_ll`:
 > `slice` has **0** bodied `.vl` definitions (one `define ptr @slice(ptr,i64,i64)`)
 > and `byte_at` **0** (one `define i64 @byte_at(ptr,i64)`) — both were blocked by
@@ -1787,7 +1797,12 @@ If non-null → GEP to read tag byte. Merge via phi node.
   earlier version of this entry invented one, and a second version then omitted
   Pass 0 (`fa_prescan_module_consts`, `codegen_helpers.vl:95`).**
   `bridge/codegen/codegen.vl` implements Pass 1, Pass 1c (new), Pass 1d and
-  Pass 2; **0, 1b, 1e, 1f, 1g and 3 have no bridge counterpart.**
+  Pass 2; **0, 1e, 1f, 1g and 3 have no bridge counterpart.**
+  (Two updates since: 1b landed as `bridge/codegen/local_fn_defs.vl`
+  (TD-OPT-05e phase 1), and **the whole sequence moved out of
+  `bridge/codegen/codegen.vl` into `bridge/codegen/codegen_passes.vl` on
+  2026-08-11, TD-OPT-05h** — `codegen.vl` is now `CodegenCtx` and nothing else.
+  An earlier revision of this line also listed 1b as missing.)
 - **Update 2026-08-11 (TD-OPT-05c): a bare name CAN be registered without Pass
   1b — but only under a third criterion, and only with a gate enforcing it.**
   This entry's examples (`len`, `slice`, `eq`, `is_empty`, `str_eq`, `strlen`,
@@ -2020,6 +2035,14 @@ If non-null → GEP to read tag byte. Merge via phi node.
   *"deleting the `codegen_decls` wiring fails `t941_return_abi_linked`"* — works
   only because that guard's effect is something a scanner counts. A validity
   guard has no such counter.
+  **Note 2026-08-11 (TD-OPT-05h): that demonstration was originally stated as a
+  contrast between TWO wiring points** — deleting the `codegen_decls` one moved
+  the count, deleting the `codegen_file` one moved nothing. There is now only
+  one: `codegen_file` was provably dead (zero `call` sites over the 287
+  `seed_ll` modules) and has been deleted. The demonstration itself is
+  unaffected — `codegen_decls` is still the wiring `t941_return_abi_linked`
+  reacts to — but it can no longer be phrased as a two-point comparison, and the
+  "moves nothing" half is exactly why the second point was removable at all.
 - **Do not conclude "so build with assertions ON".** That would catch it at the
   right moment, but an assertions-ON LLVM is a different toolchain from the one
   the project ships against, and swapping it is not a substitute for parsing the
@@ -2028,3 +2051,158 @@ If non-null → GEP to read tag byte. Merge via phi node.
 - **Obsoleted by**: nothing. It is a property of LLVM's C API and of release
   builds of LLVM generally, not of velac1 or of the bridge.
 - **Source**: struggle (TD-OPT-05c).
+
+## P-LIVE-071 — moving a method out of its struct body silently retargets field-method calls to the bare runtime shims, and those shims behave in three different ways
+
+- **Discovered**: 2026-08-12, in review of TD-OPT-05h, while testing a claim the
+  change had asserted without measuring (that velac1 rejects a cross-file
+  `impl`). The claim was false; this is what is actually true, and it is worse.
+- **Scope**: velac1 only, i.e. everything under `bootstrap/stage2/bridge/` and
+  the whole `_BRIDGE_SRCS` unit, whenever a struct's methods are relocated to a
+  different file from its `struct` declaration. A live hazard for any future
+  LOC-driven split of `bridge/codegen/codegen.vl`.
+- **velac1 DOES accept a cross-file `impl T`.** Measured on the real
+  `CodegenCtx` block: split into a fields-only `struct CodegenCtx` file plus an
+  `impl CodegenCtx` file, compiled with `velac1 --typed-abi --func-types
+  bazel-bin/bootstrap/stage2/seed_func_types.tsv`. All **40** methods emitted,
+  same `CodegenCtx.<m>` mangling, and field access resolved cross-module in both
+  directions — **77** accessor `declare`s in the impl module against the **80**
+  `define`s in the struct's, reads *and* writes. velac1 synthesises those
+  accessor declarations from the field-access form itself; they are **not** in
+  `seed_func_types.tsv`, which carries only the 40 method signatures. A minimal
+  `impl Ctx { fn get(self: &Ctx) u64 { return self.ty_i64 } }` with **no**
+  `struct Ctx` anywhere in the file compiles and emits
+  `%r = call i64 @Ctx.__field_get_ty_i64(ptr %..)` plus a matching `declare`.
+- **Symptom**: the split compiles clean, `llvm-as` accepts every module, the
+  link succeeds, and the compiler's registries are silently never written.
+  **32 of the 35** `<field>.push(v)` sites in those 40 methods lower to
+  `call i64 @push(i64, i64)` instead of `call i64 @List.push(i64, i64)`, and
+  bare `@push` resolves in the link to
+  `define weak i64 @push(i64 %self, i64 %a) { entry: ret i64 0 }` in
+  `bootstrap/stage1/stdlib0/runtime/runtime_shims.ll:49` — a **no-op stub**.
+  (The 3 survivors are the locals in `pre_register_payload_enum_types`,
+  `var etypes = List<u64>.new()` and friends, whose type is known from the
+  binding rather than from the struct.)
+  10 of the 40 methods change (`define_sym`, `define_sym_typed`, `push_loop`,
+  `register_fn_ret_type`, `register_enum_tag`, `register_enum_payload`,
+  `register_struct_field`, `register_struct_count`, `register_fn_type`,
+  `register_enum_llvm_type`); the other 30 are byte-identical.
+- **THE FOUR SHIM NAMES ARE NOT INTERCHANGEABLE — three hazard classes, not one.**
+  An earlier revision of this entry said only "the weak no-op shims", which
+  implies `push`/`set`/`get`/`len` all fail the same way. They do not, and which
+  one you hit decides whether the bug is a silent zero, a right answer by
+  accident, or the P-LIVE-013 crash.
+  Measured 2026-08-12 by `grep 'define[^@]*@<name>('` over every `.ll` in the
+  tree, then `nm`/`otool -tvV bazel-bin/bootstrap/stage2/velac2_bootstrap`:
+
+  | bare name | `define`s in the tree | linkage | wins the link | body in `velac2_bootstrap` | hazard class |
+  |---|---|---|---|---|---|
+  | `push` | 1 — `runtime_shims.ll:49` | `weak` | the weak stub, by default (nothing else defines it) | `_push: mov x0, xzr ; ret` | **silent no-op.** Returns 0, writes nothing |
+  | `set` | 1 — `runtime_shims.ll:39` | `weak` | same | `_set: mov x0, xzr ; ret` | **silent no-op**, identical to `push` |
+  | `get` | 2 — `runtime_shims.ll:44` (`weak`) and `collections/list.ll:125` | `weak` + **external** | the **strong** `list.ll` forwarder | `_get: bl _List.get` | **accidentally correct** for a `List` receiver; wrong for any other (reads a `List` header) |
+  | `len` | 2 in the host link — `runtime_shims.ll:54` (`weak`) and `string/string_shims.ll:19` — plus 5 bare-metal `crt0` copies not in this link | `weak` + **external** | the **strong** `string_shims.ll` LPS read | `_len: … cbz x8 / cmp #0xfff / ldur x0, [x8, #-0x8]` | **wrong semantics** — reads a *string* length word off a `List` header. This is P-LIVE-013's original crash, not a zero |
+
+  The five `runtime/platform/*_crt0.ll` `@len` definitions are bare-metal only
+  (`//bootstrap/stage2:aarch64_crt0` and siblings are consumed by the QEMU tests,
+  not by `velac2_bootstrap`); they are all *string*-length reads too, so the
+  conclusion holds under every configuration.
+  Demonstrated end to end rather than argued, with a 10-line probe compiled by
+  the same velac1 both ways:
+
+  ```
+  # probe_same.vl:  pub struct Ctx { xs: List<u64>   pub fn probe(..) { self.xs.push/set/get/len } }
+  # probe_split.vl: impl Ctx { pub fn probe(..) { self.xs.push/set/get/len } }   -- no `struct Ctx`
+  same-file : @List.push  @List.set  @List.get  @List.len
+  split     : @push       @set       @get       @len
+  ```
+  So **`<field>.set(i, v)` is exposed to exactly the hazard `<field>.push(v)` is**,
+  and this entry used to omit it. One asymmetry worth knowing before writing the
+  workaround: **there is no `@List.set` anywhere in the tree** (`list.ll` defines
+  `List.push`, `List.get`, `List.len` and no `List.set`; `nm velac2_bootstrap`
+  agrees), so for `set` the *correctly typed* form is an undefined symbol at final
+  link — loud — while the mistyped bare form is the silent zero. It is moot today
+  (there are zero `.set(` call sites under `bridge/`), but it means "rewrite it as
+  `List.set(f, i, v)`" is not available as the fix.
+- **This is the same mechanism TD-OPT-05e phase 2 is blocked on for `len`, seen
+  from the other end.** That row records `len` as having two conflicting
+  `define`s — `i64 @len(ptr)` (`string_shims.ll:19`) and `weak i64 @len(i64)`
+  (`runtime_shims.ll:54`) — and says phase 2 must resolve which survives the link
+  (P-LIVE-063: name the order). It is resolved, and by the rule in the table
+  above: **strong beats weak, so `string_shims.ll:19` wins**, confirmed in the
+  linked binary. Phase 2's `len` question and this pitfall are one story, not
+  two: a bare name in a `weak`-stub-plus-strong-definition pair always resolves to
+  the strong definition, which is why `len` is a wrong-semantics hazard and
+  `push`/`set` are silent-zero ones.
+- **Root cause**: this is **P-LIVE-013** reached by a new route. The receiver of
+  `<field>.push(v)` is typed from the struct's field registry, which is
+  populated from the `struct` declaration **in the file being compiled**. With
+  the declaration elsewhere, the field has no known type, so the method name is
+  emitted bare instead of `List.`-qualified — the same failure as `x.len()`
+  calling `strlen`, which bridge/ already works around by writing
+  `List.len(x)` everywhere.
+- **Not caught by anything.** `llvm-as` is happy (the bare call is well-typed
+  against the weak stub), the two ABI ratchets are happy (no declare/call
+  mismatch — the stub *is* all-i64), and no gate counts `@push` vs `@List.push`.
+  A `bootstrap_chain` failure is the earliest signal, and only if the missing
+  registry writes happen to break the compile of a test program.
+- **THE ONE ESCAPE HATCH IS CLOSED: the configuration that types correctly does
+  not link, and the configuration that links miscompiles silently.** The obvious
+  rescue is to leave the `struct CodegenCtx` declaration in the impl file *as
+  well* — duplicate it — so the field types are in scope on both sides. It works,
+  as far as typing goes, and then fails at `llvm-link`. Measured 2026-08-12,
+  four modules from the real 545-line block:
+
+  | config | files linked | `@List.push` | bare `@push` | `llvm-link` |
+  |---|---|---|---|---|
+  | baseline (unsplit) | `sp_base.ll` | 35 | 0 | n/a — one module |
+  | clean split | `sp_impl.bc` + `sp_struct2.bc` | 3 | **32** | **exit 0** |
+  | duplicated declaration | `sp_impl3.bc` + `sp_struct2.bc` | **35** | **0** | **exit 1** |
+
+  ```
+  $ llvm-link sp_impl3.bc sp_struct2.bc -o dup.bc
+  error: Linking globals named 'CodegenCtx.__alloc': symbol multiply defined!
+  $ echo $?
+  1
+  ```
+  The reason is a linkage asymmetry in what velac1 emits for a struct
+  declaration. Of the **81** `CodegenCtx.*` symbols a `struct` block produces —
+  40 `__field_get_*`, 40 `__field_set_*` and `CodegenCtx.__alloc`, for 40 fields —
+  **every one is `external`**; `grep -c '^define linkonce_odr' sp_struct2.ll` is
+  **0**. Only the **40 methods** are `linkonce_odr`
+  (`define linkonce_odr void @CodegenCtx.define_sym(...)`), which is why
+  duplicating the *methods* would be harmless and duplicating the *declaration*
+  is not. `CodegenCtx.__alloc` is simply the first collision `llvm-link` reports;
+  all 81 collide. So the two configurations are mutually exclusive by
+  construction, and there is no third one: keep the declaration in one file and
+  the calls are silently retargeted, put it in both and the unit does not link.
+- **Workaround, if such a split is ever wanted**: rewrite every
+  `<field>.push(v)` as `List.push(<field>, v)` and every `<field>.set(i, v)`
+  **first**, in the same shape as the `.len()` sweep — see the `set` asymmetry
+  above, which needs a different rewrite because `@List.set` does not exist — and
+  diff the emitted IR of every moved method against the pre-split build,
+  byte-identical or explain each difference. Do not reach for the duplicated
+  declaration; it does not link. Also note `T.new`'s struct literal loses
+  `scripts/check_struct_lit.py`'s same-file exemption when it moves, and every
+  intra-module `T.*` call becomes a cross-module one — **208** of them for
+  `CodegenCtx`, and the breakdown is **197 accessor + 10 method-to-method + 1
+  `CodegenCtx.__alloc`** (an earlier revision said "197 accessor + 11
+  method-to-method"; the total and the 197 were right, the remainder was not —
+  `grep -oE 'call [^@]*@CodegenCtx\.[A-Za-z_0-9]+' sp_base.ll` and bucket it).
+- **Reproducing all of the above**, ~30 seconds, no bazel build needed:
+  ```
+  V=bazel-bin/bootstrap/stage1/velac1
+  FT=bazel-bin/bootstrap/stage2/seed_func_types.tsv
+  CG=bootstrap/stage2/bridge/codegen/codegen.vl
+  # header = the use/extern prologue, :1-55 minus comments
+  # sp_base    = header + CG:56-600                      (unsplit)
+  # sp_struct2 = header + CG:56-119 + "}"                 (fields only)
+  # sp_impl    = header + "impl CodegenCtx {" + CG:120-599 + "}"
+  # sp_impl3   = header + CG:56-119 + "}" + "impl CodegenCtx {" + CG:120-599 + "}"
+  $V --typed-abi --func-types $FT sp_<x>.vl > sp_<x>.ll
+  # llvm-as / llvm-link are NOT on PATH; 22.1.3 lives here
+  /opt/homebrew/opt/llvm/bin/llvm-as   sp_<x>.ll -o sp_<x>.bc
+  /opt/homebrew/opt/llvm/bin/llvm-link sp_impl.bc  sp_struct2.bc -o clean.bc  # exit 0
+  /opt/homebrew/opt/llvm/bin/llvm-link sp_impl3.bc sp_struct2.bc -o dup.bc    # exit 1
+  ```
+- **Obsoleted by**: velac2 self-hosting with real field-type resolution.
+- **Source**: review (TD-OPT-05h, second round).

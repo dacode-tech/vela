@@ -1,12 +1,19 @@
-// codegen/codegen.vl — LLVM API codegen context and orchestration
+// codegen/codegen.vl — LLVM API codegen context
 //
 // Task: m4-codegen-migrate
 // References: DEC-037 (FFI), DEC-126 (compiler layout)
 // Purpose: CodegenCtx holds LLVM context/module/builder + symbol table.
-//          Orchestrates declaration, statement, expression codegen.
 // Compiled by velac1; all LLVM handles are u64.
+//
+// TD-OPT-05h moved the pass orchestration to codegen/codegen_passes.vl and
+// deleted the dead `codegen_file` (TD-OPT-05g). This file is now CodegenCtx and
+// nothing else; the `use ast` list narrowed to TypeExpr with that move, because
+// Decl/FnDecl/StructDecl/EnumDecl/File were only ever named by the code that
+// left. Do NOT re-add pass logic here -- the struct body alone is 545 lines
+// (:56-600) against a 700-LOC hard cap. Splitting THAT block is not mechanical
+// either, for a measured reason that is not the obvious one: see :602.
 
-use ast { Decl, FnDecl, StructDecl, EnumDecl, TypeExpr, File }
+use ast { TypeExpr }
 use types { str_eq }
 
 fn println(s: string) void
@@ -592,69 +599,23 @@ pub struct CodegenCtx {
     }
 }
 
-// ============================================================
-// Orchestration: codegen a file
-// ============================================================
-
-// Target-aware type helper (seed always targets host → i64)
-pub fn codegen_target_ty_size(ctx: &CodegenCtx) u64 {
-    return ctx.ty_i64
-}
-
-// Codegen an entire parsed file. Returns the module handle (for emit/opt).
-// Caller is responsible for calling ctx.dispose() when done.
-pub fn codegen_file(file: &File, triple: string) CodegenCtx {
-    var ctx = CodegenCtx.new(file.filename, triple)
-    const decls = file.decls
-    const n = List.len(decls)
-    // Pass 1: pre-register all enum tags so forward references resolve.
-    for i in 0..n {
-        const decl = decls[i]
-        match decl {
-            Decl.Enum(d) => { pre_register_enum(&mut ctx, &d) }
-            _ => {}
-        }
-    }
-    // Pass 1b (TD-OPT-05e) then Pass 1c (typed_abi_rt.vl); src/'s bare-metal
-    // guard is inexpressible here. `local_defs` is mis-typed `string` -- see :644.
-    const local_defs = collect_local_fn_defs(&decls)
-    register_runtime_typed_fns_bridge(&mut ctx, &local_defs)
-    // Pass 1d: pre-register LLVM types for cross-module payload enums (typed ABI).
-    ctx.pre_register_payload_enum_types()
-    // Pass 2: full codegen for all declarations.
-    for i in 0..n {
-        const decl = decls[i]
-        codegen_decl(&mut ctx, &decl)
-    }
-    return ctx
-}
-
-// Codegen a list of declarations into an existing context.
-pub fn codegen_decls(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
-    // Use indexed loop: velac1 'for x in ref' doesn't iterate correctly (P-LIVE-012)
-    const n = List.len(decls)
-    // Pass 1: pre-register all enum tags so forward references resolve.
-    for i in 0..n {
-        const decl = decls[i]
-        match decl {
-            Decl.Enum(d) => { pre_register_enum(ctx, &d) }
-            _ => {}
-        }
-    }
-    // Pass 1b then Pass 1c -- keep in step with codegen_file (TD-OPT-05g). velac1
-    // mis-types `local_defs` (List<string>) as `string`: no methods on it, ever.
-    const local_defs = collect_local_fn_defs(decls)
-    register_runtime_typed_fns_bridge(ctx, &local_defs)
-    // Pass 1d: pre-register LLVM types for cross-module payload enums (typed ABI).
-    ctx.pre_register_payload_enum_types()
-    // Pass 2: full codegen for all declarations.
-    for i in 0..n {
-        const decl = decls[i]
-        codegen_decl(ctx, &decl)
-    }
-}
-
-// list_remove_at_* are in utils.vl (extracted for LOC limits)
+// Pass orchestration (codegen_decls, codegen_target_ty_size) lives in
+// codegen/codegen_passes.vl -- split out by TD-OPT-05h. CodegenCtx and its
+// methods did NOT follow it, and NOT because velac1 rejects a cross-file
+// `impl CodegenCtx` -- measured, it accepts one. The real reason is a silent
+// miscompile of `<field>.push(v)` once the declaration leaves the file, and the
+// rule for relocating anything that touches a CodegenCtx field is stated once,
+// with the measurement, under "WHY THE STRUCT BLOCK DID NOT FOLLOW" in
+// codegen/codegen_passes.vl. Read that before splitting this file, and do not
+// re-derive the rule from first principles here -- the first attempt invented
+// a same-file GEP exception that does not exist.
+//
+// list_remove_at_* are DEFINED in src/codegen/utils.vl (extracted for LOC
+// limits) and these are the extern declarations. They stay HERE: the only
+// callers are pop_scope (:221-225) and pop_loop (:241-242), both CodegenCtx
+// methods, which did not move. Verify that before relocating them again --
+// moving a declaration away from its only caller is how a module ends up with
+// an all-i64 auto-declare it did not ask for.
 fn list_remove_at_str(list: List<string>, idx: u64) List<string>
 fn list_remove_at_u64(list: List<u64>, idx: u64) List<u64>
 fn list_remove_at_bool(list: List<bool>, idx: u64) List<bool>

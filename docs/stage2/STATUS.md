@@ -147,7 +147,7 @@ compiles `src/` directly.
 | Slices `&[T]` / `&mut [T]` | ⚠️ | EM2 fat pointer: 2-word `{ptr,len}` header in the creator's entry block, address on the wire (zero ABI change). `&xs`, `xs[a..b]`, `s[i]`, `s[i] = v`, `s.len()`, `for x in s`, temporaries. Dynamic ranges clamped. **Hard errors:** return, struct field, enum payload, global/field assign, closure capture, re-slice, non-int/bool elements, writes through a shared `&[T]`. No dynamic *index* check (TD-ARR-01); `&mut [T]` does not narrow to `&[T]` (TD-TYPES-02) |
 | Self-host | ✅ | velac2 compiles itself (fixed point). **Guarded**: `fixedpoint_*`, `repro_velac2_*` and `bootstrap_chain` are in `:all` as of 2026-08-10 — previously `repro_all` was an orphan suite and `bazel test //bootstrap/...` aborted at analysis, so nothing guarded self-hosting |
 | Triple build | ✅ | velac2_self == velac2_v3 (byte-identical) |
-| Bridge codegen | ⚠️ | 14-file simplified overlay, 5467 LOC (re-measured 2026-08-11; "~4K" was stale); has codegen gaps (async, interp) |
+| Bridge codegen | ⚠️ | **15**-file simplified overlay, **5578** LOC (re-measured 2026-08-12 after TD-OPT-05h split `bridge/codegen/codegen_passes.vl` out of `codegen.vl`; this row said 14 / **5467** while the tree at `04d9756` actually held 14 / **5472** — `find bootstrap/stage2/bridge -name '*.vl' | xargs wc -l` — so the LOC figure was already 5 short before this change; "~4K" before that was stale by ~1500); has codegen gaps (async, interp) |
 
 **Known bridge codegen gaps** (affect velac2_bootstrap, not velac2):
 - Async executor mis-compiles polling logic (wrong runtime output)
@@ -257,10 +257,17 @@ over 788 (`744 / 2 / 35 / 7`); TD-OPT-05e phase 1 added one target,
 `cedcd0b`;
 `//bootstrap/stage2:pub_fn_no_new_dupes_test` left the list under TD-OPT-05f
 (row below), and that is the *only* difference. Two of the local failures are
-flaky, so the local-fail/skipped split moves (35/7 and 36/8 both observed) and
-the list length can move by one on an unchanged tree: `t386_net_basic` is a
-real network test and `t524_executor_mt` is ~47% flaky (P-LIVE-068). Check
-those two before calling a single new entry a regression.
+flaky, so the local-fail/skipped split moves and the list length can move by one
+on an unchanged tree: `t386_net_basic` is a real network test and
+`t524_executor_mt` is ~47% flaky (P-LIVE-068). Check those two before calling a
+single new entry a regression. **Only the total 791 is fixed** — a flake moves a
+target between the *pass* and *local-fail* columns, so the pass count moves with
+the split. Measured over two full runs on one tree, 2026-08-12: **747/2/35/7**
+(37-entry list) and **746/2/36/7** (38 = the same list plus `t524_executor_mt`,
+which passed 3 of 5 isolated re-runs). (Corrected 2026-08-12: this said
+"35/7 and 36/8 both observed", which holds the pass count fixed at 747 while
+moving the split — `36/8` needs 745. See TD-DOC-01.) The **37-entry failure
+list** is the invariant to compare, not the split.
 
 | Test | Platform | Root Cause | Fix Path |
 |------|----------|------------|----------|
@@ -368,9 +375,10 @@ those two before calling a single new entry a regression.
 
 ### P3: Future
 1. **Bridge retirement** — once velac2_self reaches full fixedpoint, the
-   bridge/ overlay (14 files, 5467 LOC — re-measured 2026-08-11; the long-quoted
-   "~4K" was already stale before TD-OPT-05e phase 1 added
-   `bridge/codegen/local_fn_defs.vl`, which is the 14th) can be deleted
+   bridge/ overlay (**15** files, **5578** LOC — re-measured 2026-08-12; the
+   long-quoted "~4K" was already stale before TD-OPT-05e phase 1 added
+   `bridge/codegen/local_fn_defs.vl` (the 14th), and TD-OPT-05h added
+   `bridge/codegen/codegen_passes.vl` (the 15th)) can be deleted
 2. **HIR async marker consumption** — codegen doesn't consume
    `HirAwaitPoint`/`Suspend`/`Resume`; currently using AST synthesis instead
 3. **Typed ABI as default** — currently i64 ABI default; typed ABI is opt-in

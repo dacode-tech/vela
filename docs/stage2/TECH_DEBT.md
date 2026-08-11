@@ -1,9 +1,11 @@
 # Vela Stage2 — Tech Debt & Bootstrap Completion Plan
 
 > Created: 2025-03-15
-> Updated: 2026-08-11 (EM2 slices; TD-OPT-03 + TD-VAR-01 + self-host CI gap FIXED; TD-STRUCT-01 FIXED; TD-TYPES-02/TD-FIELD-01 filed; TD-ALLOCA-01 filed; **TD-OPT-04 largely FIXED**, **TD-OPT-05 PARTIAL — 6355 → 1552 → 663**, **TD-OPT-05b + TD-OPT-05f + TD-OPT-05c DONE**, **TD-OPT-05e PHASE 1 DONE — and it refuted its own filed premise**, **TD-OPT-05l/m filed**, **TD-DUP-01 + TD-GUARD-01 filed**, TD-ENUM-02/TD-GEN-01 filed) (seedless bootstrap — frozen seed removed)
+> Updated: 2026-08-11 (EM2 slices; TD-OPT-03 + TD-VAR-01 + self-host CI gap FIXED; TD-STRUCT-01 FIXED; TD-TYPES-02/TD-FIELD-01 filed; TD-ALLOCA-01 filed; **TD-OPT-04 largely FIXED**, **TD-OPT-05 PARTIAL — 6355 → 1552 → 663**, **TD-OPT-05b + TD-OPT-05f + TD-OPT-05c DONE**, **TD-OPT-05e PHASE 1 DONE — and it refuted its own filed premise**, **TD-OPT-05g + TD-OPT-05h DONE — and 05h's first write-up invented a velac1 limitation that does not exist; corrected 2026-08-12**, **TD-OPT-05l/m filed**, **TD-DUP-01 + TD-GUARD-01 + TD-GUARD-02 + TD-DOC-01 filed**, TD-ENUM-02/TD-GEN-01 filed) (seedless bootstrap — frozen seed removed)
 > Status: Active — Phases A–D complete; seedless bootstrap landed (seed/ deleted, velac2_frozen removed)
-> Last tag: stage2-m1. **Measured 2026-08-11** after TD-OPT-05e phase 1 with
+> Last tag: stage2-m1. **Measured 2026-08-11** after TD-OPT-05g/h (which added
+> no targets and moved no count — same 791 / 747 / 37, same
+> `a3299742…` IR digest) and TD-OPT-05e phase 1 before it, with
 > `bazel test //bootstrap/... --keep_going`: `747 tests pass, 2 fail to build,
 > 35 fail locally, and 7 were skipped` out of 791 — the +1 over TD-OPT-05c's
 > `746 / 2 / 35 / 7` out of 790 is `//bootstrap/tests:t942_bridge_pass1b_ir`,
@@ -15,13 +17,21 @@
 > run. The old "192/193 velac2 tests
 > pass; 1 pre-existing t386 timeout" line was a tag-era figure over a smaller
 > target set and is retired. Read the `Executed` line, not the exit status. Two
-> of the local failures are **flaky, not deterministic** — which is why the
-> count moves between 35 and 36 (and the skipped count between 7 and 8) on the
-> same tree: `//bootstrap/tests:t386_net_basic`
-> is a real network test that reports `TIMEOUT` or `FAILED` depending on the
-> machine, and `//bootstrap/tests:t524_executor_mt` is **~47% flaky at baseline**
-> (P-LIVE-068: 8/15 passes at `481c706`). Re-run a single new failure N times in
-> both trees before calling it a regression.
+> of the local failures are **flaky, not deterministic** — which is why the split
+> moves on the same tree. **Corrected 2026-08-12 (TD-DOC-01): this said "the count
+> moves between 35 and 36 (and the skipped count between 7 and 8)", which is
+> arithmetically impossible next to a fixed 747 / 2 out of 791** — `36/8` sums to
+> 44, not 42, and needs 745 passing. A flake moves a target between the *pass* and
+> *local-fail* columns, so the pass count moves with the split and **only the 791
+> total is fixed**. Measured over two full runs on one tree, 2026-08-12:
+> **747/2/35/7** (37-entry failure list) and **746/2/36/7** (38 = the same list
+> plus `t524_executor_mt`). The **37-entry failure list is the invariant** —
+> compare that, never the split. The two flakes are
+> `//bootstrap/tests:t386_net_basic`,
+> a real network test that reports `TIMEOUT` or `FAILED` depending on the
+> machine, and `//bootstrap/tests:t524_executor_mt` at **~47% flaky at baseline**
+> (P-LIVE-068: 8/15 passes at `481c706`; 3/5 on 2026-08-12). Re-run a single new
+> failure N times in both trees before calling it a regression.
 >
 > **Note:** The "Current Architecture" diagram below may still reference
 > `velac2_frozen` and `seed/`. These are **stale** — the current path is
@@ -368,7 +378,12 @@ ptr_vs_int 5294, void_vs_value 963 (not coercible), int_width 98
 
 `bootstrap/stage2/bridge/codegen/typed_abi_rt.vl` (new, 314 LOC) gives the
 bridge a Pass 1c, wired into both `codegen_file` and `codegen_decls`
-(`bridge/codegen/codegen.vl`). It is **not** a port of
+(`bridge/codegen/codegen.vl`). **CORRECTED 2026-08-11 (TD-OPT-05g/h): there is
+now exactly ONE wiring point, `codegen_decls`, and it lives in the new
+`bridge/codegen/codegen_passes.vl`.** `codegen_file` was dead code in the bridge
+(zero `call` sites across the 287 `seed_ll` modules) and was deleted rather than
+relocated, precisely because it carried a duplicate copy of this pass sequence.
+It is **not** a port of
 `register_runtime_typed_fns`; three things differ, each for a reason:
 
 1. **The registered set is restricted to 19 `__vela_*` / `vela_*` / `fmt_*_str`
@@ -377,7 +392,10 @@ bridge a Pass 1c, wired into both `codegen_file` and `codegen_decls`
    `pre_register_fn_types` (Pass 1b) has already registered every fn in the
    file. **The bridge has no Pass 1b** — `bridge/codegen/codegen.vl` goes
    straight from the Pass 1 enum-tag scan to Pass 1d
-   `pre_register_payload_enum_types`. So that guard is largely ineffective here
+   `pre_register_payload_enum_types`. (Both halves of that sentence are now
+   historical: TD-OPT-05e phase 1 gave the bridge a Pass 1b, and TD-OPT-05h moved
+   the whole sequence to `bridge/codegen/codegen_passes.vl`.)
+   So that guard is largely ineffective here
    and bare names would shadow user code. Verified as the concrete hazard:
    `strlen` is declared `-> u64` in 56 files under `src/` but `-> i64` in five —
    `checker/tier_gate.vl:16`, `parser/decl_annotations.vl:18`,
@@ -458,7 +476,7 @@ unchanged, which is itself the check that TD-OPT-05c moved nothing else.
 | sites | family | direction |
 |---|---|---|
 | ~~963~~ **74** | `void_vs_value`, 56 families — `eprintln` 290, `eprint` 180, `__libc_exit` 111, `println` 108, `print` 70, `__vela_volatile_store` 42, `__vela_atomic_store_u64` 28, `__vela_store_byte` 16, `free` 8 (`declared=i64 called=void`, a `[declare]`), … | ✅ **889 closed 2026-08-11 by TD-OPT-05c** (own section below). The diagnosis in this row was right about the blocker — `vela_build_call` forwards its `name` to `LLVMBuildCall2` with no void guard and `%call = call void @f()` is invalid IR — but **incomplete**: threading an empty name is necessary and not sufficient, because the bridge emitted no `declare void` at all for a call site to adopt. 74 remain (59 + 12 + 2 + 1): 59 bare stdlib-shim names held back deliberately, 12 `[declare]`-only (`free` + 4 LLVM-C families), 2 `List.clear` (method path, never reaches `rt_declared_ret_ty`), 1 `__vela_user_main` (definition is the wrong side) |
-| 377 | `slice` — `declare ptr`, `call i64` | a **bare** name. ~~Blocked on the bridge gaining a Pass 1b (or on the seedless bootstrap); registering it today would shadow `lsp/resolve.vl:16`~~ **CORRECTED 2026-08-11 (TD-OPT-05e phase 1).** `lsp/resolve.vl:16` is a *declaration*, not a definition: `fn slice(s: string, start: i64, end: i64) string`, which `codegen_fn_decl` builds all-i64, i.e. the **wrong side** — overriding it is precisely what Pass 1c does for the other 49 names. Re-measured with `rt_typed_names_test`'s own classifier over its 387 files: `slice` has **0** bodied `.vl` definitions, and `injected_ll` holds exactly one `define ptr @slice(ptr, i64, i64)` (`stdlib0/string/string_shims.ll:66`). So Pass 1b was never `slice`'s blocker and "would shadow real user code" was not true of this name. What it still needs is criterion (c) applied to that one declaration and a phase-2 IR diff |
+| 377 | `slice` — `declare ptr`, `call i64` | a **bare** name. ~~Blocked on the bridge gaining a Pass 1b (or on the seedless bootstrap); registering it today would shadow `lsp/resolve.vl:16`~~ **CORRECTED 2026-08-11 (TD-OPT-05e phase 1).** `lsp/resolve.vl:16` is a *declaration*, not a definition: `fn slice(s: string, start: i64, end: i64) string`, which `codegen_fn_decl` builds all-i64, i.e. the **wrong side** — overriding it is precisely what Pass 1c does for the other 49 names. Re-measured with `rt_typed_names_test`'s own classifier over the files it globs (387 at the time; 388 since TD-OPT-05h, which added no table-name declaration — the canonical figure lives in `rt_typed_names_test.bzl`, not here): `slice` has **0** bodied `.vl` definitions, and `injected_ll` holds exactly one `define ptr @slice(ptr, i64, i64)` (`stdlib0/string/string_shims.ll:66`). So Pass 1b was never `slice`'s blocker and "would shadow real user code" was not true of this name. What it still needs is criterion (c) applied to that one declaration and a phase-2 IR diff |
 | 98 | `int_width`, 15 families — `__libc_close` 45, `__vela_close` 17, `__libc_open` 13, `__vela_munmap` 7, … (those four are 82 of the 98) | real `i32` returns on libc/syscall wrappers. Same mechanism as the ptr families, just a different whitelist entry — but a plain `zext` is **wrong for signed C returns**: `__libc_open`, `__libc_close` and `__libc_lseek` return a signed `int` where `-1` is the error value, and `zext i32 -1 → i64` gives `4294967295`, breaking every `if fd < 0` (e.g. `src/tools/lint/lint_cli.vl:38`). Signedness must be resolved **per symbol** — `sext` for libc `int`, `zext` only where the C type is unsigned. (`rt_result_to_native`'s existing `zext` is not the bug: it mirrors `src/codegen/expr_calls.vl:1012-1015` and is out of scope until a symbol with an `i32` return is actually whitelisted) |
 | 16 | `__vela_raw_cstr` | **deliberate**, documented at `src/codegen/typed_abi.vl:589-594`: every call site feeds the result straight into another call, so narrowing the return only moves the mismatch |
 | 7 | `__vela_string_concat` | in `bootstrap/stage2/runtime/asm_shims.ll`, a hand-written `.ll`. Not bridge-emitted, so out of reach of any codegen fix |
@@ -591,15 +609,15 @@ struck through below. The rest remain open.
 | ~~**TD-OPT-05b**~~ | ✅ **DONE 2026-08-10.** `vela_call_abi_test` gained the `link` attribute ported from `return_abi_test.bzl`, and `//bootstrap/stage2:t921_call_abi_linked` (`ll_srcs = [":injected_ll"]`, `link = True`, `size = "medium"`) now ratchets the whole-program parameter count at the **measured 3580**. Re-derived independently and confirmed by the target itself. The count is **input-order sensitive**, measured: 3580 in bazel's declared order vs **5593** alphabetical. The 2013-site gap is exactly three families, with every other family moving by ≤ 3: `malloc p0` 37 → 1613, `free p0` 8 → 253, `strlen p0` 16 → 213 — the same first-definition-wins mechanism as the return side's `free` worked example. Per-module is **0** on both `compiler_ll` (316) and `injected_ll` (362), which is exactly why the target exists. Failure was demonstrated by temporarily setting the threshold to 3579 | — |
 | ~~**TD-OPT-05c**~~ | ✅ **DONE 2026-08-11. 1552 → 663 (889 of the 963 `void_vs_value` sites), parameter side 3580 → 2800.** As filed this was only half the work, and the filed half would have been a **no-op on its own** — see the dedicated section below. `rt_call_name` landed as specified and `void` joined `rt_declared_ret_ty`'s whitelist, but before this change the bridge emitted **zero `declare void` and zero `define void`** across all 316 modules of `compiler_ll`, so there was no void declaration for any call site to adopt. Closing the family also needed a **void half of Pass 1c** — 30 names in `register_runtime_void_fns` — which the filed description did not mention. New guard: `//bootstrap/stage2:rt_typed_names_test` | — |
 | **TD-OPT-05d** | **`int_width` whitelist entry with per-symbol signedness** — `sext` for libc `int` (`__libc_open`/`close`/`lseek`), `zext` only where the C type is unsigned. See the residual table | needs a per-symbol signedness table that does not exist yet; a blanket `zext` is a correctness regression, not a fix |
-| **TD-OPT-05e** | ~~**A bridge Pass 1b** (`pre_register_fn_types`), which is what the `slice` family (377 sites) and the bare-name half of `register_runtime_typed_fns` are blocked on~~ **PHASE 1 DONE 2026-08-11, and the filed premise was wrong about which names it unblocks.** `bootstrap/stage2/bridge/codegen/local_fn_defs.vl` gives the bridge a Pass 1b, wired at both `register_runtime_typed_fns_bridge` call sites in `bridge/codegen/codegen.vl` and threaded to `rt_declare` as `local_defs`. It is deliberately **not** a port of `pre_register_fn_types`: it collects the LLVM symbol names of bodied top-level `Decl.Fn`s and writes nothing into any `CodegenCtx` registry, so it does not retype what the bridge emits and does not arm the `auto_declare_fn` path P-LIVE-064's last bullet warns a Pass 1b would arm. **Bodied definitions only, never extern declarations** -- overriding those is Pass 1c's purpose (293 of them for the 30 void names over 158 of the 316 modules). Impl/struct methods are excluded because `codegen_fn_decl` mangles them to `Type.method` and no table name contains a `.`. Zero IR delta: all 316 `compiler_ll` modules byte-identical (`a3299742...`), which is expected because `rt_typed_names_test` already asserts no registered name has a bodied definition. New behavioural guard `//bootstrap/tests:t942_bridge_pass1b_ir` pins both directions of the discrimination (demonstrated to fail 3 assertions when `local_fn_defs_contains` is neutered, while the extern-declaration assertions keep passing) **and, since the 2026-08-11 review, the guard's PLACEMENT**: its fixture calls `__vela_thread_yield` from a function declared ABOVE the definition, so moving the guard from before `ctx.register_fn_type` to after it makes `auto_declare_fn` (`bridge/codegen/expr_calls.vl:407-420`) adopt the registered `void ()` and `codegen_fn_decl` hang the i64 body off it — `define void @__vela_thread_yield() { ret i64 0 }`, P-LIVE-070. Measured both ways: 3 assertions fire with the caller first, **all nine pass with the definition first**. That ordering is load-bearing and is commented as such in both the fixture and the BUILD file. **CORRECTION to the filed text:** re-measured, `slice` has **0** bodied `.vl` definitions and exactly one `define ptr @slice(ptr,i64,i64)` in the link -- it was blocked by a single extern *declaration* (`lsp/resolve.vl:16`), which is the thing Pass 1c overrides, not by anything Pass 1b sees. `byte_at` is the same **on the definition side only** (0 defs, one `define i64 @byte_at(ptr,i64)`) and must not be read as the same size of job: `slice` has exactly **1** extern declaration, `byte_at` has **53**, split **45 `-> u64` / 8 `-> i64`**, so it fails criterion (c) in the same way `strlen` (61/5) and `str_eq` (28, 11 `-> bool` / 17 `-> i64`) do. Only `slice` is a one-declaration fix. All four figures measured 2026-08-11 over the gate's 387 files with `check_rt_typed_names.py`'s own classifier. The name Pass 1b genuinely makes safe is **`str_eq`** (`types/types.vl:85` is a real bodied `pub fn`) — but **only against the definition hazard: `str_eq` is still not registrable**, because over the same 387 files it has **28 extern declarations that disagree, 11 `-> bool` against 17 `-> i64`** (re-measured with the gate's classifier), so it fails criterion (c) exactly as `slice` and `strlen` do. Phase 1 closes one of its two blockers. `len` is blocked by neither: it has **two** `define`s in `injected_ll` disagreeing on the parameter type (`i64 @len(ptr)`, `weak i64 @len(i64)`), so phase 2 must resolve which survives the link first (P-LIVE-063: name the order). See the "WHAT PHASE 1 ACTUALLY UNBLOCKS" block in `local_fn_defs.vl` for the table | phase 2 -- actually registering the bare names -- is still open, and now has a per-name prerequisite each rather than one shared blocker |
+| **TD-OPT-05e** | ~~**A bridge Pass 1b** (`pre_register_fn_types`), which is what the `slice` family (377 sites) and the bare-name half of `register_runtime_typed_fns` are blocked on~~ **PHASE 1 DONE 2026-08-11, and the filed premise was wrong about which names it unblocks.** `bootstrap/stage2/bridge/codegen/local_fn_defs.vl` gives the bridge a Pass 1b, wired at the `register_runtime_typed_fns_bridge` call site and threaded to `rt_declare` as `local_defs`. **CORRECTED 2026-08-11 by TD-OPT-05h: this row said "wired at both `register_runtime_typed_fns_bridge` call sites in `bridge/codegen/codegen.vl`". There is now exactly ONE, in `codegen_decls`, which moved to `bridge/codegen/codegen_passes.vl`; the other lived in the dead `codegen_file` that TD-OPT-05g deleted.** It is deliberately **not** a port of `pre_register_fn_types`: it collects the LLVM symbol names of bodied top-level `Decl.Fn`s and writes nothing into any `CodegenCtx` registry, so it does not retype what the bridge emits and does not arm the `auto_declare_fn` path P-LIVE-064's last bullet warns a Pass 1b would arm. **Bodied definitions only, never extern declarations** -- overriding those is Pass 1c's purpose (293 of them for the 30 void names over 158 of the 316 modules). Impl/struct methods are excluded because `codegen_fn_decl` mangles them to `Type.method` and no table name contains a `.`. Zero IR delta: all 316 `compiler_ll` modules byte-identical (`a3299742...`), which is expected because `rt_typed_names_test` already asserts no registered name has a bodied definition. New behavioural guard `//bootstrap/tests:t942_bridge_pass1b_ir` pins both directions of the discrimination (demonstrated to fail 3 assertions when `local_fn_defs_contains` is neutered, while the extern-declaration assertions keep passing) **and, since the 2026-08-11 review, the guard's PLACEMENT**: its fixture calls `__vela_thread_yield` from a function declared ABOVE the definition, so moving the guard from before `ctx.register_fn_type` to after it makes `auto_declare_fn` (`bridge/codegen/expr_calls.vl:407-420`) adopt the registered `void ()` and `codegen_fn_decl` hang the i64 body off it — `define void @__vela_thread_yield() { ret i64 0 }`, P-LIVE-070. Measured both ways: 3 assertions fire with the caller first, **all nine pass with the definition first**. That ordering is load-bearing and is commented as such in both the fixture and the BUILD file. **CORRECTION to the filed text:** re-measured, `slice` has **0** bodied `.vl` definitions and exactly one `define ptr @slice(ptr,i64,i64)` in the link -- it was blocked by a single extern *declaration* (`lsp/resolve.vl:16`), which is the thing Pass 1c overrides, not by anything Pass 1b sees. `byte_at` is the same **on the definition side only** (0 defs, one `define i64 @byte_at(ptr,i64)`) and must not be read as the same size of job: `slice` has exactly **1** extern declaration, `byte_at` has **53**, split **45 `-> u64` / 8 `-> i64`**, so it fails criterion (c) in the same way `strlen` (61/5) and `str_eq` (28, 11 `-> bool` / 17 `-> i64`) do. Only `slice` is a one-declaration fix. All four figures measured 2026-08-11 over the gate's 387 files with `check_rt_typed_names.py`'s own classifier (the glob is 388 since TD-OPT-05h; the added file declares no table name, so all four stand). The name Pass 1b genuinely makes safe is **`str_eq`** (`types/types.vl:85` is a real bodied `pub fn`) — but **only against the definition hazard: `str_eq` is still not registrable**, because over the same 387 files (388 post-05h) it has **28 extern declarations that disagree, 11 `-> bool` against 17 `-> i64`** (re-measured with the gate's classifier), so it fails criterion (c) exactly as `slice` and `strlen` do. Phase 1 closes one of its two blockers. `len` is blocked by neither: it has **two** `define`s in `injected_ll` disagreeing on the parameter type (`i64 @len(ptr)` at `string/string_shims.ll:19`, `weak i64 @len(i64)` at `runtime/runtime_shims.ll:54`), so phase 2 must resolve which survives the link first (P-LIVE-063: name the order). **That question is answered, and by the same mechanism P-LIVE-071 documents from the other end (added 2026-08-12) — one story, not two.** A `weak` stub against a strong definition always loses: the strong `string_shims.ll:19` wins, confirmed in `velac2_bootstrap` itself (`otool -tvV`: `_len` is the LPS read `ldur x0, [x8, #-0x8]` behind a null and a `<4096` guard, not the stub's `mov x0, xzr`). P-LIVE-071 reaches the identical pair from the *emitter* side — a bare `@len` emitted because a receiver lost its type — and tabulates all four bare shim names (`push` and `set` are silent no-ops because the weak stub is the *only* definition; `get` and `len` are not, because a strong definition wins). Phase 2 should read that table rather than re-deriving link order. See also the "WHAT PHASE 1 ACTUALLY UNBLOCKS" block in `local_fn_defs.vl` | phase 2 -- actually registering the bare names -- is still open, and now has a per-name prerequisite each rather than one shared blocker |
 | ~~**TD-OPT-05f**~~ | ✅ **DONE 2026-08-10, and it was worse than filed.** As filed this read "a **missing guard, not a live bug**". The missing-guard half is closed by the new `//bootstrap/stage2:pub_fn_no_new_dupes_bridge_test` over `_BRIDGE_SRCS` (precedent: `struct_lit_layout_bridge_test`), which **passes on its first run** — confirming by machine the hand-check of `typed_abi_rt.vl`'s 8 new top-level names, and more generally that there are **zero** bridge/-vs-src/ `pub fn` collisions today. But the description understated the problem: **the existing `pub_fn_no_new_dupes_test` was itself RED at `cedcd0b`** — one of the 38 baseline failures — reporting **16 false positives**, because it globbed the *union* of `src/**` instead of the compilation unit. 12 `tui_backend_*` come from `backend_ansi.vl` + `backend_ncurses.vl`, both of which `_COMPILER_LL_SRCS` excludes, so neither is compiled; `json_extract_string`, `json_parse_value_at`, `json_skip_array` and `json_skip_object` come from tier1/2/3, of which `_JSON_TIER_EXCLUDE` drops all and `_JSON_TIER_SRCS` adds back exactly one. Fixed by giving it `_COMPILER_LL_SRCS` (cf. `t931_field_getter_compiler_ll`, commit `cfb197d`). It now passes, removing a baseline failure, and the allowlist shrank **19 → 7** (the 12 `json_*` entries were artefacts of the same union). Recorded as **P-LIVE-069** — the third occurrence of this class; the first two, struct-lit and field-getter, both landed in `cfb197d` | — |
-| **TD-OPT-05g** | **`bridge/codegen/codegen.vl:606-630` (`codegen_file`) is dead code in the bridge.** Nothing in the bridge source set calls it: `bridge/main.vl:122` calls `codegen_decls`, and the only other `codegen_file` lives in the excluded `src/codegen/codegen_helpers.vl:91`. It carries a duplicate copy of the pass sequence, so the *next* pass added there will silently do nothing. (This also answers "are both Pass 1c wiring points guarded?" — deleting the `codegen_decls` wiring fails `t941_return_abi_linked`; deleting the `codegen_file` wiring changes nothing. Both are kept, because `register_runtime_typed_fns_bridge` is idempotent via its `lookup_fn_type` guard. Line range re-measured 2026-08-11 after TD-OPT-05e phase 1 added a line inside it: `codegen_file` is **606-630**, `codegen_decls` **633-655**) | deleting a `pub fn` from the bridge is a source-set change; filed rather than done inside an ABI fix |
-| **TD-OPT-05h** | **`bridge/codegen/codegen.vl` is AT its 700-LOC hard cap — 700 of 700, zero headroom.** Re-measured 2026-08-11: 697 before TD-OPT-05e phase 1, which spent all three remaining lines (two wiring the Pass 1b call at each site, one on the `local_defs` mis-inference warning the reviewers asked for). The next line added to this file must be preceded by a split. Suggested seam: lift the three inline `test` blocks (**662-700** — banner 662-664, tests 666-700) into a separate test file, or move `codegen_file`/`codegen_decls` + pass orchestration into a new `bridge/codegen/codegen_passes.vl` | pure refactor; would obscure this change's diff. **Now blocking, not merely untidy** |
+| ~~**TD-OPT-05g**~~ | ✅ **DONE 2026-08-11 (with TD-OPT-05h), and the filed description was right about the risk and slightly wrong about the record.** `codegen_file` is **deleted**, not relocated: the whole complaint was that it carried a duplicate copy of the pass sequence, so relocating that trap into the new `bridge/codegen/codegen_passes.vl` would have been worse than leaving it. Deadness proved mechanically, not by grep. **All figures re-measured 2026-08-12 by rebuilding `04d9756`'s source, because the first draft of this row mixed two corpora and was off by one:** it said "333 of the **362** modules", but 362 is `:injected_ll` (the set `t941_return_abi_linked` links), a *different* target. At `04d9756`, `:seed_ll` was **287** modules and `:seed_injected` **333** (287 bridge-unit modules + 46 runtime); `codegen_file` occurred in `:seed_ll` **exactly once**, as its own `define linkonce_odr ptr @codegen_file(ptr, ptr)`, with **zero** `call` sites, and after declaration injection **332 of the 333** carried a blanket `declare ptr @codegen_file(ptr, ptr)` — every module *except* the definer, which is how injection works — with still **zero** `call`s. Today it appears in **0** of the 288 `:seed_ll` and **0** of the 334 `:seed_injected` modules, and `nm bazel-bin/bootstrap/stage2/velac2_bootstrap` has no `_codegen_file` (it does have `_codegen_decls` and `_pre_register_enum`). So the row's "nothing in the bridge source set calls it" was correct. **What the row got wrong:** it said "Both are kept, because `register_runtime_typed_fns_bridge` is idempotent" — idempotence was never the reason the dead one could be kept; it had no caller, so it never ran at all. Consequence for the docs: **every claim that Pass 1b or Pass 1c is "wired at BOTH call sites" is now false** — there is exactly one, in `codegen_decls`. Swept in this change: `bridge/codegen/typed_abi_rt.vl`, `bridge/codegen/local_fn_defs.vl`, `bootstrap/stage2/BUILD.bazel` (the `codegen_helpers.vl` exclusion reason no longer names a bridge `codegen_file`), TD-OPT-05e's row and the TD-OPT-05 "What was fixed" section above, `.agents/stage2/pitfalls-live.md` P-LIVE-066 and P-LIVE-070, `docs/stage2/STATUS.md`, `docs/stage2/NEXT_SESSION.md`. **Zero IR delta, and the evidence that shows it is the SEED-side one** — see TD-OPT-05h's row for the full statement and for why the `compiler_ll` digest cannot carry this claim (it holds 0 of 316 bridge modules). For 05g specifically: `codegen_file` is one of exactly **three** `define`s that leave `bootstrap_stage2_bridge_codegen_codegen.ll`, the whole-module diff is **266 deleted / 0 added**, and the other **121** `define`s in that module are byte-identical. Corroborating: same `a3299742…` `compiler_ll` digest, `diff -rq` silent against the pre-change tree, 346 modules clean under `llvm-as` 22.1.3, 663 / 2800 unmoved, 791 tests / 747 pass / 37-entry failure list byte-identical | — |
+| ~~**TD-OPT-05h**~~ | ✅ **DONE 2026-08-11 — 700 → 661.** `bridge/codegen/codegen_passes.vl` (new, **135 LOC — 21 code, 111 comment, 3 blank**) takes `codegen_decls` and `codegen_target_ty_size`; `codegen_file` was deleted with it (TD-OPT-05g). `bridge/codegen/codegen.vl` is **661 — 483 code, 111 comment, 67 blank**, down from 700 = 523/106/71. `pub struct CodegenCtx` and its 40 methods are 545 of those lines (`:56-600`) and did **not** move. **CORRECTED 2026-08-12 after review — the reason first given here was fabricated and is retracted.** This row said "velac1 supports inherent methods only when written inside the struct body (Subset 1)", so "~600 LOC is the practical floor" and "DEC-126's 500-LOC target cannot be met without a language change". **Measured: velac1 accepts a cross-file `impl CodegenCtx` perfectly well.** **The full measurement, the four-shim hazard table and the reproduction recipe are in P-LIVE-071 (`.agents/stage2/pitfalls-live.md`), which is the single canonical statement — read it there, and do not re-derive it from this row.** In brief: the split compiles and links and is a **silent miscompile** — the field loses its `List<T>` type, **32 of the 35** `<field>.push(v)` sites become the no-op bare `@push`, ten of the forty methods then record nothing, and no gate counts it — and the one rescue a reader will reach for, duplicating the `struct` declaration into both files, restores all 35 `@List.push` and then **fails to link**. So the conclusion "the block stays, 500 is not free" survives, but it is a *cost* conclusion, not an impossibility: a real split has to rewrite every `<field>.push(v)` as `List.push(<field>, v)` first (the same workaround as the `.len()` → `List.len(x)` sweep, P-LIVE-013), move `CodegenCtx.new`'s struct literal out of the same-file exemption `scripts/check_struct_lit.py` grants it, and put **208** today-intra-module `CodegenCtx.*` call sites onto the cross-module path `t921`/`t941` score — **197 accessor + 10 method-to-method + 1 `CodegenCtx.__alloc`**; the first draft of this row split the 208 as "197 accessor, 11 method-to-method", which double-counted the allocator as a method. Not attempted here; not mechanical; not impossible. **The row's other suggested seam — lifting the three inline `test` blocks — was deliberately NOT taken**: they test `CodegenCtx` (type resolution, symbol table, scope depth), which stays, so filing them under a passes file would mis-place them and a third file for 39 lines is churn. Headroom is now **39** lines, which is thin; the next structural change to this file has to address the struct body itself. No BUILD edit was needed — `_BRIDGE_SRCS` globs `bridge/**/*.vl` — but the file-count comments did need one: `BUILD.bazel`'s bridge inventory said **13** while the tree held 14 (TD-OPT-05e phase 1 added `local_fn_defs.vl` without updating it) and is now 15, and `rt_typed_names_test.bzl`'s canonical glob figure went **387 → 388**. **Zero IR delta — and the evidence for it is SEED-side, not the `compiler_ll` digest. Corrected 2026-08-12: this row (and 05g's, and `NEXT_SESSION.md`'s tree-state header) led with the digest, which for *this* change is true but structurally incapable of detecting a regression.** `_COMPILER_LL_SRCS` is `glob(["src/**/*.vl"])` plus `src/main.vl` and the json tier; it never globs `bridge/**`, so `compiler_ll` contains **0 of 316** bridge modules (verified: `ls bazel-bin/bootstrap/stage2/compiler_ll/*.ll \| grep -c bridge` = 0, and no `codegen_passes`/`local_fn_defs`/`typed_abi_rt` module exists in it). A bridge-only change cannot move that digest whatever it does to the bridge. **The load-bearing evidence is byte-identity of the moved functions on the seed side**, which `codegen_passes.vl`'s own header already states correctly and is the place to re-derive from: recompiled by the same velac1 with the same `--typed-abi --func-types bazel-bin/bootstrap/stage2/seed_func_types.tsv`, `codegen_decls` (**3373 bytes**) and `codegen_target_ty_size` (**404 bytes**) are byte-identical before and after the move, **register numbering included**; `codegen.ll`'s whole-module diff is **266 deleted / 0 added** — pure excision — with exactly three `define`s leaving (`codegen_decls`, `codegen_target_ty_size`, `codegen_file`) and all **121** survivors byte-identical. That check *would* fail on a real regression. Corroborating, in that order: the `compiler_ll` digest unmoved, `diff -rq` silent, `llvm-as` 346/346, 663 / 2800 unmoved, the 37-entry failure list byte-identical. The digest recipe is still worth recording because a bare hash nobody can reproduce is not evidence: `cd bazel-bin/bootstrap/stage2/compiler_ll && shasum -a 256 *.ll | shasum -a 256` = `a3299742736ab188c8e6772adb9da5e74407b08be47d19b0635bbeb392f7797e` — per-file sha256 in basename-sorted order, then a digest of that listing. The plausible "hashes only" variant (`| awk '{print $1}' | shasum -a 256`) gives `df0f6eb1…` and `cat *.ll | shasum -a 256` gives `15f3ad0b…`; neither is a regression. | — |
 | **TD-OPT-05i** | **No test fixture for `rt_declared_ret_ty`'s fallback whitelist.** The aggregate / `f32` / indirect-callee / non-function fallbacks are asserted in comments, not pinned by anything. A `check_return_abi`-style self-test (cf. `check_return_abi_selftest.py`) over a hand-written `.ll` would have caught the `void` case before review | needs a new self-test harness shape; the `void` case was caught by review instead |
 | **TD-OPT-05j** | **A `bootstrap/tests/velac2/` case interpolating a bool literal**, to give `interp_to_string`'s bool arm any coverage at all — it has **0** call sites in `compiler_ll` (316 modules) and `stdlib_ll_raw` (30), so no gate and no corpus touch it | a new test case, not a compiler change |
 | **TD-OPT-05k** | **`//bootstrap/tests:t524_executor_mt` is ~47% flaky** at baseline (P-LIVE-068: 8/15 pass at `481c706`, 10/15 with this change). Deliberately not fixed here: changing the stress assertion from a fixed spawn count to `spawned == completed and active == 0` is a test-semantics change deserving its own review, and `flaky = True` would mask real nondeterminism | see P-LIVE-068 |
 | **TD-OPT-05l** | **The 19 bare stdlib-shim void names** — `conf_buf_set` 9, `net_exit` 8, `tui_move_cursor` 7, `abi_set_fn_ret` 5, `stackless_pre_stack_set` 5, `conf_buf_set_str` 4, `net_sleep_ms` 4, `fs_buf_store_byte` 3, `fs_buf_free` 2, `tcp_store_byte_at` 2, `abi_set_typed` 2, `fs_libc_free` 1, `udp_store_byte_at` 1, `conf_fclose` 1, `tui_clear_screen` 1, `tui_enter_raw_mode` 1, `tui_hide_cursor` 1, `tui_show_cursor` 1, `tui_exit_raw_mode` 1 = **59 sites**. All 19 were audited to the same standard as the 30 that landed: a single `define void` in a hand-written runtime `.ll`, zero bodied `.vl` definitions anywhere under `src/`/`bridge/`, and one declaration shape each. Adding them is 19 lines in `register_runtime_void_fns` | mechanically identical to what landed, and held back for the same reason TD-OPT-05a was: to keep this change's IR diff auditable. Each name also costs 316 unused `declare` lines, which is why the cutoff was drawn at a family's site count rather than "register everything that passes" |
-| **TD-OPT-05m** | **`bridge/codegen/typed_abi_rt.vl` is 669 LOC, past the 500-LOC target** (hard cap 700, so 31 lines of headroom left). Note *where* it is: re-derived 2026-08-11, **161 lines of code, 467 of comment, 41 blank** — was 576 = 160/375/41 before TD-OPT-05e phase 1, i.e. of the 93 lines that change added **92 were comment and exactly 1 was code** (the `local_fn_defs_contains` guard). That is precisely the growth this row says a useful split must address, and it is now the dominant term. The same shape in the new sibling: `bridge/codegen/local_fn_defs.vl` is **232 LOC — 29 code, 199 comment, 4 blank** (well inside both limits, but the same 7:1 ratio). Any split of this pair therefore has to move *prose*, not helpers. The obvious seam — `register_runtime_void_fns` + the four `register_rt_void*` helpers into `bridge/codegen/typed_abi_rt_void.vl` — moves ~55 **code** lines and leaves the header (~130 comment lines) and the PRECONDITION block (~65) exactly where they are, i.e. it does not address the actual growth. A split that helps has to take one of those blocks with it | a new bridge file is a source-set change; filed rather than done inside an ABI fix, exactly as TD-OPT-05g was |
+| **TD-OPT-05m** | **`bridge/codegen/typed_abi_rt.vl` is 669 LOC, past the 500-LOC target** (hard cap 700, so 31 lines of headroom). Note *where* it is: re-derived 2026-08-11, **161 lines of code, 467 of comment, 41 blank** — was 576 = 160/375/41 before TD-OPT-05e phase 1, i.e. of the 93 lines that change added **92 were comment and exactly 1 was code** (the `local_fn_defs_contains` guard). That is precisely the growth this row says a useful split must address, and it is the dominant term. **TD-OPT-05h's first draft demonstrated the thesis in miniature and was made to undo it:** it added 11 comment lines here (680 = 161/478/41) restating the "wired at both call sites" and 387-file corrections that `local_fn_defs.vl` and `rt_typed_names_test.bzl` already carry in full. On review those were cut back to one-line pointers and the file is **exactly back to 669 = 161/467/41**, byte-for-byte the same composition as `04d9756`. Do that every time: this file is the tightest in `bridge/` **and** the one phase 2 must edit, so it is the worst possible place to park prose. The same shape in the siblings: `bridge/codegen/local_fn_defs.vl` is **249 LOC — 29 code, 216 comment, 4 blank** (this row filed it as "232 — 29/199/4"; re-measured it was **237 = 29/204/4** at `04d9756`, so the filed total *and* comment count were both short by 5), and the new `bridge/codegen/codegen_passes.vl` is **135 = 21 code / 111 comment / 3 blank** — a 5:1 ratio on 21 lines of code, deliberately, because a future splitter opens that file first and needs the `CodegenCtx`-split verdict in front of them. It is a **summary with a pointer**, not the measurement: the measurement is P-LIVE-071 in `.agents/stage2/pitfalls-live.md`, which is the canonical copy. That division was made on review 2026-08-12 after the same figures were found restated at length in five files (`codegen_passes.vl`, `local_fn_defs.vl`, this file, `NEXT_SESSION.md`, `pitfalls-live.md`) — the `387`/"both call sites" rot pattern this change exists to sweep, reproduced by the sweep itself. The other four are pointers now. Any split of this pair therefore has to move *prose*, not helpers. The obvious seam — `register_runtime_void_fns` + the four `register_rt_void*` helpers into `bridge/codegen/typed_abi_rt_void.vl` — moves ~55 **code** lines and leaves the header (~130 comment lines) and the PRECONDITION block (~65) exactly where they are, i.e. it does not address the actual growth. A split that helps has to take one of those blocks with it | a new bridge file is a source-set change; filed rather than done inside an ABI fix, exactly as TD-OPT-05g was |
 
 ### ✅ TD-OPT-05c (DONE 2026-08-11) — the 963 `void_vs_value` sites: 889 closed, and the filed task was half the fix
 
@@ -684,9 +702,10 @@ TD-OPT-05 did not need it:
    the other way.
 2. **No bodied `fn <name>(..) { .. }`** anywhere the bridge compiler is handed
    source. Zero found across all of `src/**` + `bridge/**` + `runtime/**` —
-   387 files, the union the gate scans (386 before TD-OPT-05e phase 1 added
-   `bridge/codegen/local_fn_defs.vl`; that file declares no table name, so the
-   344 below is unmoved — re-measured).
+   **388** files, the union the gate scans (386 before TD-OPT-05e phase 1 added
+   `bridge/codegen/local_fn_defs.vl`, 387 before TD-OPT-05h added
+   `bridge/codegen/codegen_passes.vl`; neither file declares a table name, so the
+   344 below is unmoved — re-measured after each).
 3. **Every extern declaration of the name agrees on `void`.** 293 declarations
    over 158 of the 316 `_COMPILER_LL_SRCS` modules — of which 226 are the four
    io names (`println` 116, `eprintln` 79, `eprint` 19, `print` 12) — one shape
@@ -698,8 +717,8 @@ TD-OPT-05 did not need it:
 (1) is unmechanisable from `.vl` sources; (2) and (3) are now machine-checked
 on every `bazel test //bootstrap/...` by **`//bootstrap/stage2:rt_typed_names_test`**
 (`scripts/check_rt_typed_names.py`, `bazel/rules_vela/rt_typed_names_test.bzl`).
-It passes on its first run and reports **344** declarations over the 387 files
-it scans, all `void` — a different corpus from the 293 above, and the two are
+It passes on its first run and reported **344** declarations over the 387 files
+it scanned at that date (**388** since TD-OPT-05h), all `void` — a different corpus from the 293 above, and the two are
 named separately on purpose. `expect_names = 49` is its fail-closed pin, and it
 pins the **count, not the set**: swapping one name for another still passes
 there, and the definition/return-type scans against the new name are what
@@ -719,7 +738,10 @@ one-file `select()`s — 26 distinct across all branches, and 35 is the *glob*,
 not the list); and `//bootstrap/tests:bootstrap_chain`, which hands the bridge
 an arbitrary user program. Src-side union: **330** under the default json tier,
 out of the 338 `src/**/*.vl` in the tree — the 7 `tui/*` files are the only ones
-no configuration compiles. The gate's glob is a deliberately wider 387. The first draft of the glob omitted `runtime/**` and that was a live
+no configuration compiles. The gate's glob is a deliberately wider **388**
+(387 before TD-OPT-05h). The canonical statement of that figure is
+`bazel/rules_vela/rt_typed_names_test.bzl` — update it there first.
+The first draft of the glob omitted `runtime/**` and that was a live
 hole — `runtime/process_ffi_shims_*.vl:28` declares `__vela_eventfd_signal_fd`,
 a registered name. The `bootstrap_chain` probe is not covered and cannot be;
 that test only greps its output for `^define `.
@@ -961,6 +983,118 @@ A self-test in the shape of `check_struct_lit_selftest` would be better still.
 
 **Not implemented** — a `.bzl` behaviour change deserves its own baseline run.
 
+## 🟠 TD-GUARD-02 — `check_struct_lit.py`'s same-file exemption is unsound for the bridge
+
+**Filed 2026-08-12, out of TD-OPT-05h's review. PRE-EXISTING and deliberately
+NOT fixed in that change** — TD-OPT-05h is comment-and-move only, and this needs
+either a gate behaviour change or a bridge pre-pass, each with its own baseline.
+
+`scripts/check_struct_lit.py:31-43` states a **"LOAD-BEARING PREMISE"** for the
+one exemption the checker grants — a struct literal whose struct is declared in
+the *same* file is not checked at all:
+
+> `pick_decl` exempts a literal whose struct is declared in the *same* file,
+> because the declaration is guaranteed to be registered before any literal in
+> that file is lowered. That is only true because `codegen_file` runs a
+> dedicated pre-pass: Pass 1g (`codegen_helpers.vl:127-135`) … **No file under
+> `bootstrap/stage2/bridge/` overrides `codegen_helpers.vl`, so the bridge
+> inherits the same pre-pass.**
+
+The bolded sentence is false, and the error is a category one: `codegen_helpers.vl`
+is not *overridden*, it is **excluded** — it is an entry in `_SRC_ONLY_EXCLUDES`
+(`BUILD.bazel:210`; this entry first cited `:208`, which is the two-line `NOTE:`
+comment TD-OPT-05h inserted directly above it — a self-inflicted off-by-two, since
+the change that wrote the citation is the change that moved the line), so the
+bridge compilation unit does not contain it at all
+and inherits nothing from it. Confirmed against the linked binary rather than the
+source lists: `nm bazel-bin/bootstrap/stage2/velac2_bootstrap` has **no**
+`_pre_register_struct_fields`, **no** `_pre_register_fn_types` and **no**
+`_fa_prescan_module_consts` (it does have `_codegen_decls` and
+`_pre_register_enum`, the two passes the bridge really runs). `BUILD.bazel:207`
+says so outright in the exclusion's own reason — "src/'s Pass 0/1e/1f/1g have no
+bridge counterpart (P-LIVE-066)" — i.e. the tree already contradicted the
+checker in writing.
+
+**Consequence.** `//bootstrap/stage2:struct_lit_layout_bridge_test` runs the same
+checker over `_BRIDGE_SRCS` at `max_violations = 0`, and every same-file literal
+in that unit is exempted on a premise that does not hold there. In the bridge,
+`codegen_struct_decl` registers a struct's fields in **Pass 2, in file order**,
+so a literal lexically *above* its declaration is lowered against an unregistered
+type — exactly the hazard the checker exists to catch, in the one unit where the
+exemption is unjustified.
+
+**Not currently known to be live**, and that is the reason for 🟠 rather than 🔴:
+no bridge file has been shown to contain a same-file literal above its
+declaration. That is a fact nobody has checked, which is the problem.
+
+**Suggested fix, cheapest first:** (1) correct the docstring, which is wrong
+today regardless; (2) drop the same-file exemption for `_BRIDGE_SRCS` — i.e. give
+the bridge-scoped target a `--no-same-file-exemption` and see what it reports;
+(3) if it reports nothing, keep it on permanently as a ratchet. Only if it
+reports something does the question of a bridge Pass 1g arise.
+
+## 🟡 TD-DOC-01 — the recorded test-suite envelope is arithmetically impossible
+
+**Filed 2026-08-12, out of TD-OPT-05h's review. PRE-EXISTING.** Documentation
+only; no code is wrong. It is filed rather than silently patched because part of
+it can be computed and part cannot.
+
+**THREE places, not two.** The first draft of this entry listed `STATUS.md` and
+`NEXT_SESSION.md` and closed with "corrected in both places". It missed the third,
+which is **this file, 13 lines below its own header block** — `TECH_DEBT.md:20-26`
+carried the identical *"the count moves between 35 and 36 (and the skipped count
+between 7 and 8)"* sentence, in the same document as this entry. Corrected
+2026-08-12 in all three. That miss is itself the fan-out pattern TD-OPT-05h exists
+to sweep, and it is the reason to grep the whole `docs/stage2/` tree for a figure
+before declaring a sweep complete, rather than trusting the list in the entry.
+
+The three sites and what they said:
+
+Line numbers are given **for the tree the defect was in**, because a correction
+that lengthens a paragraph invalidates its own citation — which happened to the
+first draft of this entry twice:
+
+| file | was at | corrected text now at | text |
+|---|---|---|---|
+| `docs/stage2/STATUS.md` | `:260` at `04d9756` | `:259-270` | *"(35/7 and 36/8 both observed)"* |
+| `docs/stage2/NEXT_SESSION.md` | `:43-44` at `04d9756` | `:69-78` | *"the local-failure count moves between 35 and 36 and the skipped count between 7 and 8"* |
+| `docs/stage2/TECH_DEBT.md` | `:18-19` at `04d9756` (`:20-26` before this correction) | `:20-34` | *"the count moves between 35 and 36 (and the skipped count between 7 and 8)"* |
+
+The first draft cited `STATUS.md:260` and `NEXT_SESSION.md:50-51`. `:260` was
+right for `04d9756` but now lands on the corrected text it quotes as the defect;
+`:50-51` was right for neither tree.
+
+All three presented their split
+as two splits of one envelope alongside a fixed **747 pass / 2 fail-to-build out
+of 791**. Those cannot all be true: 791 − 747 − 2 = **42**, so if 747 pass then
+local-fail + skipped must sum to 42. `35/7` sums to 42; **`36/8` sums to 44** and
+would require 745 passing, not 747. (A reviewer separately reported `34/8`, which
+does sum to 42, with `t386_net_basic` reported `NO STATUS` rather than `FAILED` —
+that combination was not reproduced here and is recorded as their observation,
+not as a measurement of this tree.)
+
+**What the envelope actually is, measured over two full runs on the same tree
+2026-08-12** — the flake moves a target between the *pass* and *local-fail*
+columns, so the pass count moves with it and only the total is fixed
+(`pass + fail-to-build + local-fail + skipped = 791`):
+
+| run | pass | fail to build | fail locally | skipped | failure list |
+|---|---|---|---|---|---|
+| A | 747 | 2 | 35 | 7 | **37 entries**, byte-identical to the recorded baseline |
+| B | 746 | 2 | 36 | 7 | 38 = baseline + `t524_executor_mt` |
+
+`t524_executor_mt` was re-run five times in isolation and passed 3 of 5,
+confirming P-LIVE-068's ~47% figure as the cause of the delta. So `36` local
+failures comes with **746** passing, not 747 — which is exactly why the recorded
+"35/7 and 36/8" reads as a contradiction: it holds the pass count fixed while
+moving the split. The **37-entry failure list is the invariant**; compare that,
+not the split. Corrected in all **three** places listed above.
+
+**What is filed rather than fixed:** which run produced the `36/8` figure, and
+what its pass count was. `36/8` needs **745** passing, which would mean two
+flakes firing at once; plausible but unobserved here, and nobody has the log. Do
+not re-derive it — just stop quoting a fixed pass count next to a moving split.
+
 ## ✅ TD-VAR-01 — `var x: T = <expr>` ignored the type annotation — FIXED
 
 **Status: FIXED.** This silently broke `//bootstrap/stage2:velac2_self`
@@ -1155,9 +1289,16 @@ fixture). Note also that `t931_xfile_struct_layout`'s negative direction is
 **not** deterministic: truncating its literal makes `w_s` read 8 bytes past a
 24-byte `malloc`, which may or may not observably fail.
 
-**`src/codegen/expr_compound.vl` is at exactly 700 lines — the DEC-126 hard cap,
-zero headroom.** The next change to this file has to split it, and it cannot be
-split naively: `BUILD.bazel:121` lists it in `_BRIDGE_OVERRIDES` and both
+**~~`src/codegen/expr_compound.vl` is at exactly 700 lines — the DEC-126 hard cap,
+zero headroom.~~ STALE SINCE `481c706`, corrected 2026-08-12.** It was 700 at
+`e6e6778`, when this paragraph was written; TD-OPT-04 took it to **678**, where it
+still is, so there are 22 lines of headroom and the "next change has to split it"
+urgency is gone. The seam below is still the right seam and is kept for that
+reason. (The only file under `src/` + `bridge/` at *exactly* 700 today is
+`src/tools/configure/configure_cli.vl`. Note also that 700 is a cap on new work,
+not a description of the tree: **23** of the 353 files exceed it, up to
+`src/codegen/expr_calls.vl` at 1404 — do not quote "the hard cap" as though it
+were enforced.) When it is split it cannot be split naively: `BUILD.bazel:121` lists it in `_BRIDGE_OVERRIDES` and both
 `srcs` globs are `glob(["src/**/*.vl"])`, so a new src file exporting
 `pub fn codegen_struct_lit` would duplicate the bridge's symbol (H-S2-001) and
 silently corrupt calls. The natural seam, recorded now so it is not discovered

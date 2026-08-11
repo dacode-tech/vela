@@ -13,11 +13,32 @@
 #       CLI) — see _BRIDGE_OVERRIDES; and
 #   (b) a bridge-local REPLACEMENT for functionality lost to
 #       _SRC_ONLY_EXCLUDES, i.e. with no src/ counterpart in the bridge build
-#       at all (currently only codegen/typed_abi_rt.vl).
+#       at all: codegen/typed_abi_rt.vl (for src/codegen/typed_abi.vl) and
+#       codegen/codegen_passes.vl (for src/codegen/codegen_helpers.vl:147
+#       `codegen_decls` and :78 `codegen_target_ty_size`). Corrected 2026-08-11
+#       (TD-OPT-05h) -- this said "currently only codegen/typed_abi_rt.vl".
+# codegen/local_fn_defs.vl is NEITHER, and was miscategorised as (b) by the
+# first draft of this correction. Its functionality was lost to
+# _BRIDGE_OVERRIDES, not to _SRC_ONLY_EXCLUDES: src/'s Pass 1b is
+# `pre_register_fn_types` at src/codegen/decl.vl:691, and src/codegen/decl.vl is
+# overridden below by bridge/codegen/decl.vl, which does not reimplement it.
+# `collect_local_fn_defs` / `local_fn_defs_contains` have no src/ counterpart of
+# any name -- grep src/** for either: zero hits -- so the file is a bridge-local
+# ADDITION restoring something an override dropped. Do not "fix" it by pointing
+# it at codegen_helpers.vl, which defines neither name.
 # Everything else comes from src/ directly.
 #
-# bridge/ files (13 — verified against the tree; `find bridge -name '*.vl'`):
+# bridge/ files (15 — verified against the tree 2026-08-11;
+# `find bridge -name '*.vl' | wc -l`. This list said 13 while the tree held 14:
+# TD-OPT-05e phase 1 added codegen/local_fn_defs.vl without updating it.
+# TD-OPT-05h added codegen/codegen_passes.vl and fixed the count):
 #   codegen/codegen.vl       — simplified CodegenCtx (no debug/defer/trait fields)
+#   codegen/codegen_passes.vl — Pass 1/1b/1c/1d/2 sequence (codegen_decls) +
+#                              codegen_target_ty_size. Split out of codegen.vl,
+#                              which WAS at its 700-LOC cap and is now 661 of
+#                              700. The struct block that kept it there did not
+#                              move; the measured reason is in that file's header
+#   codegen/local_fn_defs.vl — Pass 1b: bodied top-level fn symbol names
 #   codegen/decl.vl          — fn/use/impl/trait/block declarations
 #   codegen/decl_types.vl    — struct + enum declarations
 #   codegen/expr.vl          — core dispatch + literals + ident + binary/unary
@@ -175,8 +196,17 @@ _SRC_ONLY_EXCLUDES = [
     "src/codegen/endian.vl",
     # p3-split-codegen: extracted from src/codegen/codegen.vl. Uses
     # CodegenCtx fields (target_flags, test_mode) absent from
-    # bridge/codegen.vl, which already inlines these helpers and the
-    # codegen_file/codegen_decls orchestration directly.
+    # bridge/codegen/codegen.vl, and would duplicate symbols the bridge already
+    # supplies: codegen_target_ty_size and codegen_decls, both in
+    # bridge/codegen/codegen_passes.vl since TD-OPT-05h, plus the src/-side
+    # `codegen_file` that this file also defines (:91). Reworded 2026-08-11 --
+    # this used to say "the codegen_file/codegen_decls orchestration", but the
+    # bridge's `codegen_file` was dead code and TD-OPT-05g deleted it, so the
+    # only `codegen_file` left in the tree is the one in THIS file, which is
+    # exactly why the exclusion still has to hold: the bridge has no caller for
+    # it and src/'s Pass 0/1e/1f/1g have no bridge counterpart (P-LIVE-066).
+    # NOTE: scripts/check_struct_lit.py:39-41 asserts the opposite of this line
+    # ("the bridge inherits the same pre-pass"). It is wrong; see TD-GUARD-02.
     "src/codegen/codegen_helpers.vl",
     # p3-codegen-ctx-decomp wave 1: extracted debug-info methods from
     # CodegenCtx as free functions. References ctx.{enable_debug,di_*}
@@ -2028,7 +2058,8 @@ vela_return_abi_test(
 # reasons and Pass 1b addresses only the first: (1) a bodied DEFINITION could
 # shadow the table -- closed, and `str_eq` (types/types.vl:85) was the only
 # name for which it was ever live; (2) the extern DECLARATIONS disagree, which
-# Pass 1b does not touch by design. Measured over the gate's 387 files:
+# Pass 1b does not touch by design. Measured over the gate's 387 files (388
+# since TD-OPT-05h; the added file declares nothing, so the splits stand):
 # `str_eq` 28 declarations split 11 `-> bool` / 17 `-> i64`, `byte_at` 53 split
 # 45 `-> u64` / 8 `-> i64`, `strlen` 61 `-> u64` / 5 `-> i64`. `slice` has
 # exactly 1 (lsp/resolve.vl:16) and is the only one of the four that criterion

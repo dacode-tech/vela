@@ -44,10 +44,14 @@
 # `src/**/*.vl` in the tree -- the 7 `tui/*` files are the only ones no
 # configuration compiles.
 #
-# The glob is `src/** + bridge/** + runtime/**` = 338 + 14 + 35 = 387, a
+# The glob is `src/** + bridge/** + runtime/**` = 338 + 15 + 35 = 388, a
 # (13 -> 14 bridge files on 2026-08-11: TD-OPT-05e phase 1 added
-# bridge/codegen/local_fn_defs.vl. This is the canonical statement of the glob
-# size -- TECH_DEBT.md:717 points here -- so it is the one that must not rot.)
+# bridge/codegen/local_fn_defs.vl. 14 -> 15 on 2026-08-11: TD-OPT-05h added
+# bridge/codegen/codegen_passes.vl. That split moved code between two files in
+# one unit and deleted a dead fn, so the void-declaration figures below are
+# unchanged -- codegen_passes.vl declares no externs at all. This is the
+# canonical statement of the glob size -- TECH_DEBT.md points here -- so it is
+# the one that must not rot.)
 # superset of all six lists under every configuration. The bootstrap_chain probe
 # is NOT covered and cannot be: it is a user program by construction. It is
 # harmless -- the chain test only greps the output for `^define ` -- but "the

@@ -1,0 +1,135 @@
+// codegen/codegen_passes.vl -- pass orchestration for the bridge compiler
+//
+// TD-OPT-05h. Compiled by velac1; all LLVM handles are u64.
+//
+// Split out of bridge/codegen/codegen.vl, which was at 700 of its 700-LOC hard
+// cap with zero headroom. This file takes the part that CAN move; `pub struct
+// CodegenCtx` and its 40 methods -- 545 of codegen.vl's 661 lines, :56-600 --
+// did not, and DEC-126's 500-LOC target was NOT attempted here. Why, measured:
+//
+// WHY THE STRUCT BLOCK DID NOT FOLLOW
+// -----------------------------------
+// READ P-LIVE-071 BEFORE ATTEMPTING IT. That entry is canonical and carries the
+// measurement, the four-shim hazard table and the reproduction recipe; this is
+// the short form, kept here because a future splitter opens this file first.
+// NOT because velac1 rejects a cross-file `impl CodegenCtx` -- an earlier draft
+// of this comment claimed it does, and that is false: measured, all 40 methods
+// emit with the same `CodegenCtx.<m>` mangling and the field accessors resolve
+// cross-module both ways. It is a SILENT MISCOMPILE instead. With the
+// declaration gone from the file a field's `List<T>` type is lost (P-LIVE-013 /
+// P-LIVE-045), so 32 of the 35 `<field>.push(v)` sites in those methods lower to
+// bare `@push`, which links to the no-op `define weak i64 @push(i64, i64)
+// { ret i64 0 }` in bootstrap/stage1/stdlib0/runtime/runtime_shims.ll:49; ten of
+// the forty methods -- define_sym, register_fn_type, register_enum_tag,
+// register_struct_field and six more -- then quietly record nothing, and no gate
+// counts the difference. `<field>.set(i, v)` is the same hazard; `<field>.len()`
+// and `<field>.get(i)` hit STRONG definitions instead and fail differently
+// (P-LIVE-071's table). And the obvious rescue is closed:
+// duplicating the `struct CodegenCtx` declaration into both files does restore
+// all 35 `@List.push`, but the unit then FAILS TO LINK -- velac1 gives the 80
+// field accessors and `CodegenCtx.__alloc` external, not linkonce_odr, linkage,
+// so `llvm-link` reports `Linking globals named 'CodegenCtx.__alloc': symbol
+// multiply defined!`. The configuration that types correctly does not link; the
+// one that links miscompiles.
+// So a future split has to rewrite every `<field>.push(v)` as
+// `List.push(<field>, v)` FIRST -- the same workaround as the `.len()` ->
+// `List.len(x)` sweep already applied across bridge/ (P-LIVE-013). Two more
+// things would move with it: `CodegenCtx.new`'s struct literal, which
+// scripts/check_struct_lit.py exempts only while it sits in the declaring file,
+// and 208 `CodegenCtx.*` call sites that are intra-module today (197 accessor,
+// 10 method-to-method, 1 `CodegenCtx.__alloc`) and would land on the
+// cross-module path that t921/t941 score. So: possible, not mechanical, and out
+// of scope here.
+//
+// WHAT LIVES HERE
+// ---------------
+// `codegen_decls` -- the ONLY pass sequence in the bridge, and the only entry
+// point (bridge/main.vl:122, reached via `use codegen { CodegenCtx, codegen_decls }`
+// at bridge/main.vl:6 -- that still resolves, because velac1's `use` registers
+// only SCREAMING_CASE constants and every free function is resolved flat by
+// symbol name at link time; the module namespace is the directory, and this file
+// is in the same one). `codegen_target_ty_size` -- a one-liner that is
+// dead in bridge/ itself but live in the bridge compilation unit: 11 call sites
+// in src/codegen/mmio.vl, which is in _BRIDGE_SRCS and declares it extern.
+// Moving it here did NOT change how it reads `ctx.ty_i64`. velac1 lowers a
+// CodegenCtx field read through the generated `CodegenCtx.__field_get_ty_i64`
+// accessor REGARDLESS of which file the reader is in; there is no same-file GEP
+// shortcut. Measured at 04d9756, where this function still sat beside the
+// struct: that codegen.ll carried 13 `call i64 @CodegenCtx.__field_get_ty_i64`
+// -- codegen.vl's 12 `self.ty_i64` reads plus this function's one `ctx.ty_i64`
+// -- and its only `getelementptr %CodegenCtx, ptr %..., i32 0, i32 9` were the
+// two inside the generated getter and setter bodies. decl.vl's 9 `ctx.ty_i64`
+// reads lower identically: 9 calls, 1:1 with the source, plus the `declare` at
+// bootstrap_stage2_bridge_codegen_decl.ll:1467 -- ten OCCURRENCES of the
+// symbol, nine of them calls.
+// So the relocation is a no-op, and that is corroborated rather than asserted:
+// recompiled with the same velac1 and the same manifest (`--typed-abi
+// --func-types bazel-bin/bootstrap/stage2/seed_func_types.tsv`), `codegen_decls`
+// (3373 bytes) and `codegen_target_ty_size` (404 bytes) come out BYTE-IDENTICAL
+// before and after the move, register numbering included, and the whole-module
+// diff for codegen.ll is 266 deleted lines and 0 added -- pure excision. The
+// getter itself is emitted by codegen_struct_decl in codegen.vl's own module,
+// which is where CodegenCtx stays, so nothing about this is new machinery.
+//
+// THERE IS EXACTLY ONE PASS 1b/1c WIRING POINT, AS OF TD-OPT-05h
+// -------------------------------------------------------------
+// There used to be two. `codegen_file` carried a second, duplicate copy of this
+// sequence and had ZERO callers in the bridge source set -- TD-OPT-05g's whole
+// complaint was that the next pass added there would silently do nothing.
+// Deleted rather than relocated: moving that trap into a fresh file would be
+// worse than leaving it. Anything in the docs or in pitfalls-live.md that says
+// Pass 1b or Pass 1c is "wired at BOTH call sites" predates 2026-08-11 and is
+// now wrong; `codegen_decls` is the single wiring point.
+// Evidence of deadness, mechanical rather than grep-only, and stated in the
+// past tense because this change destroyed the state it describes. AT 04d9756:
+// over the 287 modules of //bootstrap/stage2:seed_ll (the bridge's own emitted
+// IR) `codegen_file` occurred exactly once, as its own `define linkonce_odr ptr
+// @codegen_file(ptr, ptr)`, with zero `call`s; after injection, 332 of the 333
+// :seed_injected modules carried a blanket `declare ptr @codegen_file(ptr, ptr)`
+// -- every module except the definer, which is how injection works -- and there
+// were still zero `call`s. TODAY it is absent from all 288 :seed_ll and all 334
+// :seed_injected modules, and `nm velac2_bootstrap` has no `_codegen_file`.
+// The surviving `codegen_file` is src/codegen/codegen_helpers.vl:91, which
+// _SRC_ONLY_EXCLUDES keeps out of this compilation unit entirely.
+//
+// `use types { str_eq }` is deliberately absent -- the sibling convention, but
+// nothing here compares strings. Nothing else needs importing either: velac1
+// auto-declares an unknown callee all-i64, which is how the four cross-file
+// calls below (pre_register_enum, collect_local_fn_defs,
+// register_runtime_typed_fns_bridge, codegen_decl) already resolved when this
+// code lived in codegen.vl, and the seed's two-pass func_types manifest
+// (BUILD.bazel `seed_ll_pass1` :323 -> `seed_func_types` :332 -> `seed_ll` :339)
+// supplies the real signatures for the linked pass.
+
+use ast { Decl }
+
+// Codegen a list of declarations into an existing context.
+pub fn codegen_decls(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
+    // Use indexed loop: velac1 'for x in ref' doesn't iterate correctly (P-LIVE-012)
+    const n = List.len(decls)
+    // Pass 1: pre-register all enum tags so forward references resolve.
+    for i in 0..n {
+        const decl = decls[i]
+        match decl {
+            Decl.Enum(d) => { pre_register_enum(ctx, &d) }
+            _ => {}
+        }
+    }
+    // Pass 1b (TD-OPT-05e) then Pass 1c (typed_abi_rt.vl); src/'s bare-metal
+    // guard is inexpressible here. velac1 mis-types `local_defs` (List<string>)
+    // as `string`: no methods on it, ever -- see the block at local_fn_defs.vl:139.
+    const local_defs = collect_local_fn_defs(decls)
+    register_runtime_typed_fns_bridge(ctx, &local_defs)
+    // Pass 1d: pre-register LLVM types for cross-module payload enums (typed ABI).
+    ctx.pre_register_payload_enum_types()
+    // Pass 2: full codegen for all declarations.
+    for i in 0..n {
+        const decl = decls[i]
+        codegen_decl(ctx, &decl)
+    }
+}
+
+// Target-aware type helper (seed always targets host -> i64)
+pub fn codegen_target_ty_size(ctx: &CodegenCtx) u64 {
+    return ctx.ty_i64
+}

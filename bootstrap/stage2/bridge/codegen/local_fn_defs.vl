@@ -85,7 +85,10 @@
 // say the `slice` family (377 of the 663 return mismatches) is "blocked on the
 // bridge gaining a Pass 1b", and P-LIVE-066 lists `slice` among the bare names
 // that "would shadow real user code". Re-measured 2026-08-11 over the 387 .vl
-// files //bootstrap/stage2:rt_typed_names_test scans, using that gate's own
+// files //bootstrap/stage2:rt_typed_names_test scanned at that date -- the gate
+// globs 388 since TD-OPT-05h added bridge/codegen/codegen_passes.vl, which
+// contains no declaration or definition of any table name, so every figure in
+// this block stands as measured -- using that gate's own
 // classifier, plus the real `define`s in //bootstrap/stage2:injected_ll (the
 // 362-module set t941_return_abi_linked links):
 //
@@ -135,21 +138,30 @@
 //
 // THE CALLER'S `local_defs` BINDING IS MIS-TYPED `string` BY velac1
 // ----------------------------------------------------------------
-// Both call sites are `const local_defs = collect_local_fn_defs(..)` in
-// bridge/codegen/codegen.vl (:620 in codegen_file, :646 in codegen_decls), and
-// the seed IR for that file carries `; debug bind local_defs type string` at both
-// (bootstrap_stage2_bridge_codegen_codegen.ll, checked). The return type is
+// UPDATED 2026-08-11 (TD-OPT-05h): there is now ONE call site, not two. It is
+// `const local_defs = collect_local_fn_defs(decls)` in `codegen_decls`, which
+// moved to bridge/codegen/codegen_passes.vl. The second site lived in
+// `codegen_file`, which had zero callers in the bridge source set and was
+// deleted (TD-OPT-05g); the filed text here read
+// "Both call sites ... (:620 in codegen_file, :646 in codegen_decls)".
+// The seed IR for the new module carries `; debug bind local_defs type string`
+// (bootstrap_stage2_bridge_codegen_codegen_passes.ll, checked). The return type is
 // `List<string>`; velac1 simply does not carry a generic return through a
 // cross-file call into a local binding, so the binding falls back to `string`.
 // HARMLESS TODAY, ONLY BECAUSE THE BINDING IS NEVER USED AS A VALUE: the sole
 // use is `&local_defs` threaded onward, and this file re-reads it through a
 // `&List<string>` parameter where the type is declared and correct.
 // It becomes a live bug the moment anyone writes `local_defs.len()` or
-// `local_defs[i]` in codegen.vl -- the method would resolve to STRING `len()`
-// (P-LIVE-013 / P-LIVE-045), silently, with no diagnostic. Both call sites carry
-// a one-line warning; codegen.vl is at its 700-LOC hard cap (TD-OPT-05h) so the
-// explanation lives here rather than there. If a future pass needs to inspect the
-// list in codegen.vl, add a helper HERE that takes `&List<string>` and call it.
+// `local_defs[i]` in codegen_passes.vl -- the method would resolve to STRING
+// `len()` (P-LIVE-013 / P-LIVE-045), silently, with no diagnostic. The call site
+// carries a one-line warning; the explanation lives here because it is too long
+// for either file. If a future pass needs to inspect the list in
+// codegen_passes.vl, add a helper HERE that takes `&List<string>` and call it.
+// (Until TD-OPT-05h this said "codegen.vl ... is at its 700-LOC hard cap".
+// codegen.vl no longer holds the caller at all, and is at 661 of 700; why the
+// remaining 39 lines of headroom are not easy to widen is P-LIVE-071, stated
+// once there and summarised in codegen_passes.vl's header. Do not restate it
+// here -- that fan-out is the rot TD-OPT-05h exists to sweep.)
 
 use ast { Decl, FnDecl }
 use types { str_eq }
