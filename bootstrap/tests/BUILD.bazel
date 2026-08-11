@@ -4319,7 +4319,12 @@ test_suite(
         # membership as the t921 pair: they are reachable from the canonical
         # `bazel test //bootstrap/...` either way, but STATUS.md:148 records
         # what an orphan suite cost here (a broken velac2_self, unnoticed).
-        [":t941_return_abi_default", ":t941_return_abi_test_mode", ":check_return_abi_selftest"],
+        [":t941_return_abi_default", ":t941_return_abi_test_mode", ":check_return_abi_selftest"] +
+        # TD-OPT-05e phase 1: the bridge's Pass 1b behavioural guard, plus
+        # `:check_rt_typed_names_selftest`, which TD-OPT-05c added below the
+        # other three checker self-tests but never enrolled here -- the same
+        # orphan-suite class, caught 2026-08-11 while adding t942.
+        [":t942_bridge_pass1b_ir", ":check_rt_typed_names_selftest"],
 )
 
 # ============================================================
@@ -7759,4 +7764,89 @@ vela_return_abi_checker_test(
 vela_rt_typed_names_checker_test(
     name = "check_rt_typed_names_selftest",
     size = "small",
+)
+
+# ============================================================================
+# TD-OPT-05e phase 1 -- the bridge's Pass 1b, checked BEHAVIOURALLY.
+#
+# This is not a source scanner and deliberately not a fifth checker script: the
+# invariant is about what the bridge compiler EMITS for a given input, which is
+# directly observable, so a scanner + self-test would only add a second thing
+# that can be wrong. The four gates above scan artifacts they did not produce;
+# this one runs the compiler on a fixture designed to make the guard decide.
+#
+# It pins BOTH directions of the discrimination Pass 1b has to make, because
+# either one failing is silent:
+#
+#   * the guard FIRES on a bodied definition of a Pass 1c table name. Expect
+#     `define i64 @__vela_thread_yield()` -- the module's own all-i64 signature.
+#     Neutering `local_fn_defs_contains` to `return false` (measured, then reverted)
+#     yields `define void @__vela_thread_yield()` with `ret i64 0` in it, which
+#     `bazel build //bootstrap/stage2:compiler_ll` accepts happily and llvm-as
+#     rejects with "value doesn't match function result type 'void'". That is
+#     P-LIVE-070 exactly, and it is why the reject_patterns below are the real
+#     assertion -- a green build proves nothing about this class.
+#   * the guard does NOT fire on an extern declaration. Expect
+#     `declare void @println(ptr)` and `declare void @__vela_free(ptr)` -- Pass
+#     1c still overriding the fixture's all-i64 `fn println(s: string) void`.
+#     This is the half that must not break: 293 such declarations exist for the
+#     30 registered void names across 158 of the 316 compiler_ll modules, and
+#     catching them would regress //bootstrap/stage2:t941_return_abi_linked
+#     from 663 back toward 1552.
+#
+# `call void @println(ptr` also pins rt_call_name's `void -> ""` arm at a real
+# call site, which TD-OPT-05i noted was unpinned by anything.
+#
+# THE FIXTURE'S DECLARATION ORDER IS PART OF THE ASSERTION. DO NOT REORDER IT.
+# `t942_use_both` sits ABOVE the `__vela_thread_yield` definition on purpose, so
+# the CALL is lowered before the DEFINITION is codegen'd. That is what makes this
+# target pin the guard's PLACEMENT inside rt_declare -- it returns before
+# `ctx.register_fn_type(name, fn_ty)`, not merely before `LLVMAddFunction`, and
+# the difference is a whole class of invalid IR. Measured 2026-08-11 by moving
+# that one line after the register call, then reverting it:
+#
+#   with this ordering        -> 3 assertions fire:
+#       FAIL: pattern not found: define i64 @__vela_thread_yield()
+#       FAIL: pattern not found: %call = call i64 @__vela_thread_yield()
+#       FAIL: rejected pattern found: define void @__vela_thread_yield()
+#     emitted:  call void @__vela_thread_yield()
+#               define void @__vela_thread_yield() { entry: ret i64 0 }
+#     i.e. auto_declare_fn (bridge/codegen/expr_calls.vl:407-420, lookup_fn_type
+#     block :412-417) reads the registered `void ()` and LLVMAddFunctions it, and
+#     codegen_fn_decl's `existing != 0` path then hangs the i64 body off it.
+#   with the definition first -> ALL NINE assertions PASS. Same broken compiler.
+#
+# Note the `declare void @__vela_thread_yield()` reject cannot fire while the
+# fixture bodies the name -- LLVM prints `define` whichever pass created the
+# function -- so `define void @...` is the live one. Do NOT "fix" the dead one
+# by dropping the body: that makes `declare void @__vela_thread_yield()` Pass
+# 1c's CORRECT output and the reject goes permanently red. See the fixture.
+#
+# compiler = velac2_bootstrap and NOT :velac2 on purpose: Pass 1b lives in
+# bridge/codegen/, so :velac2 (built FROM the bridge, running src/codegen) would
+# exercise src/'s own Pass 1b and answer a different question (P-LIVE-060).
+vela_ir_test(
+    name = "t942_bridge_pass1b_ir",
+    size = "small",
+    src = "stage2/t942_bridge_pass1b_ir.vl",
+    compiler = "//bootstrap/stage2:velac2_bootstrap",
+    expect_patterns = [
+        # guard FIRED: the bodied definition keeps its own all-i64 signature
+        "define i64 @__vela_thread_yield()",
+        "%call = call i64 @__vela_thread_yield()",
+        # guard did NOT fire: Pass 1c still overrides both extern declarations
+        "declare void @println(ptr)",
+        "declare void @__vela_free(ptr)",
+        # ... and the void call it enables is left unnamed (rt_call_name)
+        "call void @println(ptr",
+    ],
+    reject_patterns = [
+        # the pre-Pass-1b miscompile: table signature over a Vela body
+        "declare void @__vela_thread_yield()",
+        "define void @__vela_thread_yield()",
+        # the pre-Pass-1c state for the extern-declared names
+        "declare i64 @println(i64)",
+        "declare i64 @__vela_free(i64)",
+    ],
+    visibility = ["//visibility:public"],
 )

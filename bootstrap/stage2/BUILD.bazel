@@ -2019,9 +2019,21 @@ vela_return_abi_test(
 # .ll and whose real `define` returns `ptr`, and it also EMITS the declaration
 # so a source-level `fn <name>(..)` extern decl later in the file cannot
 # overwrite it with make_fn_type_all_i64. Bare names (`len`, `slice`, `eq`,
-# `str_eq`, `strlen`, `byte_at`) are deliberately excluded: the bridge has no
-# Pass 1b, so the `lookup_fn_type` user-definition guard that makes those safe
-# in src/ does not work here. The call sites now read the return type off the
+# `str_eq`, `strlen`, `byte_at`) are deliberately excluded.
+# SUPERSEDED IN PART 2026-08-11 BY TD-OPT-05e PHASE 1, which gave the bridge a
+# Pass 1b (bridge/codegen/local_fn_defs.vl), so the sentence that used to stand
+# here -- "the bridge has no Pass 1b, so the `lookup_fn_type` user-definition
+# guard that makes those safe in src/ does not work here" -- is no longer true,
+# and it was never the whole reason. The bare names are excluded for TWO
+# reasons and Pass 1b addresses only the first: (1) a bodied DEFINITION could
+# shadow the table -- closed, and `str_eq` (types/types.vl:85) was the only
+# name for which it was ever live; (2) the extern DECLARATIONS disagree, which
+# Pass 1b does not touch by design. Measured over the gate's 387 files:
+# `str_eq` 28 declarations split 11 `-> bool` / 17 `-> i64`, `byte_at` 53 split
+# 45 `-> u64` / 8 `-> i64`, `strlen` 61 `-> u64` / 5 `-> i64`. `slice` has
+# exactly 1 (lsp/resolve.vl:16) and is the only one of the four that criterion
+# (c) does not reject outright. See TECH_DEBT.md TD-OPT-05e.
+# The call sites now read the return type off the
 # declaration (rt_declared_ret_ty / rt_result_to_native) instead of restating
 # it as i64 -- vela_build_call already reconciles the ARGUMENTS (TD-OPT-03) but
 # deliberately keeps the caller's return type, so a lowering site is the only
@@ -2097,11 +2109,18 @@ vela_return_abi_test(
 #          -1 is the error value, and `zext i32 -1 -> i64` = 4294967295 breaks
 #          every `if fd < 0` (e.g. src/tools/lint/lint_cli.vl:38). sext for
 #          those; zext only where the C type is unsigned.
-#     377  `slice` -- a BARE name. src/ declares it inconsistently
-#          (lsp/resolve.vl:16 `fn slice(s: string, start: i64, end: i64)
-#          string`) and the bridge has no Pass 1b, so registering it here would
-#          shadow user code. Needs Pass 1b in the bridge, or the seedless
-#          bootstrap.
+#     377  `slice` -- a BARE name. CORRECTED 2026-08-11 (TD-OPT-05e phase 1):
+#          this used to read "the bridge has no Pass 1b, so registering it here
+#          would shadow user code. Needs Pass 1b in the bridge". Both halves
+#          were wrong. `slice` has ZERO bodied definitions anywhere the bridge
+#          compiles, so nothing could be shadowed; lsp/resolve.vl:16 is an
+#          extern DECLARATION (`fn slice(s: string, start: i64, end: i64)
+#          string`), and overriding an all-i64 extern decl is precisely what
+#          Pass 1c is for. `slice` needs criterion (c) applied to that single
+#          declaration plus an IR diff -- not Pass 1b, which is now in the tree
+#          and does not help it. It is the CHEAPEST of the four bare names for
+#          exactly this reason: it has 1 declaration where `byte_at` has 53
+#          (45 `-> u64` / 8 `-> i64`) and `str_eq` has 28 (11 / 17).
 #      16  __vela_raw_cstr -- deliberate, see src/codegen/typed_abi.vl:589-594.
 #       7  __vela_string_concat -- in runtime/asm_shims.ll, a hand-written .ll,
 #          not bridge-emitted.

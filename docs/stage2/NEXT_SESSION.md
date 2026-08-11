@@ -1,10 +1,13 @@
 # Next Session — Pick-Up Guide
 
 > **Written:** 2026-08-10, end of the async-perf / embedded-memory session
-> **Updated:** 2026-08-11, end of the TD-OPT-05c session (counts refreshed)
-> **Tree state:** `5887196` (TD-OPT-05b/f guards landed), plus the TD-OPT-05c
-> change uncommitted in the working tree — the void half of Pass 1c, a real IR
-> change: `t941_return_abi_linked` 1552 → 663, `t921_call_abi_linked` 3580 → 2800
+> **Updated:** 2026-08-11, end of the TD-OPT-05e phase-1 session (counts refreshed)
+> **Tree state:** `1a0e97d` (TD-OPT-05c landed — the void half of Pass 1c:
+> `t941_return_abi_linked` 1552 → 663, `t921_call_abi_linked` 3580 → 2800), plus
+> the TD-OPT-05e **phase 1** change uncommitted in the working tree — the bridge's
+> Pass 1b guard. Deliberately a **zero-byte IR change**: all 316 `compiler_ll`
+> modules byte-identical at `a3299742…`, both ratchets unmoved at 663 / 2800, one
+> new green target (`//bootstrap/tests:t942_bridge_pass1b_ir`)
 > **Read `STATUS.md` first** — it is the single source of truth. This file is
 > the *resume* context: what just happened, what is safe to trust, and the
 > concrete next tasks with enough detail to start without re-deriving anything.
@@ -15,13 +18,16 @@
 
 ```bash
 bazel test //bootstrap/... --keep_going 2>&1 | grep -E "^Executed"
-# EXPECT: "Executed N out of 790 tests: 746 tests pass, 2 fail to build,
+# EXPECT: "Executed N out of 791 tests: 747 tests pass, 2 fail to build,
 #          35 fail locally, and 7 were skipped"
 ```
 
 **Keep these two numbers current.** This section's whole purpose is "run this,
 compare the Executed count", so a stale total is the costliest kind of rot here.
-790/746 is after TD-OPT-05c, which added 2 targets —
+791/747 is after TD-OPT-05e phase 1, which added 1 target —
+`//bootstrap/tests:t942_bridge_pass1b_ir`, the behavioural guard on the bridge's
+new Pass 1b — green on its first run, so +1 total and +1 passing. Before it,
+790/746 after TD-OPT-05c, which added 2 targets —
 `//bootstrap/stage2:rt_typed_names_test` (the Pass 1c signature-table guard) and
 `//bootstrap/tests:check_rt_typed_names_selftest` (that checker's own self-test,
 the fourth) — both green on their first run, so +2 total and +2 passing. Before it, 788/744 after TD-OPT-05b/f, which added 2 targets
@@ -43,12 +49,12 @@ are completely different:
 
 | What you see | Meaning |
 |---|---|
-| `Executed N out of 790` + a few `ERROR: ... failed: (Exit 1)` lines | **Normal.** Those are the 2 known fail-to-build targets (`t507_json_parse`, `t759_cache_repro`). |
+| `Executed N out of 791` + a few `ERROR: ... failed: (Exit 1)` lines | **Normal.** Those are the 2 known fail-to-build targets (`t507_json_parse`, `t759_cache_repro`). |
 | `Executed 0 out of 11` and/or `ERROR: Analysis of target ... failed` | **Broken build graph.** Nothing ran. Fix this before anything else — this exact state hid a broken `velac2_self` for several commits. A `.bzl` edit is a very plausible cause. |
 
 **37** entries are expected in the failure list below (35 local + the 2
-fail-to-build), documented in `STATUS.md` §6. Unchanged by TD-OPT-05c —
-verified by list diff, not just by count. It was **38** through `cedcd0b`;
+fail-to-build), documented in `STATUS.md` §6. Unchanged by TD-OPT-05e phase 1
+and by TD-OPT-05c before it — verified by list diff, not just by count. It was **38** through `cedcd0b`;
 `//bootstrap/stage2:pub_fn_no_new_dupes_test` left the list when TD-OPT-05f gave
 it `_COMPILER_LL_SRCS` instead of a union glob of `src/` — all 16 names it
 reported were false positives, see P-LIVE-069. **Zero new failures**
@@ -66,7 +72,7 @@ flipping `FAILED` → `TIMEOUT` came out looking like an improvement. `t386_net_
 does exactly that between runs. Keep `TIMEOUT`, and keep `sort -u`: without `-u`
 a target that is retried appears twice and the diff is noise.
 
-Eleven invariants are now machine-guarded. Do not let any of them slip:
+Twelve invariants are now machine-guarded. Do not let any of them slip:
 
 | Invariant | Guard |
 |---|---|
@@ -80,6 +86,7 @@ Eleven invariants are now machine-guarded. Do not let any of them slip:
 | Call/callee **return** ABI, per module = 0 (TD-OPT-04) | `//bootstrap/stage2:t941_return_abi_compiler_ll` (also pins cross-module DECLARATION-WRONG at 5) |
 | The whole-program return-ABI number cannot drift (TD-OPT-05) | `//bootstrap/stage2:t941_return_abi_linked`, ratcheted at **663** (was 6355 → 1552 → 663; TD-OPT-05 partial then TD-OPT-05c) |
 | Nothing contradicts the bridge's Pass 1c signature table (TD-OPT-05c) | `//bootstrap/stage2:rt_typed_names_test` — no bodied definition of a registered name, and every declaration of a registered `void` name agrees |
+| A local **definition** beats the bridge's Pass 1c table, and an extern **declaration** does not (TD-OPT-05e phase 1) | `//bootstrap/tests:t942_bridge_pass1b_ir` — the only *behavioural* guard in this table: it runs `velac2_bootstrap` on a fixture built to make Pass 1b's guard decide, in both directions. Needed because `rt_typed_names_test` above proves the table is safe *for today's tree*, not that the guard which makes it safe is wired up or placed correctly. Both failure modes are silent: miss a definition and you get `define void @f { ret i64 0 }` (P-LIVE-070 — `bazel build` green, `llvm-as` red); catch a declaration and Pass 1c stops overriding the 293 extern decls it exists for, regressing `t941_return_abi_linked` from 663 toward 1552. Its fixture's declaration ORDER is part of the assertion — see the comment there before touching it |
 | `enum_registry.vl` matches its generator (TD-GEN-01) | `//bootstrap/stage2:enum_registry_regen_test` |
 
 The struct-literal, field-getter, per-module return-ABI and Pass-1c-table rows
@@ -97,6 +104,14 @@ checkers therefore have their own self-tests —
 under `//bootstrap/tests` because `bazel test //bootstrap/...` is the canonical
 command and there is no CI: a test target in `//scripts` is an orphan that never
 runs. If you touch any of the four checkers, run its self-test.
+
+The Pass-1b row is the exception and deliberately **not** a fifth checker: the
+invariant is about what the bridge compiler *emits* for a given input, which is
+directly observable, so a scanner plus a self-test would only add a second thing
+that can be wrong. It therefore has no self-test and needs none. Both it and
+`:check_rt_typed_names_selftest` were enrolled in `//bootstrap/tests:velac2_all`
+on 2026-08-11; the latter had been left out when TD-OPT-05c added it, which is the
+same orphan-suite class as the `repro_all` incident recorded at `STATUS.md`:148.
 
 The field-getter gate compares ~2% of the tree's field reads (it prints the
 breakdown). Treat a pass as evidence, not as a general invariant.
@@ -231,9 +246,13 @@ Three things from that round worth carrying forward:
   bridge-local Pass 1c (19 ptr from TD-OPT-05, 30 void from TD-OPT-05c),
   closing 5692 of the 6355. The rest needs a signedness-aware `int_width`
   entry, a bridge Pass 1b, or the seedless bootstrap. Follow-ups TD-OPT-05a…m
-  are in `TECH_DEBT.md`; **TD-OPT-05e (Pass 1b) is now the single largest
-  remaining lever on both sides**, and TD-OPT-05l is 59 more void sites for
-  19 lines of table.
+  are in `TECH_DEBT.md`; **TD-OPT-05e phase 2 (widening the table to bare names)
+  is the single largest remaining lever on both sides**, and TD-OPT-05l is 59
+  more void sites for 19 lines of table. TD-OPT-05e **phase 1** — the Pass 1b
+  guard itself — landed 2026-08-11 with a deliberate zero-byte IR delta, and
+  refuted the filed premise that Pass 1b was `slice`'s blocker: `slice` and
+  `byte_at` have no bodied definition anywhere, so phase 2 is gated per name on
+  the declarations-agree criterion, not on Pass 1b. Read the TD-OPT-05e row.
 - **TD-ENUM-02** — `MirConstKind` is constructed with two different
   representations (`define weak ptr` in its own module, 0-arg `i64` +
   `payload<<8|tag` everywhere else). Dormant; pinned at 5.
@@ -383,8 +402,14 @@ bazel test //bootstrap/stage2:rt_typed_names_test --nocache_test_results
 # ("instructions returning void cannot have a name"). Measured, TD-OPT-05c.
 # Any change to a lowering site's call NAME or RETURN TYPE needs this:
 bazel build //bootstrap/stage2:compiler_ll //bootstrap/stage2:stdlib_ll_raw
+# NOT on PATH on this machine -- name it explicitly. Bare `llvm-as` exits 127
+# ("command not found") and the `||` then reports ALL 346 modules INVALID, which
+# looks exactly like a catastrophic regression and is not one. Cost a scare
+# during TD-OPT-05e phase 1; check `$LA --version` prints 22.1.3 before
+# believing any failure this loop reports.
+LA=/opt/homebrew/opt/llvm/bin/llvm-as
 for f in bazel-bin/bootstrap/stage2/{compiler_ll,stdlib_ll_raw}/*.ll; do
-  llvm-as "$f" -o /dev/null || echo "INVALID: $f"
+  "$LA" "$f" -o /dev/null || echo "INVALID: $f"
 done   # 346 modules; silence is the pass condition
 
 # Struct-literal layout invariant (TD-STRUCT-01, must stay 0 — and every

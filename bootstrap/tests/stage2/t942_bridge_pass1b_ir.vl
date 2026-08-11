@@ -1,0 +1,95 @@
+// t942_bridge_pass1b_ir -- behavioural fixture for the bridge's Pass 1b.
+//
+// TD-OPT-05e phase 1. Compiled by //bootstrap/stage2:velac2_bootstrap (the
+// velac1-built bridge compiler); the test only reads the emitted IR, nothing is
+// linked or run. See //bootstrap/tests:t942_bridge_pass1b_ir for the assertions.
+//
+// This file exists to pin the DISCRIMINATION that Pass 1b has to make, in both
+// directions, because getting it wrong in either one is silent:
+//
+//   Case A -- a BODIED DEFINITION of a Pass 1c table name. Pass 1b must collect
+//   it and rt_declare's guard must fire, so Pass 1c neither registers nor
+//   declares the name. If it did declare it, codegen_fn_decl would take its
+//   `existing != 0` path (bridge/codegen/decl.vl:132-136) and emit this empty
+//   body's default `ret i64 0` into a function declared `void` -- invalid IR
+//   that llvm-as rejects and that an assertions-off LLVM emits happily, so
+//   `bazel build` would stay green (P-LIVE-070).
+//
+//   Case B -- an EXTERN DECLARATION of a table name. The guard must NOT fire.
+//   Overriding these all-i64 extern decls is the entire purpose of Pass 1c:
+//   293 of them exist for the 30 registered void names across 158 of the 316
+//   compiler_ll modules, and if Pass 1b caught them
+//   //bootstrap/stage2:t941_return_abi_linked would regress from 663 toward
+//   1552. This is the half that must not break.
+//
+// THE DECLARATION ORDER BELOW IS LOAD-BEARING. DO NOT TIDY IT.
+// -----------------------------------------------------------
+// `t942_use_both` -- the CALLER -- must stay ABOVE the case-A definition of
+// `__vela_thread_yield`, so the call is lowered before that definition is
+// codegen'd. This is what makes the fixture pin the guard's PLACEMENT inside
+// rt_declare, which is the most consequential decision in the change: the guard
+// returns BEFORE `ctx.register_fn_type(name, fn_ty)`, not merely before
+// `LLVMAddFunction`. Both halves below were MEASURED by temporarily moving that
+// one line (2026-08-11, then reverted):
+//
+//   * With the guard one line LATER -- registering the table type but skipping
+//     the emit -- Pass 1c leaves `void ()` in the fn-type registry. Lowering the
+//     call first sends get_or_declare_fn into auto_declare_fn
+//     (bridge/codegen/expr_calls.vl:407-420), whose lookup_fn_type block
+//     (:412-417) finds `void ()` and calls LLVMAddFunction, so the call lowers
+//     as `call void @__vela_thread_yield()`. codegen_fn_decl then takes its
+//     `existing != 0` path and attaches the body to that same function, giving
+//     `define void @__vela_thread_yield() { ret i64 0 }` -- P-LIVE-070 exactly:
+//     `bazel build` stays green, llvm-as rejects it.
+//     THIS ORDERING CATCHES IT: 3 assertions fire (`define i64 @...` and
+//     `%call = call i64 @...` not found, `define void @...` rejected).
+//   * With the caller BELOW the definition -- the original ordering -- that same
+//     mis-placement is invisible: codegen_fn_decl runs first, LLVMAddFunction
+//     wins with the module's all-i64 signature, the call adopts `i64`, and ALL
+//     NINE assertions stay green (also measured). The bug ships.
+//
+// Note the `declare void @__vela_thread_yield()` reject_pattern is NOT what
+// catches this, and cannot be: while this fixture gives the name a body, LLVM
+// prints the function as `define` in every guard state, whichever pass created
+// it. `define void @__vela_thread_yield()` is the live one.
+//
+// It is kept only so the pair reads symmetrically, and NOT -- as this comment
+// claimed until review caught it -- as "belt-and-braces for a future edit that
+// drops the body". That rationale is backwards: dropping the body turns the
+// name into a case-B extern declaration, whose CORRECT Pass 1c output is
+// `declare void @__vela_thread_yield()`, exactly the shape this file already
+// EXPECTS for `println` and `__vela_free`. So that edit would not make the
+// reject fire on a regression; it would make it permanently red on correct
+// behaviour -- the false-positive half of P-LIVE-069. If you ever want a live
+// `declare void` reject, it needs a SECOND table name that this fixture leaves
+// body-less, not a change to this one.
+//
+// `__vela_thread_yield` is the case-A name because it is the only zero-argument
+// void entry in the table, so the expected `define i64 @__vela_thread_yield()`
+// has no parameter spelling to drift. It is safe to define here: the fixture is
+// never linked, and it lives outside the src/** + bridge/** + runtime/** glob
+// that //bootstrap/stage2:rt_typed_names_test forbids definitions in.
+
+// -- Case B: extern declarations of two registered void names. `__vela_free`'s
+// parameter is spelled u64 on purpose -- the real define takes `ptr`, and Pass
+// 1c is authoritative over the source-level spelling (P-LIVE-064).
+fn println(s: string) void
+fn __vela_free(p: u64) void
+
+// A call through each, so the lowering side is exercised too: the case-B call
+// must adopt the table's `void` return and be left unnamed by rt_call_name,
+// while the case-A call must stay on the module's own all-i64 signature.
+//
+// KEEP THIS ABOVE `__vela_thread_yield` -- see "THE DECLARATION ORDER BELOW IS
+// LOAD-BEARING" above. Moving it back below the definition silently un-tests the
+// guard's placement.
+pub fn t942_use_both(s: string) i64 {
+    println(s)
+    __vela_thread_yield()
+    return 0
+}
+
+// -- Case A: bodied definition of a registered void name. Deliberately LAST, so
+// its caller above is lowered first.
+pub fn __vela_thread_yield() void {
+}

@@ -21,6 +21,24 @@
 //
 // WHY THE REGISTERED SET IS DELIBERATELY SMALL
 // -------------------------------------------
+// SUPERSEDED IN PART 2026-08-11 BY TD-OPT-05e PHASE 1. The paragraph below is
+// the state at 1a0e97d and is kept for the history; read the sentence
+// "THE BRIDGE HAS NO PASS 1B" in the past tense. It now has one:
+// bridge/codegen/local_fn_defs.vl::collect_local_fn_defs, threaded to rt_declare
+// as `local_defs` and wired at both call sites in bridge/codegen/codegen.vl.
+// What that changes and -- more importantly -- what it does NOT change is
+// spelled out under "WHAT PASS 1B DOES AND DOES NOT BUY" below. The registered
+// set itself is UNCHANGED by phase 1: it is still exactly the 49 names (45
+// prefix-reserved + the 4 bare io names), still prefix-restricted, and every
+// counter-example named below is still EXCLUDED from the table -- but read
+// "still a counter-example" no further than that, because they are excluded for
+// two different reasons and the paragraph below gets which is which wrong. See
+// "WHAT PASS 1B DOES AND DOES NOT BUY" and P-LIVE-066's 2026-08-11 update: `len`
+// is a false positive (diagnostic.vl:99 is a struct-body method), `slice` and
+// `byte_at` have no bodied definition anywhere and were only ever blocked by
+// DECLARATIONS, and `str_eq` is the single name Pass 1b actually makes safe --
+// and even it still fails criterion (c), 11 `-> bool` against 17 `-> i64`.
+//
 // The register_rt* helpers in src/ guard with
 // `if ctx.lookup_fn_type(name) != 0 { return }` so a user definition wins.
 // That guard works in src/ only because pre_register_fn_types (Pass 1b) has
@@ -36,6 +54,42 @@
 // stdlib/dual_buffer.vl:24); types/types.vl:85 actually DEFINES
 // `pub fn str_eq(..) bool`; lsp/resolve.vl:16 declares
 // `fn slice(s: string, start: i64, end: i64) string`.
+//
+// WHAT PASS 1B DOES AND DOES NOT BUY (TD-OPT-05e phase 1)
+// ------------------------------------------------------
+// DOES: a bodied top-level `fn <name>(..) { .. }` in the declaration list being
+// compiled now wins outright -- Pass 1c neither registers nor declares that
+// name, so codegen_fn_decl emits its usual all-i64 `define` and the body's
+// `LLVMBuildRet i64 0` lands in a function whose declared return type matches.
+// Without it the module got `define <table return type> @f` with an `i64`
+// return inside, which llvm-as rejects and an assertions-off LLVM emits
+// silently (P-LIVE-070).
+//
+// THAT IS ONE OF THE TWO HAZARDS THAT KEEP BARE NAMES OUT, NOT BOTH. Sort the
+// counter-examples above by which hazard they are and the split is exact:
+//   * `str_eq` -- types/types.vl:85 DEFINES `pub fn str_eq(..) bool`. That is
+//     the definition hazard, and Pass 1b is what makes it safe. It does NOT make
+//     `str_eq` registrable: it has 28 extern declarations over the gate's 387
+//     files and they disagree, 11 `-> bool` against 17 `-> i64`, so it fails
+//     criterion (c) too. Phase 1 closes one of its two blockers, not both.
+//   * `slice` -- lsp/resolve.vl:16 only DECLARES it, and `strlen` is declared
+//     `-> u64` in 56 files and `-> i64` in 5. Those are declaration
+//     disagreements, and Pass 1b does nothing for them, by design.
+//
+// DOES NOT: it says nothing about an extern DECLARATION, and must not --
+// overriding those all-i64 extern decls is the entire purpose of Pass 1c
+// (293 of them for the 30 void names, over 158 of the 316 compiler_ll modules).
+// So criterion (c) below, "every extern declaration of the name in the whole set
+// agrees on the return type", is still REQUIRED for any non-prefix-reserved
+// name, and `slice` and `strlen` still fail it -- see the counter-examples
+// above. Pass 1b removes a blocker, it does not remove a criterion.
+// It is also per-declaration-list, i.e. per compiled file: it cannot see a
+// definition in a SIBLING module. Cross-module shadowing is still the business
+// of //bootstrap/stage2:rt_typed_names_test, which scans every .vl the bridge
+// compiler is ever handed and is the reason no name in this table has a bodied
+// definition anywhere today. That gate is what makes phase 1 a provable
+// zero-byte change to the emitted IR; do not read Pass 1b as a replacement
+// for it.
 //
 // So the registered set is restricted to reserved-prefix names -- `__vela_*`,
 // `vela_*`, `__libc_*`, `fmt_*_str` -- that are (a) defined ONLY in
@@ -147,50 +201,78 @@ fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
 // src/codegen/typed_abi.vl:464-495 (register_rt1/2/3) but they also emit the
 // declaration -- see "REGISTRATION ORDER" above for why that is required here.
 
-fn rt_declare(ctx: &mut CodegenCtx, name: string, fn_ty: u64) void {
-    // Weak user-definition guard: see the header. There is no Pass 1b in the
-    // bridge, so this only catches names already registered by Pass 1 / Pass 1d
-    // (the payload-enum ctors). It is NOT a substitute for keeping the
-    // registered set to runtime-only prefixes.
+fn rt_declare(ctx: &mut CodegenCtx, name: string, fn_ty: u64, local_defs: &List<string>) void {
+    // User-definition guard, half 1 (TD-OPT-05e phase 1): `local_defs` is Pass
+    // 1b's list of bodied top-level definitions in the declaration list being
+    // compiled, mangled to LLVM symbol names. A definition wins outright -- we
+    // must not declare the name at all, or codegen_fn_decl takes its
+    // `existing != 0` path and emits an i64 return into a `void`/`ptr` function.
+    //
+    // It covers BODIED DEFINITIONS ONLY, and not extern declarations: those are
+    // what Pass 1c is FOR. It is also per-file. Neither of those is a gap to be
+    // closed here -- see "WHAT PASS 1B DOES AND DOES NOT BUY" in the header, and
+    // keep criterion (c) for every non-prefix-reserved name.
+    //
+    // ITS POSITION IN THIS FUNCTION IS LOAD-BEARING: it must return BEFORE
+    // ctx.register_fn_type, not merely before LLVMAddFunction. A registered
+    // `void ()` with no emit is still read by auto_declare_fn
+    // (bridge/codegen/expr_calls.vl:407-420, lookup_fn_type block :412-417) for
+    // any call lowered before the definition is codegen'd, which LLVMAddFunctions
+    // the table type anyway and lands us back at
+    // `define void @f { ret i64 0 }` -- P-LIVE-070, green build, red llvm-as.
+    // Measured 2026-08-11 by moving this line one statement down.
+    // //bootstrap/tests:t942_bridge_pass1b_ir pins it: 3 of its 9 assertions fire
+    // on that move, but ONLY because its fixture calls the name from a function
+    // declared above the definition. Read the ordering comment in that fixture
+    // before editing either.
+    if local_fn_defs_contains(local_defs, name) { return }
+    // Half 2, unchanged: names already registered by Pass 1 / Pass 1d (the
+    // payload-enum ctors).
     if ctx.lookup_fn_type(name) != 0 { return }
     ctx.register_fn_type(name, fn_ty)
     if LLVMGetNamedFunction(ctx.module, name) != 0 { return }
     LLVMAddFunction(ctx.module, name, fn_ty)
 }
 
-fn register_rt_ptr0(ctx: &mut CodegenCtx, name: string) void {
+fn register_rt_ptr0(ctx: &mut CodegenCtx, name: string, local_defs: &List<string>) void {
     var params = List<u64>.new()
     const fn_ty = vela_make_fn_type_typed(ctx.ty_ptr, params, 0)
-    rt_declare(ctx, name, fn_ty)
+    rt_declare(ctx, name, fn_ty, local_defs)
 }
 
-fn register_rt_ptr1(ctx: &mut CodegenCtx, name: string, p0: u64) void {
+fn register_rt_ptr1(ctx: &mut CodegenCtx, name: string, p0: u64, local_defs: &List<string>) void {
     var params = List<u64>.new()
     params.push(p0)
     const fn_ty = vela_make_fn_type_typed(ctx.ty_ptr, params, 0)
-    rt_declare(ctx, name, fn_ty)
+    rt_declare(ctx, name, fn_ty, local_defs)
 }
 
-fn register_rt_ptr2(ctx: &mut CodegenCtx, name: string, p0: u64, p1: u64) void {
+fn register_rt_ptr2(ctx: &mut CodegenCtx, name: string, p0: u64, p1: u64, local_defs: &List<string>) void {
     var params = List<u64>.new()
     params.push(p0)
     params.push(p1)
     const fn_ty = vela_make_fn_type_typed(ctx.ty_ptr, params, 0)
-    rt_declare(ctx, name, fn_ty)
+    rt_declare(ctx, name, fn_ty, local_defs)
 }
 
 // `ptr (ptr, ptr, ptr)`. Spelled as its own shape rather than as a generic
 // 3-param helper purely to keep the call shape uniform with register_rt_ptr1 /
 // register_rt_ptr2 above (ctx + name + explicit params, no List built by the
 // caller). There is no velac1 arity limit in play here: the bridge already
-// makes working 5-arg cross-file free-function calls.
-fn register_rt_ptr3ptr(ctx: &mut CodegenCtx, name: string) void {
+// makes working 5-arg cross-file free-function calls, and since TD-OPT-05e
+// phase 1 added the `local_defs` parameter, register_rt_void3 is a working
+// 6-arg SAME-FILE one -- checked, because P-LIVE-016 (5+ args silently dropped)
+// is scoped to cross-module METHOD calls and it would be easy to over-apply it
+// here. The evidence is that Pass 1c's emitted declarations are byte-identical
+// before and after that parameter was threaded; a dropped argument would leave
+// `local_defs` garbage and the guard would fire or crash at random.
+fn register_rt_ptr3ptr(ctx: &mut CodegenCtx, name: string, local_defs: &List<string>) void {
     var params = List<u64>.new()
     params.push(ctx.ty_ptr)
     params.push(ctx.ty_ptr)
     params.push(ctx.ty_ptr)
     const fn_ty = vela_make_fn_type_typed(ctx.ty_ptr, params, 0)
-    rt_declare(ctx, name, fn_ty)
+    rt_declare(ctx, name, fn_ty, local_defs)
 }
 
 // -- void-returning shapes (TD-OPT-05c) --
@@ -199,34 +281,34 @@ fn register_rt_ptr3ptr(ctx: &mut CodegenCtx, name: string) void {
 // taking a List from the caller so the call sites stay a single line each and
 // keep the shape of register_rt_ptr* above.
 
-fn register_rt_void0(ctx: &mut CodegenCtx, name: string) void {
+fn register_rt_void0(ctx: &mut CodegenCtx, name: string, local_defs: &List<string>) void {
     var params = List<u64>.new()
     const fn_ty = vela_make_fn_type_typed(ctx.ty_void, params, 0)
-    rt_declare(ctx, name, fn_ty)
+    rt_declare(ctx, name, fn_ty, local_defs)
 }
 
-fn register_rt_void1(ctx: &mut CodegenCtx, name: string, p0: u64) void {
+fn register_rt_void1(ctx: &mut CodegenCtx, name: string, p0: u64, local_defs: &List<string>) void {
     var params = List<u64>.new()
     params.push(p0)
     const fn_ty = vela_make_fn_type_typed(ctx.ty_void, params, 0)
-    rt_declare(ctx, name, fn_ty)
+    rt_declare(ctx, name, fn_ty, local_defs)
 }
 
-fn register_rt_void2(ctx: &mut CodegenCtx, name: string, p0: u64, p1: u64) void {
+fn register_rt_void2(ctx: &mut CodegenCtx, name: string, p0: u64, p1: u64, local_defs: &List<string>) void {
     var params = List<u64>.new()
     params.push(p0)
     params.push(p1)
     const fn_ty = vela_make_fn_type_typed(ctx.ty_void, params, 0)
-    rt_declare(ctx, name, fn_ty)
+    rt_declare(ctx, name, fn_ty, local_defs)
 }
 
-fn register_rt_void3(ctx: &mut CodegenCtx, name: string, p0: u64, p1: u64, p2: u64) void {
+fn register_rt_void3(ctx: &mut CodegenCtx, name: string, p0: u64, p1: u64, p2: u64, local_defs: &List<string>) void {
     var params = List<u64>.new()
     params.push(p0)
     params.push(p1)
     params.push(p2)
     const fn_ty = vela_make_fn_type_typed(ctx.ty_void, params, 0)
-    rt_declare(ctx, name, fn_ty)
+    rt_declare(ctx, name, fn_ty, local_defs)
 }
 
 // Pre-register + pre-declare the ptr-returning runtime functions the bridge
@@ -234,7 +316,7 @@ fn register_rt_void3(ctx: &mut CodegenCtx, name: string, p0: u64, p1: u64, p2: u
 // two can never collide at link time (H-S2-001 / P-LIVE-010): the bridge
 // source list is src/** minus _SRC_ONLY_EXCLUDES plus bridge/**, and a shared
 // name would be two `define`s of one symbol with different bodies.
-pub fn register_runtime_typed_fns_bridge(ctx: &mut CodegenCtx) void {
+pub fn register_runtime_typed_fns_bridge(ctx: &mut CodegenCtx, local_defs: &List<string>) void {
     if abi_is_typed() == 0 { return }
 
     // stdlib0/runtime/string_ops.ll
@@ -242,23 +324,23 @@ pub fn register_runtime_typed_fns_bridge(ctx: &mut CodegenCtx) void {
     //   :100 define ptr @__vela_i64_to_string(i64 %val)
     //   :131 define ptr @__vela_bool_to_string(i1 %val)
     //   :141 define ptr @__vela_string_from_ptr_len(ptr %base, i64 %len)
-    register_rt_ptr2(ctx, "__vela_string_concat", ctx.ty_ptr, ctx.ty_ptr)
-    register_rt_ptr1(ctx, "__vela_i64_to_string", ctx.ty_i64)
-    register_rt_ptr1(ctx, "__vela_bool_to_string", ctx.ty_i1)
-    register_rt_ptr2(ctx, "__vela_string_from_ptr_len", ctx.ty_ptr, ctx.ty_i64)
+    register_rt_ptr2(ctx, "__vela_string_concat", ctx.ty_ptr, ctx.ty_ptr, local_defs)
+    register_rt_ptr1(ctx, "__vela_i64_to_string", ctx.ty_i64, local_defs)
+    register_rt_ptr1(ctx, "__vela_bool_to_string", ctx.ty_i1, local_defs)
+    register_rt_ptr2(ctx, "__vela_string_from_ptr_len", ctx.ty_ptr, ctx.ty_i64, local_defs)
 
     // runtime/llvm_shims.ll:658 define ptr @vela_str_concat3(ptr, ptr, ptr)
-    register_rt_ptr3ptr(ctx, "vela_str_concat3")
+    register_rt_ptr3ptr(ctx, "vela_str_concat3", local_defs)
 
     // stdlib0/runtime/platform.ll:33 (platform_linux.ll:22)
     //   define ptr @__vela_page_alloc(i64 %size)
-    register_rt_ptr1(ctx, "__vela_page_alloc", ctx.ty_i64)
+    register_rt_ptr1(ctx, "__vela_page_alloc", ctx.ty_i64, local_defs)
 
     // stdlib0/runtime/args.ll:34 define ptr @__vela_get_arg_cstr(i32 %index)
     // The i32 parameter is real; vela_build_call truncates the native-width
     // argument to it, which also closes a cross-module PARAMETER mismatch that
     // no per-module scan can see.
-    register_rt_ptr1(ctx, "__vela_get_arg_cstr", ctx.ty_i32)
+    register_rt_ptr1(ctx, "__vela_get_arg_cstr", ctx.ty_i32, local_defs)
 
     // runtime/fmt_helpers.ll:13-69 -- the whole `fmt_*_str` family is
     // `define ptr @f()`. Not `__vela_`-prefixed, but registered anyway because
@@ -267,20 +349,20 @@ pub fn register_runtime_typed_fns_bridge(ctx: &mut CodegenCtx) void {
     // family is registered as a WHOLE on purpose: leaving siblings out is how
     // `fmt_tab_str` ended up as a 7-site residue on the first measurement of
     // this change while `fmt_newline_str` was fixed.
-    register_rt_ptr0(ctx, "fmt_newline_str")
-    register_rt_ptr0(ctx, "fmt_dquote_str")
-    register_rt_ptr0(ctx, "fmt_lbrace_str")
-    register_rt_ptr0(ctx, "fmt_rbrace_str")
-    register_rt_ptr0(ctx, "fmt_crlf_str")
-    register_rt_ptr0(ctx, "fmt_crlf2_str")
-    register_rt_ptr0(ctx, "fmt_tab_str")
-    register_rt_ptr0(ctx, "fmt_cr_str")
-    register_rt_ptr0(ctx, "fmt_backslash_str")
-    register_rt_ptr0(ctx, "fmt_fslash_str")
-    register_rt_ptr0(ctx, "fmt_backspace_str")
-    register_rt_ptr0(ctx, "fmt_formfeed_str")
+    register_rt_ptr0(ctx, "fmt_newline_str", local_defs)
+    register_rt_ptr0(ctx, "fmt_dquote_str", local_defs)
+    register_rt_ptr0(ctx, "fmt_lbrace_str", local_defs)
+    register_rt_ptr0(ctx, "fmt_rbrace_str", local_defs)
+    register_rt_ptr0(ctx, "fmt_crlf_str", local_defs)
+    register_rt_ptr0(ctx, "fmt_crlf2_str", local_defs)
+    register_rt_ptr0(ctx, "fmt_tab_str", local_defs)
+    register_rt_ptr0(ctx, "fmt_cr_str", local_defs)
+    register_rt_ptr0(ctx, "fmt_backslash_str", local_defs)
+    register_rt_ptr0(ctx, "fmt_fslash_str", local_defs)
+    register_rt_ptr0(ctx, "fmt_backspace_str", local_defs)
+    register_rt_ptr0(ctx, "fmt_formfeed_str", local_defs)
 
-    register_runtime_void_fns(ctx)
+    register_runtime_void_fns(ctx, local_defs)
 }
 
 // TD-OPT-05c: the void-returning half of Pass 1c. 889 of the 963
@@ -299,7 +381,8 @@ pub fn register_runtime_typed_fns_bridge(ctx: &mut CodegenCtx) void {
 //      bazel/rules_vela/rt_typed_names_test.bzl -- one copy of that list is
 //      enough, do not re-derive it here. Union: 330 src files (NOT 346;
 //      _STDLIB_MODULES's 30 are a subset of _COMPILER_LL_SRCS's 316) plus 18
-//      under runtime/. The gate globs a deliberately wider 386.
+//      under runtime/. The gate globs a deliberately wider 387 (386 before
+//      local_fn_defs.vl).
 //      If a definition ever appeared, codegen_fn_decl would
 //      take its `existing != 0` path, emit `define void @f` and then
 //      `LLVMBuildRet i64 0` into it -- caught loudly by llc, but caught
@@ -312,7 +395,7 @@ pub fn register_runtime_typed_fns_bridge(ctx: &mut CodegenCtx) void {
 //      316 modules, all `void`, zero definitions -- of which 226 are the four
 //      io names (println 116, eprintln 79, eprint 19, print 12), one shape
 //      each (`fn <name>(s: string) void`). Over the WIDER set the gate
-//      actually scans (src/** + bridge/** + runtime/**, 386 files) it is 344
+//      actually scans (src/** + bridge/** + runtime/**, 387 files) it is 344
 //      declarations, still all `void`; the two corpora are named separately
 //      here because quoting one figure under the other's heading is how the
 //      first draft of this comment was wrong. A user redefinition of one of
@@ -333,13 +416,13 @@ pub fn register_runtime_typed_fns_bridge(ctx: &mut CodegenCtx) void {
 // program, //bootstrap/tests:bootstrap_chain's stage0/t001_int_arith.vl, whose
 // output that test only greps for `^define `.) If the bridge ever gains a
 // target, this group must move behind that guard first.
-fn register_runtime_void_fns(ctx: &mut CodegenCtx) void {
+fn register_runtime_void_fns(ctx: &mut CodegenCtx, local_defs: &List<string>) void {
     // stdlib0/io/io.ll -- :14 print, :38 println, :55 eprint, :71 eprintln,
     // all `define void @f(ptr %s)`. 648 sites, the largest group here.
-    register_rt_void1(ctx, "print", ctx.ty_ptr)
-    register_rt_void1(ctx, "println", ctx.ty_ptr)
-    register_rt_void1(ctx, "eprint", ctx.ty_ptr)
-    register_rt_void1(ctx, "eprintln", ctx.ty_ptr)
+    register_rt_void1(ctx, "print", ctx.ty_ptr, local_defs)
+    register_rt_void1(ctx, "println", ctx.ty_ptr, local_defs)
+    register_rt_void1(ctx, "eprint", ctx.ty_ptr, local_defs)
+    register_rt_void1(ctx, "eprintln", ctx.ty_ptr, local_defs)
 
     // stdlib0/runtime/libc_shims.ll:50
     //   define void @__libc_exit(i32 %code) noreturn
@@ -347,19 +430,19 @@ fn register_runtime_void_fns(ctx: &mut CodegenCtx) void {
     // `noreturn` is deliberately not restated -- an attribute mismatch between
     // a declaration and its definition is not UB, and inventing one here would
     // be a second, unverified claim about the callee.
-    register_rt_void1(ctx, "__libc_exit", ctx.ty_i32)
+    register_rt_void1(ctx, "__libc_exit", ctx.ty_i32, local_defs)
 
     // stdlib0/runtime/platform.ll:77 (platform_linux.ll:56)
     //   define void @__vela_free(ptr %ptr)
-    register_rt_void1(ctx, "__vela_free", ctx.ty_ptr)
+    register_rt_void1(ctx, "__vela_free", ctx.ty_ptr, local_defs)
 
     // stdlib0/collections/map.ll:535
     //   define void @__vela_volatile_store(i64 %addr, i64 %val)
-    register_rt_void2(ctx, "__vela_volatile_store", ctx.ty_i64, ctx.ty_i64)
+    register_rt_void2(ctx, "__vela_volatile_store", ctx.ty_i64, ctx.ty_i64, local_defs)
 
     // runtime/async/atomic_shims.ll:26
     //   define void @__vela_atomic_store_u64(i64 %ptr_raw, i64 %val, i64 %ordering)
-    register_rt_void3(ctx, "__vela_atomic_store_u64", ctx.ty_i64, ctx.ty_i64, ctx.ty_i64)
+    register_rt_void3(ctx, "__vela_atomic_store_u64", ctx.ty_i64, ctx.ty_i64, ctx.ty_i64, local_defs)
 
     // runtime/fmt_helpers.ll:104
     //   define void @__vela_store_byte(ptr %buf, i64 %offset, i64 %val)
@@ -367,59 +450,59 @@ fn register_runtime_void_fns(ctx: &mut CodegenCtx) void {
     // src/ spell the first parameter `i64` (`dual_buffer.vl:17`,
     // `encoding/json/emit_v2.vl:186`; the `buf: &u8` shape has the other four
     // declarations). The artifact is authoritative -- P-LIVE-064.
-    register_rt_void3(ctx, "__vela_store_byte", ctx.ty_ptr, ctx.ty_i64, ctx.ty_i64)
+    register_rt_void3(ctx, "__vela_store_byte", ctx.ty_ptr, ctx.ty_i64, ctx.ty_i64, local_defs)
 
     // runtime/dual_buffer_helpers.ll:14
     //   define void @__vela_store_i64(i64 %base, i64 %offset, i64 %val)
-    register_rt_void3(ctx, "__vela_store_i64", ctx.ty_i64, ctx.ty_i64, ctx.ty_i64)
+    register_rt_void3(ctx, "__vela_store_i64", ctx.ty_i64, ctx.ty_i64, ctx.ty_i64, local_defs)
 
     // runtime/async/thread_shims.ll -- :135 __vela_thread_yield,
     // :142 __vela_thread_sleep_ns(i64), :115 __vela_tls_set(i64, i64),
     // :108 __vela_tls_key_delete(i64). Registered as a whole family: leaving a
     // sibling out is how `fmt_tab_str` became a 7-site residue in TD-OPT-05.
-    register_rt_void0(ctx, "__vela_thread_yield")
-    register_rt_void1(ctx, "__vela_thread_sleep_ns", ctx.ty_i64)
-    register_rt_void1(ctx, "__vela_tls_key_delete", ctx.ty_i64)
-    register_rt_void2(ctx, "__vela_tls_set", ctx.ty_i64, ctx.ty_i64)
+    register_rt_void0(ctx, "__vela_thread_yield", local_defs)
+    register_rt_void1(ctx, "__vela_thread_sleep_ns", ctx.ty_i64, local_defs)
+    register_rt_void1(ctx, "__vela_tls_key_delete", ctx.ty_i64, local_defs)
+    register_rt_void2(ctx, "__vela_tls_set", ctx.ty_i64, ctx.ty_i64, local_defs)
 
     // runtime/async/call_shims.ll:31
     //   define void @__vela_call_wake_fn(i64 %fn_ptr, i64 %executor_ptr, i64 %task_id)
-    register_rt_void3(ctx, "__vela_call_wake_fn", ctx.ty_i64, ctx.ty_i64, ctx.ty_i64)
+    register_rt_void3(ctx, "__vela_call_wake_fn", ctx.ty_i64, ctx.ty_i64, ctx.ty_i64, local_defs)
 
     // runtime/process_ffi_shims_{stub,darwin,linux_aarch64,linux_x86_64}.ll
     //   define void @__vela_eventfd_signal_fd(i32 %fd, i64 %val)
     // All four platform variants carry the identical signature (checked); the
     // BUILD `select()` links exactly one.
-    register_rt_void2(ctx, "__vela_eventfd_signal_fd", ctx.ty_i32, ctx.ty_i64)
+    register_rt_void2(ctx, "__vela_eventfd_signal_fd", ctx.ty_i32, ctx.ty_i64, local_defs)
 
     // runtime/isolated_worker_main_shim.ll:21
     //   define void @__vela_proc_exit(i32 %rc)
-    register_rt_void1(ctx, "__vela_proc_exit", ctx.ty_i32)
+    register_rt_void1(ctx, "__vela_proc_exit", ctx.ty_i32, local_defs)
 
     // runtime/tbaa_shims.ll -- :61 vela_tbaa_init, :159/:179/:199 the three
     // vela_tbaa_tag_* , all `define void @f(i64)`.
-    register_rt_void1(ctx, "vela_tbaa_init", ctx.ty_i64)
-    register_rt_void1(ctx, "vela_tbaa_tag_i64", ctx.ty_i64)
-    register_rt_void1(ctx, "vela_tbaa_tag_f64", ctx.ty_i64)
-    register_rt_void1(ctx, "vela_tbaa_tag_ptr", ctx.ty_i64)
+    register_rt_void1(ctx, "vela_tbaa_init", ctx.ty_i64, local_defs)
+    register_rt_void1(ctx, "vela_tbaa_tag_i64", ctx.ty_i64, local_defs)
+    register_rt_void1(ctx, "vela_tbaa_tag_f64", ctx.ty_i64, local_defs)
+    register_rt_void1(ctx, "vela_tbaa_tag_ptr", ctx.ty_i64, local_defs)
 
     // runtime/asm_shims.ll -- the whole `vela_fn_*` attribute family is
     // `define void @f(i64, i64)`: :187 add_naked, :217 add_stackless,
     // :241 add_entry_attrs, :263 add_isr_attrs, :281 add_inline_hint,
     // :295 add_alwaysinline, :309 add_noinline, :323 set_section.
-    register_rt_void2(ctx, "vela_fn_add_naked", ctx.ty_i64, ctx.ty_i64)
-    register_rt_void2(ctx, "vela_fn_add_stackless", ctx.ty_i64, ctx.ty_i64)
-    register_rt_void2(ctx, "vela_fn_add_entry_attrs", ctx.ty_i64, ctx.ty_i64)
-    register_rt_void2(ctx, "vela_fn_add_isr_attrs", ctx.ty_i64, ctx.ty_i64)
-    register_rt_void2(ctx, "vela_fn_add_inline_hint", ctx.ty_i64, ctx.ty_i64)
-    register_rt_void2(ctx, "vela_fn_add_alwaysinline", ctx.ty_i64, ctx.ty_i64)
-    register_rt_void2(ctx, "vela_fn_add_noinline", ctx.ty_i64, ctx.ty_i64)
-    register_rt_void2(ctx, "vela_fn_set_section", ctx.ty_i64, ctx.ty_i64)
+    register_rt_void2(ctx, "vela_fn_add_naked", ctx.ty_i64, ctx.ty_i64, local_defs)
+    register_rt_void2(ctx, "vela_fn_add_stackless", ctx.ty_i64, ctx.ty_i64, local_defs)
+    register_rt_void2(ctx, "vela_fn_add_entry_attrs", ctx.ty_i64, ctx.ty_i64, local_defs)
+    register_rt_void2(ctx, "vela_fn_add_isr_attrs", ctx.ty_i64, ctx.ty_i64, local_defs)
+    register_rt_void2(ctx, "vela_fn_add_inline_hint", ctx.ty_i64, ctx.ty_i64, local_defs)
+    register_rt_void2(ctx, "vela_fn_add_alwaysinline", ctx.ty_i64, ctx.ty_i64, local_defs)
+    register_rt_void2(ctx, "vela_fn_add_noinline", ctx.ty_i64, ctx.ty_i64, local_defs)
+    register_rt_void2(ctx, "vela_fn_set_section", ctx.ty_i64, ctx.ty_i64, local_defs)
 
     // runtime/abi_flags.ll:57 define void @vela_opt_set_level(i64 %val).
     // Its two `abi_set_*` siblings in the same file are NOT registered -- see
     // the bare-name group in the header. Not an oversight.
-    register_rt_void1(ctx, "vela_opt_set_level", ctx.ty_i64)
+    register_rt_void1(ctx, "vela_opt_set_level", ctx.ty_i64, local_defs)
 }
 
 // ============================================================
@@ -471,6 +554,16 @@ fn register_runtime_void_fns(ctx: &mut CodegenCtx) void {
 // mismatch, whereas now it produces `call void` plus a constant zero, i.e. a
 // silently discarded return value. If it ever fires, that is the shape to look
 // for.
+//
+// P-LIVE-064's last bullet says "adding a bridge Pass 1b arms it". TD-OPT-05e
+// phase 1 added one and did NOT arm it, deliberately: what arms that path is a
+// Pass 1b that WRITES to the fn-type registry, which is what src/'s
+// pre_register_fn_types does via build_and_register_typed_fn_type.
+// bridge/codegen/local_fn_defs.vl writes nothing anywhere -- it returns a
+// List<string> of names -- precisely so this stays a hypothetical. Measured:
+// `declare void` in compiler_ll is still exactly the 30 table names x 316
+// modules and the whole 316-module IR set is byte-identical across the change.
+// The warning still stands for phase 2 if it ever needs a registering Pass 1b.
 //
 // `void` IS IN THE WHITELIST SINCE TD-OPT-05c, AND ONLY BECAUSE rt_call_name
 // EXISTS. `%call = call void @f()` is INVALID IR -- llvm-as rejects it with

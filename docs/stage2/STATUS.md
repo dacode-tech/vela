@@ -147,7 +147,7 @@ compiles `src/` directly.
 | Slices `&[T]` / `&mut [T]` | ⚠️ | EM2 fat pointer: 2-word `{ptr,len}` header in the creator's entry block, address on the wire (zero ABI change). `&xs`, `xs[a..b]`, `s[i]`, `s[i] = v`, `s.len()`, `for x in s`, temporaries. Dynamic ranges clamped. **Hard errors:** return, struct field, enum payload, global/field assign, closure capture, re-slice, non-int/bool elements, writes through a shared `&[T]`. No dynamic *index* check (TD-ARR-01); `&mut [T]` does not narrow to `&[T]` (TD-TYPES-02) |
 | Self-host | ✅ | velac2 compiles itself (fixed point). **Guarded**: `fixedpoint_*`, `repro_velac2_*` and `bootstrap_chain` are in `:all` as of 2026-08-10 — previously `repro_all` was an orphan suite and `bazel test //bootstrap/...` aborted at analysis, so nothing guarded self-hosting |
 | Triple build | ✅ | velac2_self == velac2_v3 (byte-identical) |
-| Bridge codegen | ⚠️ | 13-file simplified overlay; has codegen gaps (async, interp) |
+| Bridge codegen | ⚠️ | 14-file simplified overlay, 5467 LOC (re-measured 2026-08-11; "~4K" was stale); has codegen gaps (async, interp) |
 
 **Known bridge codegen gaps** (affect velac2_bootstrap, not velac2):
 - Async executor mis-compiles polling logic (wrong runtime output)
@@ -246,12 +246,14 @@ extraction (yields inside for/if blocks), `await` inside generators,
 ## 6. Known Test Failures (Pre-Existing)
 
 **37 entries** in the full-suite failure list, re-measured 2026-08-11 with
-`bazel test //bootstrap/... --keep_going` over 790 targets:
-`Executed 36 out of 790 tests: 746 tests pass, 2 fail to build, 35 fail
-locally, and 7 were skipped`. The list is **byte-identical** to the 2026-08-10
-run over 788 targets (`744 / 2 / 35 / 7`); TD-OPT-05c added two targets,
+`bazel test //bootstrap/... --keep_going` over 791 targets:
+`Executed 39 out of 791 tests: 747 tests pass, 2 fail to build, 35 fail
+locally, and 7 were skipped`. The list is **byte-identical** to the earlier
+2026-08-11 run over 790 targets (`746 / 2 / 35 / 7`) and to the 2026-08-10 one
+over 788 (`744 / 2 / 35 / 7`); TD-OPT-05e phase 1 added one target,
+`//bootstrap/tests:t942_bridge_pass1b_ir`, and TD-OPT-05c before it added two,
 `//bootstrap/stage2:rt_typed_names_test` and
-`//bootstrap/tests:check_rt_typed_names_selftest`, both of which pass. It was **38** through
+`//bootstrap/tests:check_rt_typed_names_selftest` — all three pass. It was **38** through
 `cedcd0b`;
 `//bootstrap/stage2:pub_fn_no_new_dupes_test` left the list under TD-OPT-05f
 (row below), and that is the *only* difference. Two of the local failures are
@@ -300,7 +302,14 @@ those two before calling a single new entry a regression.
    real `define` before choosing. The largest remaining lever by far is
    **TD-OPT-05e, a bridge Pass 1b**: `slice` is 377 of the 663 on the return
    side and `byte_at` + `len` + `slice` are 2231 of the 2800 on the parameter
-   side.
+   side. **TD-OPT-05e phase 1 landed 2026-08-11 and moved none of those numbers,
+   by design** — it adds the Pass 1b guard (`bridge/codegen/local_fn_defs.vl`,
+   byte-for-byte zero IR delta) but does not widen the table. It also refuted the
+   premise: `slice` and `byte_at` have **no** bodied definition anywhere and were
+   never blocked by a Pass 1b at all; only `str_eq` was, and it still fails the
+   declarations-agree criterion. Phase 2 now has a per-name prerequisite each
+   rather than one shared blocker — read the TD-OPT-05e row in `TECH_DEBT.md`
+   before planning it.
 3. **EM3 — consume the escape analysis that already runs.** MIR reports ~479
    stack-promotable allocations per compile and codegen ignores all of them,
    heap-allocating every struct literal. Pure win on every target.
@@ -359,7 +368,9 @@ those two before calling a single new entry a regression.
 
 ### P3: Future
 1. **Bridge retirement** — once velac2_self reaches full fixedpoint, the
-   bridge/ overlay (13 files, ~4K LOC) can be deleted
+   bridge/ overlay (14 files, 5467 LOC — re-measured 2026-08-11; the long-quoted
+   "~4K" was already stale before TD-OPT-05e phase 1 added
+   `bridge/codegen/local_fn_defs.vl`, which is the 14th) can be deleted
 2. **HIR async marker consumption** — codegen doesn't consume
    `HirAwaitPoint`/`Suspend`/`Resume`; currently using AST synthesis instead
 3. **Typed ABI as default** — currently i64 ABI default; typed ABI is opt-in

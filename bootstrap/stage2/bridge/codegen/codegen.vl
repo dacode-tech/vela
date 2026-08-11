@@ -615,9 +615,10 @@ pub fn codegen_file(file: &File, triple: string) CodegenCtx {
             _ => {}
         }
     }
-    // Pass 1c: ptr-returning runtime fns (typed_abi_rt.vl, TD-OPT-05). The
-    // bare-metal guard src/ has is inexpressible here -- see that file.
-    register_runtime_typed_fns_bridge(&mut ctx)
+    // Pass 1b (TD-OPT-05e) then Pass 1c (typed_abi_rt.vl); src/'s bare-metal
+    // guard is inexpressible here. `local_defs` is mis-typed `string` -- see :644.
+    const local_defs = collect_local_fn_defs(&decls)
+    register_runtime_typed_fns_bridge(&mut ctx, &local_defs)
     // Pass 1d: pre-register LLVM types for cross-module payload enums (typed ABI).
     ctx.pre_register_payload_enum_types()
     // Pass 2: full codegen for all declarations.
@@ -640,8 +641,10 @@ pub fn codegen_decls(ctx: &mut CodegenCtx, decls: &List<Decl>) void {
             _ => {}
         }
     }
-    // Pass 1c: typed signatures + declarations for ptr-returning runtime fns.
-    register_runtime_typed_fns_bridge(ctx)
+    // Pass 1b then Pass 1c -- keep in step with codegen_file (TD-OPT-05g). velac1
+    // mis-types `local_defs` (List<string>) as `string`: no methods on it, ever.
+    const local_defs = collect_local_fn_defs(decls)
+    register_runtime_typed_fns_bridge(ctx, &local_defs)
     // Pass 1d: pre-register LLVM types for cross-module payload enums (typed ABI).
     ctx.pre_register_payload_enum_types()
     // Pass 2: full codegen for all declarations.

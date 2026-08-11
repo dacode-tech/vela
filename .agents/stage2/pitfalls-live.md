@@ -1478,8 +1478,11 @@ If non-null → GEP to read tag byte. Merge via phi node.
   `src/codegen/typed_abi.vl` this way. It is worse than an override twin in two
   respects: the pair is invisible to any `_BRIDGE_OVERRIDES`-based check, and
   the two implementations are *deliberately not equivalent* (the bridge's
-  registered set is smaller because the bridge has no Pass 1b — P-LIVE-066), so
-  "make them match" is the wrong repair. Both files must carry an explicit
+  registered set is smaller — see P-LIVE-066; the reason stated here until
+  2026-08-11, "because the bridge has no Pass 1b", is superseded by TD-OPT-05e
+  phase 1, which added one. The set is still smaller, because the surviving
+  blocker is disagreeing extern *declarations*, which Pass 1b does not touch),
+  so "make them match" is the wrong repair. Both files must carry an explicit
   cross-reference stating why they differ; they now do.
 
 ## P-LIVE-061 — `.ll` scanners must strip comments and string-constant payloads
@@ -1714,6 +1717,42 @@ If non-null → GEP to read tag byte. Merge via phi node.
   integer is the fixed `ctx.ty_i64`. 6355 → 1552 → **663**.
 
 ## P-LIVE-066 — the bridge has no Pass 1b, so `src/`'s "user definition wins" guard does not transfer
+
+> **TITLE SUPERSEDED 2026-08-11 by TD-OPT-05e phase 1. The bridge now HAS a Pass
+> 1b** (`bootstrap/stage2/bridge/codegen/local_fn_defs.vl`,
+> `collect_local_fn_defs`), wired at both `register_runtime_typed_fns_bridge`
+> call sites in `bridge/codegen/codegen.vl` and threaded to `rt_declare` as
+> `local_defs`. Read the title and the "Detail" section below in the past tense.
+> Three things this does **not** change, because getting any of them wrong
+> re-opens the whole of TD-OPT-05:
+> 1. It is **not** a port of `pre_register_fn_types`. It collects LLVM symbol
+>    names of bodied top-level `Decl.Fn`s and writes nothing into any
+>    `CodegenCtx` registry, so it does **not** arm the `auto_declare_fn` /
+>    `build_and_register_typed_fn_type` path that **P-LIVE-064**'s last bullet
+>    says "adding a bridge Pass 1b arms". That warning is still correct — for a
+>    *registering* Pass 1b, which this is not.
+> 2. It covers **bodied definitions only**, never extern declarations. Pass 1c
+>    exists to override those, so criterion (c) of P-LIVE-066's own 2026-08-11
+>    update — every extern declaration in the whole set agrees on the return
+>    type — is still **required** for every non-prefix-reserved name.
+> 3. The registered set is **unchanged**: still exactly 49 names.
+>
+> **And the counter-example list below is now measurably wrong about which names
+> it applies to.** Re-measured with `check_rt_typed_names.py`'s own classifier
+> over the 387 files `//bootstrap/stage2:rt_typed_names_test` scans, against the
+> real `define`s in `//bootstrap/stage2:injected_ll`:
+> `slice` has **0** bodied `.vl` definitions (one `define ptr @slice(ptr,i64,i64)`)
+> and `byte_at` **0** (one `define i64 @byte_at(ptr,i64)`) — both were blocked by
+> *declarations*, which is Pass 1c's job, not by anything a Pass 1b sees.
+> `len`'s single hit is a **false positive**: `src/diagnostic/diagnostic.vl:99`
+> is a struct-body method mangling to `DiagnosticList.len`. The only name in the
+> list this entry gets right is **`str_eq`**, which `types/types.vl:85` really
+> does define. `len` additionally has **two** `define`s in the link disagreeing
+> on the parameter type (`i64 @len(ptr)`, `weak i64 @len(i64)`), which no
+> declaration table can resolve without naming the link order (P-LIVE-063).
+> The lesson generalises: "would shadow real user code" is a claim about a
+> *definition*, and this entry asserted it for a list assembled from
+> declarations. Split the two before quoting either.
 
 - **Discovered**: 2026-08-10, TD-OPT-05.
 - **Scope**: velac1 bootstrap (`bridge/codegen/**`).

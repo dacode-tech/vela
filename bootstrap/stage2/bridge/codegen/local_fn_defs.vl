@@ -1,0 +1,237 @@
+// codegen/local_fn_defs.vl -- Pass 1b for the bridge compiler
+//
+// TD-OPT-05e phase 1. Compiled by velac1; all LLVM handles are u64.
+//
+// WHY THIS EXISTS
+// ---------------
+// bridge/codegen/typed_abi_rt.vl (Pass 1c) asserts a signature for a fixed list
+// of runtime names and EMITS the declaration eagerly, because registering the
+// type alone is silently overwritten by codegen_fn_decl (P-LIVE-067). Its
+// user-definition guard, `if ctx.lookup_fn_type(name) != 0 { return }`, was
+// copied from src/codegen/typed_abi.vl where it is sound only because src/ runs
+// a Pass 1b (pre_register_fn_types, src/codegen/decl.vl:691) that has already
+// registered every fn in the file. The bridge had no Pass 1b at all
+// (P-LIVE-066), so the guard only ever caught Pass 1 / Pass 1d payload-enum
+// ctors and the table had to be restricted to names no module could define.
+//
+// This file is that missing pass, cut down to the one fact the guard needs.
+//
+// WHAT IT IS NOT: NOT A PORT OF pre_register_fn_types
+// --------------------------------------------------
+// src/'s Pass 1b also calls build_and_register_typed_fn_type,
+// register_fn_param_types and register_generic_fn_if_needed. This pass calls
+// none of them and writes NOTHING into any CodegenCtx registry. Two reasons,
+// both load bearing:
+//
+//   * codegen_fn_decl (bridge/codegen/decl.vl:94-108) hard-codes
+//     `ret_ty = ctx.ty_i64` + make_fn_type_all_i64 for every function the bridge
+//     emits. Feeding it typed signatures would retype the whole compiler -- an
+//     enormous IR diff and a near-certain self-host break. Out of scope.
+//   * the fn-type registry is read by auto_declare_fn
+//     (bridge/codegen/expr_calls.vl:407-420, the lookup_fn_type block at
+//     :412-417) and by get_or_declare_fn (:423), so an
+//     entry changes call lowering in modules that never name the symbol in
+//     source. That is a semantic change, not an ABI fix. P-LIVE-064's last
+//     bullet is specific about the shape: build_and_register_typed_fn_type
+//     registers `void` for any fn with no return annotation, and auto_declare_fn
+//     will LLVMAddFunction whatever the registry holds; since TD-OPT-05c the
+//     failure mode there is a silently discarded return value rather than a
+//     countable mismatch. A Pass 1b that populated the registry would arm
+//     exactly that path. This one cannot.
+//
+// So the output is a plain List<string> threaded to Pass 1c as a parameter, not
+// a CodegenCtx field. Adding a field would also force an edit to CodegenCtx.new's
+// struct literal, which //bootstrap/stage2:struct_lit_layout_test and
+// :struct_lit_layout_bridge_test police at threshold 0 (TD-STRUCT-01).
+//
+// BODIED DEFINITIONS ONLY -- THIS IS THE WHOLE POINT
+// -------------------------------------------------
+// `has_body == false` is an extern declaration, and Pass 1c exists precisely to
+// OVERRIDE those. Measured over _COMPILER_LL_SRCS: 293 source-level extern
+// declarations of the 30 registered void names across 158 of the 316 modules
+// (`fn println(s: string) void` and friends), all agreeing on `void`, zero
+// definitions. Collecting extern declarations here would fire the guard in
+// exactly the modules that CALL those names, and
+// //bootstrap/stage2:t941_return_abi_linked would regress from 663 back toward
+// 1552. codegen_fn_decl makes the same has_body discrimination at
+// bridge/codegen/decl.vl:140 and :149.
+//
+// METHODS ARE EXCLUDED, DELIBERATELY
+// ----------------------------------
+// codegen_fn_decl mangles a method to `Type.method` via ctx.current_impl_type
+// (bridge/codegen/decl.vl:112-114), set by codegen_impl_decl (:263) and by
+// codegen_struct_decl for methods written in a struct body
+// (bridge/codegen/decl_types.vl:90). No name in the Pass 1c table contains a
+// `.`, so a mangled method can never collide with one; collecting it could only
+// add dead entries. Collecting the UNMANGLED name would be actively WRONG:
+// `impl W { fn println(..) {} }` would suppress Pass 1c's `@println` for the
+// whole module while actually emitting `@W.println`.
+// Worked example, because phase 2 depends on getting this direction right:
+// src/diagnostic/diagnostic.vl:99 is `pub fn len(self: &DiagnosticList) u64 {` --
+// a struct-body method, so it is `DiagnosticList.len` and NOT a definition of a
+// bare `len`. Phase 2 wants to register the bare `byte_at`, `len` and `slice` --
+// 2231 of the 2800 parameter mismatches between them, and on the RETURN side
+// `slice` ALONE is the 377 of 663 (TECH_DEBT.md's residual table attributes that
+// figure to `slice` and to nothing else; do not spread it over the three) -- and
+// a Pass 1b that folded methods in would suppress all three in every module that
+// happens to define a `len` method.
+// Decl.Trait default bodies and Decl.Test are excluded for a stronger reason
+// still: codegen_decl emits nothing whatsoever for either
+// (bridge/codegen/decl.vl:76-78).
+//
+// WHAT PHASE 1 ACTUALLY UNBLOCKS -- MEASURED, AND IT IS NOT WHAT WAS FILED
+// ------------------------------------------------------------------------
+// TECH_DEBT.md's TD-OPT-05e row and the `slice` line of its residual table both
+// say the `slice` family (377 of the 663 return mismatches) is "blocked on the
+// bridge gaining a Pass 1b", and P-LIVE-066 lists `slice` among the bare names
+// that "would shadow real user code". Re-measured 2026-08-11 over the 387 .vl
+// files //bootstrap/stage2:rt_typed_names_test scans, using that gate's own
+// classifier, plus the real `define`s in //bootstrap/stage2:injected_ll (the
+// 362-module set t941_return_abi_linked links):
+//
+//   name       bodied .vl defs                    `define`s in the link
+//   slice      0                                  1: ptr @slice(ptr,i64,i64)
+//   byte_at    0                                  1: i64 @byte_at(ptr,i64)
+//   len        1, and it is a FALSE POSITIVE       2: i64 @len(ptr) and
+//              (diagnostic.vl:99 is a struct-body     weak i64 @len(i64)
+//              method -> DiagnosticList.len)
+//   str_eq     1, genuine (types/types.vl:85)     2: i64 @str_eq(i64,i64) (that
+//                                                    body) and linkonce_odr
+//                                                    i64 @str_eq(ptr,ptr)
+//
+// So `slice` and `byte_at` were never blocked by a DEFINITION at all -- `slice`
+// is blocked by one extern DECLARATION (lsp/resolve.vl:16, `-> string`, which
+// codegen_fn_decl builds all-i64) and overriding an all-i64 extern decl is
+// exactly what Pass 1c is for. Pass 1b is not their prerequisite.
+// The name this pass genuinely makes safe is `str_eq`: types/types.vl:85 is a
+// real bodied top-level `pub fn`, and without this guard registering `str_eq`
+// would put `define i64 @str_eq(ptr, ptr)` over a Vela body returning i64 in
+// exactly that one module.
+// "SAFE" MEANS THE DEFINITION HAZARD ONLY -- `str_eq` IS STILL NOT REGISTRABLE.
+// It fails criterion (c) as well: over the same 387 files it has **28** extern
+// declarations and they DISAGREE, 11 spelled `-> bool` against 17 spelled
+// `-> i64` (measured with the gate's classifier, 2026-08-11). A table entry
+// asserting one return type would be wrong in the other 11 or 17 modules, which
+// is the same class of blocker as `slice`'s single `-> string` declaration and
+// `strlen`'s 56-vs-5 split. So phase 1 closes one of `str_eq`'s two blockers;
+// read "Pass 1b makes str_eq safe" as "no longer blocked by its definition",
+// never as "str_eq is now registrable".
+// `len` is blocked by neither: it has TWO real `define`s in the link disagreeing
+// on the parameter type, so phase 2 must first establish which survives -- and
+// per P-LIVE-063 that depends on the link ORDER, so it has to be measured
+// against the target, not the tree.
+// Phase 1 is still the right change: criterion (a) of the table's three (no
+// bodied definition anywhere) was previously a hand audit backed only by
+// rt_typed_names_test, and the guard it makes sound is a precondition for any
+// bare name. But do not carry the "phase 1 unblocks slice" framing into phase 2.
+//
+// THE COLLECTED STRING IS THE LLVM SYMBOL NAME
+// --------------------------------------------
+// `main` is renamed to `__vela_user_main` exactly as codegen_fn_decl does it
+// (bridge/codegen/decl.vl:116-119), so the guard and Pass 2 can never disagree
+// about what a collision is. `__vela_user_main` is not in the table today (it is
+// out of scope there because the DEFINITION is the wrong side), but it is
+// mangled here anyway: the guard's contract is "the symbol Pass 2 will emit".
+//
+// THE CALLER'S `local_defs` BINDING IS MIS-TYPED `string` BY velac1
+// ----------------------------------------------------------------
+// Both call sites are `const local_defs = collect_local_fn_defs(..)` in
+// bridge/codegen/codegen.vl (:620 in codegen_file, :646 in codegen_decls), and
+// the seed IR for that file carries `; debug bind local_defs type string` at both
+// (bootstrap_stage2_bridge_codegen_codegen.ll, checked). The return type is
+// `List<string>`; velac1 simply does not carry a generic return through a
+// cross-file call into a local binding, so the binding falls back to `string`.
+// HARMLESS TODAY, ONLY BECAUSE THE BINDING IS NEVER USED AS A VALUE: the sole
+// use is `&local_defs` threaded onward, and this file re-reads it through a
+// `&List<string>` parameter where the type is declared and correct.
+// It becomes a live bug the moment anyone writes `local_defs.len()` or
+// `local_defs[i]` in codegen.vl -- the method would resolve to STRING `len()`
+// (P-LIVE-013 / P-LIVE-045), silently, with no diagnostic. Both call sites carry
+// a one-line warning; codegen.vl is at its 700-LOC hard cap (TD-OPT-05h) so the
+// explanation lives here rather than there. If a future pass needs to inspect the
+// list in codegen.vl, add a helper HERE that takes `&List<string>` and call it.
+
+use ast { Decl, FnDecl }
+use types { str_eq }
+
+// Pass 1b: the LLVM symbol names of every bodied top-level fn in `decls`.
+pub fn collect_local_fn_defs(decls: &List<Decl>) List<string> {
+    var names = List<string>.new()
+    // Indexed loop: velac1's `for x in ref` iterates zero times (P-LIVE-012).
+    const n = List.len(decls)
+    for i in 0..n {
+        const decl = decls[i]
+        match decl {
+            Decl.Fn(d) => {
+                const nm = local_fn_def_name(&d)
+                if str_eq(nm, "") == false { names.push(nm) }
+            }
+            _ => {}
+        }
+    }
+    return names
+}
+
+// "" for an extern declaration. The FnDecl is read through a `&FnDecl` parameter
+// rather than off the match binder inline, because that is the exact shape
+// codegen_decl -> codegen_fn_decl already uses for these same two fields
+// (P-LIVE-040: a direct `.name` on a List-extracted FnDecl returns "").
+fn local_fn_def_name(d: &FnDecl) string {
+    if d.has_body == false { return "" }
+    if str_eq(d.name, "main") { return "__vela_user_main" }
+    return d.name
+}
+
+// True when `name` has a bodied definition in the unit being compiled.
+//
+// `bool`, and it IS safe across the file boundary to typed_abi_rt.vl. An earlier
+// draft returned u64 on the grounds that "the bridge does not populate a
+// cross-file return-type registry", which is FALSE and was corrected 2026-08-11:
+// velac2_bootstrap is built by the two-pass seed pipeline, `seed_ll_pass1` ->
+// `vela_func_types_manifest` (`bootstrap/stage2/BUILD.bazel:302`) -> `seed_ll`
+// with `func_types = ":seed_func_types"` (:314), and 795 of that manifest's 4865
+// rows already carry an `i1` return. The exact-shape precedent is
+// `src/ast/async_ast_helpers.vl:124`, `pub fn names_contains(&List<string>,
+// string) bool`, which is in the same compilation unit and is called cross-file
+// from `async_rewrite.vl:237` and `async_synth.vl:191`: `seed_ll` emits
+// `define linkonce_odr i1 @names_contains(ptr, ptr)` in the defining module and
+// a matching `declare i1 @names_contains(ptr, ptr)` in both callers. Verified for
+// this function too -- `seed_ll` emits `define linkonce_odr i1
+// @local_fn_defs_contains(ptr, ptr)` here and `declare i1` in typed_abi_rt.ll,
+// with `local_fn_defs_contains  i1  ptr  ptr` in the manifest -- and the whole
+// 316-module `compiler_ll` set stays byte-identical, so nothing about the
+// emitted compiler depends on the choice. That digest is
+// a3299742736ab188c8e6772adb9da5e74407b08be47d19b0635bbeb392f7797e, and the
+// recipe is load bearing -- a bare hash nobody can reproduce is not evidence:
+//     cd bazel-bin/bootstrap/stage2/compiler_ll && shasum -a 256 *.ll | shasum -a 256
+// i.e. per-file sha256 in shell glob (basename-sorted) order, then a digest of
+// that listing -- NOT a hash of the concatenated modules.
+// (Pass 1 of that pipeline does emit a mismatched `declare i64` for it, as it
+// does for all 795 -- pass-1 output feeds the manifest extractor only and is
+// never linked.)
+//
+// str_eq, never `==`: velac1's infer_expr_value_kind returns "i64" for
+// Expr.Index, so `local_defs[i] == name` compiles to a POINTER comparison that
+// is silently always false (P-LIVE-065 blocker 3; BRIDGE_ELIMINATION.md:29-37).
+// The failure mode of that mistake is a guard that never fires, i.e. precisely
+// the dead-check class P-LIVE-069 exists to warn about.
+//
+// PERFORMANCE, UNMEASURED: rt_declare calls this once per table name, so a
+// module pays 49 O(n) linear scans of `local_defs`, n = its bodied top-level fn
+// count -- ~49n str_eq calls per compiled file, on top of Pass 1b's own single
+// walk of the declaration list. No measurable effect at today's sizes (the whole
+// 316-module compiler_ll build is unchanged in wall time within noise) and
+// deliberately left as the dumbest correct thing. MEASURE IT BEFORE PHASE 2:
+// phase 2 widens the table, and the bare names it wants (`len`, `slice`,
+// `byte_at`) are exactly the ones with many local definitions, so both factors
+// grow at once. A `List<string>` -> set/sorted-lookup change here is invisible
+// to every caller.
+pub fn local_fn_defs_contains(local_defs: &List<string>, name: string) bool {
+    // P-LIVE-013 / P-LIVE-021: free-function List.len on the reference, never
+    // `local_defs.len()`, which would resolve to string len().
+    const n = List.len(local_defs)
+    for i in 0..n {
+        if str_eq(local_defs[i], name) { return true }
+    }
+    return false
+}

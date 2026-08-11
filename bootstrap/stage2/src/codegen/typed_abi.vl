@@ -515,12 +515,28 @@ fn register_rt_ret(ctx: &mut CodegenCtx, name: string, ret_name: string) void {
 // TWIN: bridge/codegen/typed_abi_rt.vl::register_runtime_typed_fns_bridge is a
 // second implementation of this ABI rule, needed because this whole file is in
 // _SRC_ONLY_EXCLUDES so the bridge never runs this function (TD-OPT-05,
-// P-LIVE-065). Its registered set is deliberately SMALLER -- 19 `__vela_*` /
-// `vela_*` / `fmt_*_str` names only -- because the bridge has no Pass 1b, so
-// the `lookup_fn_type` user-definition guard that makes the bare names (`len`,
-// `slice`, `str_eq`, `strlen`, ...) safe here does not work there. It also
-// EMITS the declaration, which this function does not need to. Keep the two in
-// sync only for names that appear in both; do not assume parity.
+// P-LIVE-065). Its registered set is deliberately SMALLER -- exactly 49 names as
+// of TD-OPT-05c: 45 prefix-reserved (`__vela_*` / `vela_*` / `__libc_*` /
+// `fmt_*_str`) plus the four bare io names `print` / `println` / `eprint` /
+// `eprintln`, which are 49 = 19 ptr + 30 void by return shape, with the four io
+// names among the 30 void and NOT additional -- and it still excludes every other
+// bare name (`len`, `slice`, `str_eq`, `strlen`, `byte_at`, ...). It also EMITS
+// the declaration, which this function does not need to. Keep the two in sync
+// only for names that appear in both; do not assume parity.
+//
+// CORRECTION 2026-08-11 (TD-OPT-05e phase 1): this note used to read "19 ...
+// names only -- because the bridge has no Pass 1b, so the `lookup_fn_type`
+// user-definition guard ... does not work there". The bridge NOW HAS a Pass 1b
+// (bridge/codegen/local_fn_defs.vl) and that guard now works there, for bodied
+// definitions. Two things did NOT change and are why the sets still differ:
+// the bridge's Pass 1b collects names only -- it does not register typed fn
+// types the way pre_register_fn_types does -- and a bodied-definition guard is
+// not sufficient for a bare name whose EXTERN DECLARATIONS disagree across the
+// unit, which is the criterion `slice`, `strlen` AND `str_eq` all fail --
+// `str_eq` is the one name Pass 1b actually makes safe against a definition, and
+// it still has 28 declarations split 11 `-> bool` / 17 `-> i64` (P-LIVE-066's
+// 2026-08-11 update). Widening the bridge table is TD-OPT-05e phase 2, not a
+// consequence of phase 1.
 pub fn register_runtime_typed_fns(ctx: &mut CodegenCtx) void {
     if abi_is_typed() == 0 { return }
 
