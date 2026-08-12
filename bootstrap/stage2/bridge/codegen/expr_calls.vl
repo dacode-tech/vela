@@ -368,6 +368,57 @@ pub fn codegen_call_with_fn(ctx: &mut CodegenCtx, fn_val: u64, e: &CallExpr) u64
 }
 
 // Helper: instance method call — prepends receiver as first arg
+//
+// TD-OPT-05n: THE METHOD PATH ADOPTS THE CALLEE'S DECLARED RETURN TYPE, exactly
+// as codegen_call above has since TD-OPT-05. Until 2026-08-12 the two method
+// helpers hard-coded `vela_make_fn_type_i64(ctx.ty_i64, ..)` and never consulted
+// rt_declared_ret_ty, so a Pass 1c table entry could fix a free-function call
+// and not a method call of the same symbol.
+//
+// THIS CHANGE IS A BYTE-FOR-BYTE NO-OP ON ITS OWN, AND THAT IS THE POINT.
+// rt_declared_ret_ty returns ctx.ty_i64 for an indirect callee and for every
+// all-i64 declaration, so with the Pass 1c table unchanged every method call
+// keeps the IR it had. Measured: all 316 modules of compiler_ll are identical,
+// digest a3299742736ab188c8e6772adb9da5e74407b08be47d19b0635bbeb392f7797e
+// (`cd bazel-bin/bootstrap/stage2/compiler_ll && shasum -a 256 *.ll | shasum
+// -a 256`), and t941_return_abi_linked / t921_call_abi_linked are unmoved at
+// 663 / 2800. Proving the widening inert INDEPENDENTLY of what the table holds
+// is worth more than observing it is inert alongside one particular entry.
+//
+// A ZERO DELTA IS NOT EVIDENCE THE CODE RUNS -- see local_fn_defs.vl's header
+// for the same trap. Two demonstrations, both reverted after measuring:
+//   * reachability: renaming both sites' value name "call" -> "mcall" moves
+//     8140 SSA names across 252 of compiler_ll's 316 modules (`%call` defs fall
+//     28904 -> 20764, `%mcall` rises 0 -> 8140), so the new `cname` local really
+//     does reach vela_build_call and produce the emitted method call;
+//   * effect: registering `slice` in the Pass 1c table WITHOUT this change puts
+//     `declare ptr @slice(ptr, i64, i64)` in all 316 modules while 366 of its
+//     382 call sites still say `call i64`, taking
+//     //bootstrap/stage2:t941_return_abi_compiler_ll from its hard 0 to 366 and
+//     the linked count only 663 -> 647. WITH this change: per-module 0, linked
+//     663 -> 286. That contrast is this change's whole justification.
+//
+// WHY THE METHOD PATH IS WHERE `slice` LIVES. `slice` is spelled `s.slice(a, b)`
+// in Vela -- 409 method-form call sites over 84 files under src/ -- so it
+// lowers through here, not through codegen_call. TECH_DEBT.md, P-LIVE-066 and
+// this file's sibling typed_abi_rt.vl all previously classified such names by
+// BARENESS and blamed the missing Pass 1b; the axis that actually decides
+// whether a Pass 1c entry reaches the return side is the LOWERING PATH.
+//
+// WHAT THIS EXPOSES THAT IT DID NOT BEFORE. Any non-i64 declaration of a
+// `Type.method`-mangled name now flows into its calls. Today the only such
+// declarations are Pass 1d's payload-enum constructors
+// (pre_register_payload_enum_types, `ptr ()` / `ptr (word)`), and the
+// before/after diff shows them unaffected -- as it shows `List.clear`
+// unaffected, which is the check that this is the DECLARATION talking and not
+// the path: `List.clear` is absent from the Pass 1c table, so it still declares
+// and calls i64. If a future pass ever declares a `Type.method` name non-i64,
+// this is the code that will start honouring it.
+//
+// rt_call_name is MANDATORY here, not optional: `%call = call void @f()` is
+// invalid IR that this toolchain emits silently (P-LIVE-070). Both sites added
+// by this change are in the census in typed_abi_rt.vl's PRECONDITION block,
+// which this change takes from six call sites to EIGHT.
 pub fn codegen_method_call(ctx: &mut CodegenCtx, fn_val: u64, recv_id: &IdentExpr, e: &CallExpr) u64 {
     var arg_vals = List<u64>.new()
     // First arg is the receiver (self)
@@ -383,11 +434,16 @@ pub fn codegen_method_call(ctx: &mut CodegenCtx, fn_val: u64, recv_id: &IdentExp
         arg_vals.push(arg_val)
     }
     const total = arg_count + 1
-    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, total, 0)
-    return vela_build_call(ctx.builder, fn_ty, fn_val, arg_vals, "call")
+    const rty = rt_declared_ret_ty(ctx, fn_val)
+    const fn_ty = vela_make_fn_type_i64(rty, ctx.ty_i64, total, 0)
+    const cname = rt_call_name(ctx, rty, "call")
+    const raw = vela_build_call(ctx.builder, fn_ty, fn_val, arg_vals, cname)
+    return rt_result_to_native(ctx, raw, rty)
 }
 
-// Helper: method call with arbitrary expression as receiver
+// Helper: method call with arbitrary expression as receiver.
+// Same TD-OPT-05n treatment as codegen_method_call above, and for the same
+// reason; the two differ only in how the receiver is produced.
 pub fn codegen_method_call_expr(ctx: &mut CodegenCtx, fn_val: u64, recv_expr: &Expr, e: &CallExpr) u64 {
     var arg_vals = List<u64>.new()
     var recv_val = codegen_expr(ctx, recv_expr)
@@ -401,8 +457,11 @@ pub fn codegen_method_call_expr(ctx: &mut CodegenCtx, fn_val: u64, recv_expr: &E
         arg_vals.push(arg_val)
     }
     const total = arg_count + 1
-    const fn_ty = vela_make_fn_type_i64(ctx.ty_i64, ctx.ty_i64, total, 0)
-    return vela_build_call(ctx.builder, fn_ty, fn_val, arg_vals, "call")
+    const rty = rt_declared_ret_ty(ctx, fn_val)
+    const fn_ty = vela_make_fn_type_i64(rty, ctx.ty_i64, total, 0)
+    const cname = rt_call_name(ctx, rty, "call")
+    const raw = vela_build_call(ctx.builder, fn_ty, fn_val, arg_vals, cname)
+    return rt_result_to_native(ctx, raw, rty)
 }
 pub fn auto_declare_fn(ctx: &mut CodegenCtx, name: string, arg_count: u64) u64 {
     // p30-precreg (bridge mirror): prefer registered typed fn signature when

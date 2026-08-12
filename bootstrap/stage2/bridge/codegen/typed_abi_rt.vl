@@ -120,8 +120,8 @@
 //   * `__vela_user_main` -- `declared=i64 called=void`, i.e. the DEFINITION is
 //     the wrong side (codegen_fn_decl emits every fn as `define i64`). A
 //     declaration table cannot fix a definition.
-//   * `List.clear` -- reached through codegen_method_call, which builds its own
-//     all-i64 fn type and never consults rt_declared_ret_ty.
+//   * `List.clear` -- absent from this table, so it still DECLARES i64 and its
+//     2 sites stand. (Its reason was the method path until TD-OPT-05n.)
 //   * the 19 bare stdlib-shim void names (`conf_*`, `net_*`, `tui_*`, `fs_*`,
 //     `tcp_*`, `udp_*`, `abi_set_*`, `stackless_pre_stack_set`; 59 sites in
 //     total, enumerated per name in TECH_DEBT.md TD-OPT-05l). Each passes
@@ -576,15 +576,17 @@ fn register_runtime_void_fns(ctx: &mut CodegenCtx, local_defs: &List<string>) vo
 // src/ handles this in TWO places (src/codegen/expr_calls.vl:993-1002): it
 // converts the result AND sets `call_name = ""`. The bridge now does the same
 // via rt_call_name, which EVERY caller of rt_declared_ret_ty must route its
-// name through. There are SIX such call sites in five functions, and all six
-// were converted -- count them before concluding one was missed:
+// name through. There are EIGHT such call sites in seven functions, and all
+// eight were converted -- count them before concluding one was missed:
 //   expr_calls.vl:341    "call"     codegen_call
 //   expr_calls.vl:363    "call"     codegen_call_with_fn
+//   expr_calls.vl:437    "call"     codegen_method_call        (TD-OPT-05n)
+//   expr_calls.vl:460    "call"     codegen_method_call_expr   (TD-OPT-05n)
 //   expr_strings.vl:344  "concat"   interp_concat
 //   expr_strings.vl:428  "bstr"     interp_to_string, bool arm
 //   expr_strings.vl:438  "istr"     interp_to_string, i64 arm
 //   expr_compound.vl:362 "strlit"   codegen_struct_lit, the string literal
-// Adding a SEVENTH without routing it through rt_call_name re-opens the bug.
+// Adding a NINTH without routing it through rt_call_name re-opens the bug.
 
 // The LLVM return type to build the call's FunctionType with. Falls back to the
 // native integer -- i.e. to the historical all-i64 behaviour, byte for byte --

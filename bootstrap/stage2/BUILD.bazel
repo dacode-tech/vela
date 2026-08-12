@@ -2127,8 +2127,10 @@ vela_return_abi_test(
 #                anywhere in the link, so there is no authoritative side to
 #                adopt (P-LIVE-064). These want the curated table of real C
 #                prototypes the ptr_vs_int residue also wants.
-#             2  `List.clear` -- reached via codegen_method_call, which builds
-#                its own all-i64 fn type and never calls rt_declared_ret_ty.
+#             2  `List.clear` -- absent from the Pass 1c table, so it still
+#                DECLARES i64 and these 2 stand. (Until TD-OPT-05n the reason
+#                given here was the method path; that helper now DOES call
+#                rt_declared_ret_ty, so the old reason is false.)
 #             1  `__vela_user_main`, declared=i64 called=void: here the
 #                DEFINITION is the wrong side (codegen_fn_decl emits every fn
 #                as `define i64`), which no declaration table can fix.
