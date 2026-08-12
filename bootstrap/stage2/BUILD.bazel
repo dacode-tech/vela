@@ -13,9 +13,11 @@
 #       CLI) — see _BRIDGE_OVERRIDES; and
 #   (b) a bridge-local REPLACEMENT for functionality lost to
 #       _SRC_ONLY_EXCLUDES, i.e. with no src/ counterpart in the bridge build
-#       at all: codegen/typed_abi_rt.vl (for src/codegen/typed_abi.vl) and
-#       codegen/codegen_passes.vl (for src/codegen/codegen_helpers.vl:147
-#       `codegen_decls` and :78 `codegen_target_ty_size`). Corrected 2026-08-11
+#       at all: codegen/typed_abi_rt.vl + codegen/typed_abi_call.vl (together
+#       the stand-in for src/codegen/typed_abi.vl -- the table half and the
+#       call half; TD-OPT-05m split them) and codegen/codegen_passes.vl (for
+#       src/codegen/codegen_helpers.vl:147 `codegen_decls` and :78
+#       `codegen_target_ty_size`). Corrected 2026-08-11
 #       (TD-OPT-05h) -- this said "currently only codegen/typed_abi_rt.vl".
 # codegen/local_fn_defs.vl is NEITHER, and was miscategorised as (b) by the
 # first draft of this correction. Its functionality was lost to
@@ -28,10 +30,11 @@
 # it at codegen_helpers.vl, which defines neither name.
 # Everything else comes from src/ directly.
 #
-# bridge/ files (15 — verified against the tree 2026-08-11;
+# bridge/ files (16 — verified against the tree 2026-08-12;
 # `find bridge -name '*.vl' | wc -l`. This list said 13 while the tree held 14:
 # TD-OPT-05e phase 1 added codegen/local_fn_defs.vl without updating it.
-# TD-OPT-05h added codegen/codegen_passes.vl and fixed the count):
+# TD-OPT-05h added codegen/codegen_passes.vl and fixed the count; TD-OPT-05m
+# added codegen/typed_abi_call.vl):
 #   codegen/codegen.vl       — simplified CodegenCtx (no debug/defer/trait fields)
 #   codegen/codegen_passes.vl — Pass 1/1b/1c/1d/2 sequence (codegen_decls) +
 #                              codegen_target_ty_size. Split out of codegen.vl,
@@ -48,8 +51,15 @@
 #   codegen/expr_strings.vl  — string literals + interpolation
 #   codegen/stmt.vl          — core statements (var/const/assign/return)
 #   codegen/stmt_control.vl  — loops + defer codegen
-#   codegen/typed_abi_rt.vl  — Pass 1c: typed ptr-returning runtime decls
-#                              (kind (b): src/codegen/typed_abi.vl is excluded)
+#   codegen/typed_abi_rt.vl  — Pass 1c: the signature TABLE, 50 typed runtime
+#                              names, ptr + void (kind (b): src/codegen/
+#                              typed_abi.vl is excluded). It is the `table`
+#                              attribute of :rt_typed_names_test
+#   codegen/typed_abi_call.vl — the call side of the same ABI rule:
+#                              rt_declared_ret_ty / rt_call_name /
+#                              rt_result_to_native, and the PRECONDITION that
+#                              governs them. Split out of typed_abi_rt.vl by
+#                              TD-OPT-05m, which was at 700/700
 #   main.vl                  — minimal CLI (no HIR/MIR/tools pipeline)
 #   stdlib/encoding/json/json_config.vl — `when feature` free rewrite
 #
@@ -1750,7 +1760,12 @@ pub_fn_dup_test(
 # units. ZERO bridge/-vs-src/ collisions exist today, including all 8 top-level
 # names added by TD-OPT-05's bridge/codegen/typed_abi_rt.vl -- 14 since
 # TD-OPT-05c added register_rt_void0/1/2/3, register_runtime_void_fns and
-# rt_call_name, of which only rt_call_name is `pub`. If a name ever
+# rt_call_name, of which only rt_call_name is `pub`. TD-OPT-05m added no name:
+# it MOVED rt_declared_ret_ty / rt_call_name / rt_result_to_native into
+# bridge/codegen/typed_abi_call.vl, and this target's invariant is over the
+# whole _BRIDGE_SRCS unit, so a relocation inside it is invisible here by
+# design -- which is the point, and is why it was checked rather than assumed.
+# If a name ever
 # appears here that is not in the src-side list, it is a bridge/-vs-src/ OR a
 # bridge/-vs-bridge/ collision (two bridge/ files can collide with each other,
 # and the src-side target cannot see either) and a live H-S2-001 bug -- rename
@@ -2075,8 +2090,9 @@ vela_return_abi_test(
 # reasons and Pass 1b addresses only the first: (1) a bodied DEFINITION could
 # shadow the table -- closed, and `str_eq` (types/types.vl:85) was the only
 # name for which it was ever live; (2) the extern DECLARATIONS disagree, which
-# Pass 1b does not touch by design. Measured over the gate's 387 files (388
-# since TD-OPT-05h; the added file declares nothing, so the splits stand):
+# Pass 1b does not touch by design. Measured over the gate's 387 files (389
+# since TD-OPT-05h and TD-OPT-05m; neither added file declares a table name, so
+# the splits stand):
 # `str_eq` 28 declarations split 11 `-> bool` / 17 `-> i64`, `byte_at` 53 split
 # 45 `-> u64` / 8 `-> i64`, `strlen` 61 `-> u64` / 5 `-> i64`. `slice` has
 # exactly 1 (lsp/resolve.vl:16) and is the only one of the four that criterion
@@ -2089,7 +2105,8 @@ vela_return_abi_test(
 #
 # WHAT TD-OPT-05c FIXED (1552 -> 663; 889 of the 963 void_vs_value sites).
 # Two halves, and NEITHER works without the other:
-#   1. rt_call_name (bridge/codegen/typed_abi_rt.vl) supplies the call's SSA
+#   1. rt_call_name (bridge/codegen/typed_abi_call.vl since TD-OPT-05m; it was
+#      typed_abi_rt.vl) supplies the call's SSA
 #      name, returning "" for a void return, and all SIX lowering sites -- in
 #      five functions; count them, the mismatch is deliberate -- now route
 #      their name through it. `%call = call void @f()` is invalid IR

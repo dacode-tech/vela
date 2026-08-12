@@ -435,6 +435,15 @@ fn call_with_actual_fn_type(ctx: &mut CodegenCtx, fn_val: u64, actual_fn_ty: u64
 //
 // Note `name` is used only on the fallback path: call_with_actual_fn_type
 // always names its result "call".
+//
+// TWIN (P-LIVE-060, and it is a SECOND bridge file, not the one named at :524):
+// bridge/codegen/typed_abi_call.vl -- rt_declared_ret_ty / rt_call_name /
+// rt_result_to_native, split out of typed_abi_rt.vl by TD-OPT-05m. It covers
+// only the RETURN half of call_with_actual_fn_type, because vela_build_call
+// already does the argument half, and it whitelists the return types it will
+// adopt rather than adopting whatever it finds -- which is this PRECONDITION
+// made structural. Its own PRECONDITION block is the longer statement of the
+// hazard above; read it before widening either.
 pub fn ctx_call_declared(ctx: &mut CodegenCtx, fn_val: u64, args: &List<u64>, name: string) u64 {
     const n = List.len(args)
     if fn_val != 0 {

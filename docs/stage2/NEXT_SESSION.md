@@ -2,7 +2,23 @@
 
 > **Written:** 2026-08-10, end of the async-perf / embedded-memory session
 > **Updated:** 2026-08-12, end of the TD-OPT-05n / TD-OPT-05e-phase-2a session
-> **Tree state:** `4284add` (TD-OPT-05c, TD-OPT-05e phase 1 and TD-OPT-05g/h all
+> **Tree state:** `d581afa` (TD-OPT-05c, TD-OPT-05e phase 1, TD-OPT-05g/h,
+> TD-OPT-05n and TD-OPT-05e phase 2a all LANDED), plus **TD-OPT-05m uncommitted
+> in the working tree**: `bridge/codegen/typed_abi_rt.vl` split **700 → 551**,
+> the call-side helpers (`rt_declared_ret_ty` / `rt_call_name` /
+> `rt_result_to_native`) and their PRECONDITION block moved to the new
+> **`bridge/codegen/typed_abi_call.vl`** (248 LOC). A **byte-for-byte zero IR
+> change** — digest still `e73ca15f…`, ratchets unmoved at 286 / 2423,
+> `rt_typed_names_test` still 50 names but now **389** scanned files (the glob
+> grew by one bridge file), 791 / 747 / 37 unchanged. 551 is over the 500
+> **target** and is said so, not claimed met; headroom is 149, which is what
+> TD-OPT-05e **phase 2b** (`byte_at`) needed. Note also **P-LIVE-073**: a moved
+> function that holds a string literal is not byte-identical in its new module,
+> because `@.vstr.N` is a per-module counter — compare modulo that index.
+>
+> **The paragraph below is the 2026-08-12 pre-`d581afa` tree state, kept for the
+> history — read "uncommitted" in it as "landed at `d581afa`".**
+> `4284add` (TD-OPT-05c, TD-OPT-05e phase 1 and TD-OPT-05g/h all
 > LANDED), plus **two stacked uncommitted changes** in the working tree:
 > **TD-OPT-05n** — the bridge's method-call lowering path now adopts the callee's
 > declared return type; a **byte-for-byte zero IR change** on its own (all 708
@@ -14,8 +30,9 @@
 > `t941_return_abi_linked` **663 → 286**, `t921_call_abi_linked` **2800 → 2423**,
 > digest `a3299742…` → **`e73ca15f5ed035873b6e4162203496c3af6bbe106f00782662b890c624e22d97`**,
 > `rt_typed_names_test` 49 → **50 names** (20 ptr / 30 void), and exactly ONE
-> callee name changed its call signature in the IR. **`typed_abi_rt.vl` is now at
-> 700/700 — TD-OPT-05m must land before phase 2b (`byte_at`).** See P-LIVE-072
+> callee name changed its call signature in the IR. ~~**`typed_abi_rt.vl` is now at
+> 700/700 — TD-OPT-05m must land before phase 2b (`byte_at`).**~~ **TD-OPT-05m
+> has since landed; the file is 551 of 700.** See P-LIVE-072
 > for why `slice` was misfiled twice.
 >
 > **The paragraph below is the 2026-08-11 tree state and is kept for the history
@@ -44,7 +61,8 @@
 > Corroborating: same `compiler_ll` digest, `diff -rq` silent, 663 / 2800
 > unmoved, **no new targets and no change to the 791 / 747 / 37 figures below**
 > (`rt_typed_names_test` now reports 388 scanned files rather than 387, which is
-> the glob growing by one bridge file, not a behaviour change). The digest is
+> the glob growing by one bridge file, not a behaviour change; 389 since
+> TD-OPT-05m, for the same reason). The digest is
 > `a3299742736ab188c8e6772adb9da5e74407b08be47d19b0635bbeb392f7797e` and the
 > **recipe is part of it** — `cd bazel-bin/bootstrap/stage2/compiler_ll &&
 > shasum -a 256 *.ll | shasum -a 256`, i.e. per-file sha256 in basename-sorted
@@ -286,10 +304,12 @@ Three things from that round worth carrying forward:
    **SUPERSEDED 2026-08-12 (TD-OPT-05n + TD-OPT-05e phase 2a): `slice`'s 377 are
    CLOSED and a Pass 1b was never their blocker; the METHOD LOWERING PATH was
    (P-LIVE-072).** What remains on the parameter side is `byte_at` 1036 +
-   `len` 818, and `byte_at` is blocked on TD-OPT-05m (`typed_abi_rt.vl` is at
-   700/700) plus a criterion-(c) answer it does not have (53 declarations,
-   45 `-> u64` / 8 `-> i64`). Neither is **not** only the seedless bootstrap,
-   as this file previously claimed.
+   `len` 818. ~~`byte_at` is blocked on TD-OPT-05m (`typed_abi_rt.vl` is at
+   700/700)~~ — **TD-OPT-05m landed; the file is 551 of 700, headroom 149** —
+   but `byte_at` still needs a criterion-(c) answer it does not have
+   (53 declarations, 45 `-> u64` / 8 `-> i64`) and an `i64 (ptr, i64)` helper
+   shape the table has no category for. Neither is **not** only the seedless
+   bootstrap, as this file previously claimed.
 2. **The chokepoint fix is a trap.** Making `vela_build_call` adopt the callee's
    return type would zero every per-module count while making `fs_path_join`
    *worse* — it would adopt the wrong local `declare`. Rejected deliberately;
@@ -319,9 +339,11 @@ Three things from that round worth carrying forward:
   **method lowering path**, fixed by **TD-OPT-05n** (zero IR delta), after which
   the table entry closed all 377: **663 → 286**, parameters **2800 → 2423**.
   **Phase 2a is therefore spent as a lever**; what is left of phase 2 is
-  `byte_at`/`len` on the PARAMETER side only, blocked on **TD-OPT-05m**
-  (`typed_abi_rt.vl` is at 700/700, no headroom) and, for `byte_at`, on a real
-  criterion-(c) disagreement (45 `-> u64` / 8 `-> i64`). Read the TD-OPT-05e and
+  `byte_at`/`len` on the PARAMETER side only. ~~blocked on **TD-OPT-05m**
+  (`typed_abi_rt.vl` is at 700/700, no headroom)~~ — **TD-OPT-05m is landed
+  (551 of 700, headroom 149), so the LOC blocker is gone**; for `byte_at` what
+  remains is a real criterion-(c) disagreement (45 `-> u64` / 8 `-> i64`) and a
+  missing `i64 (ptr, i64)` helper shape. Read the TD-OPT-05e and
   TD-OPT-05n rows, and **P-LIVE-072** for why this name was misfiled twice.
 - **TD-ENUM-02** — `MirConstKind` is constructed with two different
   representations (`define weak ptr` in its own module, 0-arg `i64` +
@@ -414,14 +436,27 @@ in `TECH_DEBT.md`'s **`## ✅ TD-STRUCT-01`** section (`:1292` today, `:1158` at
 `04d9756`; cite the heading, not the line — the first draft of this pointer said
 `:1172`, which matched neither tree, and `:1258` went stale within the same
 session) and is corrected there too. The only file under `src/` +
-`bridge/` at *exactly* 700 today is `src/tools/configure/configure_cli.vl`. And
-700 is a cap on new work, not a description of the tree: **23** of the 353 files
-exceed it, `src/codegen/expr_calls.vl` by 2× (1404). Do not quote "the hard cap"
+`bridge/` at *exactly* 700 today is `src/tools/configure/configure_cli.vl` —
+re-measured 2026-08-12 after TD-OPT-05m; between `d581afa` and that change
+`bridge/codegen/typed_abi_rt.vl` was a second, and this sentence was wrong for
+one commit. And
+700 is a cap on new work, not a description of the tree: **23** of the **354**
+files exceed it (353 before TD-OPT-05m added a bridge file; the 23 is unchanged
+— the split created nothing over 700 and removed nothing that was),
+`src/codegen/expr_calls.vl` by 2× (1404). Do not quote "the hard cap"
 as though it were enforced.
 The natural seams are already identified — `slice_guard.vl` was split out of
 `slice_fat.vl` for exactly this reason. `bridge/codegen/codegen.vl` was a third;
-TD-OPT-05h took it to **661** and `bridge/codegen/typed_abi_rt.vl` is the tight
-one at **669 of 700** (TD-OPT-05m), and it is also the file phase 2 must edit.
+TD-OPT-05h took it to **661**. `bridge/codegen/typed_abi_rt.vl` was the tight
+one — this paragraph said **669 of 700**, which was stale by 31 in the
+permissive direction: it reached **700/700** at `d581afa`. **TD-OPT-05m split it
+2026-08-12: 551 of 700 (119 code / 394 comment / 38 blank), with the call-side
+helpers in the new `bridge/codegen/typed_abi_call.vl` (248 = 43/199/6).** 551 is
+still over the 500 **target** and that is stated rather than papered over; the
+surviving file is 394 lines of comment against 119 of code, and the comment is
+the per-name evidence that licenses the Pass 1c table, which belongs beside the
+table. The seam that worked was NOT the one TD-OPT-05m proposed (the void half
+of the table) — read that row before splitting anything else here.
 **On the 500-LOC target in `bridge/codegen/codegen.vl`: `pub struct CodegenCtx`
 and its 40 methods are 545 of the 661 lines, and moving them out is possible but
 not mechanical — read P-LIVE-071 before trying.** It is not a velac1 limitation

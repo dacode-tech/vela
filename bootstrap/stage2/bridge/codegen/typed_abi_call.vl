@@ -1,0 +1,265 @@
+// codegen/typed_abi_call.vl -- adopting a callee's declared return type at a call site
+//
+// TD-OPT-05m. Compiled by velac1; all LLVM handles are u64.
+//
+// Split out of bridge/codegen/typed_abi_rt.vl, which was at 700 of its 700-LOC
+// hard cap with zero headroom and is the file TD-OPT-05e phase 2b (`byte_at`)
+// must edit. The seam is conceptual, not arithmetic: what stays there is the
+// Pass 1c SIGNATURE TABLE -- what the bridge declares, and on what evidence --
+// and what is here is how a CALL SITE reads a return type back off one of those
+// declarations. Different jobs, different preconditions.
+//
+// TWIN (P-LIVE-060). The src/ counterpart of these three functions is
+// `call_with_actual_fn_type` in src/codegen/typed_abi.vl, which
+// _SRC_ONLY_EXCLUDES keeps out of the bridge's compilation unit entirely --
+// which is why a second implementation exists at all. They are deliberately
+// NOT equivalent, and the difference is the safety argument, not a detail:
+// src/ adopts whatever return type it finds on the callee, while these three
+// adopt only from `rt_declared_ret_ty`'s whitelist and fall back to the native
+// integer for anything else, because the bridge has no conversion for an
+// aggregate or an f32. This half also covers the RETURN side only; the
+// argument side is reconciled for every lowering path by `vela_build_call`
+// (runtime/llvm_shims.ll, TD-OPT-03). The `r.nat` vs `r.i64` SSA-name
+// difference noted at rt_result_to_native is a consequence of that, not the
+// substance. P-LIVE-060 requires the statement in BOTH directions and the
+// bridge half is now two files, so it is four references, not three: the
+// reciprocals are src/codegen/typed_abi.vl:439 (to here) and :524 (to
+// typed_abi_rt.vl), and typed_abi_rt.vl's own header block (to src/).
+//
+// WHY THIS SEAM AND NOT THE OBVIOUS ONE. TD-OPT-05m's own note proposed lifting
+// the void half of the table instead; that moves ~55 lines of CODE and leaves
+// both prose blocks where they are, i.e. it does not touch the growth the row
+// exists to address (of the 93 lines TD-OPT-05e phase 1 added to that file, 92
+// were comment and exactly 1 was code). This seam takes the ~87-line
+// PRECONDITION block below with it, because that block documents these three
+// functions and nothing else.
+//
+// THE EXTERN SPLIT IS THE MECHANICAL CHECK THAT THE SEAM IS REAL. The eleven
+// declarations that file carried divide with ZERO overlap -- measured per name
+// over the two line ranges before the move, and again after. LLVMAddFunction,
+// LLVMGetNamedFunction, abi_is_typed and vela_make_fn_type_typed are used only
+// by the table and stayed there; the seven below are used only here. Neither
+// half inherited a declaration it does not call.
+//
+// WHAT DID NOT MOVE, AND WHY YOU STILL NEED IT
+// -------------------------------------------
+// The PRECONDITION's safety argument is a claim about what the TABLE registers,
+// so it cannot be checked without bridge/codegen/typed_abi_rt.vl:
+//   * clause (b), the 20 `ptr` names, is register_runtime_typed_fns_bridge there;
+//   * clause (c), the 30 `void` names, is register_runtime_void_fns there. That
+//     file's header states criteria (a)/(b)/(c) -- the ones that license a name
+//     into the table at all -- and is where to check a new entry, including the
+//     note that criterion (c) is machine-guarded for `void` names only;
+//   * clause (a), the payload-enum constructors, is Pass 1d
+//     (CodegenCtx.pre_register_payload_enum_types, bridge/codegen/codegen.vl),
+//     not Pass 1c at all.
+// So: read that header before widening the whitelist in rt_declared_ret_ty; read
+// this one before adding a table entry whose return type is not `ptr` or `void`.
+// The `declare` histogram that measures the whole claim is kept HERE, with the
+// clause it supports, and it counts what BOTH passes emit.
+//
+// No `use`, and none is needed: nothing here calls a function defined in a
+// sibling .vl -- the seven externs below are the whole outward surface, all
+// link-time C. (`ctx.ty_*` and `ctx.builder` are CodegenCtx FIELD reads, which
+// velac1 lowers through the generated `CodegenCtx.__field_get_*` accessor
+// regardless of which file the reader is in; that is measured and is recorded in
+// codegen_passes.vl's header, and it is why moving these three functions could
+// not change their shape.)
+// No BUILD edit either -- _BRIDGE_SRCS is glob(["bridge/**/*.vl"]), so a new file
+// under bridge/ is already in the unit; verified rather than assumed, via
+// `bazel query 'labels(srcs, //bootstrap/stage2:seed_ll)'`, the emitted
+// seed_ll/bootstrap_stage2_bridge_codegen_typed_abi_call.ll, and the three
+// symbols in `nm velac2_bootstrap`. A new file that were NOT in the unit would
+// leave the emitted IR byte-identical while these functions resolved to nothing,
+// so the byte-identity check alone does not cover it.
+// The three functions were already `pub` and are MOVED, not added, so this adds no
+// H-S2-001 surface (//bootstrap/stage2:pub_fn_no_new_dupes_bridge_test).
+
+// -- LLVM C API (link-time resolved) --
+
+fn LLVMGlobalGetValueType(val: u64) u64
+fn LLVMGetReturnType(fn_ty: u64) u64
+fn LLVMIsAFunction(val: u64) u64
+fn LLVMBuildPtrToInt(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildZExt(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMBuildBitCast(b: u64, val: u64, ty: u64, name: string) u64
+fn LLVMConstInt(ty: u64, val: u64, sign: u64) u64
+
+// ============================================================
+// Call through the callee's declared return type
+// ============================================================
+// vela_build_call (runtime/llvm_shims.ll) already reconciles the *arguments*
+// against the callee's own signature (TD-OPT-03) but DELIBERATELY keeps the
+// caller's return type, so a lowering site is the only place a return-side
+// disagreement can be closed. These three helpers do that without restating
+// the signature, so they cannot drift away from
+// register_runtime_typed_fns_bridge (bridge/codegen/typed_abi_rt.vl) the way a
+// second hand-built fn type can -- which is also why the split above is safe:
+// the coupling between the two files is "read the declaration the other one
+// emitted", not "restate what it declared".
+//
+// PRECONDITION -- read before adding a caller. This ADOPTS the callee's
+// declaration. If the declaration is the wrong side it propagates the error
+// into the call AND hides it from the intra-module scanner: a green ratchet
+// over a worse program (P-LIVE-064). It is safe in the bridge today because
+// the ONLY non-i64 return types the bridge ever declares are
+//   (a) `ptr` for payload-enum constructors, from Pass 1d
+//       pre_register_payload_enum_types -- authoritative, codegen_enum_decl
+//       emits `define ptr` for them under the typed ABI;
+//   (b) `ptr` for the 20 names in register_runtime_typed_fns_bridge, and
+//   (c) `void` for the 30 names in register_runtime_void_fns -- both in
+//       bridge/codegen/typed_abi_rt.vl, each name checked against its real
+//       `define` there (TD-OPT-05c). Clause (c) did not exist before 05c and
+//       its absence WAS the reason `void` could be excluded from the whitelist
+//       below. Since TD-OPT-05m those two functions are in the sibling file,
+//       so this clause is now a cross-file claim: it is only as good as that
+//       file's criteria (a)/(b)/(c), which is where to check a new entry.
+//
+// Declare histogram over the 316 modules of compiler_ll, all three states
+// (`declare noalias ptr`, re-measured 189 and unmoved by 05n/05e-2a, is counted
+// separately from `declare ptr` throughout -- keep the convention or the
+// "unchanged" claim breaks). Every `declare` in the corpus is one of these four
+// shapes, so the rows are exhaustive, not a selection:
+//   before TD-OPT-05      8103 i64 /  889 ptr /    0 void
+//   after  TD-OPT-05      7676 i64 / 6893 ptr /    0 void
+//   after  TD-OPT-05c     7379 i64 / 6893 ptr / 9480 void
+//   after  05n+05e-2a     7301 i64 / 7209 ptr / 9480 void   <- current tree
+// The last row is `slice` alone: `declare ptr @slice(ptr, i64, i64)` in all 316
+// modules (+316 ptr) against 78 modules that had carried an all-i64 `slice`
+// extern decl for Pass 1c to override (−78 i64); 0 `declare i64 @slice` survive.
+// `void` and `noalias ptr` unmoved is the check that TD-OPT-05n widened a
+// lowering path and registered nothing.
+// The 889 in the first row is `Type.Variant` enum ctors and has nothing to do
+// with the 889 void call sites TD-OPT-05c closed. Two different numbers; do not
+// merge them.
+//
+// The 5 families that ARE declaration-wrong in that corpus
+// (MirConstKind.{Int,Bool,Str,Float,Unit}, TD-ENUM-02) are declared `i64`, so
+// these helpers are a no-op for them and cannot make them worse.
+//
+// ONE PATH COULD PRODUCE A `void` DECLARATION THAT IS *NOT* FROM THE TABLE,
+// and 05c changed its failure mode, so it is written down rather than left to
+// be rediscovered: build_and_register_typed_fn_type (bridge/codegen/decl.vl)
+// registers `typed_ret = ctx.ty_void` for any Vela fn with no return
+// annotation, and auto_declare_fn (bridge/codegen/expr_calls.vl) will
+// LLVMAddFunction a registry type. It provably never fires today -- `declare
+// void` in compiler_ll is exactly the 30 table names, 316 modules each -- but
+// BEFORE 05c such a declaration fell back to i64 and produced a countable ABI
+// mismatch, whereas now it produces `call void` plus a constant zero, i.e. a
+// silently discarded return value. If it ever fires, that is the shape to look
+// for.
+//
+// P-LIVE-064's last bullet says "adding a bridge Pass 1b arms it". TD-OPT-05e
+// phase 1 added one and did NOT arm it, deliberately: what arms that path is a
+// Pass 1b that WRITES to the fn-type registry, which is what src/'s
+// pre_register_fn_types does via build_and_register_typed_fn_type.
+// bridge/codegen/local_fn_defs.vl writes nothing anywhere -- it returns a
+// List<string> of names -- precisely so this stays a hypothetical. Measured:
+// `declare void` in compiler_ll is still exactly the 30 table names x 316
+// modules and the whole 316-module IR set is byte-identical across the change.
+// The warning still stands for phase 2 if it ever needs a registering Pass 1b.
+//
+// `void` IS IN THE WHITELIST SINCE TD-OPT-05c, AND ONLY BECAUSE rt_call_name
+// EXISTS. `%call = call void @f()` is INVALID IR -- llvm-as rejects it with
+// "instructions returning void cannot have a name", and an assertions-ON LLVM
+// aborts -- but see the note on rt_call_name: an assertions-OFF LLVM, which is
+// what this toolchain ships, emits it happily and the build still "succeeds".
+// Until 05c every caller of these helpers passed a non-empty value name
+// straight through to LLVMBuildCall2, which has no void guard, so whitelisting
+// `void` on its own would have emitted invalid IR at every void call site.
+// src/ handles this in TWO places (src/codegen/expr_calls.vl:993-1002): it
+// converts the result AND sets `call_name = ""`. The bridge now does the same
+// via rt_call_name, which EVERY caller of rt_declared_ret_ty must route its
+// name through. There are EIGHT such call sites in seven functions, and all
+// eight were converted -- count them before concluding one was missed:
+//   expr_calls.vl:341    "call"     codegen_call
+//   expr_calls.vl:363    "call"     codegen_call_with_fn
+//   expr_calls.vl:437    "call"     codegen_method_call        (TD-OPT-05n)
+//   expr_calls.vl:460    "call"     codegen_method_call_expr   (TD-OPT-05n)
+//   expr_strings.vl:344  "concat"   interp_concat
+//   expr_strings.vl:428  "bstr"     interp_to_string, bool arm
+//   expr_strings.vl:438  "istr"     interp_to_string, i64 arm
+//   expr_compound.vl:362 "strlit"   codegen_struct_lit, the string literal
+// Adding a NINTH without routing it through rt_call_name re-opens the bug.
+
+// The LLVM return type to build the call's FunctionType with. Falls back to the
+// native integer -- i.e. to the historical all-i64 behaviour, byte for byte --
+// for an indirect callee, an unresolvable signature, and any return type
+// rt_result_to_native could not convert back (aggregates, vectors, f32: a
+// bitcast f32 <-> i64 is not size-preserving). The whitelist is what makes
+// this structurally safe rather than best-effort.
+pub fn rt_declared_ret_ty(ctx: &CodegenCtx, fn_val: u64) u64 {
+    if fn_val == 0 { return ctx.ty_i64 }
+    if LLVMIsAFunction(fn_val) == 0 { return ctx.ty_i64 }
+    const fn_ty = LLVMGlobalGetValueType(fn_val)
+    if fn_ty == 0 { return ctx.ty_i64 }
+    const rty = LLVMGetReturnType(fn_ty)
+    if rty == 0 { return ctx.ty_i64 }
+    // TD-OPT-05c. Safe ONLY in combination with rt_call_name below -- see the
+    // PRECONDITION. rt_result_to_native supplies the i64 zero the rest of the
+    // bridge's all-i64 pipeline expects in place of the absent result.
+    if rty == ctx.ty_void { return rty }
+    if rty == ctx.ty_ptr { return rty }
+    if rty == ctx.ty_i1 { return rty }
+    if rty == ctx.ty_i8 { return rty }
+    if rty == ctx.ty_i16 { return rty }
+    if rty == ctx.ty_i32 { return rty }
+    if rty == ctx.ty_i64 { return rty }
+    if rty == ctx.ty_f64 { return rty }
+    return ctx.ty_i64
+}
+
+// The SSA value name to build a call of declared return type `ret_ty` with.
+// TD-OPT-05c: EVERY vela_build_call whose fn type was built from
+// rt_declared_ret_ty must take its name from here. LLVMBuildCall2 has no void
+// guard and `%call = call void @f()` is invalid IR, so a void return must be
+// left unnamed; LLVM prints such a call without a `%x =` prefix.
+//
+// The empty string is a real Vela string literal, not 0: vela_build_call does
+// `inttoptr i64 %name to ptr` and hands the result to LLVMBuildCall2, which
+// dereferences it. Passing 0 would be a null deref, not an empty name. This
+// mirrors `call_name = ""` in src/codegen/expr_calls.vl:993-1002.
+//
+// THE FAILURE THIS PREVENTS IS DEFERRED, NOT IMMEDIATE -- measured, because it
+// changes how it must be tested. Making this function `return name`
+// unconditionally and rebuilding does NOT fail: LLVM's C API accepts the name
+// on a void call and the textual printer emits `%call = call void @eprintln(..)`,
+// so `bazel build //bootstrap/stage2:compiler_ll` reports success over 316
+// invalid modules. It is llvm-as/the verifier that rejects it -- "instructions
+// returning void cannot have a name" (LLVM 22.1.3), i.e. llc, at whatever
+// downstream target consumes the IR. An assertions-ON LLVM would abort at
+// build time instead. So a regression here is caught by a .ll consumer, never
+// by the compiler_ll build itself; verify with llvm-as over compiler_ll/*.ll.
+pub fn rt_call_name(ctx: &CodegenCtx, ret_ty: u64, name: string) string {
+    if ret_ty == ctx.ty_void { return "" }
+    return name
+}
+
+// Convert a call result of declared type `ret_ty` back into the native-width
+// integer the rest of the bridge's codegen operates on. Identity when
+// `ret_ty` is already the native integer, so every all-i64 callee keeps the
+// exact IR it had before TD-OPT-05.
+// SSA names are "r.nat" where src/'s call_with_actual_fn_type uses "r.i64":
+// deliberate, because the bridge's native integer is the fixed ctx.ty_i64 while
+// src/'s is codegen_target_ty_size(ctx) and can be i32 on a 32-bit target, so
+// ".i64" would be a lie there. Matches typed_abi.vl's own "p.nat" markers.
+pub fn rt_result_to_native(ctx: &mut CodegenCtx, raw: u64, ret_ty: u64) u64 {
+    if ret_ty == ctx.ty_i64 { return raw }
+    // LIVE since TD-OPT-05c (it was unreachable before, when `void` was
+    // excluded from rt_declared_ret_ty's whitelist). `raw` is the void call
+    // itself and has no usable value, so it is deliberately NOT read: the
+    // all-i64 pipeline downstream gets a constant zero, matching what every
+    // void call already evaluated to when the ABI pretended it returned i64.
+    if ret_ty == ctx.ty_void { return LLVMConstInt(ctx.ty_i64, 0, 0) }
+    if ret_ty == ctx.ty_ptr {
+        return LLVMBuildPtrToInt(ctx.builder, raw, ctx.ty_i64, "r.nat")
+    }
+    if ret_ty == ctx.ty_i1 { return LLVMBuildZExt(ctx.builder, raw, ctx.ty_i64, "r.nat") }
+    if ret_ty == ctx.ty_i8 { return LLVMBuildZExt(ctx.builder, raw, ctx.ty_i64, "r.nat") }
+    if ret_ty == ctx.ty_i16 { return LLVMBuildZExt(ctx.builder, raw, ctx.ty_i64, "r.nat") }
+    if ret_ty == ctx.ty_i32 { return LLVMBuildZExt(ctx.builder, raw, ctx.ty_i64, "r.nat") }
+    if ret_ty == ctx.ty_f64 {
+        return LLVMBuildBitCast(ctx.builder, raw, ctx.ty_i64, "r.nat")
+    }
+    return raw
+}

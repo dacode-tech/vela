@@ -1475,7 +1475,18 @@ If non-null → GEP to read tag byte. Merge via phi node.
   bridge build at all, so it is by definition absent from `_BRIDGE_OVERRIDES`
   and an audit driven off that list will never see it.
   `bridge/codegen/typed_abi_rt.vl` twins the excluded
-  `src/codegen/typed_abi.vl` this way. It is worse than an override twin in two
+  `src/codegen/typed_abi.vl` this way — **since 2026-08-12 (TD-OPT-05m) it is a
+  TWO-file twin**: `typed_abi_rt.vl` holds the signature table and
+  `bridge/codegen/typed_abi_call.vl` the call-side helpers that twin
+  `call_with_actual_fn_type`. So the "both files must cross-reference" rule
+  below now needs **four** directed cross-references, not two — a two-file half
+  is two twin pairs — and all four exist as of 2026-08-12:
+  `src/codegen/typed_abi.vl:524` → `typed_abi_rt.vl`, `:439` → `typed_abi_call.vl`,
+  and the reciprocal TWIN blocks in each of those two headers. Review first
+  counted three and found the `typed_abi_call.vl` → `src/` direction missing;
+  that is the direction that matters, because the bridge is what emits
+  `compiler_ll`, so an audit starting from a bridge file must reach the src/
+  side. It is worse than an override twin in two
   respects: the pair is invisible to any `_BRIDGE_OVERRIDES`-based check, and
   the two implementations are *deliberately not equivalent* (the bridge's
   registered set is smaller — see P-LIVE-066; the reason stated here until
@@ -1649,8 +1660,11 @@ If non-null → GEP to read tag byte. Merge via phi node.
 - **Update 2026-08-11 (TD-OPT-05c): the rule was followed; the supporting fact
   above has rotted and is kept only for the history.** `compiler_ll` now has
   **9480** `declare void`, not 0 — exactly the 30 names of Pass 1c's void half,
-  316 modules each. `rt_call_name` (`bridge/codegen/typed_abi_rt.vl`) supplies
-  the empty name at all six `rt_declared_ret_ty` call sites, and `void` joined
+  316 modules each. `rt_call_name` (`bridge/codegen/typed_abi_call.vl` since
+  TD-OPT-05m; it was `typed_abi_rt.vl` when this was written) supplies
+  the empty name at all six `rt_declared_ret_ty` call sites — **eight in seven
+  functions since TD-OPT-05n added the method path**; the census is in that
+  file's PRECONDITION block — and `void` joined
   the whitelist **in the same change**, which is what this bullet asked for.
   What did NOT change is the `auto_declare_fn` /
   `build_and_register_typed_fn_type` path: it still never fires, and a bridge
@@ -1766,9 +1780,9 @@ If non-null → GEP to read tag byte. Merge via phi node.
 > **And the counter-example list below is now measurably wrong about which names
 > it applies to.** Re-measured with `check_rt_typed_names.py`'s own classifier
 > over the 387 files `//bootstrap/stage2:rt_typed_names_test` scanned at that
-> date (**388 since TD-OPT-05h added `bridge/codegen/codegen_passes.vl`, which
-> declares and defines no table name, so every figure below stands as
-> measured**), against the
+> date (**389 since TD-OPT-05h added `bridge/codegen/codegen_passes.vl` and
+> TD-OPT-05m added `bridge/codegen/typed_abi_call.vl`; neither declares or
+> defines a table name, so every figure below stands as measured**), against the
 > real `define`s in `//bootstrap/stage2:injected_ll`:
 > `slice` has **0** bodied `.vl` definitions (one `define ptr @slice(ptr,i64,i64)`)
 > and `byte_at` **0** (one `define i64 @byte_at(ptr,i64)`) — both were blocked by
@@ -2231,7 +2245,8 @@ If non-null → GEP to read tag byte. Merge via phi node.
 - **Discovered**: 2026-08-12, TD-OPT-05n / TD-OPT-05e phase 2a. The lesson cost
   two wrong diagnoses of the same name, filed a year apart in the same tree.
 - **Scope**: `bootstrap/stage2/bridge/codegen/**` — anything deciding whether a
-  name belongs in the Pass 1c signature table (`typed_abi_rt.vl`).
+  name belongs in the Pass 1c signature table (`typed_abi_rt.vl`; the call-side
+  helpers it has to reach are in `typed_abi_call.vl` since TD-OPT-05m).
 - **Symptom**: `slice` was 377 of the 663 whole-program return mismatches and was
   blocked, on the record, by three different things in succession — **all three
   wrong**:
@@ -2274,3 +2289,61 @@ If non-null → GEP to read tag byte. Merge via phi node.
 - **Obsoleted by**: nothing. It is a property of how the bridge lowers calls.
 - **Source**: struggle (TD-OPT-05e phase 2a, after the same name was misfiled
   twice).
+
+## P-LIVE-073 — a function moved to a NEW module is not byte-identical if it holds a string literal; the `@.vstr.N` counter is per module
+
+- **Discovered**: 2026-08-12, TD-OPT-05m, while applying TD-OPT-05h's
+  verification recipe to a second bridge split.
+- **Scope**: velac1 (`bootstrap/stage2/bridge/**`, and any `_BRIDGE_SRCS`
+  relocation). It is a property of how velac1 numbers module-private constants,
+  not of the code being moved.
+- **Symptom**: TD-OPT-05h's standard of evidence for a pure relocation is
+  "recompile the moved functions from their new home with the same velac1 and
+  the same `seed_func_types.tsv`; they come out **byte-identical**, register
+  numbering included". TD-OPT-05m moved three functions and **two of the three
+  were not**, while behaving identically:
+
+  ```
+  rt_declared_ret_ty   IDENTICAL   6303 bytes
+  rt_call_name         DIFFERS      997 -> 996
+  rt_result_to_native  DIFFERS     8113 -> 8107
+  ```
+
+  Every difference is one token:
+  `getelementptr (i8, ptr @.vstr.51, ...)` → `@.vstr.1`,
+  `@.vstr.52..57` → `@.vstr.2..7`.
+- **Root cause**: `@.vstr.N` is a `private unnamed_addr constant` numbered by a
+  **per-module** counter. `rt_declared_ret_ty` has no string literal and is
+  therefore genuinely byte-identical; `rt_call_name`'s `""` and
+  `rt_result_to_native`'s six `"r.nat"` markers were the 51st–57th literals in
+  the old module and are the 1st–7th in the new one. The constants' **payloads**
+  are identical (`<{ i64 0, [1 x i8] c"\00" }>`, six copies of
+  `<{ i64 5, [6 x i8] c"r.nat\00" }>`), and `private` symbols cannot collide
+  across modules, so nothing observable changes.
+- **Why TD-OPT-05h did not hit it**: `codegen_decls` and
+  `codegen_target_ty_size` contain no string literal at all. Its claim was true
+  *and* its recipe was under-specified — it read as a general standard when it
+  had only been tested on the easy case.
+- **Mechanical form of the check** (added 2026-08-12 out of review, which
+  derived it independently and used it to *prove* the claim rather than eyeball
+  it): the byte-length delta of a moved body must equal
+  **(number of `@.vstr` references) × (index-width change)**. Measured here:
+  `rt_call_name` has one reference and went 997 → 996; `rt_result_to_native`
+  has six and went 8113 → 8107, i.e. 1×1 and 6×1 as the indices narrowed from
+  two digits to one. If the delta does not match that product, something other
+  than the counter moved and the relocation is not pure. Prefer this to a
+  normalised diff — it is arithmetic, it needs no tooling, and it fails loudly.
+- **Rule**: for a relocation, compare moved function bodies **modulo the
+  `@.vstr.N` index**, and check the constants' payloads separately. Byte
+  identity is the right bar only for a function with no string literal; demand
+  it blindly and you will either force a wrong conclusion ("the move changed
+  codegen") or, worse, weaken the check to something that would not catch a real
+  regression. The other half of the recipe is unaffected and is the stronger
+  half anyway: the **source** module's whole-module diff must be pure excision
+  (TD-OPT-05m: 478 deleted / 0 added on `typed_abi_rt.ll`, exactly three
+  `define`s leaving, all 11 survivors byte-identical), and for a bridge change
+  the `compiler_ll` digest must not move — for a *behavioural* bridge change it
+  does, which is exactly how TD-OPT-05e phase 2a was measured, so it is real
+  evidence here and not merely corroboration.
+- **Obsoleted by**: nothing. It is a property of velac1's constant emission.
+- **Source**: struggle (TD-OPT-05m).

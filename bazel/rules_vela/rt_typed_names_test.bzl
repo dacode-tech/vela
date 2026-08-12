@@ -44,14 +44,19 @@
 # `src/**/*.vl` in the tree -- the 7 `tui/*` files are the only ones no
 # configuration compiles.
 #
-# The glob is `src/** + bridge/** + runtime/**` = 338 + 15 + 35 = 388, a
+# The glob is `src/** + bridge/** + runtime/**` = 338 + 16 + 35 = 389, a
 # (13 -> 14 bridge files on 2026-08-11: TD-OPT-05e phase 1 added
 # bridge/codegen/local_fn_defs.vl. 14 -> 15 on 2026-08-11: TD-OPT-05h added
-# bridge/codegen/codegen_passes.vl. That split moved code between two files in
-# one unit and deleted a dead fn, so the void-declaration figures below are
-# unchanged -- codegen_passes.vl declares no externs at all. This is the
-# canonical statement of the glob size -- TECH_DEBT.md points here -- so it is
-# the one that must not rot.)
+# bridge/codegen/codegen_passes.vl. 15 -> 16 on 2026-08-12: TD-OPT-05m split
+# bridge/codegen/typed_abi_call.vl out of the TABLE FILE ITSELF, which is the
+# one bridge file whose content this gate reads twice -- once as `table` and
+# once as a scanned source. The `table` attribute still points at
+# bridge/codegen/typed_abi_rt.vl and must: the 50 register_rt_* calls all
+# stayed. All three of those splits moved code between files in one unit, and
+# none of the added files declares or defines a table name, so every
+# declaration figure below is unchanged by them -- verified after each. This is
+# the canonical statement of the glob size -- TECH_DEBT.md points here -- so it
+# is the one that must not rot.)
 # superset of all six lists under every configuration. The bootstrap_chain probe
 # is NOT covered and cannot be: it is a user program by construction. It is
 # harmless -- the chain test only greps the output for `^define ` -- but "the

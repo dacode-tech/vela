@@ -88,8 +88,9 @@
 // the bridge gaining a Pass 1b", and P-LIVE-066 lists `slice` among the bare names
 // that "would shadow real user code". Re-measured 2026-08-11 over the 387 .vl
 // files //bootstrap/stage2:rt_typed_names_test scanned at that date -- the gate
-// globs 388 since TD-OPT-05h added bridge/codegen/codegen_passes.vl, which
-// contains no declaration or definition of any table name, so every figure in
+// globs 389 since TD-OPT-05h added bridge/codegen/codegen_passes.vl and
+// TD-OPT-05m added bridge/codegen/typed_abi_call.vl, neither of which contains
+// a declaration or definition of any table name, so every figure in
 // this block stands as measured -- using that gate's own
 // classifier, plus the real `define`s in //bootstrap/stage2:injected_ll (the
 // 362-module set t941_return_abi_linked links):

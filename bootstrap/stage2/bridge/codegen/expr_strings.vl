@@ -345,7 +345,7 @@ pub fn interp_concat(ctx: &mut CodegenCtx, a: i64, b: i64) i64 {
     const fn_ty = vela_make_fn_type_i64(rty, ctx.ty_i64, 2, 0)
     // TD-OPT-05c: rt_declared_ret_ty can now yield void, which cannot be named.
     // Unreachable for THIS callee (`__vela_string_concat` returns ptr), but the
-    // rule is per call site, not per callee -- see typed_abi_rt.vl PRECONDITION.
+    // rule is per call site, not per callee -- see typed_abi_call.vl PRECONDITION.
     const cname = rt_call_name(ctx, rty, "concat")
     const raw = vela_build_call(ctx.builder, fn_ty, fn_val, args, cname)
     return rt_result_to_native(ctx, raw, rty)

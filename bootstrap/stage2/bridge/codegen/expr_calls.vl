@@ -337,7 +337,7 @@ pub fn codegen_call(ctx: &mut CodegenCtx, e: &CallExpr) u64 {
     // lowering site is the only place the return side can be closed.
     // rt_declared_ret_ty yields ctx.ty_i64 for an indirect callee and for every
     // all-i64 declaration, which reproduces the previous IR byte for byte.
-    // Read the PRECONDITION in bridge/codegen/typed_abi_rt.vl before widening.
+    // Read the PRECONDITION in bridge/codegen/typed_abi_call.vl before widening.
     const rty = rt_declared_ret_ty(ctx, callee)
     const fn_ty = vela_make_fn_type_i64(rty, ctx.ty_i64, arg_count, 0)
 
@@ -417,7 +417,7 @@ pub fn codegen_call_with_fn(ctx: &mut CodegenCtx, fn_val: u64, e: &CallExpr) u64
 //
 // rt_call_name is MANDATORY here, not optional: `%call = call void @f()` is
 // invalid IR that this toolchain emits silently (P-LIVE-070). Both sites added
-// by this change are in the census in typed_abi_rt.vl's PRECONDITION block,
+// by this change are in the census in typed_abi_call.vl's PRECONDITION block,
 // which this change takes from six call sites to EIGHT.
 pub fn codegen_method_call(ctx: &mut CodegenCtx, fn_val: u64, recv_id: &IdentExpr, e: &CallExpr) u64 {
     var arg_vals = List<u64>.new()
