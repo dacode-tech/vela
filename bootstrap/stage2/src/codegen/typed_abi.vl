@@ -524,13 +524,13 @@ fn register_rt_ret(ctx: &mut CodegenCtx, name: string, ret_name: string) void {
 // TWIN: bridge/codegen/typed_abi_rt.vl::register_runtime_typed_fns_bridge is a
 // second implementation of this ABI rule, needed because this whole file is in
 // _SRC_ONLY_EXCLUDES so the bridge never runs this function (TD-OPT-05,
-// P-LIVE-065). Its registered set is deliberately SMALLER -- exactly 50 names as
-// of TD-OPT-05e phase 2a: 45 prefix-reserved (`__vela_*` / `vela_*` / `__libc_*`
+// P-LIVE-065). Its registered set is deliberately SMALLER -- exactly 51 names as
+// of TD-OPT-05e phase 2b: 45 prefix-reserved (`__vela_*` / `vela_*` / `__libc_*`
 // / `fmt_*_str`), the four bare io names `print` / `println` / `eprint` /
-// `eprintln`, and the bare `slice`; 50 = 20 ptr + 30 void by return shape, with
-// the four io names among the 30 void and NOT additional. It also EMITS the
-// declaration, which this function does not need to. Keep the two in sync only
-// for names that appear in both; do not assume parity.
+// `eprintln`, and the bare `slice` and `byte_at`; 51 = 20 ptr + 1 i64 + 30 void
+// by return shape, with the four io names among the 30 void and NOT additional.
+// It also EMITS the declaration, which this function does not need to. Keep the
+// two in sync only for names that appear in both; do not assume parity.
 //
 // UPDATED 2026-08-12 (TD-OPT-05e phase 2a). This read "49 names ... and it still
 // excludes every other bare name (`len`, `slice`, `str_eq`, `strlen`,
@@ -541,7 +541,17 @@ fn register_rt_ret(ctx: &mut CodegenCtx, name: string, ret_name: string) void {
 // DISAGREE, and `len` has two competing `define`s in the link. `slice` had
 // neither problem -- one declaration, one `define` -- and the thing that
 // actually blocked it was the bridge's METHOD lowering path, fixed by
-// TD-OPT-05n (P-LIVE-072). P-LIVE-060 requires BOTH twins to carry this
+// TD-OPT-05n (P-LIVE-072).
+// UPDATED AGAIN 2026-08-12 (TD-OPT-05e phase 2b), and the paragraph above is
+// wrong about `byte_at` and `strlen`. Their declarations do NOT disagree: `u64`
+// and `i64` are the same LLVM type -- resolve_vela_to_llvm_type maps both to
+// ty_i64 -- so 45/8 and 61/5 are SOURCE-SPELLING differences and every `declare`
+// the bridge emits for them is byte-identical (P-LIVE-074). `byte_at` is
+// therefore REGISTERED, as `i64 (ptr, i64)`, and is the bridge table's first
+// non-ptr/non-void return kind. Of the four, only `str_eq` genuinely fails that
+// criterion (`bool` is ty_i1) and it is also the only one with a real bodied
+// definition; `strlen`'s blocker is that it has no `define` in the link at all;
+// `len`'s two competing `define`s stand. P-LIVE-060 requires BOTH twins to carry this
 // "why they differ" statement; the bridge half is the supersede block in
 // bridge/codegen/typed_abi_rt.vl's header.
 //

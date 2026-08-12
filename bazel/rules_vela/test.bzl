@@ -6,9 +6,24 @@
 # inputs. This is a known hermeticity limitation when using system LLVM.
 # A fully hermetic LLVM toolchain (with File targets) is deferred to D6.
 
+load("//bazel/rules_vela:bootstrap_target_isolation.bzl", "reject_cross_target_flag_for_bootstrap_compiler")
 load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "COMPILE_STACKLIMIT", "COMPILE_TIMEOUT_RESOLVE", "LLC_TIMEOUT", "LINK_TIMEOUT", "TEST_MEMLIMIT", "TEST_TIMEOUT_RESOLVE")
 
 def _vela_test_impl(ctx):
+    # TD-OPT-05e phase 2b: `compiler_flags` is free-form, so `--target` can reach
+    # the compiler through it. The velac1-built bridge compiler must never
+    # receive one -- its Pass 1c table declares host runtime signatures with no
+    # bare-metal guard and structurally cannot have one, and it hard-codes a
+    # 64-bit native integer where src/ uses codegen_target_ptr_bits. Hooked for
+    # symmetry with vela_ir_test rather than for a live risk: this rule takes the
+    # same two attributes, so the same edit is expressible here, and an unhooked
+    # rule beside hooked ones is a boundary the next author cannot infer. See
+    # bazel/rules_vela/bootstrap_target_isolation.bzl.
+    reject_cross_target_flag_for_bootstrap_compiler(
+        ctx.label.name,
+        ctx.attr.compiler.label if ctx.attr.compiler else None,
+        ctx.attr.compiler_flags,
+    )
     src = ctx.file.src
     compiler = ctx.file.compiler
     llvm = ctx.toolchains["//bazel/toolchains/llvm:toolchain_type"].llvm_info

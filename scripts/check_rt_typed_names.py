@@ -21,12 +21,13 @@ per-module scan:
      loud -- but it is loud in a 900-action build of unrelated IR, hours from
      the edit that caused it. This gate names the file and the symbol.
 
-  2. A registered VOID name is DECLARED with a different return type somewhere
-     in that set. `print` / `println` / `eprint` / `eprintln` are the only
-     registered names that are not prefix-reserved (`__vela_*`, `__libc_*`,
-     `vela_*`, `fmt_*_str`), so unlike the rest they could plausibly be
-     re-declared by a future stdlib module. A disagreement here means the table
-     is describing a different function than the source thinks it is calling.
+  2. A registered VOID or I64 name is DECLARED with a different return type
+     somewhere in that set. `print` / `println` / `eprint` / `eprintln` and
+     `byte_at` are the registered names that are not prefix-reserved
+     (`__vela_*`, `__libc_*`, `vela_*`, `fmt_*_str`), so unlike the rest they
+     could plausibly be re-declared by a future stdlib module. A disagreement
+     here means the table is describing a different function than the source
+     thinks it is calling.
 
 WHAT IS **NOT** CHECKED, AND WHY
 --------------------------------
@@ -38,15 +39,39 @@ spelling points the *opposite* way from the artifact: a source-level
 `fn f(..) string` produces `declare ptr @f(ptr)`, while a Vela function
 *returning* string compiles to `define i64`. The authority for a ptr entry is
 the hand-written runtime `.ll`, which is cited per group in the table's own
-comments and cannot be checked from `.vl` sources. `void` is different: nothing
-in the ABI makes a void return look like anything else, so a `void` entry and a
-`void` declaration are the same claim and can be compared.
+comments and cannot be checked from `.vl` sources.
 
-Parameter types are likewise not compared. `vela_build_call`
-(`bootstrap/stage2/runtime/llvm_shims.ll`, TD-OPT-03) reconciles every argument
-against the callee's own signature, so a parameter disagreement between the
-table and a source-level declaration is closed structurally rather than being a
-defect.
+`void` and `i64` are different: nothing in the ABI makes a void return look like
+anything else, and the bridge's native integer is the fixed `i64`, so for those
+two kinds a table entry and a `.vl` declaration are the same claim and can be
+compared.
+
+COMPARE LLVM TYPES, NOT SPELLINGS -- and this is the whole reason `i64` joined
+the check rather than being waved through (TD-OPT-05e phase 2b).
+`byte_at` is declared `-> u64` in 45 files and `-> i64` in 8, and that 45/8 was
+filed as a criterion-(c) failure three times. It is not one.
+`CodegenCtx.resolve_vela_to_llvm_type` (`bridge/codegen/codegen.vl`) maps `i64`
+and `u64` to the *same* `ty_i64`, so the two spellings are one LLVM type; every
+`declare` the bridge emits for the name is byte-identical. Same class as
+P-LIVE-062 (`i8*` normalises to `ptr`), one level up. So the comparison is
+against a per-kind set of ALLOWED SOURCE SPELLINGS, not against the kind's own
+name.
+
+The sets are written out explicitly and are deliberately NOT derived from
+`resolve_vela_to_llvm_type`'s behaviour, which sends every *unrecognised* type
+name to `ty_i64` as a fallback. Deriving from it would make `fn byte_at(..)
+SomeType` pass silently. Fail-closed: an unanticipated spelling is reported and
+whoever added it decides whether it belongs in the set.
+
+Parameter types are still not compared, so a kind describes a return type only
+-- even for `byte_at`, whose table entry exists entirely for its *parameter*.
+`vela_build_call` (`bootstrap/stage2/runtime/llvm_shims.ll`, TD-OPT-03)
+reconciles every argument against the callee's own signature, and Pass 1c EMITS
+its declaration so `ptr` wins on p0 whatever a source-level declaration spells.
+A parameter disagreement is therefore closed structurally rather than being a
+defect. (All 53 `byte_at` declarations happen to spell p0 `s: string` anyway;
+`__vela_store_byte` is the precedent where two of six spell an emitted `ptr` as
+`i64` and it is not a finding.)
 
 FAIL-CLOSED
 -----------
@@ -68,8 +93,40 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from vela_source_mask import mask_code  # noqa: E402  (path shim precedes it)
 
 # `register_rt_ptr0(ctx, "name")`, `register_rt_void2(ctx, "name", a, b)`,
-# `register_rt_ptr3(ctx, "name", a, b, c)`. Only the helper's *kind* infix is
-# read; the arity suffix is irrelevant here because parameters are not compared.
+# `register_rt_ptr3(ctx, "name", a, b, c)`, `register_rt_i64_2(ctx, "name", a, b)`.
+# Only the helper's *kind* infix is read; the arity suffix is irrelevant here
+# because parameters are not compared.
+#
+# THE SUFFIX IS CAPTURED WHOLE AND THE KIND IS RESOLVED AFTERWARDS. It must not
+# be an alternation of the kinds this script knows, and that is the single most
+# important line in this file. An alternation is fail-open against **the file
+# being scanned** -- not against a sibling data structure, against the artifact:
+#
+#   * TD-OPT-05e phase 2b added `register_rt_i64_2`. The pattern at the time was
+#     `register_rt_(ptr|void)\w*`, so the entry matched NOTHING: absent from the
+#     table dict, unchecked for a bodied definition, unchecked for declaration
+#     agreement. `--expect-names` noticed only because the *count* fell 51 -> 50.
+#   * Then review demonstrated the worse case, which is the general one. Add a
+#     `register_rt_i32_2(ctx, "str_eq", ..)` alongside `byte_at` and an
+#     alternation-based pattern parses **51** names -- the count does NOT move,
+#     because one entry is invisible and one is new. `--expect-names 51` passes
+#     unchanged, so the author never sees a number to bump, and `str_eq` (which
+#     has a real bodied definition at src/types/types.vl:85 and 11 `bool` / 17
+#     `i64` declarations) is registered over it in silence. Reproduced: `PASS`,
+#     rc 0.
+#
+# So `--expect-names` is NOT the backstop for a new kind. It reacts to a count
+# change; a new kind need not change the count. The backstop is that an
+# unrecognised kind is a HARD FAILURE here (see parse_table), which is only
+# possible because the pattern matches every `register_rt_*` call rather than
+# the ones it already understands. Adding a kind therefore requires adding it to
+# _KIND_RETURN_SPELLINGS below -- there is no way to add one silently.
+#
+# `[ \t]*ctx[ \t]*,` is what keeps the widened pattern precise, and it is load
+# bearing in two places: the `fn register_rt_ptr0(ctx: &mut CodegenCtx, ..)`
+# DEFINITIONS have `ctx:` and cannot match, and the three in-comment mentions of
+# helper names are not followed by `(ctx,` either. Measured over the real table:
+# 51 matches, 0 unrecognised kinds, no false hits.
 #
 # Matched against MASKED text so a commented-out registration is not read as a
 # live one, then the name itself is taken from the RAW text at the same offset
@@ -81,9 +138,48 @@ from vela_source_mask import mask_code  # noqa: E402  (path shim precedes it)
 # through the masked name -- mask_code turns the whole literal, quotes
 # included, into spaces -- and land on whatever follows.
 _REGISTER_CALL_RE = re.compile(
-    r'\bregister_rt_(ptr|void)\w*[ \t]*\([ \t]*ctx[ \t]*,'
+    r'\bregister_rt_(\w+)[ \t]*\([ \t]*ctx[ \t]*,'
 )
 _NAME_AT_RE = re.compile(r'[ \t]*"([^"\n]+)"')
+
+# Per-kind policy for criterion (c): the set of Vela return-type SPELLINGS a
+# declaration of a name of this kind may carry, or None to skip the comparison.
+#
+#   'ptr'  -- None, and only for the P-LIVE-059 reason in the docstring. Do not
+#             "complete the table" by inventing a set here; the source spelling
+#             of a ptr return is not evidence in either direction.
+#   'void' -- exactly {'void'}. `classify_fn` returns 'void' for an absent
+#             return type too, which is correct: `fn f(..)` with no annotation
+#             IS a void return (build_and_register_typed_fn_type,
+#             bridge/codegen/decl.vl: `var typed_ret = ctx.ty_void`).
+#   'i64'  -- {'i64', 'u64'}: the two spellings resolve_vela_to_llvm_type maps
+#             to ty_i64 EXPLICITLY. Its unrecognised-name fallback also lands on
+#             ty_i64 and is deliberately excluded, so an unknown type name is
+#             reported rather than accepted. Note '' (no annotation) is NOT in
+#             the set: an unannotated declaration of an i64 name is a real
+#             finding, because it means void.
+_KIND_RETURN_SPELLINGS = {
+    'ptr': None,
+    'void': frozenset({'void'}),
+    'i64': frozenset({'i64', 'u64'}),
+}
+
+
+def resolve_kind(raw):
+    """`'ptr3'`/`'void1'`/`'i64_2'` -> `'ptr'`/`'void'`/`'i64'`; None if unknown.
+
+    `raw` is the whole suffix of `register_rt_<raw>`, kind infix and arity
+    together, because the pattern cannot know where one ends and the other
+    begins without enumerating the kinds -- which is the thing it must not do.
+
+    Longest key first, so a future kind whose name extends another (`i64` vs a
+    hypothetical `i6`) resolves to the more specific one rather than to
+    whichever `dict` order happened to yield.
+    """
+    for kind in sorted(_KIND_RETURN_SPELLINGS, key=len, reverse=True):
+        if raw.startswith(kind):
+            return kind
+    return None
 
 # Finding a `fn` and CLASSIFYING it are separate steps on purpose, and this is
 # the whole reason the first version of this checker was wrong.
@@ -136,7 +232,7 @@ _FN_PREFIX_RE = re.compile(
 
 
 def parse_table(path):
-    """Return {name: 'ptr'|'void'} for every name Pass 1c registers."""
+    """Return {name: 'ptr'|'void'|'i64'} for every name Pass 1c registers."""
     # newline='' -- do NOT let Python's universal-newline translation rewrite
     # `\r` to `\n`. A lone `\r` is whitespace to the lexer
     # (skip_whitespace_and_comments, src/lexer/lexer.vl:366) but a NEWLINE token
@@ -156,7 +252,31 @@ def parse_table(path):
                 "FAIL: %s: register_rt_* at offset %d is not followed by a "
                 "string literal name" % (path, call.end())
             )
-        kind, name = call.group(1), m.group(1)
+        raw_kind, name = call.group(1), m.group(1)
+        kind = resolve_kind(raw_kind)
+        if kind is None:
+            # THE BACKSTOP. Reached whenever the table grows a return kind this
+            # script has no policy for -- which is exactly the case
+            # `--expect-names` cannot see, because a new kind need not change the
+            # name count. Fail rather than skip: a name registered under an
+            # unknown kind is a name the gate cannot judge, and skipping it
+            # silently re-opens both rot modes at once (a definition shadow AND a
+            # declaration disagreement) for the newest, least-reviewed entry.
+            raise SystemExit(
+                "FAIL: %s registers '%s' via register_rt_%s, whose return kind "
+                "is not one of %s.\n"
+                "  Add it to _KIND_RETURN_SPELLINGS with the set of Vela return-"
+                "type spellings\n"
+                "  that resolve to its LLVM type (see "
+                "CodegenCtx.resolve_vela_to_llvm_type), or None to\n"
+                "  skip criterion (c) for it WITH A REASON -- `ptr` is the only "
+                "such entry today and\n"
+                "  P-LIVE-059 is its reason. Then add a selftest fixture. There "
+                "is deliberately no\n"
+                "  way to add a kind without touching this file."
+                % (path, name, raw_kind,
+                   '/'.join(sorted(_KIND_RETURN_SPELLINGS)))
+            )
         prev = table.get(name)
         if prev is not None and prev != kind:
             # One name registered twice with different return types is a bug in
@@ -310,10 +430,13 @@ def main():
         return 1
 
     defs, decls, unparsed, files_read = scan_sources(paths, set(table))
-    print("table: %s (%d names: %d ptr, %d void)"
+    # Every kind is printed, including one with zero entries: a kind silently
+    # dropping to 0 is a table edit worth seeing in the log.
+    print("table: %s (%d names: %s)"
           % (args.table, len(table),
-             sum(1 for k in table.values() if k == 'ptr'),
-             sum(1 for k in table.values() if k == 'void')))
+             ', '.join("%d %s" % (sum(1 for k in table.values() if k == kind),
+                                  kind)
+                       for kind in sorted(_KIND_RETURN_SPELLINGS))))
     print("scanned %d .vl files; %d declarations, %d definitions, "
           "%d unparsed, of table names"
           % (files_read, len(decls), len(defs), len(unparsed)))
@@ -363,27 +486,45 @@ def main():
         print("  context, do not rename the method.")
         rc = 1
 
-    bad = [d for d in decls if table[d[2]] == 'void' and d[3] != 'void']
+    # Criterion (c), for every kind that has a spelling policy. `ptr` has None
+    # and is skipped; see _KIND_RETURN_SPELLINGS.
+    checked_kinds = sorted(k for k, v in _KIND_RETURN_SPELLINGS.items()
+                           if v is not None)
+    bad = [d for d in decls
+           if _KIND_RETURN_SPELLINGS[table[d[2]]] is not None
+           and d[3] not in _KIND_RETURN_SPELLINGS[table[d[2]]]]
     if bad:
         print()
-        print("FAIL: %d declaration(s) of a registered VOID name disagree:"
-              % len(bad))
+        print("FAIL: %d declaration(s) of a registered name disagree with its "
+              "table kind:" % len(bad))
         for path, line, name, ret in sorted(bad):
-            print("  %s:%d  fn %s(..) %s   [table says void]"
-                  % (path, line, name, ret))
+            kind = table[name]
+            print("  %s:%d  fn %s(..) %s   [table says %s; allowed: %s]"
+                  % (path, line, name, ret, kind,
+                     '/'.join(sorted(_KIND_RETURN_SPELLINGS[kind]))))
         print()
-        print("  The table would declare this symbol `void` in every module,")
-        print("  including the ones that expect a value back. Reconcile the")
-        print("  declaration with the real `define` in the runtime .ll, then")
-        print("  update whichever side is wrong.")
+        print("  The table declares this symbol with its kind's LLVM type in")
+        print("  every module, including the ones the source thinks return")
+        print("  something else. Reconcile the declaration with the real")
+        print("  `define` in the runtime .ll, then update whichever side is")
+        print("  wrong.")
+        print()
+        print("  If the spelling is merely a SYNONYM of the kind's LLVM type --")
+        print("  the way `u64` and `i64` both resolve to ty_i64 -- the fix is to")
+        print("  add it to _KIND_RETURN_SPELLINGS with the resolution as the")
+        print("  reason, not to rename the declaration. Check")
+        print("  CodegenCtx.resolve_vela_to_llvm_type before deciding, and note")
+        print("  its unrecognised-name fallback is NOT such a synonym.")
         rc = 1
 
     if rc == 0:
         print()
         print("PASS: no definition shadows the table, and all %d declarations "
-              "of its %d void names agree"
-              % (sum(1 for d in decls if table[d[2]] == 'void'),
-                 sum(1 for k in table.values() if k == 'void')))
+              "of its %d %s names agree"
+              % (sum(1 for d in decls
+                     if _KIND_RETURN_SPELLINGS[table[d[2]]] is not None),
+                 sum(1 for k in table.values() if k in checked_kinds),
+                 '/'.join(checked_kinds)))
     return rc
 
 

@@ -3,9 +3,23 @@
 # Compiles a .vl file and checks that specified patterns appear in the
 # generated LLVM IR. Used for verifying debug info, metadata, etc.
 
+load("//bazel/rules_vela:bootstrap_target_isolation.bzl", "reject_cross_target_flag_for_bootstrap_compiler")
 load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "COMPILE_STACKLIMIT", "COMPILE_TIMEOUT")
 
 def _vela_ir_test_impl(ctx):
+    # TD-OPT-05e phase 2b. THIS RULE IS THE INTERSECTION OF BOTH RISKS and
+    # was missed in the first cut of the guard: the only `--target`-in-
+    # `compiler_flags` uses in the whole tree are six vela_ir_test targets, AND
+    # //bootstrap/tests:t942_bridge_pass1b_ir is a vela_ir_test whose compiler
+    # IS velac2_bootstrap -- the tree's only such compile edge outside defs.bzl.
+    # The bridge's Pass 1c table declares host runtime signatures with no
+    # bare-metal guard and structurally cannot have one; see
+    # bazel/rules_vela/bootstrap_target_isolation.bzl.
+    reject_cross_target_flag_for_bootstrap_compiler(
+        ctx.label.name,
+        ctx.attr.compiler.label if ctx.attr.compiler else None,
+        ctx.attr.compiler_flags,
+    )
     src = ctx.file.src
     compiler = ctx.file.compiler
     basename = ctx.attr.name

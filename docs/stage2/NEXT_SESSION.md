@@ -1,15 +1,67 @@
 # Next Session — Pick-Up Guide
 
 > **Written:** 2026-08-10, end of the async-perf / embedded-memory session
-> **Updated:** 2026-08-12, end of the TD-OPT-05n / TD-OPT-05e-phase-2a session
-> **Tree state:** `d581afa` (TD-OPT-05c, TD-OPT-05e phase 1, TD-OPT-05g/h,
+> **Updated:** 2026-08-12, end of the TD-OPT-05e-phase-2b session
+> **Tree state:** `9ae1e2a` (TD-OPT-05m landed), plus **TD-OPT-05e phase 2b
+> uncommitted in the working tree**: `byte_at` registered in Pass 1c as
+> `i64 (ptr, i64)` via the new `register_rt_i64_2`, the table's first `i64`
+> return kind. **`t921_call_abi_linked` 2423 → 1387** (all 1036 `byte_at p0`
+> sites), demonstrated tight at 1386; **`t941_return_abi_linked` unmoved at
+> 286**, tight at 285, because `byte_at`'s real `define` returns `i64` — this is
+> a **parameter-side entry only** and TD-OPT-05n bought it nothing. Digest
+> `e73ca15f…` → **`a17dd8c965cce79e2a892f56bb8e208ef8423702932cff2cf3a3054670ce111d`**.
+> `rt_typed_names_test` 50 → **51 names (20 ptr / 1 i64 / 30 void)**, 691
+> declarations of which **397 are now criterion-(c)-checked** (the comparison
+> covers every kind except `ptr`). 791 / 747 / 37 unchanged; 346 modules clean
+> under `llvm-as`; all 17 cross/QEMU green.
+>
+> Three findings worth reading before touching this area again. **All three were
+> sharpened by review, and in two cases the FIRST FIX WAS INCOMPLETE - read the
+> pitfall entries, not this summary, before acting on them.**
+> * **P-LIVE-074** - `byte_at`'s filed criterion-(c) blocker ("53 declarations,
+>   45 `-> u64` / 8 `-> i64`") **was not a disagreement at all**;
+>   `resolve_vela_to_llvm_type` maps both spellings to `ty_i64`, and review added
+>   the stronger support that `build_and_register_typed_fn_type` - the one path
+>   that *does* read the annotation - registers `i64 (ptr, i64)` for either.
+>   Normalise before comparing. **`strlen` has since been re-measured (66 = 61/5,
+>   0 definitions) and does not fail (c) either**; only `str_eq` does, on `bool`.
+> * **P-LIVE-075** - the gate's `register_rt_(ptr|void)\w*` regex did not match
+>   the new helper, so the entry was **invisible** to it, and `expect_names` does
+>   *not* catch that. **The first fix closed only the `i64` instance**: it added
+>   `i64` to the alternation and asserted the alternation against the spelling
+>   policy - two INTERNAL lists, which is not where the hole is. Swap a kind
+>   instead of adding one and the count does not move at all, so the pin is
+>   silent and the author never sees a number to bump. The pattern now enumerates
+>   nothing (`register_rt_(\w+)`) and an unrecognised kind is a hard failure.
+> * **P-LIVE-076** - the "the bridge never compiles for a non-host target"
+>   invariant that keeps the unguarded Pass 1c table safe is now an
+>   **analysis-time `fail()`** (`bazel/rules_vela/bootstrap_target_isolation.bzl`),
+>   not a paragraph. A `genquery` test cannot express it. **The first cut hooked
+>   5 of 9 rules and stated two false absolutes**; `vela_ir_test` was the
+>   uncovered one and is the exact intersection of both risks (the tree's only
+>   `--target`-in-`compiler_flags` uses are six of them, and
+>   `t942_bridge_pass1b_ir` is one with `compiler = velac2_bootstrap`). All 10
+>   9 hooked now (6 rule files), with the census written down beside the guard.
+>   Also filed
+>   **TD-XTARGET-01**, a separate pre-existing bare-metal hazard found on the way.
+>
+> **`typed_abi_rt.vl` is 639 of 700 - 61 lines of headroom, after a
+> DE-DUPLICATION pass (686 -> 639) that both reviewers prescribed INSTEAD OF a
+> second split, on the grounds that the prose was duplicated so a split would
+> yield two files with the same problem. Phase 2c should do the same before
+> adding an entry. **TD-OPT-05p** - a per-name evidence TSV, which would also make
+> criterion (b) machine-checked for the first time - removes most of the
+> remaining pressure; **TD-OPT-05q** records the code seam if one is ever needed.**
+>
+> **The paragraph below is the pre-phase-2b tree state, kept for the history.**
+> `d581afa` (TD-OPT-05c, TD-OPT-05e phase 1, TD-OPT-05g/h,
 > TD-OPT-05n and TD-OPT-05e phase 2a all LANDED), plus **TD-OPT-05m uncommitted
 > in the working tree**: `bridge/codegen/typed_abi_rt.vl` split **700 → 551**,
 > the call-side helpers (`rt_declared_ret_ty` / `rt_call_name` /
 > `rt_result_to_native`) and their PRECONDITION block moved to the new
 > **`bridge/codegen/typed_abi_call.vl`** (248 LOC). A **byte-for-byte zero IR
 > change** — digest still `e73ca15f…`, ratchets unmoved at 286 / 2423,
-> `rt_typed_names_test` still 50 names but now **389** scanned files (the glob
+> `rt_typed_names_test` still 50 names (51 since phase 2b) but now **389** scanned files (the glob
 > grew by one bridge file), 791 / 747 / 37 unchanged. 551 is over the 500
 > **target** and is said so, not claimed met; headroom is 149, which is what
 > TD-OPT-05e **phase 2b** (`byte_at`) needed. Note also **P-LIVE-073**: a moved
@@ -147,7 +199,7 @@ Twelve invariants are now machine-guarded. Do not let any of them slip:
 |---|---|
 | Self-hosting (velac2 compiles itself, fixed point) | `fixedpoint_{token,lexer,main}`, `repro_velac2_*`, `bootstrap_chain` — all in `:all` |
 | Call/callee **parameter** ABI agreement, per module = 0 | `//bootstrap/stage2:t921_call_abi_compiler_ll`, `//bootstrap/tests:t921_call_abi_{default,test_mode}` |
-| The whole-program **parameter** ABI number cannot drift (TD-OPT-05b) | `//bootstrap/stage2:t921_call_abi_linked`, ratcheted at **2423** (was 11627 → 3580 → 2800 → 2423; second-order effect of TD-OPT-05, then TD-OPT-05c, then TD-OPT-05e phase 2a's `slice p0`) |
+| The whole-program **parameter** ABI number cannot drift (TD-OPT-05b) | `//bootstrap/stage2:t921_call_abi_linked`, ratcheted at **1387** (was 11627 → 3580 → 2800 → 2423 → 1387; second-order effect of TD-OPT-05, then TD-OPT-05c, then TD-OPT-05e phase 2a's `slice p0` 377, then phase 2b's `byte_at p0` 1036) |
 | No new cross-file `pub fn` collision (H-S2-001), in **either** compilation unit | `//bootstrap/stage2:pub_fn_no_new_dupes_test` (`_COMPILER_LL_SRCS`), `:pub_fn_no_new_dupes_bridge_test` (`_BRIDGE_SRCS`) — TD-OPT-05f |
 | No struct literal disagrees with the declared layout (TD-STRUCT-01) = 0 | `//bootstrap/stage2:struct_lit_layout_test`, `:struct_lit_layout_bridge_test` |
 | No field read goes through another struct's accessor (H-S2-011) = 0 | `//bootstrap/stage2:t931_field_getter_compiler_ll` |
@@ -305,11 +357,14 @@ Three things from that round worth carrying forward:
    CLOSED and a Pass 1b was never their blocker; the METHOD LOWERING PATH was
    (P-LIVE-072).** What remains on the parameter side is `byte_at` 1036 +
    `len` 818. ~~`byte_at` is blocked on TD-OPT-05m (`typed_abi_rt.vl` is at
-   700/700)~~ — **TD-OPT-05m landed; the file is 551 of 700, headroom 149** —
-   but `byte_at` still needs a criterion-(c) answer it does not have
-   (53 declarations, 45 `-> u64` / 8 `-> i64`) and an `i64 (ptr, i64)` helper
-   shape the table has no category for. Neither is **not** only the seedless
-   bootstrap, as this file previously claimed.
+   700/700)~~ — **TD-OPT-05m landed** — ~~but `byte_at` still needs a
+   criterion-(c) answer it does not have (53 declarations, 45 `-> u64` /
+   8 `-> i64`) and an `i64 (ptr, i64)` helper shape the table has no category
+   for.~~ **SUPERSEDED 2026-08-12 (phase 2b): `byte_at` is CLOSED, parameters
+   2423 → 1387. The criterion-(c) "answer" was that the 45/8 IS NOT A
+   DISAGREEMENT (`u64` and `i64` are one LLVM type, P-LIVE-074) and the helper
+   was 7 lines. `len p0` 818 is the whole remaining parameter lever.** Neither is
+   **not** only the seedless bootstrap, as this file previously claimed.
 2. **The chokepoint fix is a trap.** Making `vela_build_call` adopt the callee's
    return type would zero every per-module count while making `fs_path_join`
    *worse* — it would adopt the wrong local `declare`. Rejected deliberately;
@@ -339,12 +394,17 @@ Three things from that round worth carrying forward:
   **method lowering path**, fixed by **TD-OPT-05n** (zero IR delta), after which
   the table entry closed all 377: **663 → 286**, parameters **2800 → 2423**.
   **Phase 2a is therefore spent as a lever**; what is left of phase 2 is
-  `byte_at`/`len` on the PARAMETER side only. ~~blocked on **TD-OPT-05m**
-  (`typed_abi_rt.vl` is at 700/700, no headroom)~~ — **TD-OPT-05m is landed
-  (551 of 700, headroom 149), so the LOC blocker is gone**; for `byte_at` what
-  remains is a real criterion-(c) disagreement (45 `-> u64` / 8 `-> i64`) and a
-  missing `i64 (ptr, i64)` helper shape. Read the TD-OPT-05e and
-  TD-OPT-05n rows, and **P-LIVE-072** for why this name was misfiled twice.
+  ~~`byte_at`/~~`len` on the PARAMETER side only. ~~blocked on **TD-OPT-05m**
+  (`typed_abi_rt.vl` is at 700/700, no headroom)~~ — **TD-OPT-05m is landed**;
+  ~~for `byte_at` what remains is a real criterion-(c) disagreement
+  (45 `-> u64` / 8 `-> i64`) and a missing `i64 (ptr, i64)` helper shape.~~
+  **PHASE 2B LANDED 2026-08-12 and refuted the premise a THIRD time: the 45/8 is
+  a source-spelling artefact, not a disagreement (P-LIVE-074). `byte_at`'s 1036
+  are closed, parameters 2423 → 1387, return side unmoved at 286. `len` 818
+  alone remains, and `typed_abi_rt.vl` is back to 686 of 700 — 14 lines of
+  headroom, so phase 2c needs a de-duplication or split pass first.** Read the
+  TD-OPT-05e and TD-OPT-05n rows, **P-LIVE-072** for why this name was misfiled
+  twice, and **P-LIVE-074/075/076** for what phase 2b found.
 - **TD-ENUM-02** — `MirConstKind` is constructed with two different
   representations (`define weak ptr` in its own module, 0-arg `i64` +
   `payload<<8|tag` everywhere else). Dormant; pinned at 5.
@@ -481,12 +541,13 @@ bazel test //bootstrap/tests:fixedpoint_lexer //bootstrap/tests:bootstrap_chain 
 python3 scripts/check_call_abi.py --glob 'bazel-bin/bootstrap/stage2/compiler_ll/*.ll' --max 0
 python3 scripts/check_call_abi.py --glob 'bazel-bin/bootstrap/tests/*.ll' --max 0
 
-# ...and WHOLE-PROGRAM parameters (TD-OPT-05b/c/e-2a), ratcheted at 2423. Per module
-# is 0 on both compiler_ll (316) and injected_ll (362); that is not "clean", it is
-# different modules disagreeing with each other. Name the ORDER as well as the
-# set: bazel's declared order gives 2423, an alphabetical glob gives 4436
-# (re-measured 2026-08-12; was 2800 / 4813 -- `slice p0`'s 377 came off BOTH,
-# so the 2013-site malloc/free/strlen gap is unchanged).
+# ...and WHOLE-PROGRAM parameters (TD-OPT-05b/c/e-2a/2b), ratcheted at 1387. Per
+# module is 0 on both compiler_ll (316) and injected_ll (362); that is not
+# "clean", it is different modules disagreeing with each other. Name the ORDER as
+# well as the set: bazel's declared order gives 1387, an alphabetical glob gives
+# 3400 (re-measured 2026-08-12; was 2423 / 4436 and before that 2800 / 4813 --
+# `slice p0`'s 377 and `byte_at p0`'s 1036 each came off BOTH, so the 2013-site
+# malloc/free/strlen gap is unchanged).
 bazel test //bootstrap/stage2:t921_call_abi_linked --nocache_test_results
 
 # pub fn collisions (H-S2-001). TWO targets, one per compilation unit -- do NOT
@@ -520,7 +581,8 @@ python3 scripts/check_return_abi.py --glob 'bazel-bin/bootstrap/stage2/injected_
 
 # The bridge's Pass 1c signature table (TD-OPT-05, TD-OPT-05c). Nothing in the
 # sources the bridge compiles may define a registered name, and every
-# declaration of a registered VOID name must agree. expect_names = 50 is a
+# declaration of a registered VOID or I64 name must agree (every kind except
+# `ptr`, against a per-kind set of allowed spellings). expect_names = 51 is a
 # fail-closed pin -- bump it in the same commit that changes the table.
 bazel test //bootstrap/stage2:rt_typed_names_test --nocache_test_results
 

@@ -72,6 +72,9 @@
 // bare `len`. UPDATED 2026-08-12: `slice` IS now registered (TD-OPT-05e phase
 // 2a) and its 377 return sites are closed, 663 -> 286, with parameters
 // 2800 -> 2423; `byte_at` 1036 + `len` 818 remain on the parameter side only.
+// UPDATED 2026-08-12 (phase 2b): `byte_at` IS now registered too, as
+// `i64 (ptr, i64)`, closing its 1036 -- parameters 2423 -> 1387, return side
+// unmoved at 286. `len` 818 alone remains.
 // A Pass 1b that folded methods in would still suppress all three in every
 // module that happens to define a `len` method, which is why this exclusion
 // stands. Note what phase 2a proved, because this block predates it: the

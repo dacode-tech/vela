@@ -114,6 +114,14 @@ fn LLVMConstInt(ty: u64, val: u64, sign: u64) u64
 //       below. Since TD-OPT-05m those two functions are in the sibling file,
 //       so this clause is now a cross-file claim: it is only as good as that
 //       file's criteria (a)/(b)/(c), which is where to check a new entry.
+// The table's 51st name, `byte_at` (TD-OPT-05e phase 2b), needs NO clause here
+// and that is the point: it declares `i64`, which is the native integer, so
+// rt_declared_ret_ty's `i64` arm and its fallback return the same thing and
+// rt_result_to_native is the identity. Phase 2b is a PARAMETER-side change
+// only; nothing in this file participates in it. Do not read the absence of an
+// `i64` clause as an oversight -- if a future entry declares a non-native
+// integer (`i32`, `i16`) it DOES need one, because those arms are live and
+// zext-convert.
 //
 // Declare histogram over the 316 modules of compiler_ll, all three states
 // (`declare noalias ptr`, re-measured 189 and unmoved by 05n/05e-2a, is counted
@@ -123,12 +131,19 @@ fn LLVMConstInt(ty: u64, val: u64, sign: u64) u64
 //   before TD-OPT-05      8103 i64 /  889 ptr /    0 void
 //   after  TD-OPT-05      7676 i64 / 6893 ptr /    0 void
 //   after  TD-OPT-05c     7379 i64 / 6893 ptr / 9480 void
-//   after  05n+05e-2a     7301 i64 / 7209 ptr / 9480 void   <- current tree
-// The last row is `slice` alone: `declare ptr @slice(ptr, i64, i64)` in all 316
+//   after  05n+05e-2a     7301 i64 / 7209 ptr / 9480 void
+//   after  05e-2b         7490 i64 / 7209 ptr / 9480 void   <- current tree
+// The 05e-2a row is `slice` alone: `declare ptr @slice(ptr, i64, i64)` in all 316
 // modules (+316 ptr) against 78 modules that had carried an all-i64 `slice`
 // extern decl for Pass 1c to override (−78 i64); 0 `declare i64 @slice` survive.
 // `void` and `noalias ptr` unmoved is the check that TD-OPT-05n widened a
 // lowering path and registered nothing.
+// The 05e-2b row is `byte_at` alone, and it moves DIFFERENTLY from `slice`
+// because it does not change a return type: `declare i64 @byte_at(ptr, i64)`
+// lands in all 316 modules but 127 already carried a `declare i64 @byte_at`, so
+// the row that gains is `i64` (+316 − 127 = +189) and `ptr` does NOT move at
+// all. A `ptr` delta here would mean the entry had retyped a return, i.e. that
+// something other than p0 had changed.
 // The 889 in the first row is `Type.Variant` enum ctors and has nothing to do
 // with the 889 void call sites TD-OPT-05c closed. Two different numbers; do not
 // merge them.

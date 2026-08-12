@@ -11,11 +11,18 @@
 # Target toolchains (linker, QEMU) are system paths — same hermeticity
 # limitation as the main build rules (deferred to D6).
 
+load("//bazel/rules_vela:bootstrap_target_isolation.bzl", "reject_bootstrap_compiler_for_cross_target")
 load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "COMPILE_STACKLIMIT", "COMPILE_TIMEOUT_RESOLVE", "LINK_TIMEOUT", "LLC_TIMEOUT", "TEST_MEMLIMIT", "TEST_TIMEOUT_RESOLVE")
 
 def _vela_qemu_test_impl(ctx):
     src = ctx.file.src
     compiler = ctx.file.compiler
+
+    # TD-OPT-05e phase 2b. This rule is one of only two that link a crt0, and
+    # the crt0s define @byte_at / @len with signatures the bridge compiler's
+    # unguarded Pass 1c table contradicts. The bridge cannot express a
+    # bare-metal guard, so the invariant is enforced here.
+    reject_bootstrap_compiler_for_cross_target(ctx.label.name, ctx.attr.compiler.label)
     llvm = ctx.toolchains["//bazel/toolchains/llvm:toolchain_type"].llvm_info
     target = ctx.attr.target
     basename = ctx.attr.name

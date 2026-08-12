@@ -70,7 +70,14 @@
 # a mere DECLARATION in a never-compiled file could in principle false-positive,
 # which is the P-LIVE-069 class. Measured on this tree: of the 344 void
 # declarations the gate scans, 35 are in files no velac2_bootstrap target
-# compiles --
+# compiles -- (TD-OPT-05e phase 2b widened the comparison to the `i64` kind too,
+# adding `byte_at`'s 53 declarations for a checked total of 397 over 691. Of those
+# 53, **7** are under bridge/ -- expr.vl:69, expr_calls.vl:67, expr_compound.vl:74,
+# expr_match.vl:67, expr_strings.vl:67, stmt.vl:24, stmt_control.vl:21 -- and 46
+# under src/; all 53 agree. An earlier revision of this line said 25, which is
+# verbatim the VOID figure on the next line and not a `byte_at` measurement at
+# all. This block is the canonical statement of this gate's false-positive
+# exposure, so re-measure rather than copy the neighbouring number) --
 #     25  under bridge/ (velac1 compiles those, not velac2_bootstrap)
 #      7  under src/: 6 of the 7 tui/* files, plus tier0/parse.vl. NOT prof_*
 #         or tier2/tier3 -- those ARE compiled, by the singleton and json-tier

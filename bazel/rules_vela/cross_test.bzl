@@ -3,9 +3,17 @@
 # Tests --emit obj and --emit asm with various target triples.
 # Checks that output files are non-empty and contain target-specific markers.
 
+load("//bazel/rules_vela:bootstrap_target_isolation.bzl", "reject_bootstrap_compiler_for_cross_target")
+
 def _vela_cross_test_impl(ctx):
     compiler = ctx.file.compiler
     basename = ctx.attr.name
+
+    # TD-OPT-05e phase 2b: this rule passes `--target` to the compiler, which
+    # the velac1-built bridge compiler must never receive -- its Pass 1c table
+    # declares host runtime signatures unconditionally. See
+    # bazel/rules_vela/bootstrap_target_isolation.bzl.
+    reject_bootstrap_compiler_for_cross_target(ctx.label.name, ctx.attr.compiler.label)
 
     script = ctx.actions.declare_file(basename + "_test.sh")
     script_content = """#!/bin/bash

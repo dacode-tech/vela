@@ -314,8 +314,11 @@ list** is the invariant to compare, not the split.
    the METHOD LOWERING PATH (TD-OPT-05n), because `s.slice(a, b)` lowers
    through `codegen_method_call`, which never consulted `rt_declared_ret_ty`.
    Classify a candidate name by its lowering path, not by bareness.**
-   `byte_at` + `len` remain 1854 of the 2423 on the parameter
-   side. **TD-OPT-05e phase 1 landed 2026-08-11 and moved none of those numbers,
+   ~~`byte_at` + `len` remain 1854 of the 2423 on the parameter
+   side.~~ **SUPERSEDED 2026-08-12 by TD-OPT-05e phase 2b: `byte_at`'s 1036 are
+   closed, parameters 2423 -> 1387, and its filed criterion-(c) blocker was a
+   source-spelling artefact (P-LIVE-074). `len p0` 818 is the whole of the
+   remaining parameter lever, 818 of 1387.** **TD-OPT-05e phase 1 landed 2026-08-11 and moved none of those numbers,
    by design** — it adds the Pass 1b guard (`bridge/codegen/local_fn_defs.vl`,
    byte-for-byte zero IR delta) but does not widen the table. It also refuted the
    premise: `slice` and `byte_at` have **no** bodied definition anywhere and were
@@ -351,8 +354,10 @@ list** is the invariant to compare, not the split.
 ### P2: Robustness
 1. **Return-type mismatches (TD-OPT-04 / TD-OPT-05)** — per module **0** on
    `compiler_ll` since TD-OPT-04; whole-program **286** (was 6355) and
-   parameter-side **2423** (was 11627), both ratcheted, re-measured 2026-08-12
-   after TD-OPT-05n + TD-OPT-05e phase 2a. See P0 above.
+   parameter-side **1387** (was 11627), both ratcheted, re-measured 2026-08-12
+   after TD-OPT-05e phase 2b (which moved the parameter side 2423 -> 1387 and
+   left the return side at 286 -- `byte_at`'s `define` returns `i64`, so it is a
+   parameter-side entry only). See P0 above.
 2. **`List.is_empty` / `Map.contains` return `i1`, not `i64`** (TD-VAR-01
    residue) — an *unannotated* `var e = xs.is_empty()` still infers `List` and
    gets a `ptr` alloca. Does not crash; the annotated form is correct.

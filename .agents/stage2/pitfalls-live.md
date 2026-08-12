@@ -1496,7 +1496,8 @@ If non-null → GEP to read tag byte. Merge via phi node.
   — **superseded again 2026-08-12 (TD-OPT-05e phase 2a): disagreeing
   declarations block `strlen`/`str_eq`/`byte_at`, but they did NOT block
   `slice`, which has one declaration and was registered; its blocker was the
-  method lowering path, P-LIVE-072. The set is 50 names, still smaller**),
+  method lowering path, P-LIVE-072. The set is 51 names since TD-OPT-05e
+  phase 2b added `byte_at` (20 ptr / 1 i64 / 30 void), still smaller**),
   so "make them match" is the wrong repair. Both files must carry an explicit
   cross-reference stating why they differ; they now do.
 
@@ -1777,6 +1778,21 @@ If non-null → GEP to read tag byte. Merge via phi node.
 > 56/5, `str_eq` 11/17, `byte_at` 45/8 — but it was never what held `slice`.
 > **The generalisable lesson is P-LIVE-072: classify by lowering path first.**
 >
+> **FOURTH LAYER, 2026-08-12 (TD-OPT-05e PHASE 2B). The table is 51 names
+> (20 ptr / 1 i64 / 30 void): `byte_at` is registered, and the `byte_at 45/8` in
+> the sentence above is WRONG in the same way the `slice` claim was, for a new
+> reason.** It is not a disagreement at all: `resolve_vela_to_llvm_type` maps
+> `i64` and `u64` to the same `ty_i64`, so all 53 declarations agree once
+> normalised, and every one of the 127 `declare`s the bridge emits for the name
+> is byte-identical. Strike `byte_at` from that list; **`str_eq` 11/17 stands,
+> because `bool` is `ty_i1` and that IS a different LLVM type**, and `strlen`
+> 61/5 is the same shape as `byte_at` and has not been re-measured. Full
+> statement in **P-LIVE-074**. `byte_at` is also the first table entry whose
+> criterion (c) is MACHINE-CHECKED -- what this entry's 05c update demanded and
+> `slice` never got -- because `check_rt_typed_names.py` now compares declared
+> return types for every kind except `ptr`. And widening it to that kind exposed
+> a fail-open hole in the gate itself: **P-LIVE-075**.
+>
 > **And the counter-example list below is now measurably wrong about which names
 > it applies to.** Re-measured with `check_rt_typed_names.py`'s own classifier
 > over the 387 files `//bootstrap/stage2:rt_typed_names_test` scanned at that
@@ -1900,6 +1916,26 @@ If non-null → GEP to read tag byte. Merge via phi node.
   than `git stash` so an unrelated pre-existing stash is never disturbed. Also
   note `t386_net_basic` (a real network test) flips the other way and can
   *disappear* from the failure list.
+- **AND THE BASELINE FILE ITSELF IS A SHARED, UNOWNED PATH. Hit 2026-08-12,
+  TD-OPT-05e phase 2b re-verification.** The standard recipe writes the baseline
+  list to `/tmp/before.txt`. That path belongs to nobody, so a *concurrent* run
+  of the same recipe — a reviewer re-deriving the numbers, another agent, a
+  second terminal — silently overwrites it, and the final
+  `diff /tmp/before.txt /tmp/after.txt` then compares against **someone else's
+  run**. Observed exactly that: the file's mtime moved mid-session and it gained a
+  38th entry, `t524_executor_mt`, making the diff read
+  `6d5 < //bootstrap/tests:t524_executor_mt` — i.e. superficially like this change
+  had *fixed* a test, and in the other flake direction it would have read like a
+  regression. Resolved by regenerating the baseline from the **saved full log**
+  (`grep -E '^//.*(FAILED|NO STATUS|TIMEOUT)' before_full.log | sed 's/ .*//' |
+  sort -u`), which gave the original 37 and an empty diff; `t524_executor_mt` was
+  `PASSED` in that log, and re-measured 8 times on the post-change tree it is
+  **5 pass / 3 fail**, squarely in this entry's recorded band.
+- **Rule**: keep the full `bazel test` **log**, not just the derived list, and
+  regenerate the list from it at diff time. The log is the evidence; a derived
+  file in `/tmp` is a cache with no owner. Prefer a session-unique directory
+  (`mktemp -d`) over a fixed `/tmp` name for anything a later step compares
+  against.
 - **Fix path**: either tag `t524_executor_mt` `flaky = True`, or change the
   stress case to assert `spawned == completed` and `active == 0` rather than a
   fixed spawn count.
@@ -2286,6 +2322,17 @@ If non-null → GEP to read tag byte. Merge via phi node.
   them, so this specific blocker is now spent — but the *habit* is the point:
   the axis is the lowering path, and the next table candidate should be
   classified on it first.
+- **Confirmed for `byte_at`, 2026-08-12 (TD-OPT-05e phase 2b), and with a twist
+  worth knowing.** Registering it moved `t921_call_abi_linked` 2423 → 1387 (all
+  1036 `byte_at p0` sites) and `t941_return_abi_compiler_ll` **not at all** —
+  still a hard 0, no repeat of `slice`'s 0-to-366. The reason is that `byte_at`'s
+  `define` returns `i64`, so there was no return type for a lowering path to fail
+  to adopt: **the method-path hazard this entry is about is invisible for a name
+  whose return type already matches the default, and the whole win is on the
+  PARAMETER side, which `vela_build_call` reconciles on every path anyway
+  (TD-OPT-03).** So classify by lowering path first, but then ask which SIDE the
+  entry moves. For a parameter-only entry the answer is "no path work needed";
+  for `slice` it was "the entry is a regression without it".
 - **Obsoleted by**: nothing. It is a property of how the bridge lowers calls.
 - **Source**: struggle (TD-OPT-05e phase 2a, after the same name was misfiled
   twice).
@@ -2347,3 +2394,263 @@ If non-null → GEP to read tag byte. Merge via phi node.
   evidence here and not merely corroboration.
 - **Obsoleted by**: nothing. It is a property of velac1's constant emission.
 - **Source**: struggle (TD-OPT-05m).
+
+## P-LIVE-074 — a "declarations must agree" criterion must compare LLVM types, not source spellings
+
+- **Discovered**: 2026-08-12, TD-OPT-05e phase 2b. Cost: `byte_at` was filed as
+  blocked on this for three separate rounds and it was never blocked at all.
+- **Scope**: `scripts/check_rt_typed_names.py` and the Pass 1c criteria in
+  `bootstrap/stage2/bridge/codegen/typed_abi_rt.vl`; generally, any check that
+  compares a Vela type ANNOTATION against a claim about the emitted LLVM type.
+- **Symptom**: criterion (c) — "every extern declaration of a table name agrees
+  on the return type" — was recorded as FAILED for `byte_at` with **53
+  declarations split 45 `-> u64` / 8 `-> i64`**. That figure is correct and the
+  conclusion drawn from it is not. `CodegenCtx.resolve_vela_to_llvm_type`
+  (`bridge/codegen/codegen.vl:472`) maps `i64` and `u64` to the **same**
+  `self.ty_i64`, and `codegen_fn_decl` does not read the annotation at all — it
+  hard-codes `const ret_ty = ctx.ty_i64` (`bridge/codegen/decl.vl:96`). Measured
+  on the artifact: all **127** `byte_at` declarations `compiler_ll` emits are the
+  byte-identical `declare i64 @byte_at(i64, i64)`, from both spellings. The 45/8
+  is a **source-spelling** difference with no ABI consequence.
+- **THE STRONGEST FORM OF THE REFUTATION, added in review because the first
+  version had missed it.** "`codegen_fn_decl` does not read the annotation" is a
+  fact about the path that *emits* the declaration, and a sceptic can reasonably
+  ask whether some other path does. One does:
+  `build_and_register_typed_fn_type` (`bridge/codegen/decl.vl:231`) reads the
+  annotation and registers a typed fn type from it. **For either spelling it
+  registers `i64 (ptr, i64)`** -- byte-identical to the Pass 1c entry, because
+  `resolve_vela_to_llvm_type` collapses them and the `s: string` parameter
+  resolves to `ty_ptr`. So the refutation holds on the one path that reads the
+  annotation, not merely on the paths that ignore it. When refuting a claim about
+  a source annotation, find every reader of it; "nothing reads it" is a weaker
+  and more fragile argument than "every reader agrees".
+- **The contrast that makes it a rule and not an excuse**: `str_eq`'s 11
+  `-> bool` / 17 `-> i64` **is** a real disagreement, because `bool` is
+  `ctx.ty_i1` — a different LLVM type. Same shape of count, opposite verdict. So
+  the count alone is not evidence in either direction; only the resolution is.
+- **Rule**: normalise both sides through the compiler's own
+  source-type-to-LLVM-type mapping before comparing. This is **P-LIVE-062 one
+  level up** — there the lesson was `i8*` normalises to `ptr` inside LLVM, here it
+  is `u64` normalises to `i64` on the way in.
+- **But do NOT derive the allowed set from that mapping's FALLBACK.**
+  `resolve_vela_to_llvm_type` returns `ty_i64` for any name it does not
+  recognise, so a set derived from its behaviour accepts
+  `fn byte_at(..) SomeRandomType` silently. `check_rt_typed_names.py`'s
+  `_KIND_RETURN_SPELLINGS` therefore writes the sets out explicitly — `void` →
+  `{void}`, `i64` → `{i64, u64}` — and reports anything else. Fail-closed on an
+  unanticipated spelling; the person who introduces it decides whether it is a
+  synonym. There is a self-test case for exactly this (`Whatever` is a finding
+  even though the compiler would treat it as i64).
+- **`strlen` HAS now been re-measured, out of review, so this is settled rather
+  than left open.** Over the gate's 389 files with its own classifier: **66
+  declarations = 61 `-> u64` / 5 `-> i64`** (56/5 excluding `bridge/`), and **0**
+  bodied definitions anywhere. Same source-spelling axis as `byte_at`, so
+  **`strlen` does not fail criterion (c) either** — three of the four names this
+  criterion was ever invoked against turn out not to fail it. Its real blocker is
+  elsewhere and is a different mechanism: its `t921` family is
+  `strlen p0: declared=i64 passed=ptr [declare]`, i.e. **no `define` exists in
+  the link at all**, so there is no authoritative side to adopt (P-LIVE-064) and
+  the surviving declaration is link-order-dependent — `strlen p0` moves 16 → 213
+  between bazel's order and alphabetical (P-LIVE-063). `str_eq` (11 `bool` / 17
+  `i64`) is the only genuine (c) failure of the four, and it additionally has a
+  real bodied definition at `src/types/types.vl:85`.
+- **Obsoleted by**: nothing. It is a property of any check that reads a source
+  annotation and asserts something about emitted IR.
+- **Source**: struggle (TD-OPT-05e phase 2b).
+
+## P-LIVE-075 — a gate that classifies by an ENUMERATED kind is fail-open the moment the thing it classifies gains a kind, and a count pin does not catch it
+
+- **Discovered**: 2026-08-12, TD-OPT-05e phase 2b, before the change landed —
+  i.e. the hole was found by reading the checker rather than by it firing, which
+  is the only way this class is ever found.
+- **Scope**: `scripts/check_rt_typed_names.py`, and every threshold-0 checker in
+  this repo whose scanner enumerates a closed set of shapes.
+- **Symptom**: the Pass 1c table gained an `i64` return kind
+  (`register_rt_i64_2`, for `byte_at`). `_REGISTER_CALL_RE` was
+  `\bregister_rt_(ptr|void)\w*[ \t]*\([ \t]*ctx[ \t]*,`. It does not match.
+  Consequence, demonstrated by running it: the checker parses **50** names, not
+  51, so the new entry is
+  - absent from the table dict, therefore **not counted** by `--expect-names`,
+  - **not scanned** for a bodied definition anywhere in the 389 files,
+  - **not checked** for declaration agreement,
+  and with `expect_names` left at 50 the gate prints
+  `PASS: … all 344 declarations of its 30 void names agree` while the compiler
+  registers 51 names. Exactly the fail-open class the checker's own FAIL-CLOSED
+  docstring was written against.
+- **THE WORSE CASE, AND THE GENERAL ONE. Found in review of the first fix, which
+  had only closed the `i64` instance.** The symptom above is the *easy* shape,
+  because the count moved 51 → 50 and `--expect-names` therefore said something.
+  Swap a kind instead of only adding one and it says nothing at all. Add
+  `register_rt_i32_2(ctx, "str_eq", ..)` beside the `byte_at` entry, keep
+  `--expect-names 51`, and an alternation-based pattern reports:
+
+  ```
+  table: 51 names (1 i64, 20 ptr, 30 void)
+  PASS: no definition shadows the table, and all 397 declarations of its
+        31 i64/void names agree                                        rc=0
+  ```
+
+  One entry invisible, one new, count unchanged. `str_eq` has a **real bodied
+  definition** (`src/types/types.vl:85`) and 11 `bool` / 17 `i64` declarations;
+  it was registered over that definition and the gate said PASS. Reproduced
+  end to end.
+- **`--expect-names` DOES NOT COVER THIS, and reading it as if it does is the
+  trap.** That pin exists so a regex which stops matching **entirely** cannot
+  scan nothing and pass. It catches a total break. It catches a partial one only
+  by accident, *if* the count happens to move — and for a new kind the count
+  need not move at all, so the author never sees a number to bump. Worse: when
+  the count *does* move, bumping the pin to whatever the tool prints — the
+  obvious action — actively confirms the wrong answer.
+- **Rule (REWRITTEN; the first version of this entry got it wrong).** The first
+  fix asserted the pattern's kind alternation against `_KIND_RETURN_SPELLINGS`'s
+  keys — **two internal lists**. That measures self-consistency, and the hole is
+  not there: it is between the scanner and **the artifact it scans**. Two
+  internal lists can agree perfectly while the file holds a third kind neither
+  has heard of.
+  **So do not enumerate at all.** Match the whole token and resolve it
+  afterwards, making an unrecognised value a hard failure:
+
+  ```python
+  _REGISTER_CALL_RE = re.compile(r'\bregister_rt_(\w+)[ \t]*\([ \t]*ctx[ \t]*,')
+  kind = resolve_kind(raw_kind)          # longest known prefix, else None
+  if kind is None: raise SystemExit("FAIL: ... unknown return kind %r" % raw_kind)
+  ```
+
+  Measured over the real table: **51 matches, 0 unrecognised, no false hits** —
+  the 9 `fn register_rt_*(ctx: &mut CodegenCtx, ..)` definitions and the 12
+  in-comment mentions all still miss, because `[ \t]*ctx[ \t]*,` requires
+  `ctx,` and a definition has `ctx:`. The widening therefore costs no precision.
+  There is now no way to add a kind without editing the policy dict.
+- **What the self-test should assert.** Not "the two lists agree" but "the
+  pattern matches a kind it has never heard of" — `register_rt_zzz9(ctx, "n", a)`
+  must match, and `resolve_kind('zzz9')` must be `None`. Verified load-bearing:
+  re-narrowing the pattern to the alternation makes the self-test fail on its
+  second line. Plus an end-to-end fixture on a table containing an unknown kind,
+  run at the UNCHANGED `--expect-names`, asserting the failure names the kind and
+  is *not* reported as a count mismatch (which would send the reader to the BUILD
+  file instead of to the policy dict).
+- **Corollary for the BUILD comment**: `expect_names`'s doc now says bumping the
+  number is *not sufficient* when a kind is added. A number that is only ever
+  set to whatever the tool prints is not a check.
+- **A small thing that helps**: print every kind's count including zeros
+  (`51 names: 1 i64, 20 ptr, 30 void`). In the un-widened state the log would
+  have read `0 i64` beside a table that plainly has an `i64` entry — the cheapest
+  possible tell, and it costs one `sorted()`.
+- **Obsoleted by**: nothing.
+- **Source**: struggle + spec review (TD-OPT-05e phase 2b).
+
+## P-LIVE-076 — an invariant that holds by BUILD-GRAPH SHAPE belongs in the rule that owns the edge; `genquery` cannot express it
+
+- **Discovered**: 2026-08-12, TD-OPT-05e phase 2b, converting the bridge's
+  "never compiles for a non-host target" assumption into a check.
+- **Scope**: build-graph discipline. Sibling of P-LIVE-069.
+- **The invariant**: the bridge's Pass 1c signature table
+  (`bridge/codegen/typed_abi_rt.vl`) declares ~51 **host** runtime symbols in
+  every module it compiles and has **no bare-metal guard** — the bridge's
+  `CodegenCtx` has no `target_flags` field, so it cannot express one. `src/`
+  wraps the same pass in `if not codegen_target_is_bare_metal(&ctx)`. So the
+  table's safety is *only* that `velac2_bootstrap` is never handed a non-host
+  target. That matters concretely: all five `runtime/platform/*_crt0.ll` define
+  `@byte_at` and `@len` at `i16` (avr), `i32` (arm32) and `i64`
+  (aarch64/x86_64/riscv64), **all taking `i64` at p0**, against the host's
+  `i64 (ptr, i64)` — a WIDTH mismatch plus ptr-vs-i64, not the void-vs-value the
+  crt0 `println` note describes.
+- **Three formulations, two of them wrong**:
+  1. *"No target depends on both `velac2_bootstrap` and a crt0."* **False as a
+     restatement** — measured, all 17 cross/QEMU targets DO depend on
+     `velac2_bootstrap`, because `velac2` (the compiler they use) is built by it.
+     The invariant is about the **compilation** edge (`compiler = `), not the
+     dependency edge. Getting this wrong makes the check report all 17.
+  2. *a `genquery` test.* The exact query exists and is empty today —
+     `deps(attr(compiler, "velac2_bootstrap", //bootstrap/...)) intersect <the
+     five crt0 targets>` — but `genquery`'s `scope` **must be a concrete label
+     list**, and the universe here is precisely the thing that must not rot: a
+     new `compiler = velac2_bootstrap` target added outside the hardcoded scope
+     is unscanned while the test stays green. That is the P-LIVE-069 shape.
+     (`scope = ["//bootstrap/stage2:all"]` does not even load — `:all` is not a
+     label.)
+  3. **An analysis-time `fail()` in the rule that owns the edge.** Taken:
+     `bazel/rules_vela/bootstrap_target_isolation.bzl`, hooked into the rules
+     below.
+- **HOOK EVERY RULE THAT CAN EXPRESS THE EDGE, and derive that set by census
+  rather than by intuition. The first cut did not, and it missed the one that
+  mattered.** It claimed `qemu.bzl` + `cross_test.bzl` were "the only two rules
+  that link a crt0 and the only two that pass `--target` to a compiler". **Both
+  halves false**, and the sentence had been copied into four files:
+  `vela_cross_test` has no `runtime` attribute and links nothing (it runs
+  `--emit obj|asm`), and `cli_test.bzl` passes
+  `--target x86_64-unknown-linux-gnu` — quite apart from the guard's own second
+  function existing *because* `defs.bzl` rules can pass it, which made the claim
+  self-contradicting. The census, from
+  `grep -l '"compiler": attr' bazel/rules_vela/*.bzl` and three properties per
+  rule:
+
+  | check | rules | hooked |
+  |---|---|---|
+  | reject `compiler = velac2_bootstrap` — hands the compiler a `--target` unconditionally, or links a crt0 | `vela_qemu_test` (the **only** rule whose instances link a crt0 — `rdeps` of the five crt0 targets returns 16 `vela_qemu_test` labels and nothing else), `vela_cross_test`, `vela_cli_test` | all 3 |
+  | reject `--target` in `compiler_flags` — free-form string list | `vela_compile`, `vela_library`, `vela_project` (defs.bzl), **`vela_ir_test`**, `vela_test`, `vela_multi_test` | all 6 (+`vela_qemu_test`, which takes the stronger check instead) |
+
+  Beware the clang decoy: `defs.bzl` and `test.bzl` both contain
+  `--target=$VELA_CROSS_TARGET`, which is a **linker** flag, not a vela one. Grep
+  for `--target` and you will over-count by two rules.
+- **`vela_ir_test` was the uncovered rule and it is the exact intersection of
+  both risks.** The **only** `--target`-in-`compiler_flags` uses anywhere in the
+  tree are six `vela_ir_test` targets (`bootstrap/tests/BUILD.bazel:2093, 2109,
+  2127, 2143, 7193, 7208`), **and**
+  `//bootstrap/tests:t942_bridge_pass1b_ir` is a `vela_ir_test` with
+  `compiler = velac2_bootstrap` — the tree's only velac2_bootstrap compile edge
+  outside `defs.bzl`, and a fixture that exists precisely to pin bridge
+  behaviour, so adding a `--target` to it is a plausible next edit. It was
+  silently accepted. `vela_test` and `vela_multi_test` are hooked for symmetry,
+  not for a live risk: they take the same two attributes, so the same edit is
+  expressible, and an unhooked rule beside hooked ones is a boundary the next
+  author cannot infer. The predicate is a no-op unless the compiler is the
+  bridge, so symmetry is free.
+  Final coverage: **9 distinct rules across 6 rule files.** The first cut hooked
+  **5 in 3** (`vela_qemu_test`, `vela_cross_test`, and `defs.bzl`'s three).
+  **Generalisable**: when a guard belongs "in the rule that owns the edge", the
+  set of such rules is a *measurement*. Write the census down beside the guard;
+  an absolute ("the only rule that…") in a comment is a claim that rots on the
+  next rule file — and if you must state one, state the *property* you measured
+  (`rdeps` of the crt0 targets returns only `vela_qemu_test`) rather than the
+  conclusion.
+- **Why (3) beats a test even though it is not a test target**: it needs no
+  list, it is evaluated for **every** instance of those rules on every
+  `bazel build` and every `bazel test //bootstrap/...`, and it fires when the bad
+  edge is *created* rather than in a later run. The cost is that it never appears
+  as a green name in a test log, so it must be documented where a reader will
+  meet it — at the registration in `typed_abi_rt.vl`, which is where it is.
+- **Prove it fires, and prove it does not over-fire.** Both directions were
+  demonstrated and reverted: `compiler = velac2_bootstrap` on
+  `//bootstrap/tests:t700_avr_hello` fails analysis; `compiler_flags =
+  ["--target", "avr-atmel-none"]` on `//bootstrap/stage2:compiler_ll` fails
+  analysis; the same flag on `//bootstrap/stage2:selfcompile_ll` (compiled by
+  `velac2`) analyses clean, which is required — passing `--target` to `velac2` is
+  exactly what `vela_qemu_test` and `t338_cross_compile` do.
+- **THE HAZARD IS NOT LIMITED TO BARE METAL, which is why the flag check is not
+  scoped to bare-metal triples.** `src/` sizes its native integer with
+  `codegen_target_ptr_bits(ctx)`; the bridge hard-codes `ctx.ty_i64`. So a **32-bit
+  HOSTED** triple makes the table's `i64`/`ptr` claims wrong for the bridge with
+  no crt0 anywhere in the link. Latent — no such target exists today — but it is
+  the reason `reject_cross_target_flag_for_bootstrap_compiler` rejects every
+  `--target`, not just the bare-metal ones.
+- **A guard on the graph is not a substitute for reading the artifact.** The
+  isolation was also confirmed from emitted IR at three widths, with a probe that
+  declares no table name so Pass 1c is the only possible source:
+  `velac2` gives `declare i64 @byte_at(ptr, i64)` on the host,
+  `declare i16 @byte_at(i16, i16) addrspace(1)` under `--target avr-atmel-none`
+  and `declare i64 @byte_at(i64, i64)` under `--target aarch64-none-elf` — each
+  matching its crt0's `define` exactly.
+- **A separate, PRE-EXISTING hazard found while doing this, and it is not the
+  one above.** If a bare-metal program *itself* declares a runtime name, `src/`'s
+  Pass 1b types that extern declaration from its source annotation regardless of
+  target, and the bare-metal Pass 1c guard does nothing about it.
+  `bootstrap/tests/cross/t711_riscv_stackless.vl:10` writes
+  `fn println(s: string) void` and gets `declare void @println(ptr)` against
+  `riscv64_crt0.ll:122 define i64 @println(i64)`. It is the only one of the
+  **16** programs under `bootstrap/tests/cross/` that declares a table name.
+  Untouched by this change (nothing under `src/` was edited) and filed as
+  **TD-XTARGET-01**. Do not read the Pass 1c guard as covering it.
+- **Obsoleted by**: the bridge gaining a `target_flags` field, at which point the
+  table moves behind a real bare-metal guard and these checks become belt.
+- **Source**: struggle + spec review (TD-OPT-05e phase 2b).

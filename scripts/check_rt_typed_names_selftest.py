@@ -28,31 +28,43 @@ substrings in the output).
 
 import importlib.util
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 
-# A minimal stand-in for bridge/codegen/typed_abi_rt.vl. Two names is enough to
-# exercise both kinds; the real table's size is pinned separately by
-# --expect-names in the BUILD rule.
+# A minimal stand-in for bridge/codegen/typed_abi_rt.vl. Three names, one per
+# kind; the real table's size is pinned separately by --expect-names in the
+# BUILD rule.
+#
+# `register_rt_i64_2` (TD-OPT-05e phase 2b) is spelled with the `_` separator
+# the real helper uses, so the `\\w*` tail of _REGISTER_CALL_RE is exercised on a
+# kind whose infix ends in a digit. If the checker's kind alternation ever loses
+# `i64`, this name silently leaves the table -- which is precisely the fail-open
+# state phase 2b found, and `test_kind_alternation_covers_table` below asserts
+# against it directly rather than relying on a fixture's side effects.
 TABLE = '''
 fn register_rt_ptr1(ctx: &mut CodegenCtx, name: string, p0: u64) void {}
 fn register_rt_void1(ctx: &mut CodegenCtx, name: string, p0: u64) void {}
+fn register_rt_i64_2(ctx: &mut CodegenCtx, name: string, p0: u64, p1: u64) void {}
 
 pub fn register_runtime_typed_fns_bridge(ctx: &mut CodegenCtx) void {
     register_rt_ptr1(ctx, "__vela_i64_to_string", ctx.ty_i64)
     register_rt_void1(ctx, "println", ctx.ty_ptr)
+    register_rt_i64_2(ctx, "byte_at", ctx.ty_ptr, ctx.ty_i64)
     // register_rt_void1(ctx, "commented_out_name", ctx.ty_ptr)
 }
 '''
 
 # Every case is scanned against TABLE, whose registered set is exactly
-# {__vela_i64_to_string: ptr, println: void}.
+# {__vela_i64_to_string: ptr, println: void, byte_at: i64}.
 CASES = [
     # ---------------- clean baseline ----------------
     ('clean', {
-        'a.vl': 'fn println(s: string) void\nfn __vela_i64_to_string(v: i64) string\n',
+        'a.vl': ('fn println(s: string) void\n'
+                 'fn __vela_i64_to_string(v: i64) string\n'
+                 'fn byte_at(s: string, i: i64) i64\n'),
     }, 0, ['PASS', '0 unparsed']),
 
     # ---------------- the two false negatives review found -------------
@@ -104,10 +116,81 @@ CASES = [
 
     # A ptr name declared `u64` is NOT a finding: under the all-i64 bridge ABI
     # the source spelling of a ptr return is not evidence (P-LIVE-059), which
-    # is why only `void` entries are compared.
+    # is why `ptr` is the one kind with no spelling policy.
     ('ptr_name_declared_u64_is_ok', {
         'a.vl': 'fn println(s: string) void\nfn __vela_i64_to_string(v: i64) u64\n',
     }, 0, ['PASS']),
+
+    # ---------------- the i64 kind (TD-OPT-05e phase 2b) ----------------
+    # `i64` is the third return kind and the first whose LLVM type has more than
+    # one Vela spelling. These cases exist because widening the checker to a new
+    # kind has TWO fail-open halves -- the regex and the spelling policy -- and
+    # because the u64/i64 case below is the substance of the phase-2b finding.
+    ('i64_name_declared_i64', {
+        'a.vl': 'fn println(s: string) void\nfn byte_at(s: string, i: i64) i64\n',
+    }, 0, ['PASS']),
+
+    # THE PHASE-2B FINDING, as a fixture. `byte_at` is declared `-> u64` in 45
+    # of the tree's 53 declarations and `-> i64` in 8, and that split was filed
+    # as a criterion-(c) failure three times. resolve_vela_to_llvm_type maps
+    # both spellings to ty_i64, so it is not a disagreement at all. If someone
+    # later "tightens" _KIND_RETURN_SPELLINGS['i64'] to {'i64'}, the real gate
+    # goes red on 45 innocent declarations -- this case is what stops that
+    # landing.
+    ('i64_name_declared_u64_is_ok', {
+        'a.vl': 'fn println(s: string) void\nfn byte_at(s: string, i: u64) u64\n',
+    }, 0, ['PASS']),
+
+    ('i64_name_declared_both_spellings_is_ok', {
+        'a.vl': 'fn println(s: string) void\nfn byte_at(s: string, i: u64) u64\n',
+        'b.vl': 'fn byte_at(s: string, i: i64) i64\n',
+    }, 0, ['PASS']),
+
+    # `bool` is ctx.ty_i1, a genuinely different LLVM type -- this is the
+    # `str_eq` 11-`bool`/17-`i64` shape, and it MUST be a finding. It is the
+    # case that proves the u64 acceptance above is a normalisation and not a
+    # hole.
+    ('i64_name_declared_bool_disagrees', {
+        'a.vl': 'fn println(s: string) void\nfn byte_at(s: string, i: i64) bool\n',
+    }, 1, ['disagree', 'a.vl:2', 'table says i64', 'allowed: i64/u64']),
+
+    # `string` resolves to ty_ptr.
+    ('i64_name_declared_string_disagrees', {
+        'a.vl': 'fn println(s: string) void\nfn byte_at(s: string, i: i64) string\n',
+    }, 1, ['disagree', 'table says i64']),
+
+    # resolve_vela_to_llvm_type's LAST line sends an unrecognised type name to
+    # ty_i64, so the compiler would in fact treat this as i64. It is still a
+    # finding, deliberately: the spelling set is explicit and excludes the
+    # fallback, so a type nobody anticipated gets reported rather than accepted.
+    # Deriving the set from the fallback is the fail-open version of this check.
+    ('i64_name_declared_unknown_type_is_still_a_finding', {
+        'a.vl': 'fn println(s: string) void\nfn byte_at(s: string, i: i64) Whatever\n',
+    }, 1, ['disagree', 'Whatever', 'table says i64']),
+
+    # No return annotation means VOID (build_and_register_typed_fn_type:
+    # `var typed_ret = ctx.ty_void`), so an unannotated declaration of an i64
+    # name is a real disagreement. classify_fn already reports '' as 'void',
+    # which is what makes this work for the void kind; it must not read as
+    # "unspecified, therefore fine" for i64.
+    ('i64_name_unannotated_disagrees', {
+        'a.vl': 'fn println(s: string) void\nfn byte_at(s: string, i: i64)\n',
+    }, 1, ['disagree', 'table says i64', 'void']),
+
+    # The definition scan covers the new kind too.
+    ('bodied_i64_name', {
+        'a.vl': 'fn println(s: string) void\n',
+        'b.vl': 'pub fn byte_at(s: string, i: i64) i64 {\n    return 0\n}\n',
+    }, 1, ['DEFINITION', 'byte_at', 'registered as i64']),
+
+    # A registration whose helper name ends in a digit-bearing kind infix must
+    # still have its NAME read from the right offset. `register_rt_i64_2`'s
+    # `_2` is matched by the regex's `\\w*` tail; if the tail were dropped the
+    # match would end mid-identifier and _NAME_AT_RE would not find the literal,
+    # which parse_table turns into a hard failure rather than a miss.
+    ('i64_registration_name_is_read_at_the_right_offset', {
+        'a.vl': 'fn println(s: string) void\nfn byte_at(s: string, i: u64) u64\n',
+    }, 0, ['PASS', '3 names', '1 i64']),
 
     # ---------------- modifiers before `fn` (the THIRD false negative) -----
     # `src/parser/decl.vl` accepts a DEC-011 effect ident before `fn`
@@ -185,7 +268,7 @@ CASES = [
     # --expect-names would trip and this case would fail for the wrong reason.
     ('commented_registration_not_in_table', {
         'a.vl': 'fn println(s: string) void\nfn commented_out_name(x: i64) i64\n',
-    }, 0, ['PASS', '2 names']),
+    }, 0, ['PASS', '3 names']),
 
     # ---------------- shapes that must classify, not become UNPARSED -------
     ('multiline_signature', {
@@ -279,10 +362,68 @@ def main():
         table = mod.parse_table(tp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    if table != {'__vela_i64_to_string': 'ptr', 'println': 'void'}:
+    if table != {'__vela_i64_to_string': 'ptr', 'println': 'void',
+                 'byte_at': 'i64'}:
         print("FAIL: parse_table returned %r" % (table,))
         return 1
-    print("ok   parse_table (commented-out registration excluded)")
+    print("ok   parse_table (3 kinds; commented-out registration excluded)")
+
+    # STRUCTURAL, and the single most important assertion in this file:
+    # _REGISTER_CALL_RE MUST NOT ENUMERATE THE KINDS IT KNOWS.
+    #
+    # An earlier version of this block compared the pattern's kind alternation
+    # against _KIND_RETURN_SPELLINGS's keys -- two INTERNAL lists. Review showed
+    # that misses the hole entirely: the gap is between the regex and **the file
+    # being scanned**. With an alternation, adding
+    # `register_rt_i32_2(ctx, "str_eq", ..)` alongside `byte_at` leaves the
+    # parsed count at 51 (one entry invisible, one new), so `--expect-names 51`
+    # passes UNCHANGED and `str_eq` is registered over its real bodied
+    # definition in silence. `--expect-names` reacts to a count change; a new
+    # kind need not change the count.
+    #
+    # So the property to assert is not "the two lists agree" but "the pattern
+    # matches a kind it has never heard of", which is what makes the hard
+    # failure in parse_table reachable at all. Asserted by matching a nonsense
+    # kind against the live pattern -- if someone re-narrows it to an
+    # alternation, this fails immediately.
+    probe = 'register_rt_zzz9(ctx, "n", a)'
+    if not mod._REGISTER_CALL_RE.search(probe):
+        print("FAIL: _REGISTER_CALL_RE does not match an UNKNOWN return kind "
+              "(%r). It has been narrowed to an alternation of the kinds this "
+              "script already knows, which is fail-open against the table: a "
+              "new kind becomes invisible and --expect-names cannot see it "
+              "because the count need not move. Pattern: %r"
+              % (probe, mod._REGISTER_CALL_RE.pattern))
+        return 1
+    # ...and that the unknown kind is then REJECTED rather than guessed at.
+    if mod.resolve_kind('zzz9') is not None:
+        print("FAIL: resolve_kind('zzz9') resolved to %r; an unknown kind must "
+              "be None so parse_table can fail closed"
+              % (mod.resolve_kind('zzz9'),))
+        return 1
+    # And that the real suffixes still resolve, arity and separator included.
+    for raw, want in (('ptr0', 'ptr'), ('ptr3', 'ptr'), ('void1', 'void'),
+                      ('i64_2', 'i64'), ('i642', 'i64')):
+        if mod.resolve_kind(raw) != want:
+            print("FAIL: resolve_kind(%r) = %r, expected %r"
+                  % (raw, mod.resolve_kind(raw), want))
+            return 1
+    print("ok   _REGISTER_CALL_RE matches ANY kind; unknown kinds resolve to "
+          "None")
+
+    # And the policy's own content, for the one kind whose LLVM type has two
+    # Vela spellings. Asserted directly so a "tightening" of the set is a
+    # deliberate edit to this file, not a silent 45-declaration gate failure.
+    if mod._KIND_RETURN_SPELLINGS['i64'] != frozenset({'i64', 'u64'}):
+        print("FAIL: _KIND_RETURN_SPELLINGS['i64'] is %r; both spellings "
+              "resolve to ty_i64 (resolve_vela_to_llvm_type) and the tree "
+              "declares byte_at 45 `u64` / 8 `i64`"
+              % (mod._KIND_RETURN_SPELLINGS['i64'],))
+        return 1
+    if mod._KIND_RETURN_SPELLINGS['ptr'] is not None:
+        print("FAIL: `ptr` must have NO spelling policy (P-LIVE-059)")
+        return 1
+    print("ok   i64 accepts {i64,u64}; ptr is uncompared")
 
     failures = 0
     for name, files, want_rc, want_substrings in CASES:
@@ -309,17 +450,57 @@ def main():
     else:
         print("ok   expect_names_mismatch")
 
-    # ONE total, used by both branches. `len(CASES) + 1` for the
-    # --expect-names trip run just above; the parse_table check `return 1`s on
-    # failure and so can never reach this counter, which is why it is not in
-    # the denominator -- and why it is not in the PASS count either. Printing
+    # END-TO-END for the hole review found, and it needs its own TABLE because
+    # the whole point is a table this script's kind policy does not cover.
+    #
+    # A NEW KIND SWAPPED FOR AN OLD ENTRY KEEPS THE COUNT CONSTANT, which is why
+    # `--expect-names` is passed the UNCHANGED `len(table)` here: with an
+    # alternation-based pattern this exact input printed `PASS` at rc 0 while
+    # registering `str_eq` -- a name with a real bodied definition -- over it.
+    # The run must now fail on the KIND, before any scanning happens, and must
+    # say so rather than reporting a count mismatch, which would send the reader
+    # to the BUILD file instead of to _KIND_RETURN_SPELLINGS.
+    unknown_kind_table = TABLE.replace(
+        '    register_rt_i64_2(ctx, "byte_at", ctx.ty_ptr, ctx.ty_i64)\n',
+        '    register_rt_i32_2(ctx, "str_eq", ctx.ty_ptr, ctx.ty_ptr)\n',
+    )
+    if unknown_kind_table == TABLE:
+        failures += 1
+        print("FAIL unknown_kind_rejected: the fixture's substitution did not "
+              "apply; TABLE changed shape and this case is now vacuous")
+    else:
+        rc, out = run_case(checker, unknown_kind_table,
+                           {'a.vl': 'fn println(s: string) void\n'}, len(table))
+        problems = []
+        if rc != 1:
+            problems.append("rc %d, expected 1" % rc)
+        for s in ('register_rt_i32_2', 'not one of', '_KIND_RETURN_SPELLINGS'):
+            if s not in out:
+                problems.append("missing %r" % s)
+        # Must NOT be reported as a count problem: the count is unchanged.
+        if 'expected' in out and 'names, expected' in out:
+            problems.append("reported as an --expect-names mismatch, but the "
+                            "count did not move; the kind is the finding")
+        if problems:
+            failures += 1
+            print("FAIL unknown_kind_rejected: %s" % '; '.join(problems))
+            print('\n'.join('       | ' + ln for ln in out.splitlines()))
+        else:
+            print("ok   unknown_kind_rejected")
+
+    # ONE total, used by both branches. `len(CASES) + 2` for the two runs that
+    # need their own arguments rather than the shared TABLE/expect pair -- the
+    # --expect-names trip and the unknown-kind rejection just above. The
+    # parse_table, regex-generality and spelling-policy checks `return 1` on
+    # failure and so can never reach this counter, which is why they are not in
+    # the denominator -- and why they are not in the PASS count either. Printing
     # two different totals for one suite is the defect this replaced.
-    total = len(CASES) + 1
+    total = len(CASES) + 2
     print()
     if failures:
         print("%d of %d countable case(s) FAILED" % (failures, total))
         return 1
-    print("PASS: %d countable cases (+ the parse_table assertion above)" % total)
+    print("PASS: %d countable cases (+ the 3 direct assertions above)" % total)
     return 0
 
 

@@ -16,6 +16,7 @@
 
 load("//bazel/toolchains/llvm:defs.bzl", "LlvmToolchainInfo", "get_llvm_toolchain")
 load("//bazel/rules_vela:limits.bzl", "COMPILE_MEMLIMIT", "COMPILE_STACKLIMIT", "COMPILE_TIMEOUT_RESOLVE", "LINK_MEMLIMIT", "LINK_TIMEOUT", "LLC_TIMEOUT")
+load("//bazel/rules_vela:bootstrap_target_isolation.bzl", "reject_cross_target_flag_for_bootstrap_compiler")
 load("//bazel/rules_vela:manifest_helpers.bzl", "AWK_FUNC_TYPES_EXTRACTOR")
 
 # ============================================================
@@ -65,6 +66,35 @@ def _reject_p050_nonfatal(target_name, compiler_flags):
                     "case for relaxing P-LIVE-050 fatality, file a pitfall entry " +
                     "or use emit_meta=True on vela_library.",
                 )
+
+# TD-OPT-05e phase 2b — the reverse direction of the crt0 guard in
+# bazel/rules_vela/bootstrap_target_isolation.bzl. `compiler_flags` is a
+# free-form string list, so a host-artifact target compiled by the velac1-built
+# bridge compiler could slip `--target <triple>` through it. The bridge's Pass 1c
+# signature table has no bare-metal guard and structurally cannot have one, so
+# that would put host runtime declarations into IR for another architecture.
+# Same shape and same shell-splitting caveat as _reject_p050_nonfatal above; the
+# reasoning and the measured crt0 signature split are in that .bzl file, which is
+# the canonical statement -- do not re-derive it here.
+#
+# Applies to the three rules in THIS FILE that take both a `compiler` and
+# `compiler_flags`: vela_compile, vela_library, vela_project. It is NOT the whole
+# set -- `vela_ir_test`, `vela_test` and `vela_multi_test` have the same pair and
+# are hooked in their own .bzl files; the census is in
+# bootstrap_target_isolation.bzl and an earlier revision of it wrongly said
+# "three". `//bootstrap/stage2:velac2` is unaffected and must be: passing it
+# `--target` is exactly what vela_qemu_test, t338_cross_compile and the six
+# `--target`-carrying vela_ir_test targets do.
+
+def _reject_cross_target(ctx):
+    # `compiler` is mandatory = True on all three rules that call this
+    # (vela_compile, vela_library, vela_project), so no None branch is needed
+    # here -- unlike ir_test.bzl's, where the attribute has no `mandatory`.
+    reject_cross_target_flag_for_bootstrap_compiler(
+        ctx.label.name,
+        ctx.attr.compiler.label,
+        ctx.attr.compiler_flags,
+    )
 
 # ============================================================
 # Compile command generator (shared by vela_compile + vela_library)
@@ -151,6 +181,7 @@ def _compile_command(compiler_path, src_path, out_path, max_retries, fallback_pa
 
 def _vela_compile_impl(ctx):
     _reject_p050_nonfatal(ctx.label.name, ctx.attr.compiler_flags)
+    _reject_cross_target(ctx)
     src = ctx.file.src
     compiler = ctx.file.compiler
     fallback = ctx.file.fallback_compiler if ctx.attr.fallback_compiler else None
@@ -258,6 +289,7 @@ def _mangle_meta_basename(src_path):
 
 def _vela_library_impl(ctx):
     _reject_p050_nonfatal(ctx.label.name, ctx.attr.compiler_flags)
+    _reject_cross_target(ctx)
     compiler = ctx.file.compiler
     fallback = ctx.file.fallback_compiler if ctx.attr.fallback_compiler else None
     func_types = ctx.file.func_types if ctx.attr.func_types else None
@@ -914,6 +946,7 @@ def _vela_project_output_name(src_path, target_prefix):
 
 def _vela_project_impl(ctx):
     _reject_p050_nonfatal(ctx.label.name, ctx.attr.compiler_flags)
+    _reject_cross_target(ctx)
     compiler = ctx.file.compiler
     target_prefix = ctx.attr.name
 

@@ -28,10 +28,13 @@
 //
 // WHY THE REGISTERED SET IS DELIBERATELY SMALL
 // -------------------------------------------
-// SUPERSEDED IN PART 2026-08-11 BY TD-OPT-05e PHASE 1, AND AGAIN 2026-08-12 BY
+// SUPERSEDED IN PART 2026-08-11 BY TD-OPT-05e PHASE 1, AGAIN 2026-08-12 BY
 // PHASE 2A (`slice`; second SUPERSEDED block below, which is where the prefix
-// rule and the "still 49 names" sentence here are answered). The paragraph
-// below is the state at 1a0e97d and is kept for the history; read the sentence
+// rule and the "still 49 names" sentence here are answered) AND AGAIN THE SAME
+// DAY BY PHASE 2B (`byte_at`; THIRD SUPERSEDED block, which is where the
+// criterion-(c) claim about `byte_at` in this paragraph is refuted by
+// measurement, and which adds the table's first `i64` return kind). The
+// paragraph below is the state at 1a0e97d and is kept for the history; read the sentence
 // "THE BRIDGE HAS NO PASS 1B" in the past tense. It now has one:
 // bridge/codegen/local_fn_defs.vl::collect_local_fn_defs, threaded to rt_declare
 // as `local_defs` at its ONE wiring point, `codegen_decls` in
@@ -48,6 +51,11 @@
 // `byte_at` have no bodied definition anywhere and were only ever blocked by
 // DECLARATIONS, and `str_eq` is the single name Pass 1b actually makes safe --
 // and even it still fails criterion (c), 11 `-> bool` against 17 `-> i64`.
+// (`byte_at` was NOT blocked by declarations either -- phase 2b measured its
+// 53 and they all agree once normalised. See the phase-2b block below and the
+// registration itself. `str_eq`'s 11/17 stands: `bool` is ctx.ty_i1, a
+// genuinely different LLVM type from `i64`, which is what makes it a real
+// disagreement and `byte_at`'s a spelling one.)
 //
 // The register_rt* helpers in src/ guard with
 // `if ctx.lookup_fn_type(name) != 0 { return }` so a user definition wins.
@@ -111,35 +119,32 @@
 // RETURNING string compiles to `define i64`, so the two point in opposite
 // directions).
 //
-// SUPERSEDED 2026-08-12 BY TD-OPT-05e PHASE 2A, WHICH REGISTERED `slice`. The
-// prefix restriction just stated is false, as is "still prefix-restricted ...
-// every counter-example below is still EXCLUDED" at the top of this header:
-// the table is 50 names and `slice` is its first BARE entry outside 05c's four
-// io names, admitted on the criteria themselves -- gate's 388 files at that date
-// (389 since TD-OPT-05m added the sibling; it declares no table name, so the
-// figures below stand as measured), 362 modules:
-//   (a) 0 bodied `.vl` definitions -- and since phase 1 that hazard is held
-//       structurally by Pass 1b, not by rt_typed_names_test alone;
-//   (b) exactly ONE `define` in the link, `ptr @slice(ptr, i64, i64)` at
-//       stdlib0/string/string_shims.ll:66 -- no `weak`, no `linkonce_odr`, so
-//       unlike `len` and `str_eq` there is no link order to settle (P-LIVE-063);
-//   (c) exactly ONE extern declaration, lsp/resolve.vl:16, and one declaration
-//       cannot disagree with itself, so `slice` PASSES criterion (c).
-// BUT (c) IS UNENFORCEABLE FOR A `ptr` NAME, AND `slice` IS ONE (TD-OPT-05m).
-// rt_typed_names_test compares declared return types for the 30 `void` names
-// only (check_rt_typed_names.py:366), deliberately: per P-LIVE-059 a `.vl`
-// declaration says nothing either way about a ptr entry. So `slice` passing (c)
-// is a HAND count of one declaration, made once and re-checked by no build.
-// What holds it is (a) -- 0 bodied definitions over the gate's 389 files, every
-// build, plus Pass 1b per file -- and (b), the artifact. P-LIVE-066's 05c
-// update says not to admit a bare name "without extending the gate's coverage
-// to it"; that was not done, so read `slice` as no worse guarded than the other
-// 19 ptr entries, not as passing a checked criterion.
-// (c) ALSO CORRECTS THIS HEADER: "`slice` and `strlen` still fail it" above,
-// and the bullet filing `slice` under "declaration disagreements", both read
-// declaration-vs-TABLE where (c) measures declaration-vs-DECLARATION. Strike
-// `slice` from both; `strlen` (56 `-> u64` / 5) and `str_eq` (11/17) stand.
-// NONE of the three was the real blocker -- the METHOD PATH was (TD-OPT-05n).
+// THE PREFIX RESTRICTION JUST STATED IS DEAD, and so is "every counter-example
+// below is still EXCLUDED" at the top of this header. Two bare, non-prefixed
+// names are registered on the criteria themselves: `slice` (TD-OPT-05e phase 2a)
+// and `byte_at` (phase 2b). 51 names = 20 ptr / 1 i64 / 30 void. Each is
+// justified at its own registration below, which is where a new entry's evidence
+// goes; P-LIVE-066's third and fourth layers carry the history of how both were
+// misfiled, and P-LIVE-072 / P-LIVE-074 the two lessons. Not repeated here --
+// review measured this header re-deriving both arguments in full while telling
+// the reader not to, and that duplication is what let a false sentence live in
+// four files at once.
+//
+// TWO THINGS ABOUT CRITERION (c) THAT BELONG HERE, because (c) is defined here:
+//   * (c) MEASURES declaration-vs-DECLARATION, never declaration-vs-TABLE, and
+//     it is a claim about LLVM TYPES rather than about Vela spellings. Three of
+//     the four names it was ever invoked against turn out to pass it: `slice`
+//     (one declaration cannot disagree with itself) and `byte_at`/`strlen`
+//     (`u64` and `i64` are one LLVM type). Only `str_eq` fails, on `bool` vs
+//     `i64` = `ty_i1` vs `ty_i64`. P-LIVE-074 is canonical.
+//   * (c) IS UNENFORCEABLE FOR A `ptr` NAME and enforced for every other kind.
+//     scripts/check_rt_typed_names.py compares declared return types for every
+//     kind except `ptr`, against a per-kind set of allowed source spellings.
+//     `ptr` is excluded for the P-LIVE-059 reason above and only that: a `.vl`
+//     declaration says nothing either way about a ptr entry. So `byte_at` passes
+//     a CHECKED (c) -- what P-LIVE-066's 05c update asked for -- while `slice`
+//     and the 19 other ptr entries rest on (a) and (b) alone, which is no worse
+//     than the rest of the ptr set but is not a checked criterion.
 //
 // TD-OPT-05c's void set relaxes the prefix rule for exactly four names --
 // `print`, `println`, `eprint`, `eprintln`, which are the stdlib's own I/O
@@ -147,8 +152,9 @@
 // ptr set did not need: every extern declaration of such a name, anywhere the
 // bridge compiler is handed source, must agree on the return type. Criterion
 // (a) is machine-checked by //bootstrap/stage2:rt_typed_names_test for EVERY
-// name; this third one only for the `void` names, which is all it can be --
-// see the `slice` note above. (b) cannot be checked at all, because its
+// name; this third one for the `void` names and, since phase 2b, the `i64`
+// ones -- everything except `ptr`, which is all it can be, see the `slice` note
+// above. (b) cannot be checked at all, because its
 // evidence is a hand-written .ll, and is cited per group at each registration
 // below.
 //
@@ -211,6 +217,20 @@
 // bridge compiler (velac2_bootstrap) only ever builds the host compiler and
 // stdlib, never a bare-metal target.
 //
+// SO THE SAFETY IS A PROPERTY OF THE BUILD GRAPH, NOT OF ANY CHECK IN THIS
+// COMPILER -- AND SINCE TD-OPT-05e PHASE 2B IT IS A MACHINE CHECK, NOT A
+// PARAGRAPH. Two analysis-time fails, in the rules that own the edge:
+// `compiler = velac2_bootstrap` is rejected by any rule that hands the compiler
+// a `--target` or links a crt0, and `--target` in `compiler_flags` is rejected
+// when the compiler is the bridge. The invariant, the measured rule census, the
+// crt0 width table, why a genquery test cannot express this, and the reproduction
+// recipe all live in bazel/rules_vela/bootstrap_target_isolation.bzl, which is
+// canonical -- P-LIVE-076 is the lesson. Do not re-derive either here; a
+// four-copy version of this paragraph is exactly how review found two false
+// absolutes in it ("the only rules that link a crt0" / "that pass --target").
+// If the bridge ever gains a target this table must still move behind the
+// bare-metal guard first; the checks only make that a deliberate act.
+//
 // register_fn_ret_type is deliberately NOT called. That registry drives
 // Vela-level type inference (expr_is_string, guess_receiver_type, the
 // interpolation type hints), not the ABI, and every module that needs an
@@ -234,7 +254,9 @@ fn vela_make_fn_type_typed(ret: u64, types_list: u64, vararg: u64) u64
 
 // Every name registered by THESE helpers returns `ptr`, so they fix the return
 // type rather than taking it as a parameter; the register_rt_void* siblings
-// below do the same for `void` (TD-OPT-05c). Modelled on
+// below do the same for `void` (TD-OPT-05c) and register_rt_i64_2 for `i64`
+// (TD-OPT-05e phase 2b -- read its comment before assuming that entry is
+// redundant with the fallback). Modelled on
 // src/codegen/typed_abi.vl:464-495 (register_rt1/2/3) but they also emit the
 // declaration -- see "REGISTRATION ORDER" above for why that is required here.
 
@@ -316,6 +338,37 @@ fn register_rt_ptr3(ctx: &mut CodegenCtx, name: string, p0: u64, p1: u64, p2: u6
     rt_declare(ctx, name, fn_ty, local_defs)
 }
 
+// -- i64-returning shapes (TD-OPT-05e phase 2b) --
+//
+// A THIRD RETURN KIND, and the first entry in this table whose return type is
+// the bridge's own native integer. Everything above returns `ptr` or `void`.
+//
+// WHY A HELPER AT ALL, WHEN `i64` IS ALREADY THE DEFAULT. `byte_at`'s real
+// `define` returns `i64`, so rt_declared_ret_ty already resolves its calls to
+// ctx.ty_i64 -- via its explicit `i64` arm and, identically, via its fallback.
+// The return half of this entry is a provable no-op and is NOT what it buys.
+// What it buys is the PARAMETER half: the table EMITS the declaration (see
+// REGISTRATION ORDER), so `ptr` lands on p0 and vela_build_call coerces the
+// argument at every call site -- the 1036 that were 1036 of
+// //bootstrap/stage2:t921_call_abi_linked's 2423 BEFORE this entry landed, and
+// are 0 of its 1387 after. Do not "simplify" the entry away because its return
+// type matches the default; that takes the fix with it.
+//
+// SPELLED `register_rt_i64_2`, not `register_rt_i642`, which reads as arity 642
+// -- the siblings above need no separator because their kind infix does not end
+// in a digit. Adding a NEW return kind here obliges you to add it to
+// _KIND_RETURN_SPELLINGS in scripts/check_rt_typed_names.py; that checker fails
+// hard on a kind it has no policy for, and P-LIVE-075 is why (the shape it
+// stops is a gate that reports PASS over a name it never scanned, with the
+// name count unchanged).
+fn register_rt_i64_2(ctx: &mut CodegenCtx, name: string, p0: u64, p1: u64, local_defs: &List<string>) void {
+    var params = List<u64>.new()
+    params.push(p0)
+    params.push(p1)
+    const fn_ty = vela_make_fn_type_typed(ctx.ty_i64, params, 0)
+    rt_declare(ctx, name, fn_ty, local_defs)
+}
+
 // -- void-returning shapes (TD-OPT-05c) --
 //
 // Same helpers, `void` in the return slot. Spelled out per arity rather than
@@ -374,6 +427,41 @@ pub fn register_runtime_typed_fns_bridge(ctx: &mut CodegenCtx, local_defs: &List
     //   define ptr @slice(ptr %self, i64 %start, i64 %end)
     // The table's first BARE name outside the four io names -- header, phase 2a.
     register_rt_ptr3(ctx, "slice", ctx.ty_ptr, ctx.ty_i64, ctx.ty_i64, local_defs)
+
+    // stdlib0/string/string_shims.ll:43
+    //   define i64 @byte_at(ptr %self, i64 %index)
+    // TD-OPT-05e phase 2b. A PARAMETER-SIDE ENTRY: `i64` is already what
+    // rt_declared_ret_ty resolves this callee's return to, so the return half is
+    // a no-op and TD-OPT-05n bought nothing here. p0 is the entry: it WAS 1036 of
+    // //bootstrap/stage2:t921_call_abi_linked's 2423 and the largest single
+    // family on that side; that target now counts 1387 with `byte_at` at 0, and
+    // `len p0` 818 is the largest. See register_rt_i64_2 above.
+    //
+    // Criteria, measured 2026-08-12 over the gate's 389 files and
+    // //bootstrap/stage2:injected_ll's 362 modules:
+    //   (a) 0 bodied `.vl` definitions anywhere -- and Pass 1b holds it per file;
+    //   (b) exactly ONE `define` in the link, `i64 @byte_at(ptr, i64)` at
+    //       stdlib0/string/string_shims.ll:43 -- no `weak`, no `linkonce_odr`,
+    //       so unlike `len` there is no link order to settle (P-LIVE-063);
+    //   (c) 53 extern declarations and THEY ALL AGREE -- 45 spell the return
+    //       `u64` and 8 `i64`, which is one LLVM type. Machine-checked, unlike
+    //       `slice`. P-LIVE-074 for why that split was filed as a blocker three
+    //       times; the header for what (c) measures.
+    //   (c) says nothing about parameters and need not: the table emits the
+    //   declaration eagerly, so `ptr` wins on p0 whatever a source decl spells
+    //   (all 53 spell it `s: string`) and vela_build_call coerces the argument.
+    //   Same situation as __vela_store_byte's two `i64` p0 spellings below.
+    //
+    // TARGET ISOLATION -- SHARPER HERE THAN FOR println/eprintln, because all
+    // five bare-metal crt0s define this name at a DIFFERENT WIDTH (i16/i32/i64)
+    // and take `i64` at p0, where the crt0 println/eprintln mismatch is only
+    // void-vs-value. `len` has the identical five-way split. The crt0 signature
+    // table, the build-graph verification, the analysis-time guards that now
+    // enforce it and the reproduction recipe are all in
+    // bazel/rules_vela/bootstrap_target_isolation.bzl, which is canonical
+    // (P-LIVE-076). Do not restate it here -- a five-copy version of that
+    // paragraph is how two false absolutes in it survived review.
+    register_rt_i64_2(ctx, "byte_at", ctx.ty_ptr, ctx.ty_i64, local_defs)
 
     // runtime/llvm_shims.ll:658 define ptr @vela_str_concat3(ptr, ptr, ptr)
     register_rt_ptr3(ctx, "vela_str_concat3", ctx.ty_ptr, ctx.ty_ptr, ctx.ty_ptr, local_defs)

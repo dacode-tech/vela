@@ -2,7 +2,19 @@
 #
 # Runs the compiler with various flags and checks exit codes/output.
 
+load("//bazel/rules_vela:bootstrap_target_isolation.bzl", "reject_bootstrap_compiler_for_cross_target")
+
 def _vela_cli_test_impl(ctx):
+    # TD-OPT-05e phase 2b: this rule's generated script runs the compiler with
+    # `--target x86_64-unknown-linux-gnu` (see the "--target changes triple"
+    # check below), which the velac1-built bridge compiler must never receive.
+    # It has no compiler_flags attribute, so the flag guard does not apply and
+    # this is the right half of the pair. See
+    # bazel/rules_vela/bootstrap_target_isolation.bzl.
+    reject_bootstrap_compiler_for_cross_target(
+        ctx.label.name,
+        ctx.attr.compiler.label if ctx.attr.compiler else None,
+    )
     compiler = ctx.file.compiler
     basename = ctx.attr.name
 
