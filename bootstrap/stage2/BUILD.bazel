@@ -2149,6 +2149,12 @@ vela_return_abi_test(
 # -- and it is also the one name with a real bodied definition. `strlen`'s actual
 # blocker is that it has no `define` in the link at all. See TECH_DEBT.md
 # TD-OPT-05e.
+# AND FOR `str_eq` THAT (c) VERDICT, THOUGH CORRECT, IS NOT THE REASON IT IS
+# EXCLUDED -- TD-OPT-05e phase 2c, 2026-08-12. It has 0 sites in either residual
+# because its own definition wins the link, so an entry is a +3942-site
+# regression (measured in-tree at 5eceaed and reverted) and this gate refuses it
+# on criteria (a) and (c). Closed as a NON-TASK: TECH_DEBT.md TD-OPT-05r,
+# P-LIVE-077 canonical. The real remaining lever is `len`, filed as TD-OPT-05t.
 # The call sites now read the return type off the
 # declaration (rt_declared_ret_ty / rt_result_to_native) instead of restating
 # it as i64 -- vela_build_call already reconciles the ARGUMENTS (TD-OPT-03) but
@@ -2251,7 +2257,10 @@ vela_return_abi_test(
 #          written here and is ALSO WRONG, refuted by TD-OPT-05e phase 2b:
 #          `u64` and `i64` are one LLVM type, so `byte_at` passes (c) and is now
 #          REGISTERED (`i64 (ptr, i64)`), closing its own 1036 parameter sites.
-#          Only `str_eq` fails (c), because `bool` is ty_i1. P-LIVE-074.
+#          Only `str_eq` fails (c), because `bool` is ty_i1. P-LIVE-074 -- and
+#          for `str_eq` even that is beside the point: it has 0 sites in either
+#          residual because its strong Vela `define` wins the link, so it is a
+#          NON-TASK (TD-OPT-05r / P-LIVE-077), not a blocked candidate.
 #      16  __vela_raw_cstr -- deliberate, see src/codegen/typed_abi.vl:589-594.
 #       7  __vela_string_concat -- in runtime/asm_shims.ll, a hand-written .ll,
 #          not bridge-emitted.

@@ -1787,7 +1787,13 @@ If non-null → GEP to read tag byte. Merge via phi node.
 > is byte-identical. Strike `byte_at` from that list; **`str_eq` 11/17 stands,
 > because `bool` is `ty_i1` and that IS a different LLVM type**, and `strlen`
 > 61/5 is the same shape as `byte_at` and has not been re-measured. Full
-> statement in **P-LIVE-074**. `byte_at` is also the first table entry whose
+> statement in **P-LIVE-074**.
+>
+> **FIFTH LAYER, 2026-08-12 (phase 2c): `str_eq`'s (c) failure is real, still,
+> and IRRELEVANT — the name must never be registered, and every argument in this
+> entry, in all four layers, is about whether a bare name CAN be registered while
+> none asks whether it HELPS.** It contributes **0** to both ratchets and an entry
+> is a +3942-site regression. **P-LIVE-077** below is canonical. `byte_at` is also the first table entry whose
 > criterion (c) is MACHINE-CHECKED -- what this entry's 05c update demanded and
 > `slice` never got -- because `check_rt_typed_names.py` now compares declared
 > return types for every kind except `ptr`. And widening it to that kind exposed
@@ -2200,7 +2206,9 @@ If non-null → GEP to read tag byte. Merge via phi node.
   above: **strong beats weak, so `string_shims.ll:19` wins**, confirmed in the
   linked binary. Phase 2's `len` question and this pitfall are one story, not
   two: a bare name in a `weak`-stub-plus-strong-definition pair always resolves to
-  the strong definition, which is why `len` is a wrong-semantics hazard and
+  the strong definition — re-confirmed order-independently in 2026-08-12's phase-2c
+  `llvm-link` probe, and the same rule disposes of `str_eq` (P-LIVE-077) — which is
+  why `len` is a wrong-semantics hazard and
   `push`/`set` are silent-zero ones.
 - **Root cause**: this is **P-LIVE-013** reached by a new route. The receiver of
   `<field>.push(v)` is typed from the struct's field registry, which is
@@ -2428,6 +2436,15 @@ If non-null → GEP to read tag byte. Merge via phi node.
   `-> bool` / 17 `-> i64` **is** a real disagreement, because `bool` is
   `ctx.ty_i1` — a different LLVM type. Same shape of count, opposite verdict. So
   the count alone is not evidence in either direction; only the resolution is.
+  (Two additions from 2026-08-12, phase 2c, both measured. **Where the split has
+  a consequence is velac2, not the bridge**: `codegen_fn_decl` hard-codes
+  `ctx.ty_i64`, so all 182 `str_eq` declarations `compiler_ll` emits are the
+  byte-identical `declare i64 @str_eq(i64, i64)` and the spelling is invisible
+  there — but `velac2 --emit llvm-ir` on `src/checker/infer.vl` gives
+  `declare i1 @str_eq(ptr, ptr)` and on `src/parser/parser.vl`
+  `declare i64 @str_eq(ptr, ptr)`. And **the verdict, though correct, is moot**:
+  `str_eq` must not be registered whatever (c) says, because it contributes 0 to
+  both ratchets already. P-LIVE-077.)
 - **Rule**: normalise both sides through the compiler's own
   source-type-to-LLVM-type mapping before comparing. This is **P-LIVE-062 one
   level up** — there the lesson was `i8*` normalises to `ptr` inside LLVM, here it
@@ -2453,7 +2470,11 @@ If non-null → GEP to read tag byte. Merge via phi node.
   the surviving declaration is link-order-dependent — `strlen p0` moves 16 → 213
   between bazel's order and alphabetical (P-LIVE-063). `str_eq` (11 `bool` / 17
   `i64`) is the only genuine (c) failure of the four, and it additionally has a
-  real bodied definition at `src/types/types.vl:85`.
+  real bodied definition at `src/types/types.vl:85` — **which is the fact that
+  matters, and not for the reason this sentence implies. That definition WINS the
+  link and the call sites already agree with it, so `str_eq` is 0 in both
+  residuals and registering it is a +3942 regression: P-LIVE-077.** Its (c)
+  failure is real, machine-checked, and irrelevant.
 - **Obsoleted by**: nothing. It is a property of any check that reads a source
   annotation and asserts something about emitted IR.
 - **Source**: struggle (TD-OPT-05e phase 2b).
@@ -2654,3 +2675,173 @@ If non-null → GEP to read tag byte. Merge via phi node.
 - **Obsoleted by**: the bridge gaining a `target_flags` field, at which point the
   table moves behind a real bare-metal guard and these checks become belt.
 - **Source**: struggle + spec review (TD-OPT-05e phase 2b).
+
+## P-LIVE-077 — a DUPLICATE DEFINITION can make a bare name's call sites already right, so registering it is a regression; and a family that is 0 in the residual is not a lever at all
+
+- **Discovered**: 2026-08-12, TD-OPT-05e phase 2c, which turned out to be a
+  NON-TASK. `str_eq` had by then been misfiled **three** times: as a
+  bare-name/Pass-1b blocker, as a criterion-(c) blocker, and finally as a phase
+  2c candidate. All three arguments were about whether it *could* be registered.
+  Nobody asked whether registering it would **help**, and the answer is that it
+  costs **+3942** mismatches.
+- **Scope**: the Pass 1c table
+  (`bootstrap/stage2/bridge/codegen/typed_abi_rt.vl`) and any future "which name
+  is the next lever" triage. Generalises P-LIVE-072 (classify by lowering path)
+  and P-LIVE-063 (name the link order) to the case where the *definition set* is
+  what decides.
+- **THE FIRST QUESTION IS THE SITE COUNT IN THE RESIDUAL, AND IT IS ONE GREP.**
+  `str_eq` appears **0** times in `//bootstrap/stage2:t921_call_abi_linked`'s
+  1387 and **0** times in `//bootstrap/stage2:t941_return_abi_linked`'s 286, in
+  BOTH link orders (bazel's 1387 / alphabetical 3400, and 286 / 529). It has
+  **1971** call sites in the linked module and **1992** in `compiler_ll`'s 316
+  modules; every one of them is `call i64 @str_eq(i64, i64)` and every one
+  **matches its callee**. A name with 1971 matching call sites is not a lever;
+  it is a name that is already right.
+- **WHY it is already right — the duplicate definition, and the rule that
+  resolves it.** Two definitions of `@str_eq` reach the link:
+
+  | module | definition | linkage |
+  |---|---|---|
+  | `compiler_ll/..._src_types_types.ll` (from `src/types/types.vl:85`) | `define i64 @str_eq(i64 %0, i64 %1)` | **external (strong)** |
+  | `bootstrap/stage1/stdlib0/runtime/string_ops.ll:223` | `define linkonce_odr i64 @str_eq(ptr %a, ptr %b)` | `linkonce_odr` |
+
+  A strong definition beats `linkonce_odr`, and — unlike the `free` case in
+  P-LIVE-063 — **order-independently**. Demonstrated three ways rather than
+  argued: a two-module `llvm-link` probe keeps the strong one in *both* argument
+  orders; the real 362-module link keeps `define i64 @str_eq(i64, i64)` in
+  bazel's declared order and in alphabetical order alike — and review supplied
+  the datum that makes the second one decisive rather than merely consistent:
+  **alphabetically `string_ops.ll` is input #15 and `types_types.ll` is #332**,
+  so `llvm-link` meets the `linkonce_odr` definition **317 modules earlier** and
+  still discards it. "First definition wins" is falsified directly here, not
+  argued around; and
+  `otool -tvV bazel-bin/bootstrap/stage2/velac2` shows the single `T _str_eq`
+  calling `_len` and `_byte_at`, i.e. the Vela body, with no `strcmp` anywhere
+  in it. So the all-i64 call sites agree with the definition that survives, and
+  registering `i64 (ptr, ptr)` moves 1971 sites *away* from it.
+- **Measured counterfactual, in-tree and reverted.** Added
+  `register_rt_i64_2(ctx, "str_eq", ctx.ty_ptr, ctx.ty_ptr, local_defs)` beside
+  the `byte_at` entry, rebuilt, measured, reverted, and confirmed the
+  `compiler_ll` digest returned to `a17dd8c9…`.
+  **THIS ENTRY AND `TECH_DEBT.md`'s TD-OPT-05r ROW ARE THE ONLY TWO PLACES
+  `1387 → 5329` IS WRITTEN DOWN, ON PURPOSE.**
+  The durable figure is the **delta, +3942 = 2 × 1971** (one mismatch per
+  parameter per surviving call site); the *pair* is pinned to `5eceaed` and goes
+  stale the moment **TD-OPT-05t** closes `len` and moves the 1387 baseline. So
+  every other carrier — `typed_abi_rt.vl`, `local_fn_defs.vl`, `BUILD.bazel`,
+  `STATUS.md`, `NEXT_SESSION.md`, `BRIDGE_ELIMINATION.md` and P-LIVE-066's fifth
+  layer — states the **delta** and points here, and the first
+  draft of this change did the opposite: it re-derived the pair in eight files
+  at once, in the very change that cites phase 2b's "de-duplicate, do not
+  relocate" prescription. Fixed out of review. If you are updating the pair, you
+  are editing one entry and one TECH_DEBT row, which is the point.
+
+  | | at `5eceaed` | with `str_eq` registered |
+  |---|---|---|
+  | `declare` shape in `compiler_ll` | 182 × `declare i64 @str_eq(i64, i64)` | **315** × `declare i64 @str_eq(ptr, ptr)` |
+  | call sites passing `ptr` at p0 | 0 of 1992 | **1992** of 1992 |
+  | `t921_call_abi_linked` | 1387 | **5329** (`str_eq p0` 1971 + `str_eq p1` 1971 — the two largest families) |
+  | `t941_return_abi_linked` | 286 | 286 (unmoved; the `define` returns `i64` either way) |
+  | `t921_call_abi_compiler_ll` / `t941_return_abi_compiler_ll` | 0 / 0 | **0 / 0 — still green** |
+  | `rt_typed_names_test` | PASS, 51 names | FAIL |
+  | `compiler_ll` digest | `a17dd8c9…` | `c5ddd28a…` |
+
+  Note the third-from-last row: **both per-module gates stay at 0**, because
+  every module is internally consistent — the damage is only visible after
+  linking. This is P-LIVE-063's shape reached from the opposite direction, and
+  it is why "per-module 0" must never be quoted as evidence. **It is also
+  P-LIVE-064 verbatim, and that is the sharper framing of the two**: the
+  mechanism by which all 1992 sites move is that `vela_build_call` reconciles
+  each argument
+  *against the callee's declaration* (TD-OPT-03; stated at
+  `bootstrap/stage2/BUILD.bazel`'s `t921_call_abi_linked` comment), so a table
+  entry that declares the wrong signature makes every call site adopt it — the
+  error is propagated into the calls **and hidden from the intra-module
+  scanner**, which is 064's sentence with a different symbol in it. 064 says
+  "confirm the declaration against the real `define` before routing a call site
+  through it"; a Pass 1c entry *is* such a routing decision, taken for 316
+  modules at once.
+  315 and not 316: Pass 1b (`local_fn_defs.vl`) correctly suppresses the
+  declaration in `types_types.ll` itself, which is the one module that defines
+  the name — so the *definition* survives intact and every *other* module
+  disagrees with it. Pass 1b working as designed is what makes the regression
+  maximal rather than a loud `llvm-as` failure.
+- **THE GATE DOES REFUSE IT, on two independent criteria, and its FIRST message
+  is the least useful one.** With `--expect-names` left at 51 the failure is
+  `registers 52 names, expected 51` — a count mismatch, which sends the reader
+  to the BUILD file. Bumped to 52, the real answers appear: criterion (a), **1
+  DEFINITION** (`src/types/types.vl:85`), and criterion (c), **11 declarations**
+  spelling the return `bool` where the table says `i64` (28 declarations over
+  the gate's 389 files: 11 `bool`, 17 `i64`). So P-LIVE-074's verdict — `str_eq`
+  is the one genuine criterion-(c) failure of the four names (c) was invoked
+  against — **stands and is machine-checked**; it is simply not the reason not
+  to do it. The reason is that the entry has negative value.
+- **THE REAL DEFECT IS THE DUPLICATE DEFINITION, AND IT IS NOT ONE OF
+  TD-DUP-01's SEVEN.** `//bootstrap/stage2:pub_fn_no_new_dupes_test` runs
+  `grep -h "^pub fn " <the unit's .vl files> | awk '{print $3}' | … | uniq -d`.
+  Two consequences, both measured over `injected_ll`'s 362 modules: 104 names
+  have more than one `define`, and **exactly 4** have two *link-visible*
+  definitions with **different signatures**:
+
+  | name | definitions | seen by TD-DUP-01's gate? |
+  |---|---|---|
+  | `__vela_user_main` | `i64 ()` (`src/main.vl`) vs `weak void ()` (`runtime_shims.ll`) | **no** — `.vl` vs hand-written `.ll` |
+  | `const_int` | `i64 (i64,i64,i64)` vs `linkonce_odr i64 (i64,i64)` | **yes** — it is one of the seven |
+  | `len` | `i64 (ptr)` (`string_shims.ll`) vs `weak i64 (i64)` (`runtime_shims.ll`) | **no** — `.ll` vs `.ll` |
+  | `str_eq` | `i64 (i64,i64)` (`src/types/types.vl`) vs `linkonce_odr i64 (ptr,ptr)` (`string_ops.ll`) | **no** — `.vl` vs hand-written `.ll` |
+
+  So the gate covers **one of the four**, and the uncovered class is
+  "a `.vl` definition against a hand-written `.ll` one" (plus `.ll`-vs-`.ll`).
+  Recorded as a gap on TD-DUP-01; not closed here, because the fix is either a
+  rename (a source change) or a new scanner over the `.ll` set.
+  **A refutation of my own first draft, kept because it is the more likely
+  mistake:** five further names have two same-name definitions with different
+  arities — `build_ctor_fn`, `build_frame_struct`, `build_poll_fn`,
+  `parse_array`, `parse_value` — and they look like exactly the H-S2-001 bugs
+  the `^pub fn` filter misses. They are not. Every one of those definitions is
+  `define internal`, i.e. module-private, because the sources spell them `fn`
+  and not `pub fn`. **The `^pub fn` filter is right**: a non-`pub` function
+  cannot collide. Check the LINKAGE in the artifact before calling a repeated
+  `define` a collision.
+- **The other collision-handling machinery does not cover this pair either, and
+  the two `str_eq` pairs are DIFFERENT pairs.** `inject.bzl`'s "Phase 3.5b
+  privatization" exists for this very symbol (see
+  `docs/stage2/BRIDGE_ELIMINATION.md`), but it only downgrades a **compiled
+  `linkonce_odr`** whose **return type** differs from the runtime one's. In
+  `seed_injected` it fires: velac1 compiles `types.vl` to
+  `define linkonce_odr i1 @str_eq(ptr, ptr)`, the return type differs from the
+  runtime `i64`, and the artifact really does hold
+  `define internal i1 @str_eq(ptr, ptr)` beside
+  `define linkonce_odr i64 @str_eq(ptr, ptr)` — which is why
+  `nm velac2_bootstrap` shows **two** `_str_eq`, one `t` and one `T`. In
+  `injected_ll` it cannot fire: velac2 emits the definition `external`, not
+  `linkonce_odr`, and the two return types **agree** (`i64`/`i64`) while the
+  PARAMETERS differ. A guard keyed on the return type is blind to a parameter
+  disagreement. Do not read "str_eq is handled by Phase 3.5b" as covering the
+  velac2 pipeline; it is a statement about the seed one.
+- **WHAT *IS* REAL ABOUT THE 11-`bool`/17-`i64` SPLIT — it just is not a bridge
+  problem.** `codegen_fn_decl` in the bridge hard-codes `ctx.ty_i64`, so all 182
+  `str_eq` declarations `compiler_ll` emits are byte-identical
+  `declare i64 @str_eq(i64, i64)` and the spelling is invisible there. **velac2
+  does read the annotation.** Measured with `velac2 --emit llvm-ir` on one file
+  of each spelling: `src/checker/infer.vl` (`bool`) gives
+  `declare i1 @str_eq(ptr, ptr)` and `call i1` sites; `src/parser/parser.vl`
+  (`i64`) gives `declare i64 @str_eq(ptr, ptr)` and `call i64`. Each module is
+  self-consistent — so every per-module gate is 0 — but they disagree with each
+  other and both disagree with the surviving `define i64 @str_eq(i64, i64)` on
+  the parameters as well as, for 11 of them, the return. The two test-corpus
+  guards already count the return half: `str_eq declared=i1 called=i64` is 2 of
+  `//bootstrap/tests:t941_return_abi_default`'s 48 and 2 of
+  `:t941_return_abi_test_mode`'s 32. Nothing links and scans `selfcompile_ll`,
+  so the size of this on velac2's own output is unmeasured. That is the
+  follow-up worth having; a Pass 1c table entry is not, and cannot touch it —
+  the bridge does not compile those programs.
+- **Rule**: before proposing a Pass 1c entry, in this order: (1) grep the
+  residual for the name — if it is 0, stop; (2) enumerate every `define` of it
+  in the link *with its linkage*, and settle which one wins; (3) only then ask
+  about declarations and lowering paths. Steps (1) and (2) are minutes of grep
+  and they are the two that can turn the task into a non-task or a regression.
+- **Obsoleted by**: nothing. Duplicate definitions between `.vl` and
+  hand-written `.ll` are structural until the runtime shims are generated from
+  one source of truth.
+- **Source**: struggle + measurement (TD-OPT-05e phase 2c, filed as a NON-TASK).

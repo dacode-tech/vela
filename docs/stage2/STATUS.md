@@ -326,6 +326,16 @@ list** is the invariant to compare, not the split.
    declarations-agree criterion. Phase 2 now has a per-name prerequisite each
    rather than one shared blocker — read the TD-OPT-05e row in `TECH_DEBT.md`
    before planning it.
+   **Phase 2c (2026-08-12) was queued as "register `str_eq`" and is CLOSED AS A
+   NON-TASK (TD-OPT-05r).** `str_eq` has **0** sites in either residual, in both
+   link orders, because its own definition wins the link and the call sites
+   already match it — so an entry is a **+3942-site regression** (measured
+   in-tree at `5eceaed` and reverted). Its criterion-(c) failure is real,
+   machine-checked and irrelevant; the real defect is a duplicate definition
+   TD-DUP-01's gate cannot see. **`len` (818, 59% of the 1387) is the one real
+   lever and is now filed on its own as TD-OPT-05t** — do not fold it into a
+   phase; its winning `define` is a *string*-length read, so `ptr` on p0 is wrong
+   for `List` receivers. **P-LIVE-077** is canonical for both.
 3. **EM3 — consume the escape analysis that already runs.** MIR reports ~479
    stack-promotable allocations per compile and codegen ignores all of them,
    heap-allocating every struct literal. Pure win on every target.

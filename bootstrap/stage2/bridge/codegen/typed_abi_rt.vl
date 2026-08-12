@@ -33,7 +33,8 @@
 // rule and the "still 49 names" sentence here are answered) AND AGAIN THE SAME
 // DAY BY PHASE 2B (`byte_at`; THIRD SUPERSEDED block, which is where the
 // criterion-(c) claim about `byte_at` in this paragraph is refuted by
-// measurement, and which adds the table's first `i64` return kind). The
+// measurement, and which adds the table's first `i64` return kind) AND BY PHASE
+// 2C, which registered nothing: see "`str_eq` IS A NON-TASK". The
 // paragraph below is the state at 1a0e97d and is kept for the history; read the sentence
 // "THE BRIDGE HAS NO PASS 1B" in the past tense. It now has one:
 // bridge/codegen/local_fn_defs.vl::collect_local_fn_defs, threaded to rt_declare
@@ -45,17 +46,14 @@
 // prefix-reserved + the 4 bare io names), still prefix-restricted, and every
 // counter-example named below is still EXCLUDED from the table -- but read
 // "still a counter-example" no further than that, because they are excluded for
-// two different reasons and the paragraph below gets which is which wrong. See
-// "WHAT PASS 1B DOES AND DOES NOT BUY" and P-LIVE-066's 2026-08-11 update: `len`
-// is a false positive (diagnostic.vl:99 is a struct-body method), `slice` and
-// `byte_at` have no bodied definition anywhere and were only ever blocked by
-// DECLARATIONS, and `str_eq` is the single name Pass 1b actually makes safe --
-// and even it still fails criterion (c), 11 `-> bool` against 17 `-> i64`.
-// (`byte_at` was NOT blocked by declarations either -- phase 2b measured its
-// 53 and they all agree once normalised. See the phase-2b block below and the
-// registration itself. `str_eq`'s 11/17 stands: `bool` is ctx.ty_i1, a
-// genuinely different LLVM type from `i64`, which is what makes it a real
-// disagreement and `byte_at`'s a spelling one.)
+// FOUR different reasons and the paragraph below gets which is which wrong. Per
+// name, all measured: `len` is a Pass-1b false positive (diagnostic.vl:99 is a
+// struct-body method) and is blocked by two competing `define`s; `slice` and
+// `byte_at` had no bodied definition anywhere and were only ever blocked by
+// DECLARATIONS -- `byte_at` not even by those, phase 2b measured its 53 and they
+// all agree once normalised (P-LIVE-074); and `str_eq` MUST NOT BE REGISTERED AT
+// ALL, for a reason that is neither Pass 1b nor criterion (c). See
+// "`str_eq` IS A NON-TASK" below before touching it.
 //
 // The register_rt* helpers in src/ guard with
 // `if ctx.lookup_fn_type(name) != 0 { return }` so a user definition wins.
@@ -73,6 +71,16 @@
 // `pub fn str_eq(..) bool`; lsp/resolve.vl:16 declares
 // `fn slice(s: string, start: i64, end: i64) string`.
 //
+// `str_eq` IS A NON-TASK, PERMANENTLY (TD-OPT-05e phase 2c, 2026-08-12)
+// ---------------------------------------------------------------------
+// Queued as a table candidate THREE times, refused for three different wrong
+// reasons, and the right one is not a criterion: it is 0 sites in both residuals
+// because its own strong `define` wins the link, so an entry is a **+3942-site
+// regression** (measured in-tree at 5eceaed and reverted). P-LIVE-077 is
+// canonical for all of it -- the two definitions and the linkage rule, the
+// counterfactual table, the link-order probes, the duplicate-definition census,
+// and why criterion (c)'s verdict on this name is correct and irrelevant.
+//
 // WHAT PASS 1B DOES AND DOES NOT BUY (TD-OPT-05e phase 1)
 // ------------------------------------------------------
 // DOES: a bodied top-level `fn <name>(..) { .. }` in the declaration list being
@@ -86,10 +94,8 @@
 // THAT IS ONE OF THE TWO HAZARDS THAT KEEP BARE NAMES OUT, NOT BOTH. Sort the
 // counter-examples above by which hazard they are and the split is exact:
 //   * `str_eq` -- types/types.vl:85 DEFINES `pub fn str_eq(..) bool`. That is
-//     the definition hazard, and Pass 1b is what makes it safe. It does NOT make
-//     `str_eq` registrable: it has 28 extern declarations over the gate's files
-//     and they disagree, 11 `-> bool` against 17 `-> i64`, so it fails
-//     criterion (c) too. Phase 1 closes one of its two blockers, not both.
+//     the definition hazard, and Pass 1b makes it SAFE TO DECLARE -- not WORTH
+//     declaring: see "`str_eq` IS A NON-TASK" above, +3942.
 //   * `slice` -- lsp/resolve.vl:16 only DECLARES it, and `strlen` is declared
 //     `-> u64` in 56 files and `-> i64` in 5. Those are declaration
 //     disagreements, and Pass 1b does nothing for them, by design.
@@ -124,8 +130,11 @@
 // names are registered on the criteria themselves: `slice` (TD-OPT-05e phase 2a)
 // and `byte_at` (phase 2b). 51 names = 20 ptr / 1 i64 / 30 void. Each is
 // justified at its own registration below, which is where a new entry's evidence
-// goes; P-LIVE-066's third and fourth layers carry the history of how both were
-// misfiled, and P-LIVE-072 / P-LIVE-074 the two lessons. Not repeated here --
+// goes; P-LIVE-066's third to fifth layers carry the history of how those two and
+// `str_eq` were misfiled, and P-LIVE-072 / 074 / 077 the three lessons -- of
+// which 077's is the one to apply FIRST to a new candidate: grep the residual for
+// the name, and enumerate every `define` of it with its LINKAGE, before asking
+// anything about declarations. Not repeated here --
 // review measured this header re-deriving both arguments in full while telling
 // the reader not to, and that duplication is what let a false sentence live in
 // four files at once.
@@ -136,7 +145,11 @@
 //     the four names it was ever invoked against turn out to pass it: `slice`
 //     (one declaration cannot disagree with itself) and `byte_at`/`strlen`
 //     (`u64` and `i64` are one LLVM type). Only `str_eq` fails, on `bool` vs
-//     `i64` = `ty_i1` vs `ty_i64`. P-LIVE-074 is canonical.
+//     `i64` = `ty_i1` vs `ty_i64` -- and (c) has therefore never once been the
+//     criterion that decided an outcome: three names pass it and the fourth is
+//     excluded on other grounds entirely. P-LIVE-074 is canonical for the rule,
+//     P-LIVE-077 for `str_eq`. Keep enforcing (c): it is cheap, it is checked,
+//     and its value is that it fails CLOSED on a name nobody has thought about.
 //   * (c) IS UNENFORCEABLE FOR A `ptr` NAME and enforced for every other kind.
 //     scripts/check_rt_typed_names.py compares declared return types for every
 //     kind except `ptr`, against a per-kind set of allowed source spellings.

@@ -116,19 +116,17 @@
 // real bodied top-level `pub fn`, and without this guard registering `str_eq`
 // would put `define i64 @str_eq(ptr, ptr)` over a Vela body returning i64 in
 // exactly that one module.
-// "SAFE" MEANS THE DEFINITION HAZARD ONLY -- `str_eq` IS STILL NOT REGISTRABLE.
+// "SAFE" MEANS THE DEFINITION HAZARD ONLY -- AND `str_eq` MUST NEVER BE
+// REGISTERED ANYWAY, WHICH THIS BLOCK ORIGINALLY GOT BACKWARDS BY OMISSION.
 // It fails criterion (c) as well: over the same 387 files it has **28** extern
 // declarations and they DISAGREE, 11 spelled `-> bool` against 17 spelled
-// `-> i64` (measured with the gate's classifier, 2026-08-11). A table entry
-// asserting one return type would be wrong in the other 11 or 17 modules, which
-// is the same class of blocker as `slice`'s single `-> string` declaration and
-// `strlen`'s 56-vs-5 split. So phase 1 closes one of `str_eq`'s two blockers;
-// read "Pass 1b makes str_eq safe" as "no longer blocked by its definition",
-// never as "str_eq is now registrable".
-// `len` is blocked by neither: it has TWO real `define`s in the link disagreeing
-// on the parameter type, so phase 2 must first establish which survives -- and
-// per P-LIVE-063 that depends on the link ORDER, so it has to be measured
-// against the target, not the tree.
+// `-> i64` (measured with the gate's classifier, 2026-08-11). Neither that nor
+// the definition hazard this pass closes is what disqualifies it: its own
+// definition WINS the link and the call sites already match, so an entry is a
+// +3942-site regression. Read "Pass 1b makes str_eq safe" as "no longer blocked
+// by its definition", never as "registrable" -- P-LIVE-077 is canonical, and it
+// is also where the `2:` cells in the table above are resolved (`len`'s is the
+// same shape with the OPPOSITE outcome, which is why that column exists).
 // Phase 1 is still the right change: criterion (a) of the table's three (no
 // bodied definition anywhere) was previously a hand audit backed only by
 // rt_typed_names_test, and the guard it makes sound is a precondition for any

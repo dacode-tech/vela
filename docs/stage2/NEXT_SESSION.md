@@ -24,7 +24,11 @@
 >   the stronger support that `build_and_register_typed_fn_type` - the one path
 >   that *does* read the annotation - registers `i64 (ptr, i64)` for either.
 >   Normalise before comparing. **`strlen` has since been re-measured (66 = 61/5,
->   0 definitions) and does not fail (c) either**; only `str_eq` does, on `bool`.
+>   0 definitions) and does not fail (c) either**; only `str_eq` does, on `bool` —
+>   **and `str_eq` is now closed as a NON-TASK (TD-OPT-05r; P-LIVE-077 canonical):
+>   it has 0 sites in either residual because its own definition wins the link, so
+>   registering it is a +3942-site regression. Grep the residual for a candidate
+>   name before planning anything.**
 > * **P-LIVE-075** - the gate's `register_rt_(ptr|void)\w*` regex did not match
 >   the new helper, so the entry was **invisible** to it, and `expect_names` does
 >   *not* catch that. **The first fix closed only the `i64` instance**: it added
@@ -48,8 +52,14 @@
 > **`typed_abi_rt.vl` is 639 of 700 - 61 lines of headroom, after a
 > DE-DUPLICATION pass (686 -> 639) that both reviewers prescribed INSTEAD OF a
 > second split, on the grounds that the prose was duplicated so a split would
-> yield two files with the same problem. Phase 2c should do the same before
-> adding an entry. **TD-OPT-05p** - a per-name evidence TSV, which would also make
+> yield two files with the same problem. **It is 652 of 700 since phase 2c
+> (127 code / 485 comment / 40 blank) -- 48 lines of headroom. Phase 2c added the
+> "`str_eq` IS A NON-TASK" block as a POINTER, not a derivation, after review
+> measured its first cut re-deriving the same counterfactual in eight files at
+> once; the canonical statement is P-LIVE-077, which is one of only two places
+> the before/after pair is written down (the other is TD-OPT-05r's row). The next table entry is ~25 lines (helper ~7
+> + entry 1 + evidence 10-15), so it fits -- but TD-OPT-05p would still remove
+> most of the pressure.** **TD-OPT-05p** - a per-name evidence TSV, which would also make
 > criterion (b) machine-checked for the first time - removes most of the
 > remaining pressure; **TD-OPT-05q** records the code seam if one is ever needed.**
 >
@@ -365,6 +375,15 @@ Three things from that round worth carrying forward:
    DISAGREEMENT (`u64` and `i64` are one LLVM type, P-LIVE-074) and the helper
    was 7 lines. `len p0` 818 is the whole remaining parameter lever.** Neither is
    **not** only the seedless bootstrap, as this file previously claimed.
+   **PHASE 2C (2026-08-12) REGISTERED NOTHING AND THAT IS THE RESULT.** It was
+   queued as `str_eq`, which has **0** sites in either residual in both link
+   orders because its own definition wins the link — so an entry is a
+   **+3942-site regression** (measured in-tree at `5eceaed` and reverted, both
+   per-module gates still green). Closed as **TD-OPT-05r**; the real lever `len`
+   (818, 59%) is filed on its own as **TD-OPT-05t**. **P-LIVE-077** is canonical,
+   and its first rule is the cheap one: grep the residual for the name
+   (`scripts/check_call_abi.py --top 0` over the linked module) *before* arguing
+   about whether it can be registered.
 2. **The chokepoint fix is a trap.** Making `vela_build_call` adopt the callee's
    return type would zero every per-module count while making `fs_path_join`
    *worse* — it would adopt the wrong local `declare`. Rejected deliberately;
@@ -402,9 +421,17 @@ Three things from that round worth carrying forward:
   a source-spelling artefact, not a disagreement (P-LIVE-074). `byte_at`'s 1036
   are closed, parameters 2423 → 1387, return side unmoved at 286. `len` 818
   alone remains, and `typed_abi_rt.vl` is back to 686 of 700 — 14 lines of
-  headroom, so phase 2c needs a de-duplication or split pass first.** Read the
+  headroom, so phase 2c needs a de-duplication or split pass first.** (05m's
+  de-duplication took it to 639; it is **652** since phase 2c, 48 of headroom.) **PHASE 2C IS
+  CLOSED AS A NON-TASK: it was `str_eq`, which is 0 in both residuals and whose
+  registration is a +3942-site regression — TD-OPT-05r, P-LIVE-077. What is left of
+  phase 2 is `len` alone, filed separately as TD-OPT-05t because it needs a
+  receiver-type classification of its 818 sites first: the `define` that wins its
+  link is a *string*-length read, so `ptr` on p0 is wrong for a `List`
+  receiver.** Read the
   TD-OPT-05e and TD-OPT-05n rows, **P-LIVE-072** for why this name was misfiled
-  twice, and **P-LIVE-074/075/076** for what phase 2b found.
+  twice, and **P-LIVE-074/075/076** for what phase 2b found, **P-LIVE-077 for
+  what phase 2c found**.
 - **TD-ENUM-02** — `MirConstKind` is constructed with two different
   representations (`define weak ptr` in its own module, 0-arg `i64` +
   `payload<<8|tag` everywhere else). Dormant; pinned at 5.

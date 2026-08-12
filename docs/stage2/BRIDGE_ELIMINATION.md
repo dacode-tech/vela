@@ -159,3 +159,30 @@ The linker picks one arbitrarily. Mismatched return types = LLVM undefined behav
 Only 2 symbols are shared between runtime and compiled code:
 - `__vela_user_main` — intentional (entry point)
 - `str_eq` — now handled by Phase 3.5b privatization
+
+**Re-measured 2026-08-12 (TD-OPT-05e phase 2c). Both lines are about the SEED
+pipeline, and neither transfers to the velac2 one.** In `seed_injected` the claim
+holds and the artifact shows it: `define internal i1 @str_eq(ptr, ptr)` beside
+the runtime's `define linkonce_odr i64 @str_eq(ptr, ptr)`, which is why
+`nm bazel-bin/bootstrap/stage2/velac2_bootstrap` has **two** `_str_eq`, one `t`
+and one `T`. Three corrections:
+
+1. **Phase 3.5b cannot fire in `injected_ll`.** It only downgrades a *compiled
+   `linkonce_odr`* whose **return type** differs from the runtime one's. velac2
+   emits `src/types/types.vl:85` as `define i64 @str_eq(i64, i64)` — `external`,
+   not `linkonce_odr` — and the two return types **agree** (`i64`/`i64`) while
+   the **parameters** differ (`i64,i64` vs `ptr,ptr`). A guard keyed on the
+   return type is blind to a parameter disagreement.
+2. **It does not need to fire.** The Vela body wins this link anyway, and every
+   linked `call i64 @str_eq(i64, i64)` site matches it — which is why registering
+   `str_eq` in the bridge's Pass 1c table is a **+3942-site regression** and is
+   closed as a non-task. The linkage rule, the probes and the counterfactual are
+   in **P-LIVE-077** (`.agents/stage2/pitfalls-live.md`), which is canonical;
+   `TECH_DEBT.md` TD-OPT-05r is the debt record.
+3. **"Only 2 symbols" is 3 in `injected_ll`**: `__vela_user_main`, `str_eq` and
+   **`mt_worker_main`** (`src/runtime/async/executor_mt.vl`'s
+   `define i64 @mt_worker_main(i64)` against
+   `runtime/async/mt_shims.ll`'s `define weak i64 @mt_worker_main(i64)`). That
+   one has an identical signature and the strong definition wins, so it is a
+   deliberate shim override rather than a hazard — but it is a third shared
+   symbol, and the count should not be quoted as two.
