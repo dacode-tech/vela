@@ -840,7 +840,9 @@ modes byte-for-byte (verified with `velac2_bootstrap` on the repro above).
 Only file position matters.
 
 Which mode you get depends on the *struct* declaration position, and for a
-subtle reason. `codegen_file` Pass 1g (`codegen_helpers.vl:127-135`) calls
+subtle reason. `codegen_file` Pass 1g (the `// Pass 1g:` block in
+`codegen_helpers.vl`; this said `:127-135`, which is four lines into Pass 2 —
+it is `:122-131` today, which is why the comment and not the range is cited) calls
 `pre_register_struct_fields` over every `Decl.Struct` before Pass 2, so the
 field *registry* is complete regardless of position — but the
 `T.__field_get_f` **accessor functions** are emitted by `codegen_struct_decl`

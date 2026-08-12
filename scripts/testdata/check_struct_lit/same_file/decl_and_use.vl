@@ -1,6 +1,11 @@
-// Same-file declarations are pre-registered by codegen_file Pass 1g before
-// any literal is lowered, so a truncating same-file literal is harmless and
-// must NOT be reported. A misspelled field name still must be.
+// A same-file literal BELOW its declaration. Registered from the declaration in
+// both compilation units -- by Pass 1g in velac2's, and simply by Pass 2 file
+// order in the velac1 bridge's, which has no Pass 1g (TD-GUARD-02) -- so the
+// truncating literal is harmless and must NOT be reported under
+// --same-file=exempt or =decl-above. Only the blunt --same-file=check reports
+// it, which is exactly why `check` is a diagnostic and not a gate mode. A
+// misspelled field name is a hard error in every mode.
+// The above-the-declaration case is a separate fixture: same_file_above.
 pub struct S {
     a: u64
     b: u64

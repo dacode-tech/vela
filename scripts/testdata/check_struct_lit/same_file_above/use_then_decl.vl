@@ -1,0 +1,23 @@
+// TD-GUARD-02: a same-file literal ABOVE its own declaration. In the velac2
+// unit Pass 1g (`codegen_helpers.vl`) registers every `Decl.Struct` before any
+// expression is lowered, so this is harmless and `--same-file=exempt` must
+// report nothing. The velac1 bridge unit has NO Pass 1g -- its
+// `codegen_struct_decl` registers fields during Pass 2, in file order -- so
+// here the literal is lowered first and auto-registers a ONE-field layout for a
+// two-field struct. `--same-file=decl-above` and `=check` must both report it.
+//
+// Shaped as one file on purpose: the hazard is lexical position within a file,
+// so splitting the declaration out would test the cross-module path instead.
+fn make() Q {
+    return Q{ a: 1 }
+}
+
+pub struct Q {
+    a: u64
+    b: u64
+}
+
+// Below the declaration, so registered from the declaration in BOTH units:
+// only `--same-file=check` may report this one, which is what distinguishes
+// `check` from `decl-above`.
+const later = Q{ a: 1, b: 2 }

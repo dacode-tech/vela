@@ -28,19 +28,70 @@ tolerated violation count and the exit status is 1 when it is exceeded, so it
 can be wired as a Bazel test target. See docs/stage2/TECH_DEBT.md
 TD-STRUCT-01 and .agents/knowledge/patterns/velac2-source-hazards.md.
 
-LOAD-BEARING PREMISE for the same-file exemption
-------------------------------------------------
-`pick_decl` exempts a literal whose struct is declared in the *same* file,
-because the declaration is guaranteed to be registered before any literal in
-that file is lowered. That is only true because `codegen_file` runs a
-dedicated pre-pass: Pass 1g (`codegen_helpers.vl:127-135`) walks every
-`Decl.Struct` and calls `pre_register_struct_fields` *before* Pass 2 lowers
-any expression, so same-file layouts are always complete and correctly
-ordered no matter where in the file the declaration sits. No file under
+THE SAME-FILE EXEMPTION IS UNIT-DEPENDENT: `--same-file` (TD-GUARD-02)
+----------------------------------------------------------------------
+`pick_decl` resolves a literal to a declaration in its own file when there is
+one, and by default (`--same-file=exempt`) such a literal is not checked for
+a missing or misordered field at all. That is sound only for a compilation
+unit whose compiler registers the declaration *before* Pass 2 lowers any
+expression, and only ONE of the two units in this tree does:
+
+  * **velac2 (`_COMPILER_LL_SRCS`)** runs Pass 1g — the `// Pass 1g:` block in
+    `src/codegen/codegen_helpers.vl`, cited by its comment because the line
+    range moves (it is `:122-131` today and this docstring said `:127-135`,
+    which ran four lines into Pass 2). It walks every `Decl.Struct` and calls
+    `pre_register_struct_fields` ahead of Pass 2, so a same-file layout is
+    complete and correctly ordered no matter where the declaration sits.
+  * **velac1's bridge unit (`_BRIDGE_SRCS`) HAS NO PASS 1G.**
+    `src/codegen/codegen_helpers.vl` is in `_SRC_ONLY_EXCLUDES`
+    (`bootstrap/stage2/BUILD.bazel`, the `"src/codegen/codegen_helpers.vl"`
+    entry — cited by name, not by line: TD-GUARD-02 cited `:210`, it was `:220`
+    at `5eceaed`, and TD-GUARD-02's own fix moved it again) — **excluded, not
+    overridden**, so the
+    bridge unit does not contain the file and inherits nothing from it.
+    Confirmed against the artifact rather than the source list:
+    `nm bazel-bin/bootstrap/stage2/velac2_bootstrap` has no
+    `_pre_register_struct_fields`, no `_pre_register_fn_types` and no
+    `_fa_prescan_module_consts` (it has `_codegen_decls` and
+    `_pre_register_enum`, the passes the bridge really runs). The bridge's
+    `codegen_struct_decl` (`bridge/codegen/decl_types.vl:62`) registers a
+    struct's fields during Pass 2, in file order, so a literal lexically
+    ABOVE its declaration is lowered against an unregistered type and
+    auto-registers the layout from itself (`bridge/codegen/expr_compound.vl:387`)
+    — exactly the hazard this checker exists for.
+
+Until 2026-08-12 this block asserted the opposite ("No file under
 `bootstrap/stage2/bridge/` overrides `codegen_helpers.vl`, so the bridge
-inherits the same pre-pass. If that pre-pass is ever removed or made
-order-dependent, this checker's same-file exemption becomes unsound and every
-same-file literal must be checked too.
+inherits the same pre-pass"). That was a category error — excluded is not
+overridden — and `BUILD.bazel` already said so in the exclusion's own reason.
+
+`--same-file` therefore selects the premise instead of assuming it:
+
+  `exempt`      (default) a same-file literal is never checked. Correct for a
+                unit with Pass 1g.
+  `decl-above`  a same-file literal is exempt only when its declaration
+                PRECEDES it; otherwise it is checked like a foreign literal.
+                This is the sound mode for a unit with no Pass 1g, and it is
+                what `//bootstrap/stage2:struct_lit_layout_bridge_test` uses.
+  `check`       check every same-file literal. A blunt diagnostic, NOT a gate
+                mode: in either unit a literal *below* its declaration is
+                lowered against the declared layout, so a partial one is not a
+                layout hazard and failing on it would be a false positive on a
+                threshold-0 gate.
+
+Measured 2026-08-12 at `5eceaed`, over both units: `decl-above` and `check`
+each report **0** violations. 1034 same-file literals in the 289 files
+`_BRIDGE_SRCS` resolves to in the host configuration (a
+`bazel query 'labels(srcs, //bootstrap/stage2:struct_lit_layout_bridge_test)'`
+answers 299 — the union over the json-tier `select()`, which is the P-LIVE-069
+shape in miniature; read the count off the target's own
+`*_vls.txt`), 1063 in the 338 `src/` files, and exactly **one** sits
+above its declaration — `src/codegen/llvm_api.vl:236`, `IrModule{ handle: h,
+ctx: self.handle }` against `pub struct IrModule` at `:258` — which names both
+declared fields in declaration order, so nothing in the tree relies on the
+unsound half of the exemption. The count is identical in both modes because
+there are currently no partial same-file literals at all; the two modes are
+distinguished by mechanism, not by today's number.
 
 Note that Pass 1g populates the *field registry* only; it does not emit the
 `T.__field_get_f` accessor functions, which are emitted by
@@ -125,6 +176,13 @@ RET_TY_BEFORE = re.compile(r'(?:\)|->)\s*$')
 # the tree is the ~100-field `CodegenCtx{` in codegen.vl, so this must clear
 # it; anything beyond is counted and printed rather than silently skipped.
 LIT_SPAN = 200
+
+# `--same-file` modes, in increasing strictness. See the docstring block: the
+# correct value is a property of the SCANNED UNIT (does its compiler run a
+# pre-pass that registers a declaration before any expression is lowered?), not
+# a preference, which is why the default is the permissive one and the bridge
+# target opts in.
+SAME_FILE_MODES = ('exempt', 'decl-above', 'check')
 
 # A generic type argument list, e.g. `Map<string, Type>` or `List<u64>`. The
 # `<` must be *adjacent* to the head identifier: that is what distinguishes a
@@ -362,10 +420,17 @@ def literal_keys(buf, start, end):
 def pick_decl(cands, path):
     """Resolve a struct name to one declaration.
 
-    Hazard resolution is per *file*: a declaration in the same file as the
-    literal registers the full layout before any literal is codegen'd (see the
-    load-bearing premise in the module docstring), so it is safe. Duplicate
-    struct names prefer the same-file declaration.
+    Resolution is per *file*: a declaration in the same file as the literal is
+    preferred, and `same_file` is returned so `scan` can apply the scanned
+    unit's `--same-file` policy. Whether a same-file declaration is
+    **registered before the literal is lowered** — and therefore whether the
+    literal is safe unchecked — is NOT a property of this function and is NOT
+    unconditional: it holds in a unit with a pre-pass (velac2's Pass 1g) and,
+    in a unit without one (the velac1 bridge), only when the declaration
+    precedes the literal. See "THE SAME-FILE EXEMPTION IS UNIT-DEPENDENT" in
+    the module docstring; this docstring asserted the unconditional form until
+    2026-08-12 (TD-GUARD-02), which is the claim that row existed to delete.
+    Duplicate struct names prefer the same-file declaration.
     Returns (decl, same_file, ambiguous).
     """
     local = [d for d in cands if d[0] == path]
@@ -385,11 +450,24 @@ def order_ok(declared, keys):
     return seen == sorted(seen, key=declared.index)
 
 
-def scan(files, masked_of, decls):
+def scan(files, masked_of, decls, same_file_mode='exempt'):
+    """Find literals that disagree with the layout they name.
+
+    `same_file_mode` is one of SAME_FILE_MODES; see the module docstring for
+    why it exists and which unit needs which value. It also returns a
+    `same_file` stats dict — `total` and `decl_below`, the literals whose
+    same-file declaration sits AFTER them — because "no bridge file has a
+    same-file literal above its declaration" was the unchecked premise
+    TD-GUARD-02 was filed on, and an unmeasured premise is what got us here.
+    """
+    if same_file_mode not in SAME_FILE_MODES:
+        raise ValueError('same_file_mode must be one of %s, got %r'
+                         % (list(SAME_FILE_MODES), same_file_mode))
     violations = []
     ambiguous = []
     skipped = collections.Counter()
     generic = 0
+    same_file_stats = {'total': 0, 'decl_below': 0}
     for path in files:
         mlines = masked_of[path]
         full, starts = line_index(mlines)
@@ -458,20 +536,32 @@ def scan(files, masked_of, decls):
                 unknown = [k for k in keys if k not in declared]
                 if unknown:
                     violations.append(('unknown-field', path, lineno, name,
-                                       declared, keys, unknown, origin))
+                                       declared, keys, unknown, origin,
+                                       same_file))
                 if same_file:
-                    # The declaration registers the full layout first.
-                    continue
-                # 1. foreign literal omitting a declared field
+                    same_file_stats['total'] += 1
+                    decl_below = decl[1] > lineno
+                    if decl_below:
+                        same_file_stats['decl_below'] += 1
+                    if same_file_mode == 'exempt':
+                        # The unit's pre-pass registers the full layout first.
+                        continue
+                    if same_file_mode == 'decl-above' and not decl_below:
+                        # Pass 2 reached the declaration before this literal,
+                        # so the layout was registered from the declaration
+                        # even without a pre-pass.
+                        continue
+                # 1. literal omitting a declared field
                 missing = [f for f in declared if f not in keys]
                 if missing:
                     violations.append(('missing-field', path, lineno, name,
-                                       declared, keys, missing, origin))
-                # 2. foreign literal whose common fields are misordered
+                                       declared, keys, missing, origin,
+                                       same_file))
+                # 2. literal whose common fields are misordered
                 if not order_ok(declared, keys):
                     violations.append(('field-order', path, lineno, name,
-                                       declared, keys, [], origin))
-    return violations, ambiguous, skipped, generic
+                                       declared, keys, [], origin, same_file))
+    return violations, ambiguous, skipped, generic, same_file_stats
 
 
 KIND_HELP = {
@@ -506,6 +596,17 @@ def main(argv=None):
                          'whole struct from checking -- exceeds this '
                          'threshold. The invariant is 0: a skip that cannot '
                          'fail the gate turns the ratchet into a no-op.')
+    ap.add_argument('--same-file', choices=SAME_FILE_MODES, default='exempt',
+                    help='how to treat a literal whose struct is declared in '
+                         'the same file. `exempt` (default) is correct for a '
+                         'unit whose compiler pre-registers declarations '
+                         '(velac2 Pass 1g); `decl-above` is the sound mode for '
+                         'a unit with no such pre-pass (the velac1 bridge '
+                         'unit), where only a declaration LEXICALLY ABOVE the '
+                         'literal has been registered by the time it is '
+                         'lowered; `check` checks every same-file literal and '
+                         'is a diagnostic, not a gate mode -- see the module '
+                         'docstring and TD-GUARD-02.')
     ap.add_argument('--top', type=int, default=25,
                     help='how many findings to print per kind (0 = all)')
     ap.add_argument('--quiet', action='store_true',
@@ -532,7 +633,8 @@ def main(argv=None):
             masked_of[path] = mask_code(fh.read()).split('\n')
 
     decls, unparsed = parse_decls(files, masked_of)
-    violations, ambiguous, skipped, generic = scan(files, masked_of, decls)
+    violations, ambiguous, skipped, generic, same_file_stats = scan(
+        files, masked_of, decls, args.same_file)
 
     # Everything that exempts a real literal (or a whole struct) from checking.
     # `RET_TY_SKIP` is excluded: it is a correctly-classified non-literal, not
@@ -542,6 +644,13 @@ def main(argv=None):
 
     print('files scanned: %d   structs declared: %d' % (len(files), len(decls)))
     print('generic literals checked: %d' % generic)
+    # Printed in every mode, including `exempt`: `decl_below` is the population
+    # the exemption is unsound for in a unit with no Pass 1g, and TD-GUARD-02
+    # was filed 🟠 rather than 🔴 precisely because nobody had counted it.
+    print('same-file literals: %d (declaration below the literal: %d)   '
+          'mode: --same-file=%s'
+          % (same_file_stats['total'], same_file_stats['decl_below'],
+             args.same_file))
     print('structs parsed with 0 fields: %d' % len(unparsed))
     for kind, n in sorted(skipped.items()):
         print('%s: %d' % (kind, n))
@@ -562,12 +671,17 @@ def main(argv=None):
             group = [v for v in violations if v[0] == kind]
             if not group:
                 continue
-            print('\n%s (%d) -- a cross-module literal %s'
+            print('\n%s (%d) -- a literal that %s'
                   % (kind, len(group), KIND_HELP[kind]))
             group.sort(key=lambda v: (v[3], v[1], v[2]))
             for (_k, path, lineno, name, declared, keys, extra,
-                 origin) in group[:cap]:
-                print('  %s:%d  %s' % (path, lineno, name))
+                 origin, same_file) in group[:cap]:
+                # A same-file finding can only appear under --same-file
+                # decl-above/check, and its fix is different: move the
+                # DECLARATION above the literal, or complete the literal.
+                print('  %s:%d  %s%s' % (path, lineno, name,
+                                         '  [same-file literal]'
+                                         if same_file else ''))
                 print('      declared @ %s: %s' % (origin, declared))
                 print('      literal:       %s' % (keys,))
                 if kind == 'missing-field':

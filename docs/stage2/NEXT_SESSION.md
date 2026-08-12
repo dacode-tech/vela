@@ -648,9 +648,17 @@ done   # 346 modules; silence is the pass condition
 # equal the generator's, or the test passes while the tree moves -- TD-GEN-01)
 # both keep glob(["src/**/*.vl"]) deliberately. Narrowing either is a
 # regression. The discriminator table is in P-LIVE-069.
+#
+# `srcs` is also not the only per-unit axis: the two targets pass DIFFERENT
+# `same_file` premises (TD-GUARD-02). The bridge unit has no Pass 1g, so its
+# target uses `--same-file=decl-above` -- a same-file literal above its
+# declaration is checked there and exempt in the velac2 one. The ad-hoc form
+# below inherits the DEFAULT, `exempt`, which is the UNSOUND setting if you are
+# reasoning about the bridge unit; add `--same-file=decl-above` when you are.
 bazel test //bootstrap/stage2:struct_lit_layout_test \
            //bootstrap/stage2:struct_lit_layout_bridge_test --nocache_test_results
-python3 scripts/check_struct_lit.py bootstrap/stage2/src   # src/ alone, ad hoc
+python3 scripts/check_struct_lit.py bootstrap/stage2/src   # src/ alone, ad hoc,
+                                                           # --same-file=exempt
 
 # Wrong-getter field reads (H-S2-011, must stay 0). Prints its own coverage:
 # ~2% of getter sites are actually compared, so a pass is evidence, not proof.

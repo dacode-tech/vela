@@ -1,7 +1,7 @@
 # Vela Stage2 — Tech Debt & Bootstrap Completion Plan
 
 > Created: 2025-03-15
-> Updated: 2026-08-12 (EM2 slices; TD-OPT-03 + TD-VAR-01 + self-host CI gap FIXED; TD-STRUCT-01 FIXED; TD-TYPES-02/TD-FIELD-01 filed; TD-ALLOCA-01 filed; **TD-OPT-04 largely FIXED**, **TD-OPT-05 PARTIAL — return 6355 → 1552 → 663 → 286, parameters 11627 → 3580 → 2800 → 2423 → 1387**, **TD-OPT-05b + TD-OPT-05f + TD-OPT-05c DONE**, **TD-OPT-05e PHASE 1 DONE — and it refuted its own filed premise**, **TD-OPT-05n + TD-OPT-05e PHASE 2A DONE 2026-08-12 — `slice` closed, 663 → 286 / 2800 → 2423; the filed premise was wrong a second time and the real blocker was the METHOD LOWERING PATH, not Pass 1b, not bareness, not criterion (c)**, **TD-OPT-05g + TD-OPT-05h DONE — and 05h's first write-up invented a velac1 limitation that does not exist; corrected 2026-08-12**, **TD-OPT-05l filed; TD-OPT-05m DONE 2026-08-12 — `typed_abi_rt.vl` split 700 → 551 + the new `bridge/codegen/typed_abi_call.vl`, zero IR delta, and the seam the row itself proposed was the wrong one**, **TD-OPT-05e PHASE 2B DONE 2026-08-12 — `byte_at` closed, 2423 → 1387; the filed criterion-(c) blocker was a SOURCE-SPELLING artefact (P-LIVE-074), the gate had a fail-open hole for a new return kind (P-LIVE-075), and the crt0 target-isolation invariant is now an analysis-time guard (P-LIVE-076)**, **TD-DUP-01 + TD-GUARD-01 + TD-GUARD-02 + TD-DOC-01 + TD-XTARGET-01 + TD-OPT-05p + TD-OPT-05q filed**, **TD-OPT-05e PHASE 2C CLOSED AS A NON-TASK — `str_eq` is 0 in both residuals because its strong Vela `define` wins the link; registering it is a +3942-site regression (TD-OPT-05r, P-LIVE-077), and the real lever `len` (818, 59%) is filed on its own as TD-OPT-05t**, TD-ENUM-02/TD-GEN-01 filed) (seedless bootstrap — frozen seed removed)
+> Updated: 2026-08-12 (EM2 slices; TD-OPT-03 + TD-VAR-01 + self-host CI gap FIXED; TD-STRUCT-01 FIXED; TD-TYPES-02/TD-FIELD-01 filed; TD-ALLOCA-01 filed; **TD-OPT-04 largely FIXED**, **TD-OPT-05 PARTIAL — return 6355 → 1552 → 663 → 286, parameters 11627 → 3580 → 2800 → 2423 → 1387**, **TD-OPT-05b + TD-OPT-05f + TD-OPT-05c DONE**, **TD-OPT-05e PHASE 1 DONE — and it refuted its own filed premise**, **TD-OPT-05n + TD-OPT-05e PHASE 2A DONE 2026-08-12 — `slice` closed, 663 → 286 / 2800 → 2423; the filed premise was wrong a second time and the real blocker was the METHOD LOWERING PATH, not Pass 1b, not bareness, not criterion (c)**, **TD-OPT-05g + TD-OPT-05h DONE — and 05h's first write-up invented a velac1 limitation that does not exist; corrected 2026-08-12**, **TD-OPT-05l filed; TD-OPT-05m DONE 2026-08-12 — `typed_abi_rt.vl` split 700 → 551 + the new `bridge/codegen/typed_abi_call.vl`, zero IR delta, and the seam the row itself proposed was the wrong one**, **TD-OPT-05e PHASE 2B DONE 2026-08-12 — `byte_at` closed, 2423 → 1387; the filed criterion-(c) blocker was a SOURCE-SPELLING artefact (P-LIVE-074), the gate had a fail-open hole for a new return kind (P-LIVE-075), and the crt0 target-isolation invariant is now an analysis-time guard (P-LIVE-076)**, **TD-DUP-01 + TD-GUARD-01 + TD-DOC-01 + TD-XTARGET-01 + TD-OPT-05p + TD-OPT-05q filed**, **TD-GUARD-02 DONE 2026-08-12 — the struct-lit checker's same-file exemption is now a per-unit `--same-file` switch with the bridge on `decl-above`**, **TD-OPT-05e PHASE 2C CLOSED AS A NON-TASK — `str_eq` is 0 in both residuals because its strong Vela `define` wins the link; registering it is a +3942-site regression (TD-OPT-05r, P-LIVE-077), and the real lever `len` (818, 59%) is filed on its own as TD-OPT-05t**, TD-ENUM-02/TD-GEN-01 filed) (seedless bootstrap — frozen seed removed)
 > Status: Active — Phases A–D complete; seedless bootstrap landed (seed/ deleted, velac2_frozen removed)
 > Last tag: stage2-m1. **Measured 2026-08-12** after TD-OPT-05e phase 2b
 > (`t921_call_abi_linked` 2423 → **1387**, tight at 1386;
@@ -1130,55 +1130,128 @@ A self-test in the shape of `check_struct_lit_selftest` would be better still.
 
 **Not implemented** — a `.bzl` behaviour change deserves its own baseline run.
 
-## 🟠 TD-GUARD-02 — `check_struct_lit.py`'s same-file exemption is unsound for the bridge
+## ~~🟠 TD-GUARD-02~~ ✅ **DONE 2026-08-12** — `check_struct_lit.py`'s same-file exemption was unsound for the bridge; it is now a per-unit switch, and the population it was unsound for is **1**
 
-**Filed 2026-08-12, out of TD-OPT-05h's review. PRE-EXISTING and deliberately
-NOT fixed in that change** — TD-OPT-05h is comment-and-move only, and this needs
-either a gate behaviour change or a bridge pre-pass, each with its own baseline.
+**Filed 2026-08-12 out of TD-OPT-05h's review; closed the same day.** The filed
+text was right about the defect and right to file it 🟠 rather than 🔴, and the
+unchecked fact it hung that colour on has now been checked.
 
-`scripts/check_struct_lit.py:31-43` states a **"LOAD-BEARING PREMISE"** for the
-one exemption the checker grants — a struct literal whose struct is declared in
-the *same* file is not checked at all:
+### What landed
 
-> `pick_decl` exempts a literal whose struct is declared in the *same* file,
-> because the declaration is guaranteed to be registered before any literal in
-> that file is lowered. That is only true because `codegen_file` runs a
-> dedicated pre-pass: Pass 1g (`codegen_helpers.vl:127-135`) … **No file under
-> `bootstrap/stage2/bridge/` overrides `codegen_helpers.vl`, so the bridge
-> inherits the same pre-pass.**
+1. `scripts/check_struct_lit.py` gains **`--same-file {exempt,decl-above,check}`**
+   (default `exempt`, i.e. today's behaviour) and prints, in every mode,
+   `same-file literals: N (declaration below the literal: M)`. The mode is a
+   property of the **scanned unit's compiler**, not a strictness dial:
+   * `exempt` — the unit runs a pre-pass that registers every declaration before
+     any expression is lowered. True of velac2: the `// Pass 1g:` block in
+     `src/codegen/codegen_helpers.vl` (cited by comment, not by line range —
+     `:127-135` was carried by the checker's docstring and by
+     `.agents/knowledge/patterns/velac2-source-hazards.md`, and it is `:122-131`,
+     four lines of it being Pass 2. Both corrected).
+   * `decl-above` — the unit has **no** such pre-pass, so only a declaration
+     lexically *above* the literal has been registered when it is lowered.
+     Everything else is checked exactly like a cross-module literal.
+   * `check` — check every same-file literal. A **diagnostic, not a gate mode**:
+     in either unit a literal *below* its declaration is lowered against the
+     declared layout, so a partial one is not a layout hazard, and using this as
+     a threshold-0 gate would fail on correct code the day someone writes one.
+2. `vela_struct_lit_test` gains a `same_file` attribute (`values = [...]`,
+   default `"exempt"`), and
+   **`//bootstrap/stage2:struct_lit_layout_bridge_test` passes `"decl-above"`.**
+   The src-side target keeps the default, and both targets now say why in a
+   comment. This is the same "give the guard the unit's own semantics" move as
+   P-LIVE-069's `srcs` discriminator, one level down: same checker, same source
+   list, different *premise*.
+3. The docstring's "LOAD-BEARING PREMISE" block is replaced by the measured
+   statement of both units, and `BUILD.bazel`'s `_SRC_ONLY_EXCLUDES` note — which
+   already said the checker asserted the opposite — now points at the switch
+   instead of at a defect.
+4. `check_struct_lit_selftest.py` gains **6 mode cases over 2 fixtures** (the new
+   `same_file_above`, plus the existing `same_file`) plus an unknown-mode
+   assertion: **26 → 34** cases (the `CASES` table goes 22 → 23; 26 and 34 are
+   the totals the runner prints, which is the number to quote). The two fixtures are chosen so that **no mode can
+   collapse onto another** without a failure, and that is demonstrated in both
+   directions — making `decl-above` behave like `exempt` fails
+   `same_file_above --same-file=decl-above`; making it behave like `check` fails
+   `same_file --same-file=decl-above`. An unrecognised mode raises rather than
+   falling through to the permissive branch (the P-LIVE-075 shape).
 
-The bolded sentence is false, and the error is a category one: `codegen_helpers.vl`
-is not *overridden*, it is **excluded** — it is an entry in `_SRC_ONLY_EXCLUDES`
-(`BUILD.bazel:210`; this entry first cited `:208`, which is the two-line `NOTE:`
-comment TD-OPT-05h inserted directly above it — a self-inflicted off-by-two, since
-the change that wrote the citation is the change that moved the line), so the
-bridge compilation unit does not contain it at all
-and inherits nothing from it. Confirmed against the linked binary rather than the
-source lists: `nm bazel-bin/bootstrap/stage2/velac2_bootstrap` has **no**
-`_pre_register_struct_fields`, **no** `_pre_register_fn_types` and **no**
-`_fa_prescan_module_consts` (it does have `_codegen_decls` and
-`_pre_register_enum`, the two passes the bridge really runs). `BUILD.bazel:207`
-says so outright in the exclusion's own reason — "src/'s Pass 0/1e/1f/1g have no
-bridge counterpart (P-LIVE-066)" — i.e. the tree already contradicted the
-checker in writing.
+### What the filed text got right
 
-**Consequence.** `//bootstrap/stage2:struct_lit_layout_bridge_test` runs the same
-checker over `_BRIDGE_SRCS` at `max_violations = 0`, and every same-file literal
-in that unit is exempted on a premise that does not hold there. In the bridge,
-`codegen_struct_decl` registers a struct's fields in **Pass 2, in file order**,
-so a literal lexically *above* its declaration is lowered against an unregistered
-type — exactly the hazard the checker exists to catch, in the one unit where the
-exemption is unjustified.
+* The bolded sentence in the docstring really was false, and really was a
+  **category error**: `src/codegen/codegen_helpers.vl` is in
+  `_SRC_ONLY_EXCLUDES` — *excluded*, not *overridden* — so the bridge unit does
+  not contain it and inherits nothing from it. Confirmed against the artifact,
+  not the source list: `nm bazel-bin/bootstrap/stage2/velac2_bootstrap` has no
+  `_pre_register_struct_fields`, no `_pre_register_fn_types` and no
+  `_fa_prescan_module_consts` (it has `_codegen_decls` and `_pre_register_enum`).
+* The mechanism it predicted is real: `bridge/codegen/decl_types.vl:62`
+  `codegen_struct_decl` registers a struct's fields during **Pass 2, in file
+  order** (`bridge/codegen/codegen_passes.vl` runs Pass 1 → 1b → 1c → 1d → 2),
+  and a literal lowered before that point auto-registers the layout from itself
+  at `bridge/codegen/expr_compound.vl:387`.
+* Its own line citation was already stale when written — it cited
+  `BUILD.bazel:210` for an entry that sat at `:220` at `5eceaed` — and it said so
+  itself. **The illustration then rotted a third time inside this very fix:** the
+  six-line note this change adds above that entry moved it to `:226`. So the
+  corrected text cites the `_SRC_ONLY_EXCLUDES` entry **by name and gives no
+  current line number at all** — the only version that cannot go stale again, and
+  TD-DOC-01's "was at / now at" rule taken one step further: where the citation's
+  own change moves the target, drop the number.
 
-**Not currently known to be live**, and that is the reason for 🟠 rather than 🔴:
-no bridge file has been shown to contain a same-file literal above its
-declaration. That is a fact nobody has checked, which is the problem.
+### What it got wrong, and the measurement
 
-**Suggested fix, cheapest first:** (1) correct the docstring, which is wrong
-today regardless; (2) drop the same-file exemption for `_BRIDGE_SRCS` — i.e. give
-the bridge-scoped target a `--no-same-file-exemption` and see what it reports;
-(3) if it reports nothing, keep it on permanently as a ratchet. Only if it
-reports something does the question of a bridge Pass 1g arise.
+* **"Every same-file literal in that unit is exempted on a premise that does not
+  hold there" overstates it by three orders of magnitude.** The premise fails only
+  for a literal whose declaration is *below* it. Measured at `5eceaed` over the
+  **289** files `_BRIDGE_SRCS` resolves to in the host configuration: **1034**
+  same-file literals, of which **1** has its declaration below it —
+  `src/codegen/llvm_api.vl:236`, `IrModule{ handle: h, ctx: self.handle }`, against
+  `pub struct IrModule` at `:258` — and that literal **names both declared fields
+  in declaration order**, so the layout it auto-registers is the declared one.
+  Nothing in the tree relies on the unsound half of the exemption. (The src-side
+  unit's 338 files give 1063 same-file literals and the same single above-use site,
+  which is harmless there by Pass 1g.)
+* **The suggested `--no-same-file-exemption` trial reports 0** — that is
+  `--same-file=check` here, and `decl-above` reports 0 as well. Both are 0 for the
+  same reason: there are currently **no partial same-file literals at all** in
+  either unit. So the trial cannot distinguish the two modes on this tree; the
+  discrimination is in the mechanism, and it is pinned by the self-test rather
+  than by today's numbers.
+* **Step (3) of the filed fix — "if it reports nothing, keep it on permanently as
+  a ratchet" — is right for `decl-above` and wrong for `check`.** Turning off the
+  exemption wholesale would put a threshold-0 gate on a population that is correct
+  in both units. `decl-above` is the version that is sound *and* free of false
+  positives, which is why it is the one wired.
+* **A `bazel query 'labels(srcs, …)'` on the bridge target answers 299, not 289** —
+  the union over the json-tier `select()`, while the configured target takes one
+  branch. Read the count off the target's own `*_vls.txt`, or the `files scanned:`
+  line in its log. All figures above were re-measured on the 289 and are unchanged
+  from the 299 run. It matters beyond this row because **every glob size in this
+  workstream came from that query** and the over-count is silent — and because it
+  is **specific to a `select()`-bearing `srcs`**: the src-side twin answers **338**
+  either way, its `srcs` being a plain `glob`. Recorded in **P-LIVE-069**, which is
+  where a future counter will look.
+
+### Evidence
+
+`//bootstrap/stage2:struct_lit_layout_test`,
+`:struct_lit_layout_bridge_test` and `//bootstrap/tests:check_struct_lit_selftest`
+all green, with the bridge target's log now carrying
+`mode: --same-file=decl-above` (a mode that never reached the checker would leave
+that line reading `exempt`, so the log is the wiring check). Violations 0 and
+`unparsed (exempts a real literal)` 0 in all three modes over both units. No
+`.vl` was touched and no IR moved: `compiler_ll` digest
+`a17dd8c965cce79e2a892f56bb8e208ef8423702932cff2cf3a3054670ce111d`.
+
+### What is NOT closed
+
+If a bridge file ever *does* put a same-file literal above its declaration and
+truncate it, the bridge gate now fails — and the fix is a source change of the
+TD-STRUCT-01 kind (complete the literal, or move the declaration above it), not a
+threshold bump. `llvm_api.vl:236` is one edit away from being that case, so
+`IrModule`'s literal is now load-bearing; it is a two-field struct and the gate
+holds it.
 
 ## 🟡 TD-DOC-01 — the recorded test-suite envelope is arithmetically impossible
 

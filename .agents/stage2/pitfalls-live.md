@@ -2008,6 +2008,33 @@ If non-null → GEP to read tag byte. Merge via phi node.
   `struct_lit_layout_bridge_test` (exact `_BRIDGE_SRCS`, because the bridge's
   *overrides* make the union manufacture duplicate declarations). Ask what the
   guard asserts before you touch its `srcs`.
+- **`srcs` IS NOT THE ONLY PER-UNIT AXIS. Added 2026-08-12 out of TD-GUARD-02,
+  where the same checker over the same list needed a different PREMISE for each
+  unit.** `check_struct_lit.py` exempts a literal whose struct is declared in
+  the same file, because velac2's Pass 1g registers every declaration before
+  Pass 2 lowers anything. The bridge unit **has no Pass 1g** —
+  `src/codegen/codegen_helpers.vl` is in `_SRC_ONLY_EXCLUDES`, i.e. *excluded*,
+  not *overridden*, so nothing is inherited from it (`nm velac2_bootstrap` has
+  no `_pre_register_struct_fields`) — so there only a declaration lexically
+  *above* the literal has been registered when the literal is lowered. Same
+  checker, same `srcs` policy (per-file self-consistency, superset fine),
+  **different premise**, and the fix is a per-target switch
+  (`same_file = "decl-above"` on the bridge instance), not a different source
+  list. When auditing a guard, ask both questions: *which files*, and *which of
+  the unit's compiler passes it is assuming*. The second is invisible in the
+  BUILD file unless someone writes it down.
+- **`bazel query 'labels(srcs, …)'` OVER-COUNTS A `select()`-BEARING `srcs`, and
+  every glob size in this workstream came from that query. Measured 2026-08-12
+  (TD-GUARD-02).** For `//bootstrap/stage2:struct_lit_layout_bridge_test` the
+  query answers **299** and the target actually scans **289**: the difference is
+  exactly the 10 json-tier alternates, because `bazel query` unions every branch
+  of a `select()` while the configured target takes one. It is **specific to
+  `select()`** — the src-side twin answers **338** either way, its `srcs`
+  being a plain `glob`. Read a rule's real input count off the artifact it writes (here
+  `bazel-bin/…/struct_lit_layout_bridge_test_vls.txt`, or the `files scanned:`
+  line in its own log), not off a query. This is the same "the union is a
+  different question" failure as the rest of this entry, one layer down in the
+  tooling, and it is silent: both numbers look plausible and neither is flagged.
 - **Prior instances**: the struct-literal checker and the field-getter guard,
   both `cfb197d`. `docs/stage2/NEXT_SESSION.md`
   §6 already says *"Prefer the bazel targets: they scan src/ and the

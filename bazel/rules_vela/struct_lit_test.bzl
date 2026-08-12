@@ -47,13 +47,14 @@ def _vela_struct_lit_test_impl(ctx):
     ctx.actions.write(script, """#!/bin/sh
 set -eu
 {tmout_resolve}
-$_VELA_TMOUT python3 "{checker}" --file-list "{listing}" --max {max} --top {top}
+$_VELA_TMOUT python3 "{checker}" --file-list "{listing}" --max {max} --top {top} --same-file {same_file}
 """.format(
         tmout_resolve = TEST_TIMEOUT_RESOLVE,
         checker = checker.short_path,
         listing = listing.short_path,
         max = ctx.attr.max_violations,
         top = ctx.attr.top,
+        same_file = ctx.attr.same_file,
     ), is_executable = True)
 
     runfiles = ctx.runfiles(
@@ -79,6 +80,35 @@ vela_struct_lit_test = rule(
                   "default of 0 and is deliberately NOT exposed here: an " +
                   "unparsed construct exempts a real literal from checking, " +
                   "so tolerating any is tolerating an unmeasured hole.",
+        ),
+        "same_file": attr.string(
+            default = "exempt",
+            values = ["exempt", "decl-above", "check"],
+            doc = "How to treat a literal whose struct is declared in the " +
+                  "same file. This is a property of the SCANNED UNIT's " +
+                  "compiler, not a strictness dial (TD-GUARD-02):\n" +
+                  "  `exempt`     -- the unit runs a pre-pass that registers " +
+                  "every declaration before any expression is lowered, so " +
+                  "position in the file cannot matter. True of velac2 " +
+                  "(Pass 1g, src/codegen/codegen_helpers.vl).\n" +
+                  "  `decl-above` -- the unit has NO such pre-pass, so only a " +
+                  "declaration lexically ABOVE the literal has been " +
+                  "registered by the time it is lowered. True of the velac1 " +
+                  "bridge unit: codegen_helpers.vl is in _SRC_ONLY_EXCLUDES, " +
+                  "and `nm velac2_bootstrap` has no " +
+                  "_pre_register_struct_fields.\n" +
+                  "  `check`      -- check every same-file literal. A " +
+                  "diagnostic only: a literal BELOW its declaration is " +
+                  "lowered against the declared layout in both units, so a " +
+                  "partial one is not a layout hazard and this mode would " +
+                  "fail a threshold-0 gate on correct code.\n" +
+                  "The default is the permissive value on purpose -- an " +
+                  "instance must state the stronger claim to get the stronger " +
+                  "check. Measured at 5eceaed: `decl-above` and `check` both " +
+                  "report 0 over both units, and exactly one same-file " +
+                  "literal in the tree sits above its declaration " +
+                  "(src/codegen/llvm_api.vl:236 IrModule, declared at :258), " +
+                  "which names both fields in order.",
         ),
         "top": attr.int(default = 25),
         "checker": attr.label(

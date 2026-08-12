@@ -215,8 +215,14 @@ _SRC_ONLY_EXCLUDES = [
     # only `codegen_file` left in the tree is the one in THIS file, which is
     # exactly why the exclusion still has to hold: the bridge has no caller for
     # it and src/'s Pass 0/1e/1f/1g have no bridge counterpart (P-LIVE-066).
-    # NOTE: scripts/check_struct_lit.py:39-41 asserts the opposite of this line
-    # ("the bridge inherits the same pre-pass"). It is wrong; see TD-GUARD-02.
+    # NOTE: scripts/check_struct_lit.py used to assert the opposite of this line
+    # ("the bridge inherits the same pre-pass"), which is a category error --
+    # EXCLUDED is not OVERRIDDEN. Corrected 2026-08-12 (TD-GUARD-02), and the
+    # consequence is now a machine check rather than a premise: the bridge-scoped
+    # :struct_lit_layout_bridge_test passes `same_file = "decl-above"`, so a
+    # same-file struct literal above its declaration is checked in this unit and
+    # exempt in the velac2 one. Do not restate the reasoning here; it is in that
+    # target's comment and in the checker's docstring.
     "src/codegen/codegen_helpers.vl",
     # p3-codegen-ctx-decomp wave 1: extracted debug-info methods from
     # CodegenCtx as free functions. References ctx.{enable_debug,di_*}
@@ -1839,6 +1845,12 @@ vela_rt_typed_names_test(
 # is true regardless of which unit either lands in -- so a superset is strictly
 # better here. The field-getter guard reads emitted IR, so its source list must
 # match the unit that produced the .ll or it attributes the wrong return type.
+# `same_file` is left at its default `exempt`: velac2 runs Pass 1g -- the
+# `// Pass 1g:` block in src/codegen/codegen_helpers.vl, cited by its comment
+# rather than by a line range that moves -- which registers every struct
+# declaration before Pass 2 lowers any expression, so a same-file literal's
+# position in the file cannot matter here. That is NOT true of the bridge unit --
+# see the `same_file = "decl-above"` note on the twin below (TD-GUARD-02).
 vela_struct_lit_test(
     name = "struct_lit_layout_test",
     size = "small",
@@ -1855,11 +1867,25 @@ vela_struct_lit_test(
 # makes that an unresolvable duplicate name for any third file's literal, which
 # `ambiguous` now counts toward the threshold. It happened to be 0 only because
 # `CodegenCtx` is never constructed cross-file.
+#
+# `same_file = "decl-above"` (TD-GUARD-02) is the other half of "same list the
+# compiler compiles": this unit has NO Pass 1g. src/codegen/codegen_helpers.vl is
+# in _SRC_ONLY_EXCLUDES -- excluded, not overridden -- so nothing pre-registers a
+# struct declaration here; bridge/codegen/decl_types.vl's codegen_struct_decl
+# registers fields during Pass 2, in file order. A same-file literal ABOVE its
+# declaration is therefore lowered against an unregistered type and
+# auto-registers the layout from itself, exactly like a cross-module one, so it
+# must be checked. Measured 0 at 5eceaed (1034 same-file literals, 1 above its
+# declaration: src/codegen/llvm_api.vl:236 IrModule, declared at :258, complete
+# and in order). Do NOT copy this value to the src-side target above -- there
+# Pass 1g makes position irrelevant -- and do not raise it to "check", which
+# reports literals that are correct in both units.
 vela_struct_lit_test(
     name = "struct_lit_layout_bridge_test",
     size = "small",
     srcs = _BRIDGE_SRCS,
     max_violations = 0,
+    same_file = "decl-above",
 )
 
 # ============================================================
