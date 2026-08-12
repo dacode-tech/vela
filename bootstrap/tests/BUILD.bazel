@@ -4323,8 +4323,18 @@ test_suite(
         # TD-OPT-05e phase 1: the bridge's Pass 1b behavioural guard, plus
         # `:check_rt_typed_names_selftest`, which TD-OPT-05c added below the
         # other three checker self-tests but never enrolled here -- the same
-        # orphan-suite class, caught 2026-08-11 while adding t942.
-        [":t942_bridge_pass1b_ir", ":check_rt_typed_names_selftest"],
+        # orphan-suite class, caught 2026-08-11 while adding t942 and CLOSED by
+        # that commit, which is the entry on this line.
+        #
+        # TD-OPT-05p phase 1 split that self-test in two and added a third, and
+        # all three are enrolled here in the same commit that creates them --
+        # which is the point of the paragraph above. An orphan is created by
+        # adding the target and not the entry, so the entry goes in now, not
+        # once somebody notices. "Reachable from `bazel test //bootstrap/...`
+        # anyway" was judged insufficient for the sibling above and is
+        # insufficient for these two.
+        [":t942_bridge_pass1b_ir", ":check_rt_typed_names_selftest",
+         ":check_rt_typed_names_evidence_selftest", ":vela_ll_defines_selftest"],
 )
 
 # ============================================================
@@ -7764,6 +7774,60 @@ vela_return_abi_checker_test(
 vela_rt_typed_names_checker_test(
     name = "check_rt_typed_names_selftest",
     size = "small",
+)
+
+# THREE targets for one gate, because that gate now has three separable pieces
+# and one runner had hit the 700-LOC cap (TD-OPT-05p phase 1 review). All three
+# are in `:velac2_all` above, enrolled in the commit that creates them.
+#
+# The gate's FOURTH new target, //bootstrap/stage2:rt_typed_names_tsv_regen_test,
+# is deliberately in no suite: it lives in //bootstrap/stage2, and the precedent
+# there is :enum_registry_regen_test, which is also in none. Both are
+# vela_generated_src_test instances guarding a checked-in generated file against
+# its generator, both are reachable from `bazel test //bootstrap/...`, and
+# `velac2_all` is a //bootstrap/tests suite of velac2 behaviour tests -- a
+# regen diff of a sibling package's data file is not one of those. The
+# orphan-suite complaint above is about a target added BESIDE its enrolled
+# siblings and left out; this one has no siblings here to be left out of.
+#
+# The criterion-(b) half. Split out of the runner above at the seam both
+# reviewers named: `EVIDENCE_*`, `_GOOD_TSV`, `EVIDENCE_CASES` and
+# `run_evidence_case` were the whole `--evidence` surface and the file was at
+# exactly 700/700, so the parameter-comparison fixtures the same review demanded
+# had nowhere to go. Its negative cases are each demonstrated load-bearing by
+# removing the check they name from scripts/vela_rt_evidence.py and watching that
+# fixture, and only that fixture, go red.
+vela_rt_typed_names_checker_test(
+    name = "check_rt_typed_names_evidence_selftest",
+    size = "small",
+    runner = "//scripts:check_rt_typed_names_evidence_selftest.py",
+)
+
+# The `.ll` header parser underneath BOTH gates, which had zero direct tests --
+# and that is exactly why review found it silently reading a quoted function name
+# (`@"List.len"`, three of them in a tracked file) as a run of spaces, so that a
+# competing `define weak i64 @"slice"(..)` left both gates green. It is the
+# subtlest parser in the change -- 423 lines, 233 of code under a 122-line
+# docstring -- and every case here is either a construct measured in the corpus
+# or one demonstrated broken. (The figure said 287 until the last review round:
+# that was its LOC at review iteration 1, before the fixes review itself asked
+# for grew the file. Measure the three, do not carry them -- `wc -l` for the
+# total, and for the split:
+#
+#     python3 -c "import ast; s=open('scripts/vela_ll_defines.py').read();
+#     L=s.splitlines(); d=ast.parse(s).body[0].value;
+#     print(d.end_lineno - d.lineno + 1, len([l for l in L[d.end_lineno:]
+#           if l.strip() and not l.strip().startswith('#')]))"
+#
+# printing '<docstring lines> <lines of code below it>'.)
+#
+# It takes `checker` like its siblings but ignores it: the runner imports
+# vela_ll_defines from the runfiles directory it shares with the checker, so the
+# attribute is what puts the module on the path.
+vela_rt_typed_names_checker_test(
+    name = "vela_ll_defines_selftest",
+    size = "small",
+    runner = "//scripts:vela_ll_defines_selftest.py",
 )
 
 # ============================================================================

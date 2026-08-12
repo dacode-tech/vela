@@ -51,10 +51,15 @@
 #   codegen/expr_strings.vl  — string literals + interpolation
 #   codegen/stmt.vl          — core statements (var/const/assign/return)
 #   codegen/stmt_control.vl  — loops + defer codegen
-#   codegen/typed_abi_rt.vl  — Pass 1c: the signature TABLE, 50 typed runtime
-#                              names, ptr + void (kind (b): src/codegen/
-#                              typed_abi.vl is excluded). It is the `table`
-#                              attribute of :rt_typed_names_test
+#   codegen/typed_abi_rt.vl  — Pass 1c: the signature TABLE, 51 typed runtime
+#                              names — 20 ptr / 1 i64 / 30 void (kind (b):
+#                              src/codegen/typed_abi.vl is excluded). It is the
+#                              `table` attribute of :rt_typed_names_test, whose
+#                              `expect_names` is the same 51 and is the pin.
+#                              Said "50 … ptr + void" until TD-OPT-05p phase 1
+#                              review — stale since phase 2b added
+#                              register_rt_i64_2 for byte_at, i.e. stale in the
+#                              same file whose gate carries the live figure
 #   codegen/typed_abi_call.vl — the call side of the same ABI rule:
 #                              rt_declared_ret_ty / rt_call_name /
 #                              rt_result_to_native, and the PRECONDITION that
@@ -1820,12 +1825,107 @@ pub_fn_dup_test(
 # nothing. The pin catches a regex that stops matching ENTIRELY; it cannot catch
 # one that misses a single new kind. The kind list and its spelling policy are
 # asserted against each other directly in the self-test.
+#
+# CRITERION (b) SINCE TD-OPT-05p PHASE 1. `evidence` is the checked-in TSV of
+# per-name evidence -- 56 rows for 51 names, because `__vela_page_alloc`,
+# `__vela_free` and `__vela_eventfd_signal_fd` each have one row per `select()`
+# branch and the TSV's job is to record that the branches agree, which the
+# table's comment previously only CLAIMED ("all four platform variants carry the
+# identical signature (checked)"). THIS RULE IS THE ONE PLACE THE 56/51 PAIR IS
+# WRITTEN AS LITERALS: every message the checker prints uses the number it was
+# given, so a failure cannot restate a stale expectation while reporting a
+# mismatch against it.
+#
+# Since review of that phase, (b) compares BOTH halves of the signature -- the
+# registration's kind infix against the `define`'s return type, and its
+# `ctx.ty_*` arguments against the `define`'s parameters. It was return-type-only
+# on landing, which made it blind to the class TD-OPT-05e phase 2b actually was
+# (a parameter entry). scripts/vela_rt_evidence.py is canonical for the full list
+# of what (b) covers and what phase 2 still owes; it is deliberately not restated
+# here.
+#
+# `evidence_srcs` is the criterion-(b) corpus and is a DIFFERENT set from `srcs`
+# above: (a) and (c) are claims about the `.vl` the bridge compiles, (b) is a
+# claim about the hand-written runtime `.ll`. Both it and the regenerator's `.ll`
+# inputs are `_RT_EVIDENCE_LL` below, so "the two gates read the same files" is a
+# shared constant rather than two lists compared by eye.
+#
+# Note what is NOT in either corpus, and that both omissions are declared in the
+# generator rather than being a filesystem accident:
+# `bootstrap/stage2/runtime/platform/**` (the five bare-metal crt0s, which define
+# byte_at/println/eprintln at i16/i32/i64 and are never in a host link --
+# bazel/rules_vela/bootstrap_target_isolation.bzl enforces that at analysis time
+# and is canonical, P-LIVE-076) and `bootstrap/stage1/build/**` (untracked stale
+# build output; 14 table names have a copy there, 12 byte-identical, 2 differing
+# -- `slice` and `byte_at` -- and 1 of those, `slice`, differing in its RETURN
+# type. The generator carries the measurement).
+# The crt0s ARE in _RT_EVIDENCE_LL and ARE scanned -- the generator reports what
+# it dropped and why, because a scanner that silently omits something reports
+# PASS over what it never looked at.
+
+# The hand-written `.ll` corpus for criterion (b), spelled ONCE. Both consumers
+# below need every branch of every `select()` at once, so this is deliberately
+# not any link's file list. `//bootstrap/stage1:stdlib0_ll` is a filegroup rather
+# than a glob because a glob only sees files in its own package.
+#
+# The two consumers' input sets are equal on the `.ll` side BY CONSTRUCTION now.
+# They are not equal overall and the earlier comments here were wrong to imply
+# it: the regenerator also reads the table and the four //scripts:*.py the
+# generator imports, because those are inputs that change its output. Only the
+# corpus is shared, and that is the part the claim was ever about.
+_RT_EVIDENCE_LL = ["//bootstrap/stage1:stdlib0_ll"] + glob(["runtime/**/*.ll"])
+
 vela_rt_typed_names_test(
     name = "rt_typed_names_test",
     size = "small",
     srcs = glob(["src/**/*.vl", "bridge/**/*.vl", "runtime/**/*.vl"]),
+    evidence = "bridge/codegen/rt_typed_names.generated.tsv",
+    evidence_srcs = _RT_EVIDENCE_LL,
+    expect_evidence_rows = 56,
     expect_names = 51,
     table = "bridge/codegen/typed_abi_rt.vl",
+)
+
+# TD-OPT-05p phase 1 / TD-GEN-01 / P-LIVE-057: rt_typed_names.generated.tsv is
+# generated AND checked in, so it needs a regenerate-and-diff gate for exactly
+# the reason enum_registry.vl did. Without one it is a data file whose only
+# failure mode is to stop describing the thing beside it. The `.generated.`
+# infix is where its AUTO-GENERATED notice lives -- in the filename rather than
+# a `#` line, because the parser deliberately has no comment branch (a "line I
+# did not understand" branch is what lets a gate report PASS over a dropped row).
+#
+# The two gates are complementary and neither subsumes the other:
+#   * :rt_typed_names_test --evidence checks the TSV against the TABLE (set
+#     equality both ways, kind, full signature, and the `define` at each cited
+#     line). It would pass over a TSV that is internally consistent and cites a
+#     stale `.ll` line, as long as that line still holds a matching `define`;
+#   * this target checks the TSV against the CORPUS, so a `define` that MOVED
+#     within its file, or a second `define` of a table name appearing in a new
+#     `.ll`, shows up as a diff.
+#
+# `root = "."` because the corpus spans two packages (bootstrap/stage1/stdlib0
+# and bootstrap/stage2/runtime); the generator turns absolute paths back into
+# repo-relative ones, which are also the short_paths the checker resolves.
+#
+# `srcs` is _RT_EVIDENCE_LL plus the table (read for the name/kind/parameter set)
+# plus the four modules the generator imports -- a change to any of those five
+# changes the output, so they are inputs. The crt0s under runtime/platform are in
+# _RT_EVIDENCE_LL on purpose even though they are excluded from the TSV: the
+# generator scans them so it can report what it dropped, and it hard-fails if
+# that subtree is missing, so an omission here would be loud rather than silent.
+vela_generated_src_test(
+    name = "rt_typed_names_tsv_regen_test",
+    size = "small",
+    checked_in = "bridge/codegen/rt_typed_names.generated.tsv",
+    generator = "//scripts:gen_rt_typed_names_tsv.py",
+    root = ".",
+    srcs = [
+        "bridge/codegen/typed_abi_rt.vl",
+        "//scripts:check_rt_typed_names.py",
+        "//scripts:vela_rt_evidence.py",
+        "//scripts:vela_ll_defines.py",
+        "//scripts:vela_source_mask.py",
+    ] + _RT_EVIDENCE_LL,
 )
 
 # TD-STRUCT-01 guard: no struct literal may disagree with the declared layout

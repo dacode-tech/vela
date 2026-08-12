@@ -16,6 +16,19 @@ exports_files([
     "check_rt_typed_names.py",
     "check_rt_typed_names_selftest.py",
     "vela_source_mask.py",
+    # TD-OPT-05p phase 1: criterion (b) for the Pass 1c table. `vela_rt_evidence`
+    # is the TSV format and the checks over it, imported by the generator AND the
+    # checker; `vela_ll_defines` is the one `define`-header parser underneath
+    # both, and it has its own self-test because it is the subtlest parser here
+    # and two gates depend on it. A second copy of either would drift on its own
+    # schedule and the two gates would then disagree about what the tree says.
+    # (Named `vela_*` and not `rt_*` to match the convention the siblings above
+    # follow: `check_*` is a gate entry point, `vela_*` is a shared module.)
+    "gen_rt_typed_names_tsv.py",
+    "vela_rt_evidence.py",
+    "vela_ll_defines.py",
+    "vela_ll_defines_selftest.py",
+    "check_rt_typed_names_evidence_selftest.py",
 ])
 
 # Fixtures for //bootstrap/tests:check_struct_lit_selftest. Globbed here rather

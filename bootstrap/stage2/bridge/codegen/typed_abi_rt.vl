@@ -167,9 +167,29 @@
 // (a) is machine-checked by //bootstrap/stage2:rt_typed_names_test for EVERY
 // name; this third one for the `void` names and, since phase 2b, the `i64`
 // ones -- everything except `ptr`, which is all it can be, see the `slice` note
-// above. (b) cannot be checked at all, because its
-// evidence is a hand-written .ll, and is cited per group at each registration
-// below.
+// above.
+//
+// (b) IS MACHINE-CHECKED AGAINST THE HAND-WRITTEN .ll SINCE TD-OPT-05p PHASE 1,
+// and the sentence that stood here -- "(b) cannot be checked at all, because its
+// evidence is a hand-written .ll" -- was false as stated. The evidence being a
+// hand-written .ll is a reason not to look at a .vl declaration (P-LIVE-059); it
+// is not a reason not to look at the .ll. rt_typed_names.generated.tsv beside
+// this file carries one row per name/kind/define_file/define_line/signature; the
+// gate re-reads the `define` at every cited line and compares the FULL signature
+// -- return type and parameter list -- against what the registration below
+// actually passes. (Phase 1 shipped comparing the return type only, which made it
+// blind to the very class it was justified by: TD-OPT-05e phase 2b was a
+// PARAMETER entry, byte_at p0 i64 -> ptr. Review caught it; both halves are
+// compared now.)
+//
+// scripts/vela_rt_evidence.py is CANONICAL for what (b) does and does not cover.
+// This clause is ONE OF THE TWO restatements that file keeps (the other is the
+// gate's PASS line), and its reason is that THIS is the file where the next table
+// entry gets added: the limit has to be legible without leaving it. The limit is
+// that the TSV cites the hand-written .ll, NOT the linked artifact, so a name
+// whose `define` loses the link is still unchecked -- phase 2 closes that. The
+// per-group file:line comments below are the same evidence in prose, and stay
+// until it does.
 //
 // Out of scope on purpose:
 //   * `free` (8 sites) and the four LLVM-C void families (LLVMSetLinkage,
@@ -617,8 +637,11 @@ fn register_runtime_void_fns(ctx: &mut CodegenCtx, local_defs: &List<string>) vo
 
     // runtime/process_ffi_shims_{stub,darwin,linux_aarch64,linux_x86_64}.ll
     //   define void @__vela_eventfd_signal_fd(i32 %fd, i64 %val)
-    // All four platform variants carry the identical signature (checked); the
-    // BUILD `select()` links exactly one.
+    // All four platform variants carry the identical signature; the BUILD
+    // `select()` links exactly one. "(checked)" used to stand here and meant
+    // "checked once, by hand": since TD-OPT-05p phase 1 the TSV holds one row
+    // per variant and the gate rejects the four if they ever disagree. Same for
+    // __vela_page_alloc and __vela_free, the other two select()-dependent names.
     register_rt_void2(ctx, "__vela_eventfd_signal_fd", ctx.ty_i32, ctx.ty_i64, local_defs)
 
     // runtime/isolated_worker_main_shim.ll:21

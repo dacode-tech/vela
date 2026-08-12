@@ -45,23 +45,38 @@
 # configuration compiles.
 #
 # The glob is `src/** + bridge/** + runtime/**` = 338 + 16 + 35 = 389, a
-# (13 -> 14 bridge files on 2026-08-11: TD-OPT-05e phase 1 added
-# bridge/codegen/local_fn_defs.vl. 14 -> 15 on 2026-08-11: TD-OPT-05h added
-# bridge/codegen/codegen_passes.vl. 15 -> 16 on 2026-08-12: TD-OPT-05m split
-# bridge/codegen/typed_abi_call.vl out of the TABLE FILE ITSELF, which is the
-# one bridge file whose content this gate reads twice -- once as `table` and
-# once as a scanned source. The `table` attribute still points at
-# bridge/codegen/typed_abi_rt.vl and must: the 50 register_rt_* calls all
-# stayed. All three of those splits moved code between files in one unit, and
-# none of the added files declares or defines a table name, so every
-# declaration figure below is unchanged by them -- verified after each. This is
-# the canonical statement of the glob size -- TECH_DEBT.md points here -- so it
-# is the one that must not rot.)
-# superset of all six lists under every configuration. The bootstrap_chain probe
-# is NOT covered and cannot be: it is a user program by construction. It is
-# harmless -- the chain test only greps the output for `^define ` -- but "the
-# bridge never compiles anything else" would be false, so it is named here
-# instead. An earlier draft of this comment omitted `runtime/**` entirely, and
+# superset of all six lists under every configuration. This is the canonical
+# statement of the glob size -- TECH_DEBT.md points here -- so it is the one
+# that must not rot; re-measure the parts, do not copy them.
+#
+# Bridge-file history, because that term is the one that has moved: 13 -> 14 on
+# 2026-08-11 (TD-OPT-05e phase 1 added bridge/codegen/local_fn_defs.vl), 14 ->
+# 15 on 2026-08-11 (TD-OPT-05h added bridge/codegen/codegen_passes.vl), 15 -> 16
+# on 2026-08-12 (TD-OPT-05m split bridge/codegen/typed_abi_call.vl out of the
+# TABLE FILE ITSELF, which is the one bridge file whose content this gate reads
+# twice -- once as `table` and once as a scanned source). All three splits moved
+# code between files in one unit, and none of the added files declares or
+# defines a table name, so every declaration figure below is unchanged by them
+# -- verified after each.
+#
+# The `table` attribute still points at bridge/codegen/typed_abi_rt.vl and must:
+# the 51 register_rt_* calls all stayed, and 51 is the same number as
+# `expect_names`. Measure it with
+#
+#     grep -c 'register_rt_[a-z0-9_]*(ctx,' \
+#         bootstrap/stage2/bridge/codegen/typed_abi_rt.vl
+#
+# This line said 50 until TD-OPT-05p phase 1 review -- stale since phase 2b
+# added register_rt_i64_2, and the THIRD stale count this block has shipped
+# while declaring itself canonical, after 05h's and 05m's. That is why the
+# recipe above is spelled out instead of the number being trusted.
+#
+# The bootstrap_chain probe is NOT covered and cannot be: it is a user program
+# by construction. It is harmless -- the chain test only greps the output for
+# `^define ` -- but "the bridge never compiles anything else" would be false, so
+# it is named here instead.
+#
+# An earlier draft of this comment omitted `runtime/**` entirely, and
 # that was a live hole: runtime/process_ffi_shims_*.vl:28 declares
 # `__vela_eventfd_signal_fd`, a registered table name.
 #
@@ -91,9 +106,39 @@
 # -- and all 35 agree, so the risk is theoretical. If one ever disagrees,
 # narrow the glob rather than widening the table.
 #
-# See scripts/check_rt_typed_names.py, its self-test
-# //bootstrap/tests:check_rt_typed_names_selftest, and
-# docs/stage2/TECH_DEBT.md TD-OPT-05c.
+# CRITERION (b) JOINED THIS GATE IN TD-OPT-05p PHASE 1, and it is checked over a
+# DIFFERENT CORPUS than everything above -- which is why the rule has a second
+# srcs-shaped attribute rather than reusing the one above. Criteria (a) and (c)
+# are claims about the `.vl` the bridge compiles, so their corpus is the
+# 389-file superset. Criterion (b) is a claim about the hand-written runtime
+# `.ll`, so its corpus is `bootstrap/stage1/stdlib0/**` +
+# `bootstrap/stage2/runtime/**` and no `.vl` is evidence either way (P-LIVE-059:
+# a source-level `fn f(..) string` produces `declare ptr @f(ptr)` while a Vela
+# fn RETURNING string compiles to `define i64`, so the two point opposite ways).
+# Folding the two corpora into one attribute would make the gate's own comment
+# unable to say which files it scanned for what -- see P-LIVE-075 for what that
+# costs.
+#
+# `evidence_srcs` is deliberately the WHOLE `.ll` corpus and not the cited
+# subset, so that a `select()`ed platform variant changing which line it defines
+# a name on needs one regeneration and no BUILD edit. It also keeps this rule's
+# input set equal to //bootstrap/stage2:rt_typed_names_tsv_regen_test's `srcs`
+# minus the table and the four //scripts:*.py the generator imports, which is
+# what makes the two gates provably talk about the same `.ll` files. Both are
+# spelled once, as `_RT_EVIDENCE_LL` in bootstrap/stage2/BUILD.bazel, precisely
+# so "provably" is a shared constant rather than two lists somebody compared by
+# eye.
+#
+# **scripts/vela_rt_evidence.py is canonical for what criterion (b) covers and
+# what it does not** -- notably that the evidence is the hand-written `.ll` and
+# not the linked artifact. It is not restated here; a fourth copy of that
+# paragraph is what review flagged, and duplicated prose is why this block has
+# shipped a stale count three times.
+#
+# See also scripts/check_rt_typed_names.py, scripts/gen_rt_typed_names_tsv.py,
+# the three self-tests //bootstrap/tests:check_rt_typed_names_selftest,
+# :check_rt_typed_names_evidence_selftest and :vela_ll_defines_selftest, and
+# docs/stage2/TECH_DEBT.md TD-OPT-05c / TD-OPT-05p.
 
 load("//bazel/rules_vela:limits.bzl", "TEST_TIMEOUT_RESOLVE")
 
@@ -113,18 +158,21 @@ def _vela_rt_typed_names_test_impl(ctx):
 set -eu
 {tmout_resolve}
 $_VELA_TMOUT python3 "{checker}" --table "{table}" --file-list "{listing}" \
-    --expect-names {expect}
+    --expect-names {expect} \
+    --evidence "{evidence}" --expect-evidence-rows {expect_rows}
 """.format(
         tmout_resolve = TEST_TIMEOUT_RESOLVE,
         checker = checker.short_path,
         table = ctx.file.table.short_path,
         listing = listing.short_path,
         expect = ctx.attr.expect_names,
+        evidence = ctx.file.evidence.short_path,
+        expect_rows = ctx.attr.expect_evidence_rows,
     ), is_executable = True)
 
     runfiles = ctx.runfiles(
-        files = [checker, listing, ctx.file.table] +
-                ctx.files.masker + ctx.files.srcs,
+        files = [checker, listing, ctx.file.table, ctx.file.evidence] +
+                ctx.files.helpers + ctx.files.srcs + ctx.files.evidence_srcs,
     )
     return [DefaultInfo(executable = script, runfiles = runfiles)]
 
@@ -154,31 +202,106 @@ vela_rt_typed_names_test = rule(
                   "definition and return-type scans then run against the new " +
                   "name, which is the actual protection.",
         ),
+        # TD-OPT-05p phase 1: criterion (b), "the real `define`'s signature is
+        # what the table states". Was hand-carried in a comment per
+        # registration group; now a checked-in TSV of per-name evidence.
+        #
+        # MANDATORY, unlike the script's own `--evidence`, which is optional so
+        # the self-test can still exercise the pre-05p behaviour. There is one
+        # instance of this rule in the tree, so mandatory costs nothing and it
+        # is the difference between dropping criterion (b) being an edit
+        # somebody has to justify and it being a deleted line.
+        "evidence": attr.label(
+            allow_single_file = [".tsv"],
+            mandatory = True,
+            doc = "bridge/codegen/rt_typed_names.generated.tsv -- one row per " +
+                  "name/kind/define_file/define_line/signature. Generated by " +
+                  "//scripts:gen_rt_typed_names_tsv.py and kept honest by a " +
+                  "vela_generated_src_test; see scripts/vela_rt_evidence.py " +
+                  "for what is checked and what phase 2 still owes. The " +
+                  "`.generated.` infix carries the AUTO-GENERATED notice in " +
+                  "the FILENAME (cf. enum_registry.vl's in-file marker, " +
+                  "P-LIVE-057) because the parser deliberately has no comment " +
+                  "branch -- an 'input I did not understand' branch is the " +
+                  "thing that can report PASS over a dropped row.",
+        ),
+        "evidence_srcs": attr.label_list(
+            allow_files = [".ll"],
+            mandatory = True,
+            doc = "Every hand-written .ll the TSV can cite. The checker OPENS " +
+                  "each cited file and re-reads the `define` at the cited " +
+                  "line, so a file missing here is not an unchecked row -- it " +
+                  "is a `cannot read` failure, which is the fail-closed " +
+                  "direction. Pass the whole corpus the generator scans, not " +
+                  "just today's cited subset: a `select()`ed platform variant " +
+                  "moving between rows must not need a BUILD edit as well.",
+        ),
+        "expect_evidence_rows": attr.int(
+            mandatory = True,
+            doc = "Exact number of TSV rows. Set equality against the table " +
+                  "pins the name SET and cannot see a lost DUPLICATE row -- " +
+                  "three names are select()-dependent and have several rows, " +
+                  "so this is strictly greater than expect_names. Mandatory " +
+                  "for the same reason expect_names is: a default would be a " +
+                  "number nobody chose. The instance in " +
+                  "bootstrap/stage2/BUILD.bazel is the ONE place the expected " +
+                  "pair is written as literals; every failure message prints " +
+                  "the number it was given rather than restating them.",
+        ),
         "checker": attr.label(
             allow_single_file = True,
             default = "//scripts:check_rt_typed_names.py",
         ),
-        # The checker imports the shared lexical masker from its own
-        # directory, so it has to sit beside it in the runfiles tree.
-        "masker": attr.label_list(
+        # The checker imports these from its own directory, so they have to sit
+        # beside it in the runfiles tree.
+        #
+        # SPELLED `helpers`, NOT `masker`, AND THE FOUR SIBLING RULES ARE
+        # DELIBERATELY NOT SWEPT. `struct_lit_test.bzl` and
+        # `field_getter_test.bzl` each have two rules whose equivalent attribute
+        # is called `masker`, and there it is exactly true: the list holds one
+        # file, `vela_source_mask.py`, and their comments say so. Here the list
+        # holds three, of which one is a masker, so `masker` would be a name that
+        # has stopped being true -- which is worse than a two-file convention
+        # diverging. The sweep was considered and rejected rather than skipped:
+        # nothing in the tree passes the attribute explicitly (it is
+        # defaults-only in all five rules, checked), so renaming the other four
+        # is free, but it would replace two accurate names with a vaguer one and
+        # edit two files this change has no other business in. If either sibling
+        # ever grows a second helper, rename it THEN and the convention
+        # re-converges on the accurate name.
+        "helpers": attr.label_list(
             allow_files = [".py"],
-            default = ["//scripts:vela_source_mask.py"],
+            default = [
+                "//scripts:vela_source_mask.py",
+                "//scripts:vela_rt_evidence.py",
+                "//scripts:vela_ll_defines.py",
+            ],
         ),
     },
 )
 
-# Self-test for the checker itself, and it is not optional here. The gate above
-# is threshold-0 over ordinary Vela source, so it has both failure directions:
-# a false positive breaks the build on innocent code, and a false NEGATIVE
-# reports PASS while a definition shadows a registered name. The first version
-# of `check_rt_typed_names.py` had two false negatives -- a `{` on the next
-# line, and a generic signature -- both found in review, both now fixtures.
+# Self-tests for the checker itself, and they are not optional here. The gate
+# above is threshold-0 over ordinary Vela source, so it has both failure
+# directions: a false positive breaks the build on innocent code, and a false
+# NEGATIVE reports PASS while a definition shadows a registered name. The first
+# version of `check_rt_typed_names.py` had two false negatives -- a `{` on the
+# next line, and a generic signature -- both found in review, both now fixtures.
 # `field_getter_test.bzl` records that its checker's first version shipped with
 # the same class of defect, and `struct_lit_test.bzl` records why the target
 # has to live under //bootstrap/tests rather than //scripts.
 #
-# Fixtures are inline in the runner (following check_return_abi_selftest), so
+# Fixtures are inline in each runner (following check_return_abi_selftest), so
 # this rule takes no `fixtures` attribute.
+#
+# THREE INSTANCES, ONE RULE, and the split is a review finding rather than
+# tidiness. `check_rt_typed_names_selftest.py` reached exactly 700/700 in
+# TD-OPT-05p phase 1, so the criterion-(b) fixtures the parameter check needed
+# had nowhere to go; `_evidence_selftest.py` takes the `--evidence` half.
+# `vela_ll_defines_selftest.py` is new coverage, not a split: that module is the
+# `.ll` header parser BOTH gates sit on, it had zero direct tests, and that is
+# precisely why review found it silently reading a quoted function name
+# (`@"List.len"`) as a run of spaces. Every case there is a construct that was
+# either observed in the corpus or demonstrated broken.
 
 def _vela_rt_typed_names_checker_test_impl(ctx):
     script = ctx.actions.declare_file(ctx.attr.name + ".sh")
@@ -193,7 +316,7 @@ $_VELA_TMOUT python3 "{runner}" "{checker}"
     ), is_executable = True)
 
     runfiles = ctx.runfiles(
-        files = [ctx.file.runner, ctx.file.checker] + ctx.files.masker,
+        files = [ctx.file.runner, ctx.file.checker] + ctx.files.helpers,
     )
     return [DefaultInfo(executable = script, runfiles = runfiles)]
 
@@ -204,14 +327,27 @@ vela_rt_typed_names_checker_test = rule(
         "runner": attr.label(
             allow_single_file = True,
             default = "//scripts:check_rt_typed_names_selftest.py",
+            doc = "The self-test to run. Defaulted to the criteria-(a)/(c) " +
+                  "half; //bootstrap/tests overrides it for the (b) half and " +
+                  "for the vela_ll_defines parser.",
         ),
         "checker": attr.label(
             allow_single_file = True,
             default = "//scripts:check_rt_typed_names.py",
+            doc = "Passed to the runner as argv[1]. Every runner takes the " +
+                  "checker path so that it exercises the file the GATE runs, " +
+                  "not a copy resolved off sys.path.",
         ),
-        "masker": attr.label_list(
+        # Same three modules as the gate above: the self-test imports the
+        # checker, which imports vela_rt_evidence, which imports
+        # vela_ll_defines.
+        "helpers": attr.label_list(
             allow_files = [".py"],
-            default = ["//scripts:vela_source_mask.py"],
+            default = [
+                "//scripts:vela_source_mask.py",
+                "//scripts:vela_rt_evidence.py",
+                "//scripts:vela_ll_defines.py",
+            ],
         ),
     },
 )

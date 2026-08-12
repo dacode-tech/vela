@@ -147,7 +147,7 @@ compiles `src/` directly.
 | Slices `&[T]` / `&mut [T]` | ⚠️ | EM2 fat pointer: 2-word `{ptr,len}` header in the creator's entry block, address on the wire (zero ABI change). `&xs`, `xs[a..b]`, `s[i]`, `s[i] = v`, `s.len()`, `for x in s`, temporaries. Dynamic ranges clamped. **Hard errors:** return, struct field, enum payload, global/field assign, closure capture, re-slice, non-int/bool elements, writes through a shared `&[T]`. No dynamic *index* check (TD-ARR-01); `&mut [T]` does not narrow to `&[T]` (TD-TYPES-02) |
 | Self-host | ✅ | velac2 compiles itself (fixed point). **Guarded**: `fixedpoint_*`, `repro_velac2_*` and `bootstrap_chain` are in `:all` as of 2026-08-10 — previously `repro_all` was an orphan suite and `bazel test //bootstrap/...` aborted at analysis, so nothing guarded self-hosting |
 | Triple build | ✅ | velac2_self == velac2_v3 (byte-identical) |
-| Bridge codegen | ⚠️ | **16**-file simplified overlay, **5773** LOC (re-measured 2026-08-12 after TD-OPT-05m split `bridge/codegen/typed_abi_call.vl` out of `typed_abi_rt.vl`; **this row said 15 / 5578 while the tree already held 15 / 5673** — the third time running that this figure was stale when read. The 95-line gap splits **92 + 3**, measured per commit: TD-OPT-05n added 61 and TD-OPT-05e phase 2a 31 (5581 → 5642 → 5673), and the remaining 3 are TD-OPT-05h's own filing error, which recorded 5578 for a tree that measured 5581. Attributing all 95 to 05n/05e-2a, as this row first did, was wrong. `find bootstrap/stage2/bridge -name '*.vl' | xargs wc -l`. Earlier: 14 / **5472** at `04d9756`, filed as 14 / 5467; "~4K" before that was stale by ~1500); has codegen gaps (async, interp) |
+| Bridge codegen | ⚠️ | **16**-file simplified overlay, **5930** LOC (re-measured 2026-08-13 after TD-OPT-05p phase 1 added 23 comment lines to `typed_abi_rt.vl`; **this row said 5773 while the tree already held 5907** — the FOURTH consecutive time this figure was stale when read, so re-measure with the recipe below rather than trusting it. Previously re-measured 2026-08-12 after TD-OPT-05m split `bridge/codegen/typed_abi_call.vl` out of `typed_abi_rt.vl`; **this row said 15 / 5578 while the tree already held 15 / 5673** — the third time running that this figure was stale when read. The 95-line gap splits **92 + 3**, measured per commit: TD-OPT-05n added 61 and TD-OPT-05e phase 2a 31 (5581 → 5642 → 5673), and the remaining 3 are TD-OPT-05h's own filing error, which recorded 5578 for a tree that measured 5581. Attributing all 95 to 05n/05e-2a, as this row first did, was wrong. `find bootstrap/stage2/bridge -name '*.vl' | xargs wc -l`. Earlier: 14 / **5472** at `04d9756`, filed as 14 / 5467; "~4K" before that was stale by ~1500); has codegen gaps (async, interp) |
 
 **Known bridge codegen gaps** (affect velac2_bootstrap, not velac2):
 - Async executor mis-compiles polling logic (wrong runtime output)
@@ -430,7 +430,7 @@ Check those two targets, N times in **both** trees (`git worktree`, not
 
 ### P3: Future
 1. **Bridge retirement** — once velac2_self reaches full fixedpoint, the
-   bridge/ overlay (**16** files, **5773** LOC — re-measured 2026-08-12; the
+   bridge/ overlay (**16** files, **5930** LOC — re-measured 2026-08-13; the
    long-quoted "~4K" was already stale before TD-OPT-05e phase 1 added
    `bridge/codegen/local_fn_defs.vl` (the 14th), TD-OPT-05h added
    `bridge/codegen/codegen_passes.vl` (the 15th) and TD-OPT-05m added

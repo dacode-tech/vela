@@ -23,6 +23,24 @@ exports_files(
     visibility = ["//bootstrap:__subpackages__"],
 )
 
+# The same set as one label, for consumers that need EVERY hand-written stdlib0
+# `.ll` rather than the subset some link uses. Added by TD-OPT-05p phase 1 for
+# //bootstrap/stage2:rt_typed_names_tsv_regen_test and the criterion-(b) half of
+# :rt_typed_names_test, whose input set must track the tree rather than a hand
+# list -- a glob only sees files in its own package, and this is that package.
+#
+# It must stay a GLOB and must not be narrowed to a link's file list. Both
+# consumers need every branch of every `select()` at once: `platform.ll` AND
+# `platform_linux.ll` both define `__vela_page_alloc` and `__vela_free`, exactly
+# one is linked, and the evidence TSV's job is to record that the two agree.
+# Nothing here compiles or links anything, so adding a file to stdlib0 cannot
+# change any artifact through this label.
+filegroup(
+    name = "stdlib0_ll",
+    srcs = glob(["stdlib0/**/*.ll"]),
+    visibility = ["//bootstrap:__subpackages__"],
+)
+
 # ============================================================
 # Compiler sources (.vl → .ll via velac0)
 # ============================================================

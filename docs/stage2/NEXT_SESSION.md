@@ -49,19 +49,26 @@
 >   Also filed
 >   **TD-XTARGET-01**, a separate pre-existing bare-metal hazard found on the way.
 >
-> **`typed_abi_rt.vl` is 639 of 700 - 61 lines of headroom, after a
-> DE-DUPLICATION pass (686 -> 639) that both reviewers prescribed INSTEAD OF a
-> second split, on the grounds that the prose was duplicated so a split would
-> yield two files with the same problem. **It is 652 of 700 since phase 2c
-> (127 code / 485 comment / 40 blank) -- 48 lines of headroom. Phase 2c added the
+> **`typed_abi_rt.vl` is 675 of 700 -- 25 lines of headroom** (127 code / 508
+> comment / 40 blank), measured 2026-08-13 after TD-OPT-05p phase 1 added 23
+> comment lines. Recipe: `wc -l bootstrap/stage2/bridge/codegen/typed_abi_rt.vl`.
+> History: 05m's DE-DUPLICATION pass took it 686 -> 639, prescribed by both
+> reviewers INSTEAD OF a second split on the grounds that the prose was
+> duplicated so a split would yield two files with the same problem; phase 2c
+> took it to 652. Phase 2c added the
 > "`str_eq` IS A NON-TASK" block as a POINTER, not a derivation, after review
 > measured its first cut re-deriving the same counterfactual in eight files at
 > once; the canonical statement is P-LIVE-077, which is one of only two places
 > the before/after pair is written down (the other is TD-OPT-05r's row). The next table entry is ~25 lines (helper ~7
-> + entry 1 + evidence 10-15), so it fits -- but TD-OPT-05p would still remove
-> most of the pressure.** **TD-OPT-05p** - a per-name evidence TSV, which would also make
-> criterion (b) machine-checked for the first time - removes most of the
-> remaining pressure; **TD-OPT-05q** records the code seam if one is ever needed.**
+> + entry 1 + evidence 10-15), so it now BARELY fits -- 25 lines of headroom
+> against a ~25-line entry -- and the entry after that does not.
+> **TD-OPT-05p phase 1 landed 2026-08-13 and did NOT relieve this; it went the
+> other way (652 -> 675), because the per-group evidence prose was deliberately
+> KEPT until phase 2 makes the artifact side checked.** What it did buy is
+> criterion (b) machine-checked for the first time, against the hand-written
+> `.ll`. So **TD-OPT-05q** -- the table-vs-mechanism code seam -- is NOT
+> superseded and is now the live option; alternatively the per-group prose goes
+> when TD-OPT-05p phase 2 lands.**
 >
 > **The paragraph below is the pre-phase-2b tree state, kept for the history.**
 > `d581afa` (TD-OPT-05c, TD-OPT-05e phase 1, TD-OPT-05g/h,
@@ -451,7 +458,7 @@ Three things from that round worth carrying forward:
   are closed, parameters 2423 → 1387, return side unmoved at 286. `len` 818
   alone remains, and `typed_abi_rt.vl` is back to 686 of 700 — 14 lines of
   headroom, so phase 2c needs a de-duplication or split pass first.** (05m's
-  de-duplication took it to 639; it is **652** since phase 2c, 48 of headroom.) **PHASE 2C IS
+  de-duplication took it to 639; phase 2c took it to 652; it is **675** since TD-OPT-05p phase 1, **25** of headroom.) **PHASE 2C IS
   CLOSED AS A NON-TASK: it was `str_eq`, which is 0 in both residuals and whose
   registration is a +3942-site regression — TD-OPT-05r, P-LIVE-077. What is left of
   phase 2 is `len` alone, filed separately as TD-OPT-05t because it needs a

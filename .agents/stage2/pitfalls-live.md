@@ -1411,9 +1411,23 @@ If non-null → GEP to read tag byte. Merge via phi node.
   `enum_type_has_payload` goes false and the call site and the declaration
   revert to `i64` **together** — self-consistent in every module, while the
   declaring module still emits `define weak ptr` from the AST. Every t941
-  target stays green. `enum_registry.vl` is the only checked-in generated
-  source file in the repo (audited: the other `AUTO-GENERATED` headers are
-  repo-rule outputs that are not checked in).
+  target stays green. `enum_registry.vl` is the only checked-in generated `.vl`
+  **source** file in the repo (audited: the other `AUTO-GENERATED` headers are
+  repo-rule outputs that are not checked in). **Since TD-OPT-05p phase 1 there
+  is a second checked-in generated file, and it is DATA rather than source:**
+  `bootstrap/stage2/bridge/codegen/rt_typed_names.generated.tsv`, guarded the
+  same way by `//bootstrap/stage2:rt_typed_names_tsv_regen_test`, another
+  `vela_generated_src_test` instance. This is the canonical inventory; the copy
+  in `docs/stage2/TECH_DEBT.md` points here.
+- **Where the AUTO-GENERATED notice lives**, now that there are two and they
+  differ: in the **file** for a format that has a comment syntax the consumer
+  already parses (`enum_registry.vl`, a `.vl`, which cannot carry it in the
+  name); in the **filename**, as a `.generated.` infix, for a data format whose
+  parser deliberately has **no** comment branch
+  (`rt_typed_names.generated.tsv`). Adding a comment branch purely to carry a
+  notice would create the "input I did not understand" branch that lets a gate
+  report PASS over a row it dropped — the P-LIVE-075 shape. Either way it is
+  the regenerate-and-diff test that actually holds the file, not the notice.
 - **Related**: the generator's body matcher was `\{([^}]*)\}`, which truncates
   at the first `}`. That is not a body matcher. Any ad-hoc `.vl` scanner under
   `bazel/rules_vela/` or `scripts/` that uses the same shape has the same bug;
