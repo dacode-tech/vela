@@ -257,17 +257,51 @@ over 788 (`744 / 2 / 35 / 7`); TD-OPT-05e phase 1 added one target,
 `cedcd0b`;
 `//bootstrap/stage2:pub_fn_no_new_dupes_test` left the list under TD-OPT-05f
 (row below), and that is the *only* difference. Two of the local failures are
-flaky, so the local-fail/skipped split moves and the list length can move by one
-on an unchanged tree: `t386_net_basic` is a real network test and
-`t524_executor_mt` is ~47% flaky (P-LIVE-068). Check those two before calling a
-single new entry a regression. **Only the total 791 is fixed** — a flake moves a
-target between the *pass* and *local-fail* columns, so the pass count moves with
-the split. Measured over two full runs on one tree, 2026-08-12: **747/2/35/7**
-(37-entry list) and **746/2/36/7** (38 = the same list plus `t524_executor_mt`,
-which passed 3 of 5 isolated re-runs). (Corrected 2026-08-12: this said
+flaky, so the split moves and the list length can move by one on an unchanged
+tree.
+
+**The envelope (rewritten 2026-08-12, TD-DOC-01 — canonical statement in
+`TECH_DEBT.md`'s header block).** What holds:
+`pass + fail-to-build + local-fail + skipped = **791**`, exactly, always;
+`fail-to-build` is a fixed **2** (`t507_json_parse`, `t759_cache_repro`); and the
+**37-entry failure list is the invariant to compare, never the split**. Two flakes
+move two *different* pairs of columns, which is why one unchanged tree has four
+observed splits:
+
+| `t524_executor_mt` | `t386_net_basic` | pass | build-fail | local-fail | skipped | list |
+|---|---|---|---|---|---|---|
+| PASSED | `FAILED`/`TIMEOUT` | 747 | 2 | 35 | 7 | **37** |
+| FAILED | `FAILED`/`TIMEOUT` | 746 | 2 | 36 | 7 | 38 |
+| PASSED | `NO STATUS` | 747 | 2 | 34 | 8 | **37** |
+| FAILED | `NO STATUS` | 746 | 2 | 35 | 8 | 38 |
+
+`t524_executor_mt` is ~47% flaky (P-LIVE-068; 2/5 and 4/5 in two five-run batches
+at `5eceaed`) and moves between **pass** and **local-fail**, adding a 38th list
+entry. `t386_net_basic` is a real network test **already in the 37** whose bazel
+*status* varies, and the status decides the column: `FAILED` and `TIMEOUT` (300 s)
+are counted in **fail locally** — a run printing 34 `FAILED in` + 1 `TIMEOUT in`
+is summarised as `35 fail locally` — while `NO STATUS` is counted in **were
+skipped**, so `35/7` becomes `34/8`. It stays in the list either way, because the
+diff pattern matches all three. All four rows were measured at `5eceaed`
+(2026-08-12). If it ever *passes*: `748/2/34/7` with a 36-entry list;
+predictable, unobserved. (Corrected 2026-08-12: this said
 "35/7 and 36/8 both observed", which holds the pass count fixed at 747 while
-moving the split — `36/8` needs 745. See TD-DOC-01.) The **37-entry failure
-list** is the invariant to compare, not the split.
+moving the split — `36/8` needs 745 passing, i.e. two further flakes. See
+TD-DOC-01.)
+
+**Diff recipe, robust to both flakes** (P-LIVE-068: the derived list is a cache
+with no owner, the log is the evidence — never write to `/tmp/before.txt`):
+
+```bash
+D=$(mktemp -d)
+bazel test //bootstrap/... --keep_going > "$D/full.log" 2>&1
+grep -E '^Executed' "$D/full.log"
+grep -E '^//.*(FAILED|NO STATUS|TIMEOUT)' "$D/full.log" \
+  | sed 's/ .*//' | sort -u > "$D/list.txt"    # 37, or 38 with t524_executor_mt
+```
+
+Check those two targets, N times in **both** trees (`git worktree`, not
+`git stash`), before calling a single new entry a regression.
 
 | Test | Platform | Root Cause | Fix Path |
 |------|----------|------------|----------|

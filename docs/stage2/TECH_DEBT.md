@@ -1,7 +1,7 @@
 # Vela Stage2 — Tech Debt & Bootstrap Completion Plan
 
 > Created: 2025-03-15
-> Updated: 2026-08-12 (EM2 slices; TD-OPT-03 + TD-VAR-01 + self-host CI gap FIXED; TD-STRUCT-01 FIXED; TD-TYPES-02/TD-FIELD-01 filed; TD-ALLOCA-01 filed; **TD-OPT-04 largely FIXED**, **TD-OPT-05 PARTIAL — return 6355 → 1552 → 663 → 286, parameters 11627 → 3580 → 2800 → 2423 → 1387**, **TD-OPT-05b + TD-OPT-05f + TD-OPT-05c DONE**, **TD-OPT-05e PHASE 1 DONE — and it refuted its own filed premise**, **TD-OPT-05n + TD-OPT-05e PHASE 2A DONE 2026-08-12 — `slice` closed, 663 → 286 / 2800 → 2423; the filed premise was wrong a second time and the real blocker was the METHOD LOWERING PATH, not Pass 1b, not bareness, not criterion (c)**, **TD-OPT-05g + TD-OPT-05h DONE — and 05h's first write-up invented a velac1 limitation that does not exist; corrected 2026-08-12**, **TD-OPT-05l filed; TD-OPT-05m DONE 2026-08-12 — `typed_abi_rt.vl` split 700 → 551 + the new `bridge/codegen/typed_abi_call.vl`, zero IR delta, and the seam the row itself proposed was the wrong one**, **TD-OPT-05e PHASE 2B DONE 2026-08-12 — `byte_at` closed, 2423 → 1387; the filed criterion-(c) blocker was a SOURCE-SPELLING artefact (P-LIVE-074), the gate had a fail-open hole for a new return kind (P-LIVE-075), and the crt0 target-isolation invariant is now an analysis-time guard (P-LIVE-076)**, **TD-DUP-01 + TD-GUARD-01 + TD-DOC-01 + TD-XTARGET-01 + TD-OPT-05p + TD-OPT-05q filed**, **TD-GUARD-02 DONE 2026-08-12 — the struct-lit checker's same-file exemption is now a per-unit `--same-file` switch with the bridge on `decl-above`**, **TD-OPT-05e PHASE 2C CLOSED AS A NON-TASK — `str_eq` is 0 in both residuals because its strong Vela `define` wins the link; registering it is a +3942-site regression (TD-OPT-05r, P-LIVE-077), and the real lever `len` (818, 59%) is filed on its own as TD-OPT-05t**, TD-ENUM-02/TD-GEN-01 filed) (seedless bootstrap — frozen seed removed)
+> Updated: 2026-08-12 (EM2 slices; TD-OPT-03 + TD-VAR-01 + self-host CI gap FIXED; TD-STRUCT-01 FIXED; TD-TYPES-02/TD-FIELD-01 filed; TD-ALLOCA-01 filed; **TD-OPT-04 largely FIXED**, **TD-OPT-05 PARTIAL — return 6355 → 1552 → 663 → 286, parameters 11627 → 3580 → 2800 → 2423 → 1387**, **TD-OPT-05b + TD-OPT-05f + TD-OPT-05c DONE**, **TD-OPT-05e PHASE 1 DONE — and it refuted its own filed premise**, **TD-OPT-05n + TD-OPT-05e PHASE 2A DONE 2026-08-12 — `slice` closed, 663 → 286 / 2800 → 2423; the filed premise was wrong a second time and the real blocker was the METHOD LOWERING PATH, not Pass 1b, not bareness, not criterion (c)**, **TD-OPT-05g + TD-OPT-05h DONE — and 05h's first write-up invented a velac1 limitation that does not exist; corrected 2026-08-12**, **TD-OPT-05l filed; TD-OPT-05m DONE 2026-08-12 — `typed_abi_rt.vl` split 700 → 551 + the new `bridge/codegen/typed_abi_call.vl`, zero IR delta, and the seam the row itself proposed was the wrong one**, **TD-OPT-05e PHASE 2B DONE 2026-08-12 — `byte_at` closed, 2423 → 1387; the filed criterion-(c) blocker was a SOURCE-SPELLING artefact (P-LIVE-074), the gate had a fail-open hole for a new return kind (P-LIVE-075), and the crt0 target-isolation invariant is now an analysis-time guard (P-LIVE-076)**, **TD-DUP-01 + TD-GUARD-01 + TD-XTARGET-01 + TD-OPT-05p + TD-OPT-05q filed**, **TD-GUARD-02 + TD-DOC-01 DONE 2026-08-12 — the struct-lit checker's same-file exemption is now a per-unit `--same-file` switch with the bridge on `decl-above`, and the suite envelope is a stated invariant plus a four-row flake table**, **TD-OPT-05e PHASE 2C CLOSED AS A NON-TASK — `str_eq` is 0 in both residuals because its strong Vela `define` wins the link; registering it is a +3942-site regression (TD-OPT-05r, P-LIVE-077), and the real lever `len` (818, 59%) is filed on its own as TD-OPT-05t**, TD-ENUM-02/TD-GEN-01 filed) (seedless bootstrap — frozen seed removed)
 > Status: Active — Phases A–D complete; seedless bootstrap landed (seed/ deleted, velac2_frozen removed)
 > Last tag: stage2-m1. **Measured 2026-08-12** after TD-OPT-05e phase 2b
 > (`t921_call_abi_linked` 2423 → **1387**, tight at 1386;
@@ -27,22 +27,62 @@
 > at `cedcd0b`). The 37-entry failure list is byte-identical to the 788-target
 > run. The old "192/193 velac2 tests
 > pass; 1 pre-existing t386 timeout" line was a tag-era figure over a smaller
-> target set and is retired. Read the `Executed` line, not the exit status. Two
-> of the local failures are **flaky, not deterministic** — which is why the split
-> moves on the same tree. **Corrected 2026-08-12 (TD-DOC-01): this said "the count
-> moves between 35 and 36 (and the skipped count between 7 and 8)", which is
-> arithmetically impossible next to a fixed 747 / 2 out of 791** — `36/8` sums to
-> 44, not 42, and needs 745 passing. A flake moves a target between the *pass* and
-> *local-fail* columns, so the pass count moves with the split and **only the 791
-> total is fixed**. Measured over two full runs on one tree, 2026-08-12:
-> **747/2/35/7** (37-entry failure list) and **746/2/36/7** (38 = the same list
-> plus `t524_executor_mt`). The **37-entry failure list is the invariant** —
-> compare that, never the split. The two flakes are
-> `//bootstrap/tests:t386_net_basic`,
-> a real network test that reports `TIMEOUT` or `FAILED` depending on the
-> machine, and `//bootstrap/tests:t524_executor_mt` at **~47% flaky at baseline**
-> (P-LIVE-068: 8/15 passes at `481c706`; 3/5 on 2026-08-12). Re-run a single new
-> failure N times in both trees before calling it a regression.
+> target set and is retired. Read the `Executed` line, not the exit status.
+>
+> **THE ENVELOPE (rewritten 2026-08-12, TD-DOC-01 — do not quote a four-number
+> split without its `pass` count).** What holds is:
+> 1. `pass + fail-to-build + local-fail + skipped = 791`, exactly, always;
+>    `fail-to-build` is **2** (`t507_json_parse`, `t759_cache_repro`) and does not
+>    move.
+> 2. The **failure list is the invariant**, not the split: the canonical **37**
+>    entries (`STATUS.md` §6), plus `t524_executor_mt` when it flakes, minus
+>    `t386_net_basic` if it passes. Regenerate it from your own log and diff it.
+>
+> Two flakes move the columns, and they move *different* columns, which is why the
+> split has four observed values on one unchanged tree:
+>
+> | `t524_executor_mt` | `t386_net_basic` | pass | build-fail | local-fail | skipped | list |
+> |---|---|---|---|---|---|---|
+> | PASSED | `FAILED`/`TIMEOUT` | 747 | 2 | 35 | 7 | **37** |
+> | FAILED | `FAILED`/`TIMEOUT` | 746 | 2 | 36 | 7 | 38 |
+> | PASSED | `NO STATUS` | 747 | 2 | 34 | 8 | **37** |
+> | FAILED | `NO STATUS` | 746 | 2 | 35 | 8 | 38 |
+>
+> `t524_executor_mt` is ~47% flaky (P-LIVE-068: 8/15 at `481c706`; 2/5 and 4/5 in
+> two five-run batches at `5eceaed`) and moves a target between **pass** and
+> **local-fail**, adding a 38th list entry when it fails. `t386_net_basic` is a
+> real network test that is *already in the 37* and is reported `TIMEOUT` (300 s),
+> `FAILED` or **`NO STATUS`** depending on the machine. **Which bazel status it
+> gets decides which column it lands in**, and both halves are measured:
+> `FAILED` and `TIMEOUT` are counted in **fail locally** (a run reporting 34
+> `FAILED in` + 1 `TIMEOUT in` is summarised as `35 fail locally`), while
+> `NO STATUS` is counted in **were skipped** — so `35/7` becomes `34/8` and the
+> target stays in the list either way, because the diff pattern matches all
+> three. **All four rows are measured at `5eceaed`**: rows 1, 2 and 4 in this
+> session's runs, row 3 by review in the same session. Row 4's accounting is the
+> one that pins the `NO STATUS` half — 745 `(cached) PASSED` + 1 `PASSED in` +
+> 35 `FAILED in` + 2 `FAILED TO BUILD` + 7 `SKIPPED` + 1 `NO STATUS` = 791,
+> reported as `746 / 2 / 35 / 8`. A fifth row is predictable and unobserved: if
+> `t386` *passes*, `748/2/34/7` with a 36-entry list.
+> **`36/8` alongside `747` passing remains impossible** — 747+2+36+8 = 793 — and
+> the earlier text that quoted it held the pass count fixed while moving the
+> split. It is not impossible *in general*: it needs 745 passing, i.e. two further
+> independent flakes, which nobody has observed or logged.
+>
+> **Diff recipe that is robust to both** (P-LIVE-068's hygiene lesson):
+> keep the **full log**, in a directory you own, and derive the list from it at
+> diff time — never write to a fixed `/tmp` name, because a concurrent run of the
+> same recipe silently rewrites it and the diff then compares against someone
+> else's tree.
+> ```bash
+> D=$(mktemp -d)                      # NOT /tmp/before.txt — see P-LIVE-068
+> bazel test //bootstrap/... --keep_going > "$D/full.log" 2>&1
+> grep -E '^Executed' "$D/full.log"   # the four numbers, for the record
+> grep -E '^//.*(FAILED|NO STATUS|TIMEOUT)' "$D/full.log" \
+>   | sed 's/ .*//' | sort -u > "$D/list.txt"   # expect 37, or 38 with t524
+> ```
+> Re-run a single new failure N times in **both** trees (`git worktree`, not
+> `git stash`) before calling it a regression.
 >
 > **Note:** The "Current Architecture" diagram below may still reference
 > `velac2_frozen` and `seed/`. These are **stale** — the current path is
@@ -1253,67 +1293,92 @@ threshold bump. `llvm_api.vl:236` is one edit away from being that case, so
 `IrModule`'s literal is now load-bearing; it is a two-field struct and the gate
 holds it.
 
-## 🟡 TD-DOC-01 — the recorded test-suite envelope is arithmetically impossible
+## ~~🟡 TD-DOC-01~~ ✅ **DONE 2026-08-12** — the recorded test-suite envelope was arithmetically impossible; it is now a stated invariant plus a flake table
 
-**Filed 2026-08-12, out of TD-OPT-05h's review. PRE-EXISTING.** Documentation
-only; no code is wrong. It is filed rather than silently patched because part of
-it can be computed and part cannot.
+**Filed 2026-08-12 out of TD-OPT-05h's review; the arithmetic half was corrected
+the same day in three places, and the envelope itself was rewritten 2026-08-12
+(phase 2c) after a fourth column-moving mechanism was measured.** Documentation
+only; no code was ever wrong.
 
 **THREE places, not two.** The first draft of this entry listed `STATUS.md` and
 `NEXT_SESSION.md` and closed with "corrected in both places". It missed the third,
-which is **this file, 13 lines below its own header block** — `TECH_DEBT.md:20-26`
+which is **this file, 13 lines below its own header block** — `TECH_DEBT.md`
 carried the identical *"the count moves between 35 and 36 (and the skipped count
-between 7 and 8)"* sentence, in the same document as this entry. Corrected
-2026-08-12 in all three. That miss is itself the fan-out pattern TD-OPT-05h exists
-to sweep, and it is the reason to grep the whole `docs/stage2/` tree for a figure
-before declaring a sweep complete, rather than trusting the list in the entry.
+between 7 and 8)"* sentence, in the same document as this entry. That miss is
+itself the fan-out pattern TD-OPT-05h exists to sweep, and it is the reason to
+grep the whole `docs/stage2/` tree for a figure before declaring a sweep complete,
+rather than trusting the list in the entry.
 
-The three sites and what they said:
-
-Line numbers are given **for the tree the defect was in**, because a correction
-that lengthens a paragraph invalidates its own citation — which happened to the
-first draft of this entry twice:
+The carriers, **with line numbers given for the tree the defect was in** — a
+correction that lengthens a paragraph invalidates its own citation, which happened
+to this entry's first draft twice:
 
 | file | was at | corrected text now at | text |
 |---|---|---|---|
-| `docs/stage2/STATUS.md` | `:260` at `04d9756` | `:259-270` | *"(35/7 and 36/8 both observed)"* |
-| `docs/stage2/NEXT_SESSION.md` | `:43-44` at `04d9756` | `:69-78` | *"the local-failure count moves between 35 and 36 and the skipped count between 7 and 8"* |
-| `docs/stage2/TECH_DEBT.md` | `:18-19` at `04d9756` (`:20-26` before this correction) | `:20-34` | *"the count moves between 35 and 36 (and the skipped count between 7 and 8)"* |
+| `docs/stage2/STATUS.md` | `:260` at `04d9756` | §6 "Known Test Failures" | *"(35/7 and 36/8 both observed)"* |
+| `docs/stage2/NEXT_SESSION.md` | `:43-44` at `04d9756` | §0 "Sixty-second orientation" | *"the local-failure count moves between 35 and 36 and the skipped count between 7 and 8"* |
+| `docs/stage2/TECH_DEBT.md` | `:18-19` at `04d9756` (`:20-26` before the first correction) | the header block, "THE ENVELOPE" | *"the count moves between 35 and 36 (and the skipped count between 7 and 8)"* |
 
 The first draft cited `STATUS.md:260` and `NEXT_SESSION.md:50-51`. `:260` was
-right for `04d9756` but now lands on the corrected text it quotes as the defect;
-`:50-51` was right for neither tree.
+right for `04d9756` but by the time it was read it pointed at the *corrected* text
+it quotes as the defect; `:50-51` was right for neither tree. **Both citations are
+now section names rather than line numbers**, which is the only form that survives
+its own correction. (The 2026-08-12 rewrite lengthened all three again, which is
+the proof of the point.)
 
-All three presented their split
-as two splits of one envelope alongside a fixed **747 pass / 2 fail-to-build out
-of 791**. Those cannot all be true: 791 − 747 − 2 = **42**, so if 747 pass then
-local-fail + skipped must sum to 42. `35/7` sums to 42; **`36/8` sums to 44** and
-would require 745 passing, not 747. (A reviewer separately reported `34/8`, which
-does sum to 42, with `t386_net_basic` reported `NO STATUS` rather than `FAILED` —
-that combination was not reproduced here and is recorded as their observation,
-not as a measurement of this tree.)
+### Why the filed figure was impossible
 
-**What the envelope actually is, measured over two full runs on the same tree
-2026-08-12** — the flake moves a target between the *pass* and *local-fail*
-columns, so the pass count moves with it and only the total is fixed
-(`pass + fail-to-build + local-fail + skipped = 791`):
+All three sites presented their split as two splits of one envelope alongside a
+fixed **747 pass / 2 fail-to-build out of 791**. Those cannot all be true:
+791 − 747 − 2 = **42**, so if 747 pass then local-fail + skipped must sum to 42.
+`35/7` sums to 42; **`36/8` sums to 44** and would require 745 passing. It is not
+impossible in general — 745 passing needs two further independent flakes — but
+nobody has observed or logged it, and the defect was quoting a *fixed* pass count
+next to a *moving* split.
 
-| run | pass | fail to build | fail locally | skipped | failure list |
-|---|---|---|---|---|---|
-| A | 747 | 2 | 35 | 7 | **37 entries**, byte-identical to the recorded baseline |
-| B | 746 | 2 | 36 | 7 | 38 = baseline + `t524_executor_mt` |
+### What the envelope actually is
 
-`t524_executor_mt` was re-run five times in isolation and passed 3 of 5,
-confirming P-LIVE-068's ~47% figure as the cause of the delta. So `36` local
-failures comes with **746** passing, not 747 — which is exactly why the recorded
-"35/7 and 36/8" reads as a contradiction: it holds the pass count fixed while
-moving the split. The **37-entry failure list is the invariant**; compare that,
-not the split. Corrected in all **three** places listed above.
+The canonical statement is now the header block of this file ("THE ENVELOPE"),
+mirrored in `STATUS.md` §6 and `NEXT_SESSION.md` §0. In brief: the four numbers
+sum to 791 always, `fail-to-build` is a fixed 2, the **37-entry failure list is
+the invariant**, and **two flakes move two different pairs of columns**:
 
-**What is filed rather than fixed:** which run produced the `36/8` figure, and
-what its pass count was. `36/8` needs **745** passing, which would mean two
-flakes firing at once; plausible but unobserved here, and nobody has the log. Do
-not re-derive it — just stop quoting a fixed pass count next to a moving split.
+| `t524_executor_mt` | `t386_net_basic` | pass | build-fail | local-fail | skipped | list | source |
+|---|---|---|---|---|---|---|---|
+| PASSED | `FAILED`/`TIMEOUT` | 747 | 2 | 35 | 7 | **37** | measured, the canonical baseline |
+| FAILED | `FAILED`/`TIMEOUT` | 746 | 2 | 36 | 7 | 38 | measured (run B, and the orchestrator's saved log at `5eceaed`) |
+| PASSED | `NO STATUS` | 747 | 2 | 34 | 8 | **37** | measured by review 2026-08-12 at `5eceaed` (37-entry list, empty diff vs the canonical 37) |
+| FAILED | `NO STATUS` | 746 | 2 | 35 | 8 | 38 | measured 2026-08-12 at `5eceaed` |
+
+**The `34/8` a reviewer reported when this row was filed is not a mystery and not
+a contradiction** — it sums to 42, the mechanism is that `NO STATUS` is counted in
+the **skipped** column and `FAILED`/`TIMEOUT` in the local-fail one, and review
+then reproduced the whole row directly (2026-08-12: `747 / 2 / 34 / 8`, `t524`
+PASSED, `t386` NO STATUS, 37-entry list, empty diff against the canonical 37). Row 4 pins it by full accounting of one log: 745 `(cached) PASSED`
++ 1 `PASSED in` + 35 `FAILED in` + 2 `FAILED TO BUILD` + 7 `SKIPPED` + 1
+`NO STATUS` = 791, reported as `746 tests pass, 2 fail to build, 35 fail locally,
+and 8 were skipped`, with a **38-entry** list (canonical 37 + `t524_executor_mt`)
+because the diff pattern matches `NO STATUS` as well as `FAILED` and `TIMEOUT`.
+`t386_net_basic` therefore has **two** effects and only one of them changes the
+list: its status shape moves it between the local-fail and skipped columns while
+it stays in the list; passing outright removes it. `t524_executor_mt` re-measured
+at `5eceaed`: **2/5** (orchestrator) and **4/5** (this session), i.e. inside
+P-LIVE-068's recorded ~47% band and not a regression.
+
+### Filed as fixed, with one thing deliberately not chased
+
+**Which run produced the original `36/8` and what its pass count was** is still
+unknown, and is now uninteresting: `34/8` — the shape a reviewer actually saw — is
+explained, and `36/8` is most plausibly a `34/8` observation with the local-fail
+number copied from a different run. Nobody has the log. Do not re-derive it; the
+fix is the invariant plus the table above, and the rule that a split is meaningless
+without its `pass` count.
+
+**P-LIVE-068's hygiene lesson is folded into all three carriers** as a runnable
+recipe: keep the full `bazel test` **log** in a directory you own (`mktemp -d`),
+derive the failure list from it at diff time, and never write to `/tmp/before.txt`
+— that path belongs to nobody, and a concurrent run of the same recipe overwriting
+it once made a change look like it had *fixed* a test.
 
 ## ✅ TD-VAR-01 — `var x: T = <expr>` ignored the type annotation — FIXED
 

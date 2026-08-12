@@ -145,6 +145,10 @@
 bazel test //bootstrap/... --keep_going 2>&1 | grep -E "^Executed"
 # EXPECT: "Executed N out of 791 tests: 747 tests pass, 2 fail to build,
 #          35 fail locally, and 7 were skipped"
+#   ...or any of the other THREE splits the two flakes produce on this same tree
+#   (746/2/36/7, 747/2/34/8, 746/2/35/8). The four numbers always sum to 791 and
+#   fail-to-build is always 2; everything else moves. See the table below and
+#   compare the FAILURE LIST, not the split.
 ```
 
 **Keep these two numbers current.** This section's whole purpose is "run this,
@@ -164,16 +168,31 @@ green**, i.e. +2 total and +3 passing over TD-OPT-05's 786/741. That in turn was
 `check_return_abi_selftest`, `enum_registry_regen_test`. Before it, 780/735
 after TD-STRUCT-01 (769/724 → 775/730 → 778/733 → 780/735).
 
-Note `t386_net_basic` is a real network test and times out on some machines, and
-`t524_executor_mt` is ~47% flaky (P-LIVE-068), so the split moves on an unchanged
-tree — and so does the **pass** count, because a flake moves a target between the
-pass and local-fail columns. Only the 791 total is fixed. Two full runs on one
-tree, 2026-08-12: **747/2/35/7** (37-entry failure list) and **746/2/36/7**
-(38 = the same list plus `t524_executor_mt`, which passed 3 of 5 isolated
-re-runs). Compare the **37-entry failure list**, not the split. (Corrected
-2026-08-12: this said the counts move "between 35 and 36" and "between 7 and 8"
-with the pass count fixed at 747, which allows the impossible `36/8`. See
-TD-DOC-01.) Check those two targets before assuming a regression.
+**Do not compare the split; compare the failure list.** What holds is
+`pass + fail-to-build + local-fail + skipped = 791`, exactly, with
+`fail-to-build` a fixed 2 — and the **37-entry failure list** is the invariant.
+Two flakes move two *different* pairs of columns, so one unchanged tree has four
+observed splits (canonical statement: `TECH_DEBT.md`'s header, "THE ENVELOPE"):
+
+| `t524_executor_mt` | `t386_net_basic` | pass | build-fail | local-fail | skipped | list |
+|---|---|---|---|---|---|---|
+| PASSED | `FAILED`/`TIMEOUT` | 747 | 2 | 35 | 7 | **37** |
+| FAILED | `FAILED`/`TIMEOUT` | 746 | 2 | 36 | 7 | 38 |
+| PASSED | `NO STATUS` | 747 | 2 | 34 | 8 | **37** |
+| FAILED | `NO STATUS` | 746 | 2 | 35 | 8 | 38 |
+
+`t524_executor_mt` is ~47% flaky (P-LIVE-068; 2/5 and 4/5 in two five-run batches
+at `5eceaed`) and moves between the **pass** and **local-fail** columns, adding a
+38th entry. `t386_net_basic` is a real network test that is **already in the 37**;
+it is reported `TIMEOUT` (300 s), `FAILED` or `NO STATUS`, and **the status
+decides the column** — `FAILED`/`TIMEOUT` count in *fail locally* (34 `FAILED in`
++ 1 `TIMEOUT in` prints as `35 fail locally`), `NO STATUS` counts in *were
+skipped* — so it moves `35/7` to `34/8` while staying in the list. All four rows
+measured at `5eceaed`.
+(Corrected 2026-08-12: this said the counts move "between 35 and 36" and "between
+7 and 8" with the pass count fixed at 747, which allows the impossible `36/8` —
+747+2+36+8 = 793. `36/8` needs 745 passing, i.e. two further flakes, and is
+unobserved. See TD-DOC-01.) Check those two targets before assuming a regression.
 
 **Read the `Executed` line, not the exit status.** Two things look similar and
 are completely different:
@@ -192,9 +211,19 @@ reported were false positives, see P-LIVE-069. **Zero new failures**
 is the bar for every change. To diff against the baseline:
 
 ```bash
-bazel test //bootstrap/... --keep_going 2>&1 \
-  | grep -E "^//.*(FAILED|NO STATUS|TIMEOUT)" | sed 's/ .*//' | sort -u > /tmp/after.txt
-# compare with a run from before your change; the lists must be identical
+# KEEP THE LOG, IN A DIRECTORY YOU OWN, and derive the list from it at diff time.
+# /tmp/before.txt is a shared path that belongs to nobody: a concurrent run of
+# this same recipe rewrote it mid-session once, and the diff then read as though
+# the change had FIXED a test (P-LIVE-068). The log is the evidence; a derived
+# file is a cache.
+D=$(mktemp -d)
+bazel test //bootstrap/... --keep_going > "$D/full.log" 2>&1
+grep -E '^Executed' "$D/full.log"            # the four numbers, for the record
+grep -E '^//.*(FAILED|NO STATUS|TIMEOUT)' "$D/full.log" \
+  | sed 's/ .*//' | sort -u > "$D/list.txt"
+# Diff against a list regenerated the same way from the BEFORE tree's log.
+# Expected: identical, or differing by exactly t524_executor_mt / t386_net_basic
+# with N re-runs of that target as the evidence.
 ```
 
 **`TIMEOUT` is in that pattern deliberately.** It used to read
