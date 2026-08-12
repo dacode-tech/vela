@@ -7792,7 +7792,7 @@ vela_rt_typed_names_checker_test(
 #     This is the half that must not break: 293 such declarations exist for the
 #     30 registered void names across 158 of the 316 compiler_ll modules, and
 #     catching them would regress //bootstrap/stage2:t941_return_abi_linked
-#     from 663 back toward 1552.
+#     from 286 back toward 1552.
 #
 # `call void @println(ptr` also pins rt_call_name's `void -> ""` arm at a real
 # call site, which TD-OPT-05i noted was unpinned by anything.

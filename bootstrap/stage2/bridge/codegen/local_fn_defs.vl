@@ -52,7 +52,7 @@
 // (`fn println(s: string) void` and friends), all agreeing on `void`, zero
 // definitions. Collecting extern declarations here would fire the guard in
 // exactly the modules that CALL those names, and
-// //bootstrap/stage2:t941_return_abi_linked would regress from 663 back toward
+// //bootstrap/stage2:t941_return_abi_linked would regress from 286 back toward
 // 1552. codegen_fn_decl makes the same has_body discrimination at
 // bridge/codegen/decl.vl:140 and :149.
 //
@@ -69,12 +69,14 @@
 // Worked example, because phase 2 depends on getting this direction right:
 // src/diagnostic/diagnostic.vl:99 is `pub fn len(self: &DiagnosticList) u64 {` --
 // a struct-body method, so it is `DiagnosticList.len` and NOT a definition of a
-// bare `len`. Phase 2 wants to register the bare `byte_at`, `len` and `slice` --
-// 2231 of the 2800 parameter mismatches between them, and on the RETURN side
-// `slice` ALONE is the 377 of 663 (TECH_DEBT.md's residual table attributes that
-// figure to `slice` and to nothing else; do not spread it over the three) -- and
-// a Pass 1b that folded methods in would suppress all three in every module that
-// happens to define a `len` method.
+// bare `len`. UPDATED 2026-08-12: `slice` IS now registered (TD-OPT-05e phase
+// 2a) and its 377 return sites are closed, 663 -> 286, with parameters
+// 2800 -> 2423; `byte_at` 1036 + `len` 818 remain on the parameter side only.
+// A Pass 1b that folded methods in would still suppress all three in every
+// module that happens to define a `len` method, which is why this exclusion
+// stands. Note what phase 2a proved, because this block predates it: the
+// blocker for `slice` was never anything a Pass 1b or a declaration audit could
+// see -- it was the METHOD LOWERING PATH (P-LIVE-072, TD-OPT-05n).
 // Decl.Trait default bodies and Decl.Test are excluded for a stronger reason
 // still: codegen_decl emits nothing whatsoever for either
 // (bridge/codegen/decl.vl:76-78).
@@ -82,8 +84,8 @@
 // WHAT PHASE 1 ACTUALLY UNBLOCKS -- MEASURED, AND IT IS NOT WHAT WAS FILED
 // ------------------------------------------------------------------------
 // TECH_DEBT.md's TD-OPT-05e row and the `slice` line of its residual table both
-// say the `slice` family (377 of the 663 return mismatches) is "blocked on the
-// bridge gaining a Pass 1b", and P-LIVE-066 lists `slice` among the bare names
+// said the `slice` family (377 of the then-663 return mismatches) is "blocked on
+// the bridge gaining a Pass 1b", and P-LIVE-066 lists `slice` among the bare names
 // that "would shadow real user code". Re-measured 2026-08-11 over the 387 .vl
 // files //bootstrap/stage2:rt_typed_names_test scanned at that date -- the gate
 // globs 388 since TD-OPT-05h added bridge/codegen/codegen_passes.vl, which

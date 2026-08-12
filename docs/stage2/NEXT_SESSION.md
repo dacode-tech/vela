@@ -1,8 +1,26 @@
 # Next Session — Pick-Up Guide
 
 > **Written:** 2026-08-10, end of the async-perf / embedded-memory session
-> **Updated:** 2026-08-11, end of the TD-OPT-05g/h session (counts refreshed)
-> **Tree state:** `1a0e97d` (TD-OPT-05c landed — the void half of Pass 1c:
+> **Updated:** 2026-08-12, end of the TD-OPT-05n / TD-OPT-05e-phase-2a session
+> **Tree state:** `4284add` (TD-OPT-05c, TD-OPT-05e phase 1 and TD-OPT-05g/h all
+> LANDED), plus **two stacked uncommitted changes** in the working tree:
+> **TD-OPT-05n** — the bridge's method-call lowering path now adopts the callee's
+> declared return type; a **byte-for-byte zero IR change** on its own (all 708
+> modules `diff -rq` silent, digest still `a3299742…`, ratchets unmoved at
+> 663 / 2800, `rt_typed_names_test` still 49 names) and independently
+> committable — and, stacked on it, **TD-OPT-05e phase 2a** — `slice` registered
+> in Pass 1c, which is **not** independently committable (alone it takes the
+> threshold-0 `t941_return_abi_compiler_ll` from 0 to 366). Together:
+> `t941_return_abi_linked` **663 → 286**, `t921_call_abi_linked` **2800 → 2423**,
+> digest `a3299742…` → **`e73ca15f5ed035873b6e4162203496c3af6bbe106f00782662b890c624e22d97`**,
+> `rt_typed_names_test` 49 → **50 names** (20 ptr / 30 void), and exactly ONE
+> callee name changed its call signature in the IR. **`typed_abi_rt.vl` is now at
+> 700/700 — TD-OPT-05m must land before phase 2b (`byte_at`).** See P-LIVE-072
+> for why `slice` was misfiled twice.
+>
+> **The paragraph below is the 2026-08-11 tree state and is kept for the history
+> — read "uncommitted" in it as "landed at `4284add`".**
+> `1a0e97d` (TD-OPT-05c landed — the void half of Pass 1c:
 > `t941_return_abi_linked` 1552 → 663, `t921_call_abi_linked` 3580 → 2800), plus
 > the TD-OPT-05e **phase 1** change uncommitted in the working tree — the bridge's
 > Pass 1b guard. Deliberately a **zero-byte IR change**: all 316 `compiler_ll`
@@ -111,15 +129,15 @@ Twelve invariants are now machine-guarded. Do not let any of them slip:
 |---|---|
 | Self-hosting (velac2 compiles itself, fixed point) | `fixedpoint_{token,lexer,main}`, `repro_velac2_*`, `bootstrap_chain` — all in `:all` |
 | Call/callee **parameter** ABI agreement, per module = 0 | `//bootstrap/stage2:t921_call_abi_compiler_ll`, `//bootstrap/tests:t921_call_abi_{default,test_mode}` |
-| The whole-program **parameter** ABI number cannot drift (TD-OPT-05b) | `//bootstrap/stage2:t921_call_abi_linked`, ratcheted at **2800** (was 11627 → 3580 → 2800; second-order effect of TD-OPT-05 then TD-OPT-05c) |
+| The whole-program **parameter** ABI number cannot drift (TD-OPT-05b) | `//bootstrap/stage2:t921_call_abi_linked`, ratcheted at **2423** (was 11627 → 3580 → 2800 → 2423; second-order effect of TD-OPT-05, then TD-OPT-05c, then TD-OPT-05e phase 2a's `slice p0`) |
 | No new cross-file `pub fn` collision (H-S2-001), in **either** compilation unit | `//bootstrap/stage2:pub_fn_no_new_dupes_test` (`_COMPILER_LL_SRCS`), `:pub_fn_no_new_dupes_bridge_test` (`_BRIDGE_SRCS`) — TD-OPT-05f |
 | No struct literal disagrees with the declared layout (TD-STRUCT-01) = 0 | `//bootstrap/stage2:struct_lit_layout_test`, `:struct_lit_layout_bridge_test` |
 | No field read goes through another struct's accessor (H-S2-011) = 0 | `//bootstrap/stage2:t931_field_getter_compiler_ll` |
 | Async benchmarks actually do their work | `bench_async`, `bench_async_lto` self-verify and are in `velac2_all` |
 | Call/callee **return** ABI, per module = 0 (TD-OPT-04) | `//bootstrap/stage2:t941_return_abi_compiler_ll` (also pins cross-module DECLARATION-WRONG at 5) |
-| The whole-program return-ABI number cannot drift (TD-OPT-05) | `//bootstrap/stage2:t941_return_abi_linked`, ratcheted at **663** (was 6355 → 1552 → 663; TD-OPT-05 partial then TD-OPT-05c) |
+| The whole-program return-ABI number cannot drift (TD-OPT-05) | `//bootstrap/stage2:t941_return_abi_linked`, ratcheted at **286** (was 6355 → 1552 → 663 → 286; TD-OPT-05 partial, TD-OPT-05c, then TD-OPT-05n + TD-OPT-05e phase 2a) |
 | Nothing contradicts the bridge's Pass 1c signature table (TD-OPT-05c) | `//bootstrap/stage2:rt_typed_names_test` — no bodied definition of a registered name, and every declaration of a registered `void` name agrees |
-| A local **definition** beats the bridge's Pass 1c table, and an extern **declaration** does not (TD-OPT-05e phase 1) | `//bootstrap/tests:t942_bridge_pass1b_ir` — the only *behavioural* guard in this table: it runs `velac2_bootstrap` on a fixture built to make Pass 1b's guard decide, in both directions. Needed because `rt_typed_names_test` above proves the table is safe *for today's tree*, not that the guard which makes it safe is wired up or placed correctly. Both failure modes are silent: miss a definition and you get `define void @f { ret i64 0 }` (P-LIVE-070 — `bazel build` green, `llvm-as` red); catch a declaration and Pass 1c stops overriding the 293 extern decls it exists for, regressing `t941_return_abi_linked` from 663 toward 1552. Its fixture's declaration ORDER is part of the assertion — see the comment there before touching it |
+| A local **definition** beats the bridge's Pass 1c table, and an extern **declaration** does not (TD-OPT-05e phase 1) | `//bootstrap/tests:t942_bridge_pass1b_ir` — the only *behavioural* guard in this table: it runs `velac2_bootstrap` on a fixture built to make Pass 1b's guard decide, in both directions. Needed because `rt_typed_names_test` above proves the table is safe *for today's tree*, not that the guard which makes it safe is wired up or placed correctly. Both failure modes are silent: miss a definition and you get `define void @f { ret i64 0 }` (P-LIVE-070 — `bazel build` green, `llvm-as` red); catch a declaration and Pass 1c stops overriding the 293 extern decls it exists for, regressing `t941_return_abi_linked` from 286 toward 1552. Its fixture's declaration ORDER is part of the assertion — see the comment there before touching it |
 | `enum_registry.vl` matches its generator (TD-GEN-01) | `//bootstrap/stage2:enum_registry_regen_test` |
 
 The struct-literal, field-getter, per-module return-ABI and Pass-1c-table rows
@@ -242,24 +260,36 @@ in `docs/stage2/TECH_DEBT.md` → TD-OPT-04.
 Three things from that round worth carrying forward:
 
 1. **`-O` is still not defaultable, and TD-OPT-04 was not the last blocker.**
-   **TD-OPT-05** is: the *linked* program has **663** return mismatches (down
-   from 6355 → 1552 → 663 — see §1). Per-module it is 0 — this is different
+   **TD-OPT-05** is: the *linked* program has **286** return mismatches (down
+   from 6355 → 1552 → 663 → 286 — see §1). Per-module it is 0 — this is different
    modules disagreeing with each other, invisible to any per-module scan.
    Original root cause: `velac2`'s own IR comes from `velac2_bootstrap`, whose
    sources exclude `src/codegen/typed_abi.vl`, so the bridge never ran
    `register_runtime_typed_fns` — it had no Pass 1c at all. It now runs a
-   restricted **bridge-local** Pass 1c (`bridge/codegen/typed_abi_rt.vl`, 19
-   ptr-returning + 30 void-returning runtime names). Ratcheted at **663** by
+   restricted **bridge-local** Pass 1c (`bridge/codegen/typed_abi_rt.vl`, 20
+   ptr-returning + 30 void-returning runtime names). Ratcheted at **286** by
    `t941_return_abi_linked`.
+   **The `slice` lever is spent too, and its filed mechanism was wrong twice**
+   (TD-OPT-05e phase 2a, 2026-08-12): `slice` was blocked neither by the missing
+   Pass 1b, nor by bareness, nor by criterion (c) — which it *passes*, having one
+   declaration — but by the **method lowering path**, since `s.slice(a, b)`
+   lowers through `codegen_method_call` and that helper never consulted
+   `rt_declared_ret_ty`. **TD-OPT-05n** fixed the path (zero IR delta); the table
+   entry then closed all 377. Classify the next candidate by its lowering path.
    **The `void_vs_value` lever is spent**: 889 of its 963 closed by TD-OPT-05c,
    74 left. Note what that round corrected — "void-aware call naming" as filed
    was necessary but *not sufficient*, and on its own changes zero bytes of IR,
    because the bridge emitted no `declare void` for a call site to adopt. The
    two remaining levers are an **`int_width` whitelist entry with per-symbol
-   signedness** (98 sites; `sext` for libc `int`, not a blanket `zext`) and a
-   **bridge Pass 1b** (377-site `slice`, and by far the biggest one — it is also
-   `byte_at` 1036 + `len` 818 on the parameter side) — **not** only the seedless
-   bootstrap, as this file previously claimed.
+   signedness** (98 sites; `sext` for libc `int`, not a blanket `zext`) and
+   ~~a **bridge Pass 1b** (377-site `slice`, and by far the biggest one)~~ —
+   **SUPERSEDED 2026-08-12 (TD-OPT-05n + TD-OPT-05e phase 2a): `slice`'s 377 are
+   CLOSED and a Pass 1b was never their blocker; the METHOD LOWERING PATH was
+   (P-LIVE-072).** What remains on the parameter side is `byte_at` 1036 +
+   `len` 818, and `byte_at` is blocked on TD-OPT-05m (`typed_abi_rt.vl` is at
+   700/700) plus a criterion-(c) answer it does not have (53 declarations,
+   45 `-> u64` / 8 `-> i64`). Neither is **not** only the seedless bootstrap,
+   as this file previously claimed.
 2. **The chokepoint fix is a trap.** Making `vela_build_call` adopt the callee's
    return type would zero every per-module count while making `fs_path_join`
    *worse* — it would adopt the wrong local `declare`. Rejected deliberately;
@@ -273,19 +303,26 @@ Three things from that round worth carrying forward:
 ### 🟠 Next, in rough value order
 
 - **TD-OPT-05** 🟠 **PARTIAL** — see above. Still blocks default `-O`, now at
-  **663** rather than 1552. The second branch ("`register_runtime_typed_fns`
+  **286** rather than 1552. The second branch ("`register_runtime_typed_fns`
   made available to the bridge") is now largely done:
-  `bridge/codegen/typed_abi_rt.vl` supplies a safe 49-name subset as a
-  bridge-local Pass 1c (19 ptr from TD-OPT-05, 30 void from TD-OPT-05c),
-  closing 5692 of the 6355. The rest needs a signedness-aware `int_width`
-  entry, a bridge Pass 1b, or the seedless bootstrap. Follow-ups TD-OPT-05a…m
-  are in `TECH_DEBT.md`; **TD-OPT-05e phase 2 (widening the table to bare names)
-  is the single largest remaining lever on both sides**, and TD-OPT-05l is 59
-  more void sites for 19 lines of table. TD-OPT-05e **phase 1** — the Pass 1b
-  guard itself — landed 2026-08-11 with a deliberate zero-byte IR delta, and
-  refuted the filed premise that Pass 1b was `slice`'s blocker: `slice` and
-  `byte_at` have no bodied definition anywhere, so phase 2 is gated per name on
-  the declarations-agree criterion, not on Pass 1b. Read the TD-OPT-05e row.
+  `bridge/codegen/typed_abi_rt.vl` supplies a safe 50-name subset as a
+  bridge-local Pass 1c (19 ptr from TD-OPT-05, 30 void from TD-OPT-05c,
+  `slice` from TD-OPT-05e phase 2a),
+  closing **6069** of the 6355. The rest needs a signedness-aware `int_width`
+  entry or the seedless bootstrap. Follow-ups TD-OPT-05a…n are in
+  `TECH_DEBT.md`; TD-OPT-05l is 59 more void sites for 19 lines of table.
+  TD-OPT-05e **phase 1** — the Pass 1b guard itself — landed 2026-08-11 with a
+  deliberate zero-byte IR delta, and refuted the filed premise that Pass 1b was
+  `slice`'s blocker. **Phase 2a landed 2026-08-12 and refuted the replacement
+  premise too**: `slice` was not gated on the declarations-agree criterion
+  either — it has ONE declaration and PASSES criterion (c). Its blocker was the
+  **method lowering path**, fixed by **TD-OPT-05n** (zero IR delta), after which
+  the table entry closed all 377: **663 → 286**, parameters **2800 → 2423**.
+  **Phase 2a is therefore spent as a lever**; what is left of phase 2 is
+  `byte_at`/`len` on the PARAMETER side only, blocked on **TD-OPT-05m**
+  (`typed_abi_rt.vl` is at 700/700, no headroom) and, for `byte_at`, on a real
+  criterion-(c) disagreement (45 `-> u64` / 8 `-> i64`). Read the TD-OPT-05e and
+  TD-OPT-05n rows, and **P-LIVE-072** for why this name was misfiled twice.
 - **TD-ENUM-02** — `MirConstKind` is constructed with two different
   representations (`define weak ptr` in its own module, 0-arg `i64` +
   `payload<<8|tag` everywhere else). Dormant; pinned at 5.
@@ -409,10 +446,12 @@ bazel test //bootstrap/tests:fixedpoint_lexer //bootstrap/tests:bootstrap_chain 
 python3 scripts/check_call_abi.py --glob 'bazel-bin/bootstrap/stage2/compiler_ll/*.ll' --max 0
 python3 scripts/check_call_abi.py --glob 'bazel-bin/bootstrap/tests/*.ll' --max 0
 
-# ...and WHOLE-PROGRAM parameters (TD-OPT-05b/c), ratcheted at 2800. Per module is
-# 0 on both compiler_ll (316) and injected_ll (362); that is not "clean", it is
+# ...and WHOLE-PROGRAM parameters (TD-OPT-05b/c/e-2a), ratcheted at 2423. Per module
+# is 0 on both compiler_ll (316) and injected_ll (362); that is not "clean", it is
 # different modules disagreeing with each other. Name the ORDER as well as the
-# set: bazel's declared order gives 2800, an alphabetical glob gives 4813.
+# set: bazel's declared order gives 2423, an alphabetical glob gives 4436
+# (re-measured 2026-08-12; was 2800 / 4813 -- `slice p0`'s 377 came off BOTH,
+# so the 2013-site malloc/free/strlen gap is unchanged).
 bazel test //bootstrap/stage2:t921_call_abi_linked --nocache_test_results
 
 # pub fn collisions (H-S2-001). TWO targets, one per compilation unit -- do NOT
@@ -436,7 +475,8 @@ bazel test //bootstrap/stage2:t941_return_abi_compiler_ll \
            //bootstrap/tests:t941_return_abi_test_mode --nocache_test_results
 
 # A per-module 0 does NOT mean the program is clean -- linking is what an LTO
-# build sees, and it reports 663 (TD-OPT-05 + 05c; was 6355 before the bridge got a
+# build sees, and it reports 286 in bazel's declared order and 529 alphabetically
+# (TD-OPT-05 + 05c + 05n/05e-2a; was 6355 before the bridge got a
 # Pass 1c). Name the link set: injected_ll alone links; adding runtime_ll fails
 # on a duplicate `main`. Name the ORDER too -- an ad-hoc glob is alphabetical and
 # gives a different, equally valid number.
@@ -445,7 +485,7 @@ python3 scripts/check_return_abi.py --glob 'bazel-bin/bootstrap/stage2/injected_
 
 # The bridge's Pass 1c signature table (TD-OPT-05, TD-OPT-05c). Nothing in the
 # sources the bridge compiles may define a registered name, and every
-# declaration of a registered VOID name must agree. expect_names = 49 is a
+# declaration of a registered VOID name must agree. expect_names = 50 is a
 # fail-closed pin -- bump it in the same commit that changes the table.
 bazel test //bootstrap/stage2:rt_typed_names_test --nocache_test_results
 

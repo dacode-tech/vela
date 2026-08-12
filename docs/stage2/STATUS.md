@@ -142,7 +142,7 @@ compiles `src/` directly.
 | HIR lowering | ✅ | 153/153 files pass `--hir` |
 | MIR analysis | ✅ | Borrow, escape, lifetime, DCE passes |
 | Codegen (LLVM IR) | ✅ | i64 ABI default; typed ABI optional |
-| Optimizer (`-O0`..`-Oz`) | ⚠️ | In-process LLVM pass manager wired (R2). **Opt-in; default unchanged and byte-identical.** Parameter-side call/callee ABI is now a guarded invariant at 0 (TD-OPT-03 fixed); return-side mismatches remain before `-O` can be the default — **TD-OPT-05**, not TD-OPT-04: per module 0, whole-program 663 (was 6355) as of TD-OPT-05c |
+| Optimizer (`-O0`..`-Oz`) | ⚠️ | In-process LLVM pass manager wired (R2). **Opt-in; default unchanged and byte-identical.** Parameter-side call/callee ABI is now a guarded invariant at 0 (TD-OPT-03 fixed); return-side mismatches remain before `-O` can be the default — **TD-OPT-05**, not TD-OPT-04: per module 0, whole-program **286** (was 6355) as of TD-OPT-05e phase 2a |
 | Fixed arrays `[N]T` | ⚠️ | Real `[N x T]` via `alloca`/`.rodata` + GEP, zero heap (EM1). Local `var`/`const` bindings; **borrowable as `&[T]`** (EM2). Still invalid as a by-value parameter, return type, struct field, closure capture or bare call argument; no whole-array copy |
 | Slices `&[T]` / `&mut [T]` | ⚠️ | EM2 fat pointer: 2-word `{ptr,len}` header in the creator's entry block, address on the wire (zero ABI change). `&xs`, `xs[a..b]`, `s[i]`, `s[i] = v`, `s.len()`, `for x in s`, temporaries. Dynamic ranges clamped. **Hard errors:** return, struct field, enum payload, global/field assign, closure capture, re-slice, non-int/bool elements, writes through a shared `&[T]`. No dynamic *index* check (TD-ARR-01); `&mut [T]` does not narrow to `&[T]` (TD-TYPES-02) |
 | Self-host | ✅ | velac2 compiles itself (fixed point). **Guarded**: `fixedpoint_*`, `repro_velac2_*` and `bootstrap_chain` are in `:all` as of 2026-08-10 — previously `repro_all` was an orphan suite and `bazel test //bootstrap/...` aborted at analysis, so nothing guarded self-hosting |
@@ -302,13 +302,19 @@ list** is the invariant to compare, not the split.
 2. **TD-OPT-05 — whole-program return-type mismatches** 🟠 **the last blocker
    for `-O` as default**, and it is TD-OPT-05, not TD-OPT-04 (that correction
    was made 2026-08-10). Per module the count is **0**; *linked*, which is what
-   an LTO build sees, it is **663** — down from 6355 via TD-OPT-05 (Pass 1c,
-   19 ptr names) and TD-OPT-05c (its void half, 30 names, 2026-08-11).
+   an LTO build sees, it is **286** — down from 6355 via TD-OPT-05 (Pass 1c,
+   19 ptr names), TD-OPT-05c (its void half, 30 names, 2026-08-11) and
+   TD-OPT-05n + TD-OPT-05e phase 2a (`slice`, 2026-08-12, −377).
    Ratcheted by `//bootstrap/stage2:t941_return_abi_linked`. No single
    chokepoint, and the fix direction differs per family — resolve against the
-   real `define` before choosing. The largest remaining lever by far is
+   real `define` before choosing. ~~The largest remaining lever by far is
    **TD-OPT-05e, a bridge Pass 1b**: `slice` is 377 of the 663 on the return
-   side and `byte_at` + `len` + `slice` are 2231 of the 2800 on the parameter
+   side~~ **SUPERSEDED 2026-08-12 (TD-OPT-05e phase 2a): `slice`'s 377 are
+   closed, and a Pass 1b was never what they were blocked on — the blocker was
+   the METHOD LOWERING PATH (TD-OPT-05n), because `s.slice(a, b)` lowers
+   through `codegen_method_call`, which never consulted `rt_declared_ret_ty`.
+   Classify a candidate name by its lowering path, not by bareness.**
+   `byte_at` + `len` remain 1854 of the 2423 on the parameter
    side. **TD-OPT-05e phase 1 landed 2026-08-11 and moved none of those numbers,
    by design** — it adds the Pass 1b guard (`bridge/codegen/local_fn_defs.vl`,
    byte-for-byte zero IR delta) but does not widen the table. It also refuted the
@@ -344,9 +350,9 @@ list** is the invariant to compare, not the split.
 
 ### P2: Robustness
 1. **Return-type mismatches (TD-OPT-04 / TD-OPT-05)** — per module **0** on
-   `compiler_ll` since TD-OPT-04; whole-program **663** (was 6355) and
-   parameter-side **2800** (was 11627), both ratcheted, re-measured 2026-08-11
-   after TD-OPT-05c. See P0 above.
+   `compiler_ll` since TD-OPT-04; whole-program **286** (was 6355) and
+   parameter-side **2423** (was 11627), both ratcheted, re-measured 2026-08-12
+   after TD-OPT-05n + TD-OPT-05e phase 2a. See P0 above.
 2. **`List.is_empty` / `Map.contains` return `i1`, not `i64`** (TD-VAR-01
    residue) — an *unannotated* `var e = xs.is_empty()` still infers `List` and
    gets a `ptr` alloca. Does not crash; the annotated form is correct.

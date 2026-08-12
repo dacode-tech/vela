@@ -68,8 +68,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from vela_source_mask import mask_code  # noqa: E402  (path shim precedes it)
 
 # `register_rt_ptr0(ctx, "name")`, `register_rt_void2(ctx, "name", a, b)`,
-# `register_rt_ptr3ptr(ctx, "name")`. Only the helper's *kind* infix is read;
-# the arity suffix is irrelevant here because parameters are not compared.
+# `register_rt_ptr3(ctx, "name", a, b, c)`. Only the helper's *kind* infix is
+# read; the arity suffix is irrelevant here because parameters are not compared.
 #
 # Matched against MASKED text so a commented-out registration is not read as a
 # live one, then the name itself is taken from the RAW text at the same offset

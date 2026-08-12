@@ -1480,8 +1480,12 @@ If non-null → GEP to read tag byte. Merge via phi node.
   the two implementations are *deliberately not equivalent* (the bridge's
   registered set is smaller — see P-LIVE-066; the reason stated here until
   2026-08-11, "because the bridge has no Pass 1b", is superseded by TD-OPT-05e
-  phase 1, which added one. The set is still smaller, because the surviving
-  blocker is disagreeing extern *declarations*, which Pass 1b does not touch),
+  phase 1, which added one. ~~The set is still smaller, because the surviving
+  blocker is disagreeing extern *declarations*, which Pass 1b does not touch~~
+  — **superseded again 2026-08-12 (TD-OPT-05e phase 2a): disagreeing
+  declarations block `strlen`/`str_eq`/`byte_at`, but they did NOT block
+  `slice`, which has one declaration and was registered; its blocker was the
+  method lowering path, P-LIVE-072. The set is 50 names, still smaller**),
   so "make them match" is the wrong repair. Both files must carry an explicit
   cross-reference stating why they differ; they now do.
 
@@ -1743,6 +1747,21 @@ If non-null → GEP to read tag byte. Merge via phi node.
 >    update — every extern declaration in the whole set agrees on the return
 >    type — is still **required** for every non-prefix-reserved name.
 > 3. The registered set is **unchanged**: still exactly 49 names.
+>
+> **THIRD LAYER, 2026-08-12 (TD-OPT-05n + TD-OPT-05e phase 2a). Point 3 is now
+> false and, more importantly, the 2026-08-11 update's own conclusion was wrong.**
+> The table is **50 names** (20 ptr / 30 void): `slice` is registered, and it is
+> the first BARE, non-prefix-reserved entry outside TD-OPT-05c's four io names.
+> The update above says the surviving blocker is criterion (c), "every extern
+> declaration in the whole set agrees on the return type". **`slice` passes (c)**
+> — it has exactly ONE declaration, and one declaration cannot disagree with
+> itself; the claim conflated declaration-vs-**table** with
+> declaration-vs-**declaration**. Its real blocker was the **method lowering
+> path** (`s.slice(a, b)` → `codegen_method_call`, which never consulted
+> `rt_declared_ret_ty`), fixed separately by **TD-OPT-05n**. Criterion (c) is
+> still required for a name whose declarations genuinely disagree — `strlen`
+> 56/5, `str_eq` 11/17, `byte_at` 45/8 — but it was never what held `slice`.
+> **The generalisable lesson is P-LIVE-072: classify by lowering path first.**
 >
 > **And the counter-example list below is now measurably wrong about which names
 > it applies to.** Re-measured with `check_rt_typed_names.py`'s own classifier
@@ -2206,3 +2225,52 @@ If non-null → GEP to read tag byte. Merge via phi node.
   ```
 - **Obsoleted by**: velac2 self-hosting with real field-type resolution.
 - **Source**: review (TD-OPT-05h, second round).
+
+## P-LIVE-072 — classify a Pass 1c candidate by its LOWERING PATH, not by bareness, prefix or declaration count
+
+- **Discovered**: 2026-08-12, TD-OPT-05n / TD-OPT-05e phase 2a. The lesson cost
+  two wrong diagnoses of the same name, filed a year apart in the same tree.
+- **Scope**: `bootstrap/stage2/bridge/codegen/**` — anything deciding whether a
+  name belongs in the Pass 1c signature table (`typed_abi_rt.vl`).
+- **Symptom**: `slice` was 377 of the 663 whole-program return mismatches and was
+  blocked, on the record, by three different things in succession — **all three
+  wrong**:
+  1. *"registering it would shadow `lsp/resolve.vl:16`"* — refuted by TD-OPT-05e
+     phase 1: that is a **declaration**, not a definition, and overriding all-i64
+     extern declarations is what Pass 1c is FOR.
+  2. *"it needs a bridge Pass 1b"* — refuted by the same change: `slice` has
+     **0** bodied `.vl` definitions anywhere, so Pass 1b never touched it.
+  3. *"it fails criterion (c), declarations must agree"* — refuted by phase 2a:
+     `slice` has exactly **one** declaration, and one declaration cannot
+     disagree with itself. It **passes** (c). The claim conflated
+     declaration-vs-**table** with declaration-vs-**declaration**.
+- **Root cause**: every one of those is a property of the name's *source
+  declarations*. The property that actually decided the outcome is how its call
+  sites are **lowered**. `slice` is spelled `s.slice(a, b)` — 409 method-form
+  call sites over 84 files under `src/` — so **366 of its 382** `compiler_ll`
+  sites went through `codegen_method_call` / `codegen_method_call_expr`, which
+  hard-coded `vela_make_fn_type_i64(ctx.ty_i64, ..)` and never consulted
+  `rt_declared_ret_ty`. A table entry could not reach them. Registering the name
+  **alone was worse than not registering it**: it put `declare ptr @slice(ptr,
+  i64, i64)` in all 316 modules against 366 call sites still saying `call i64`,
+  taking the threshold-0 `//bootstrap/stage2:t941_return_abi_compiler_ll` from
+  **0 to 366** while moving the linked count only 663 → 647.
+- **The tell was in the tree the whole time.** `typed_abi_rt.vl`'s own "Out of
+  scope on purpose" list already recorded exactly this mechanism — for
+  `List.clear`, and for no other name: *"reached through codegen_method_call,
+  which builds its own all-i64 fn type and never consults rt_declared_ret_ty"*.
+  Nobody generalised the one-line note into a criterion, so it read as a quirk
+  of one symbol instead of a property of a whole lowering path.
+- **Rule**: before proposing a name for the Pass 1c table, grep for how it is
+  CALLED, not only how it is declared. `rg '\.<name>\('` versus
+  `rg '(^|[^.\w])<name>\('`. If the method form dominates, the table entry is
+  **necessary but not sufficient**, and registering it without fixing the path
+  is a regression against a threshold-0 gate, not a partial win.
+- **Corollary for the other bare names**: `byte_at` (`s.byte_at(i)`) and `len`
+  (`x.len()`) are method-shaped too. TD-OPT-05n fixed the path once, for all of
+  them, so this specific blocker is now spent — but the *habit* is the point:
+  the axis is the lowering path, and the next table candidate should be
+  classified on it first.
+- **Obsoleted by**: nothing. It is a property of how the bridge lowers calls.
+- **Source**: struggle (TD-OPT-05e phase 2a, after the same name was misfiled
+  twice).

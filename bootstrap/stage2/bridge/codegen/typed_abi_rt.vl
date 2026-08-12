@@ -21,8 +21,10 @@
 //
 // WHY THE REGISTERED SET IS DELIBERATELY SMALL
 // -------------------------------------------
-// SUPERSEDED IN PART 2026-08-11 BY TD-OPT-05e PHASE 1. The paragraph below is
-// the state at 1a0e97d and is kept for the history; read the sentence
+// SUPERSEDED IN PART 2026-08-11 BY TD-OPT-05e PHASE 1, AND AGAIN 2026-08-12 BY
+// PHASE 2A (`slice`; second SUPERSEDED block below, which is where the prefix
+// rule and the "still 49 names" sentence here are answered). The paragraph
+// below is the state at 1a0e97d and is kept for the history; read the sentence
 // "THE BRIDGE HAS NO PASS 1B" in the past tense. It now has one:
 // bridge/codegen/local_fn_defs.vl::collect_local_fn_defs, threaded to rt_declare
 // as `local_defs` at its ONE wiring point, `codegen_decls` in
@@ -101,6 +103,24 @@
 // source-level `fn f(..) string` produces `declare ptr @f(ptr)` while a Vela fn
 // RETURNING string compiles to `define i64`, so the two point in opposite
 // directions).
+//
+// SUPERSEDED 2026-08-12 BY TD-OPT-05e PHASE 2A, WHICH REGISTERED `slice`. The
+// prefix restriction just stated is false, as is "still prefix-restricted ...
+// every counter-example below is still EXCLUDED" at the top of this header:
+// the table is 50 names and `slice` is its first BARE entry outside 05c's four
+// io names, admitted on the criteria themselves -- gate's 388 files, 362 modules:
+//   (a) 0 bodied `.vl` definitions -- and since phase 1 that hazard is held
+//       structurally by Pass 1b, not by rt_typed_names_test alone;
+//   (b) exactly ONE `define` in the link, `ptr @slice(ptr, i64, i64)` at
+//       stdlib0/string/string_shims.ll:66 -- no `weak`, no `linkonce_odr`, so
+//       unlike `len` and `str_eq` there is no link order to settle (P-LIVE-063);
+//   (c) exactly ONE extern declaration, lsp/resolve.vl:16, and one declaration
+//       cannot disagree with itself, so `slice` PASSES criterion (c).
+// (c) ALSO CORRECTS THIS HEADER: "`slice` and `strlen` still fail it" above,
+// and the bullet filing `slice` under "declaration disagreements", both read
+// declaration-vs-TABLE where (c) measures declaration-vs-DECLARATION. Strike
+// `slice` from both; `strlen` (56 `-> u64` / 5) and `str_eq` (11/17) stand.
+// NONE of the three was the real blocker -- the METHOD PATH was (TD-OPT-05n).
 //
 // TD-OPT-05c's void set relaxes the prefix rule for exactly four names --
 // `print`, `println`, `eprint`, `eprintln`, which are the stdlib's own I/O
@@ -256,9 +276,13 @@ fn register_rt_ptr2(ctx: &mut CodegenCtx, name: string, p0: u64, p1: u64, local_
     rt_declare(ctx, name, fn_ty, local_defs)
 }
 
-// `ptr (ptr, ptr, ptr)`. Spelled as its own shape rather than as a generic
-// 3-param helper purely to keep the call shape uniform with register_rt_ptr1 /
-// register_rt_ptr2 above (ctx + name + explicit params, no List built by the
+// `ptr (p0, p1, p2)`. WAS register_rt_ptr3ptr, hard-coded `ptr (ptr, ptr, ptr)`;
+// TD-OPT-05e phase 2a needs `ptr (ptr, i64, i64)` for `slice` and GENERALISED it
+// rather than adding a second 3-param ptr sibling: that is pure duplication --
+// ptr3ptr's one call site is this shape with three ctx.ty_ptr -- and costs 8
+// lines in a file this change leaves at 700/700 (TD-OPT-05m). The call shape stays
+// uniform with register_rt_ptr1 / register_rt_ptr2 and now matches
+// register_rt_void3 exactly (ctx + name + explicit params, no List built by the
 // caller). There is no velac1 arity limit in play here: the bridge already
 // makes working 5-arg cross-file free-function calls, and since TD-OPT-05e
 // phase 1 added the `local_defs` parameter, register_rt_void3 is a working
@@ -267,11 +291,11 @@ fn register_rt_ptr2(ctx: &mut CodegenCtx, name: string, p0: u64, p1: u64, local_
 // here. The evidence is that Pass 1c's emitted declarations are byte-identical
 // before and after that parameter was threaded; a dropped argument would leave
 // `local_defs` garbage and the guard would fire or crash at random.
-fn register_rt_ptr3ptr(ctx: &mut CodegenCtx, name: string, local_defs: &List<string>) void {
+fn register_rt_ptr3(ctx: &mut CodegenCtx, name: string, p0: u64, p1: u64, p2: u64, local_defs: &List<string>) void {
     var params = List<u64>.new()
-    params.push(ctx.ty_ptr)
-    params.push(ctx.ty_ptr)
-    params.push(ctx.ty_ptr)
+    params.push(p0)
+    params.push(p1)
+    params.push(p2)
     const fn_ty = vela_make_fn_type_typed(ctx.ty_ptr, params, 0)
     rt_declare(ctx, name, fn_ty, local_defs)
 }
@@ -330,8 +354,13 @@ pub fn register_runtime_typed_fns_bridge(ctx: &mut CodegenCtx, local_defs: &List
     register_rt_ptr1(ctx, "__vela_bool_to_string", ctx.ty_i1, local_defs)
     register_rt_ptr2(ctx, "__vela_string_from_ptr_len", ctx.ty_ptr, ctx.ty_i64, local_defs)
 
+    // stdlib0/string/string_shims.ll:66
+    //   define ptr @slice(ptr %self, i64 %start, i64 %end)
+    // The table's first BARE name outside the four io names -- header, phase 2a.
+    register_rt_ptr3(ctx, "slice", ctx.ty_ptr, ctx.ty_i64, ctx.ty_i64, local_defs)
+
     // runtime/llvm_shims.ll:658 define ptr @vela_str_concat3(ptr, ptr, ptr)
-    register_rt_ptr3ptr(ctx, "vela_str_concat3", local_defs)
+    register_rt_ptr3(ctx, "vela_str_concat3", ctx.ty_ptr, ctx.ty_ptr, ctx.ty_ptr, local_defs)
 
     // stdlib0/runtime/platform.ll:33 (platform_linux.ll:22)
     //   define ptr @__vela_page_alloc(i64 %size)
@@ -523,7 +552,7 @@ fn register_runtime_void_fns(ctx: &mut CodegenCtx, local_defs: &List<string>) vo
 //   (a) `ptr` for payload-enum constructors, from Pass 1d
 //       pre_register_payload_enum_types -- authoritative, codegen_enum_decl
 //       emits `define ptr` for them under the typed ABI;
-//   (b) `ptr` for the 19 names in register_runtime_typed_fns_bridge above,
+//   (b) `ptr` for the 20 names in register_runtime_typed_fns_bridge above,
 //       each checked against its real `define`; and
 //   (c) `void` for the 30 names in register_runtime_void_fns above, likewise
 //       (TD-OPT-05c). This clause did not exist before 05c and its absence
@@ -534,7 +563,7 @@ fn register_runtime_void_fns(ctx: &mut CodegenCtx, local_defs: &List<string>) vo
 // throughout -- keep the convention or the "unchanged" claim breaks):
 //   before TD-OPT-05   8103 i64 /  889 ptr /    0 void
 //   after  TD-OPT-05   7676 i64 / 6893 ptr /    0 void
-//   after  TD-OPT-05c  7379 i64 / 6893 ptr / 9480 void   <- current tree
+//   after  TD-OPT-05c  7379 i64 / 6893 ptr / 9480 void   <- STALE, see 05m
 // The 889 in the first row is `Type.Variant` enum ctors and has nothing to do
 // with the 889 void call sites TD-OPT-05c closed, ~250 lines above. Two
 // different numbers; do not merge them.

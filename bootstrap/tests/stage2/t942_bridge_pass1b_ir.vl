@@ -19,7 +19,7 @@
 //   Overriding these all-i64 extern decls is the entire purpose of Pass 1c:
 //   293 of them exist for the 30 registered void names across 158 of the 316
 //   compiler_ll modules, and if Pass 1b caught them
-//   //bootstrap/stage2:t941_return_abi_linked would regress from 663 toward
+//   //bootstrap/stage2:t941_return_abi_linked would regress from 286 toward
 //   1552. This is the half that must not break.
 //
 // THE DECLARATION ORDER BELOW IS LOAD-BEARING. DO NOT TIDY IT.

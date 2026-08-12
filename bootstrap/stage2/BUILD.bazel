@@ -1781,18 +1781,19 @@ pub_fn_dup_test(
 # `runtime/process_ffi_shims_*.vl:28` declares `__vela_eventfd_signal_fd` --
 # a registered table name. Dropping it re-opens that hole.
 #
-# `expect_names` is the fail-closed pin, 49 = 19 ptr (TD-OPT-05) + 30 void
-# (TD-OPT-05c). Bump it in the same commit that changes the table; a mismatch
-# is a hard failure precisely so that a broken parse cannot scan zero names and
-# report PASS. The checker's own false-positive and false-NEGATIVE behaviour is
-# pinned by //bootstrap/tests:check_rt_typed_names_selftest, which exists
-# because the first two versions of this checker had three false negatives
-# between them (TECH_DEBT.md TD-OPT-05c).
+# `expect_names` is the fail-closed pin, 50 = 20 ptr (19 TD-OPT-05 + `slice`,
+# TD-OPT-05e phase 2a) + 30 void (TD-OPT-05c). Bump it in the same commit that
+# changes the table; a mismatch is a hard failure precisely so that a broken
+# parse cannot scan zero names and report PASS. The checker's own false-positive
+# and false-NEGATIVE behaviour is pinned by
+# //bootstrap/tests:check_rt_typed_names_selftest, which exists because the
+# first two versions of this checker had three false negatives between them
+# (TECH_DEBT.md TD-OPT-05c).
 vela_rt_typed_names_test(
     name = "rt_typed_names_test",
     size = "small",
     srcs = glob(["src/**/*.vl", "bridge/**/*.vl", "runtime/**/*.vl"]),
-    expect_names = 49,
+    expect_names = 50,
     table = "bridge/codegen/typed_abi_rt.vl",
 )
 
@@ -1894,7 +1895,7 @@ vela_call_abi_test(
 # tree:
 #     compiler_ll  (316 modules), per module : 0
 #     injected_ll  (362 modules), per module : 0
-#     injected_ll  linked into one module    : 2800   <- this target
+#     injected_ll  linked into one module    : 2423   <- this target
 # A per-module 0 does NOT mean the program's parameter ABI is clean. This is
 # not one module contradicting itself, it is different modules disagreeing with
 # each other about the same symbol, which every per-module scan is blind to by
@@ -1913,10 +1914,18 @@ vela_call_abi_test(
 #                    290, `eprint p0` 180, `__libc_exit p0` 111, `println p0`
 #                    108, `print p0` 70 all go to zero because those callees
 #                    now declare `(ptr)` / `(i32)` instead of `(i64)`.
-# Top families remaining: byte_at p0 1036, len p0 818, slice p0 377 -- i.e. the
-# bare-name family blocked on a bridge Pass 1b (TD-OPT-05e) -- then
-# __libc_close p0 45, malloc p0 37, __libc_lseek p0/p2 22+22, and the
-# int-width tail of the return-side residual.
+#      2800 -> 2423  TD-OPT-05e phase 2a, `slice`. Pass 1c now declares
+#                    `ptr (ptr, i64, i64)`, so `slice p0` 377 goes to 0. This
+#                    half needed ONLY the registration: TD-OPT-03's argument
+#                    reconciliation runs on every lowering path, so unlike the
+#                    return side it did not need TD-OPT-05n's method-path fix.
+# Top families remaining: byte_at p0 1036, len p0 818 -- then __libc_close p0
+# 45, malloc p0 37, __libc_lseek p0/p2 22+22, and the int-width tail of the
+# return-side residual. `slice p0` is 0 and is no longer in this list.
+# The old text here said these were "the bare-name family blocked on a bridge
+# Pass 1b (TD-OPT-05e)". That premise is REFUTED -- see P-LIVE-072: a Pass 1b
+# was never the blocker, the METHOD LOWERING PATH was, and bareness is not the
+# axis to classify a candidate on.
 #
 # SCOPE: `:injected_ll` is 362 modules and ALREADY CONTAINS `:runtime_ll` (46).
 # Do NOT add `:runtime_ll` to ll_srcs: it duplicates those 46 modules, and
@@ -1928,18 +1937,20 @@ vela_call_abi_test(
 # side IS order-sensitive -- measured, not assumed. llvm-link keeps the first
 # definition it encounters, so which side of a disagreement survives depends on
 # argument order. Over the SAME 362 files of `:injected_ll` on this tree:
-#     bazel's declared order (compiler modules first) -> 2800  <- this target
-#     alphabetical glob order (stdlib0 first)         -> 4813
+#     bazel's declared order (compiler modules first) -> 2423  <- this target
+#     alphabetical glob order (stdlib0 first)         -> 4436
 # The 2013-site gap is three families and nothing else (every other family
 # moves by <= 3): `malloc p0` 37 -> 1613, `free p0` 8 -> 253, `strlen p0`
-# 16 -> 213. It is the SAME 2013 as before TD-OPT-05c (5593 - 3580), which is
-# the expected result: those three families are untouched by this table.
+# 16 -> 213. It is the SAME 2013 as before TD-OPT-05c (5593 - 3580) and after
+# TD-OPT-05e phase 2a (4436 - 2423), which is the expected result: those three
+# families are untouched by this table, and `slice` moved BOTH orders by the
+# same 377 (2800 -> 2423, 4813 -> 4436). Re-measured 2026-08-12.
 # Alphabetically a different module's `declare` wins the link for each of them
 # -- e.g. `malloc` flips from `declared=i32 passed=i64` to `declared=i64
 # passed=i32`, the same mechanism the return side's `free` worked example
 # describes below. Both orders are legitimate and neither is a regression
-# against the other -- the return side behaves the same way (663 here vs 906
-# alphabetical, measured on this same linked-vs-globbed pair).
+# against the other -- the return side behaves the same way (286 here vs 529
+# alphabetical, re-measured 2026-08-12 on this same linked-vs-globbed pair).
 # Re-measure by re-running THIS target; an ad-hoc
 # `llvm-link bazel-bin/.../injected/*.ll` will legitimately report a different
 # number.
@@ -1960,7 +1971,13 @@ vela_call_abi_test(
     size = "medium",
     ll_srcs = [":injected_ll"],
     link = True,
-    max_mismatches = 2800,
+    # 2800 -> 2423 by TD-OPT-05e phase 2a: `slice p0` 377 goes to zero, because
+    # Pass 1c now declares `ptr (ptr, i64, i64)` and vela_build_call reconciles
+    # the argument against it. Unlike the return side this needed only the
+    # registration -- TD-OPT-03's argument reconciliation runs on EVERY lowering
+    # path, so TD-OPT-05n's method-path fix was not required for this half.
+    # Demonstrated tight at 2422. Same bazel declared order as before.
+    max_mismatches = 2423,
 )
 
 # ============================================================
@@ -2105,11 +2122,12 @@ vela_return_abi_test(
 # (TD-OPT-05c) (measured with scripts/check_call_abi.py; __vela_string_concat
 # p0/p1 and vela_str_concat3 p0/p1/p2 eliminated by the first step, the
 # eprintln/eprint/__libc_exit/println/print p0 families by the second). That
-# win is held by :t921_call_abi_linked ABOVE, which ratchets it at 2800 --
+# win is held by :t921_call_abi_linked ABOVE, which ratchets it at 2423 --
 # `vela_call_abi_test` gained the same `link` attr this rule has. TD-OPT-05b is
 # closed; do not re-file it.
 #
-# Residual 663, and why each family is still here:
+# Residual 286, and why each family is still here (74 + 98 + 16 + 7 + 91 = 286;
+# the 377-site `slice` row that used to appear here is CLOSED -- see below):
 #      74  void_vs_value, down from 963. What is left is exactly the four
 #          classes register_runtime_void_fns deliberately excludes, and the
 #          four sum to 74 (59 + 12 + 2 + 1) -- check that before editing any
@@ -2142,18 +2160,24 @@ vela_return_abi_test(
 #          -1 is the error value, and `zext i32 -1 -> i64` = 4294967295 breaks
 #          every `if fd < 0` (e.g. src/tools/lint/lint_cli.vl:38). sext for
 #          those; zext only where the C type is unsigned.
-#     377  `slice` -- a BARE name. CORRECTED 2026-08-11 (TD-OPT-05e phase 1):
-#          this used to read "the bridge has no Pass 1b, so registering it here
-#          would shadow user code. Needs Pass 1b in the bridge". Both halves
-#          were wrong. `slice` has ZERO bodied definitions anywhere the bridge
-#          compiles, so nothing could be shadowed; lsp/resolve.vl:16 is an
-#          extern DECLARATION (`fn slice(s: string, start: i64, end: i64)
-#          string`), and overriding an all-i64 extern decl is precisely what
-#          Pass 1c is for. `slice` needs criterion (c) applied to that single
-#          declaration plus an IR diff -- not Pass 1b, which is now in the tree
-#          and does not help it. It is the CHEAPEST of the four bare names for
-#          exactly this reason: it has 1 declaration where `byte_at` has 53
-#          (45 `-> u64` / 8 `-> i64`) and `str_eq` has 28 (11 / 17).
+#       0  `slice` -- CLOSED 2026-08-12 by TD-OPT-05n + TD-OPT-05e phase 2a.
+#          It was 377, and this entry carried TWO successive wrong diagnoses;
+#          both are kept struck through because the pattern is the lesson
+#          (P-LIVE-072). (1) "the bridge has no Pass 1b, so registering it here
+#          would shadow user code" -- wrong, `slice` has ZERO bodied
+#          definitions anywhere the bridge compiles, and lsp/resolve.vl:16 is
+#          an extern DECLARATION, which is exactly what Pass 1c overrides.
+#          (2) "`slice` needs criterion (c) applied to that single declaration
+#          plus an IR diff" -- also wrong: ONE declaration cannot disagree with
+#          itself, so `slice` PASSES (c); that read declaration-vs-TABLE where
+#          (c) measures declaration-vs-DECLARATION. The real blocker was the
+#          METHOD LOWERING PATH: `s.slice(a, b)` puts 366 of its 382 call sites
+#          through codegen_method_call, which never consulted
+#          rt_declared_ret_ty, so registering the name ALONE took
+#          t941_return_abi_compiler_ll from 0 to 366. TD-OPT-05n fixed the path
+#          (zero IR delta); the table entry then closed all 377.
+#          `byte_at` (53 declarations, 45 `-> u64` / 8 `-> i64`) and `str_eq`
+#          (28, 11 / 17) do still fail criterion (c) -- that part stands.
 #      16  __vela_raw_cstr -- deliberate, see src/codegen/typed_abi.vl:589-594.
 #       7  __vela_string_concat -- in runtime/asm_shims.ll, a hand-written .ll,
 #          not bridge-emitted.
@@ -2184,8 +2208,8 @@ vela_return_abi_test(
 # first definition it encounters, so which side survives a disagreement depends
 # on the order the modules are passed. Over the SAME 362 files:
 #                                          before TD-OPT-05     now
-#     bazel's declared order (compiler modules first) -> 6355    663 <- this one
-#     alphabetical glob order (stdlib0 first)         -> 6598    906
+#     bazel's declared order (compiler modules first) -> 6355    286 <- this one
+#     alphabetical glob order (stdlib0 first)         -> 6598    529
 # `free` is the worked example, and it is why an earlier top-families list
 # carried `253 free declared=void called=i64` that is now gone: 15 of the 362
 # modules declare `i64 @free(i64)` and 5 declare `void @free(ptr)`. In THIS
@@ -2216,7 +2240,15 @@ vela_return_abi_test(
     # Free ratchet: after linking, `declare` and `define` genuinely do share one
     # module, so unlike the per-module corpora this threshold can actually fire.
     max_declvsdef = 0,
-    max_mismatches = 663,
+    # 663 -> 286 by TD-OPT-05e phase 2a: the whole 377-site `slice` family, and
+    # nothing else -- verified over compiler_ll before/after as exactly ONE
+    # callee name changing its call signature at all. It took TWO changes, not
+    # one: TD-OPT-05n taught the method-call lowering path to adopt the callee's
+    # declared return type, and only then does registering `slice` in Pass 1c
+    # reach the return side. Registering it WITHOUT 05n gives 647 here and takes
+    # t941_return_abi_compiler_ll from 0 to 366, because 366 of the 382 sites are
+    # `s.slice(a, b)`. Demonstrated tight at 285.
+    max_mismatches = 286,
 )
 
 # ============================================================
