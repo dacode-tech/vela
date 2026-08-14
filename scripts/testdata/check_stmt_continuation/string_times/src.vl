@@ -1,0 +1,14 @@
+// NOT CAUGHT: a line whose first LIVE character after masking is a trigger but
+// whose first RAW character is not. The string masks to spaces, so `*` leads
+// the masked line and the look-back rule would report a deref store; it is a
+// multiplication the author wrote on purpose. `raw_trigger_ok` is what saves
+// it, and on a threshold-0 gate a false positive breaks the build with a wrong
+// diagnosis.
+fn rep(s: string, k: i64) string
+
+pub fn banner(n: i64) string {
+    if n < 0 {
+        return ""
+    }
+    "abc" * 2
+}

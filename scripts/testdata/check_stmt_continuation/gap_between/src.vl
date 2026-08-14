@@ -1,0 +1,16 @@
+// CAUGHT: blank lines and comments between the `}` and the `*` change
+// nothing -- they emit no token. Site 9 (bootstrap/stage1/src/main.vl:128)
+// has exactly this gap.
+fn eprintln(s: string) void
+fn __vela_page_alloc(size: u64) &u8
+
+pub fn slurp(size: i64, n: i64) string {
+    const buf = __vela_page_alloc(size + 1)
+    if n < 0 {
+        eprintln("read failed")
+    }
+
+    // NUL-terminate for the C consumers.
+    *(buf + n) = 0
+    return string{ ptr: buf, len: n }
+}

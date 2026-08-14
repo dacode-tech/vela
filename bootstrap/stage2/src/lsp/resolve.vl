@@ -40,7 +40,7 @@ pub fn lsp_read_file(path: string) string {
         __libc_close(fd)
         return ""
     }
-    const buf = __vela_page_alloc(size + 1)
+    const buf = __vela_page_alloc(size + 8)  // +8: the NUL store below lowers as `store i64` (TD-STORE-WIDTH-01)
     if buf == 0 {
         __libc_close(fd)
         return ""
@@ -48,7 +48,10 @@ pub fn lsp_read_file(path: string) string {
     const bytes_read = __libc_read(fd, buf, size)
     __libc_close(fd)
     if bytes_read <= 0 { return "" }
-    *(buf + bytes_read) = 0
+    // P-LIVE-079: `nul_at` is LOAD-BEARING. Inlining it back to `*(buf + n) = 0`
+    // silently drops code in BOTH compilers -- //bootstrap/tests:stmt_continuation.
+    const nul_at = buf + bytes_read
+    *nul_at = 0
     return string{ ptr: buf, len: bytes_read }
 }
 

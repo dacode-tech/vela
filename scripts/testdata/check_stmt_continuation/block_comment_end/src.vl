@@ -1,0 +1,15 @@
+// NOT CAUGHT: a block comment's `*/` end is `*`-initial and the line above it
+// ends in a `}` that closes an else-less `if`. With BOTH masking and the brace
+// classifier removed, five findings land under scripts/testdata/ and four of
+// them are `*/` ends; mask_code alone removes them, which is why this gate may
+// not grow a second masker.
+fn __vela_page_alloc(size: u64) &u8
+
+pub fn slurp(size: i64) string {
+    /* superseded:
+    if size < 0 {
+        return ""
+    }
+    */
+    return ""
+}

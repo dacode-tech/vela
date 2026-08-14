@@ -2966,62 +2966,100 @@ If non-null → GEP to read tag byte. Merge via phi node.
   is not evidence when the mis-parse raises nothing), P-LIVE-077 (`str_eq`, the
   name all three masker exploits smuggled).
 
-## P-LIVE-079 — velac1 SILENTLY DELETES an else-less `if` that is followed by a `*`-initial statement
+## P-LIVE-079 — a `*`- or `(`-initial statement after an `if` chain with NO TRAILING `else` is absorbed into that expression; BOTH compilers miscompile it, silently, and they lose DIFFERENT halves
 
-- **Discovered**: 2026-08-13, TD-OPT-05u, while implementing something else. **This
-  is worth more than the task that found it.**
-- **Symptom**: an `if` block **without an `else`**, immediately followed by a
-  statement beginning with `*`, is **deleted from the emitted IR** — branch,
-  condition, message string and all. velac1 parses the `}` and the following `*`
-  as a multiplication and consumes the `if` as its left operand. **It is not
-  diagnosed. velac1 exits 0.**
+- **Discovered**: 2026-08-13, TD-OPT-05u, while implementing something else.
+  **Sites fixed and gated 2026-08-15 (TD-MISCOMPILE-01). THIS ENTRY WAS WRONG IN
+  FIVE PLACES WHEN FILED**; each was refuted by measurement and each is marked
+  below, because the wrong version is what the in-source comments and the gate
+  were first written against.
+- **Symptom**: a statement beginning with `*` or `(`, on the line after the `}`
+  of an `if` chain that has no trailing `else`, is parsed as a CONTINUATION of
+  that `if` expression. `parse_if_expr` calls `skip_newlines()` before testing
+  for `else` — stage1 `src/parser/expr.vl:532` and stage2 `src/parser/expr.vl:534`,
+  **the same line in both** — and `ends_stmt(RBrace)` is true, so the Newline the
+  lexer emitted after `}` is already eaten when `parse_mul_div` looks for a
+  `Star`. **Neither compiler diagnoses it. Both exit 0.**
 - **Repro** (rc 0, no diagnostic):
 
   ```vela
   fn eprintln(s: string) void
   fn __vela_page_alloc(size: u64) &u8
-  fn main() void {
+  fn opaque(n: i64) i64 { return n }
+  pub fn main() void {
       const p = __vela_page_alloc(16)
-      const x: i64 = 3
+      const x = opaque(3)
       if x != 7 { eprintln("GUARD_FIRED") }
       *(p + 1) = 0
   }
   ```
-
-  `grep -c GUARD_FIRED` on the emitted `.ll` = **0**, and there is no `icmp` or
-  `br i1` anywhere in the module.
-- **Workaround — bind the address first.** `const q = p + 1` then `*q = 0` restores
-  the guard. Any statement between the `}` and the `*` restores it. **This is
-  load-bearing, not stylistic**, anywhere a pointer store follows a guard.
-- **Trigger, characterized: the discriminator is `else`.** Blank lines, body
-  content and parenthesization are all irrelevant. An `if`/`else` survives; an
-  else-less `if` does not.
-- **SEVEN in-tree instances, and all seven lose their guard** — every one an
-  else-less `if` followed by `*(buf + n) = 0`, and **every one a read-failure or
-  allocation guard**: `bootstrap/stage2/bridge/main.vl:85`,
-  `src/driver.vl:115`, `bootstrap/stage1/src/main.vl:128`,
-  `src/lsp/main_loop.vl:112`, `src/manifest.vl:64`, `src/manifest_meta.vl:108`,
-  `src/tools/fmt/fmt_cli.vl:52`.
-- **The decisive measurement, and the one that matters most**: `bridge/main.vl` is
-  in `bridge/**`, which is *exactly* what velac1 compiles into the bridge
-  compiler. In its emitted IR **every** `eprintln("velac2: ...")` string survives
-  **except** the one at `:86` — the guard whose block is followed by
-  `*(buf + bytes_read) = 0`. Six of seven present, that one at **0**. Verified:
-  `bazel build //bootstrap/stage2:seed_ll` then
-  `grep -c "failed to read file" bazel-bin/bootstrap/stage2/seed_ll/bootstrap_stage2_bridge_main.ll`.
-  **So the bridge compiler ships with no read-failure guard**: a failed
-  `__libc_read` returns negative, the guard is gone, `*(buf + bytes_read) = 0`
-  stores at a negative offset, and `string{ptr: buf, len: bytes_read}` is built
-  with a negative length.
-- **How it surfaced**: `bootstrap/tests/tools/token_dump.vl` shipped with this
-  shape, so its read-failure guard had never once run — `grep 'read failed'` on
-  its `.ll` returned 0 lines. Measured 1 -> 0 on the sibling `short read` guard by
-  reverting the workaround. The fixture now uses the workaround with the repro
-  recorded at the line, and all five of its guards reach the IR.
-- **A silently deleted guard is indistinguishable from a guard that never fires**,
-  and the class here is read-failure handling in every file-reading path in the
-  compiler. **Do NOT fix the seven instances as a drive-by**: fix the parser, then
-  sweep, then gate the shape.
-- **Status**: filed for a dedicated task. Trigger characterized; parser fix not
-  attempted; no sweep done.
-- **Source**: struggle (TD-OPT-05u) + review.
+  Use a runtime-opaque value; `const x: i64 = 3` folds and the probe measures
+  nothing.
+- **CORRECTION 1 — TITLE. NOT "velac1 SILENTLY DELETES". BOTH compilers.** The
+  `skip_newlines()` line is identical in both parsers.
+- **CORRECTION 2 — THEY LOSE DIFFERENT HALVES, so neither artefact check alone
+  sees it.**
+  - **velac1** drops the whole statement: `Stmt.Assign` with a non-Ident,
+    non-Field target falls into the `_ =>` arm of
+    `bootstrap/stage1/src/codegen/stmt.vl:462`, which emits only the RHS — taking
+    the folded-in `if` with it. The **guard** disappears.
+  - **velac2** keeps the guard (it is a live operand) and drops the **store**,
+    leaving `%mul = mul i64 <0|%ifvalN>, %addN`.
+  - So **"the guard is in the IR" is not evidence, and neither is "the store is
+    in the IR"** — which is exactly why the gate is over SOURCE SHAPE.
+- **CORRECTION 3 — THE DISCRIMINATOR IS A TRAILING `else` BLOCK, NOT `else`.**
+  ~~"an `if`/`else` survives; an else-less `if` does not"~~ — refuted.
+  `} else if b { .. }` with **no final `else`** recurses into `parse_if_expr`,
+  hits the same `skip_newlines()` before ITS `else` test, and loses the statement
+  identically. Measured: no trailing else → `%store.p` 0, dead mul 1; trailing
+  else block → `%store.p` 2, dead mul 0. **As the wrong version read, a maintainer
+  "fixes" an `else if` site and is still broken.** Blank lines, comments, body
+  content and parenthesisation are all irrelevant. `match` / `while` / `for` /
+  struct-literal / closure closers are all SAFE, so "the previous line ends in
+  `}`" is not the rule either.
+- **CORRECTION 4 — NINE instances, not seven.** The filed list missed
+  `src/lsp/resolve.vl:51` and `src/tools/mod/mod_cli.vl:104`, both the one-line
+  `if n < 0 { return "" }` spelling — exactly what a hand scan for "a bare `}` on
+  its own line" misses, which is why the `one_line_guard` fixture exists.
+- **CORRECTION 5 — NOTHING "STORES AT A NEGATIVE OFFSET".** ~~"the store lands at
+  a negative offset"~~ — refuted. velac1 emits **no deref store at all**
+  (TD-VELAC1-DEREF-01), so nothing is stored anywhere. The only consequence of
+  the lost guard is `string{ptr: buf, len: bytes_read}` built with a **negative
+  length**.
+- **`(` IS A SECOND TRIGGER, AND velac2 SEGFAULTS ON IT.** `if x != 7 { .. }` +
+  newline + `(take(1, 2))`: velac1 rc 0 with the function body gone, velac2
+  **rc 139**. Both go away with a trailing `else` or a bound local. `-`, `&`,
+  `[`, `.`, `?`, `as`, `and`, `or` and the comparison and shift spellings were
+  scanned alongside `*` over the tracked tree: **the count is 9 either way**, so
+  widening the trigger set buys nothing but false positives.
+- **THIS IS LIVE IN THE SHIPPED SELF-HOSTED COMPILER.** At HEAD all seven
+  `src/**` sites reached `compiler_ll` with the guard intact and no NUL store —
+  seven read paths allocated `size + 1` and never terminated the buffer. Note the
+  artefact signature is version-dependent: the dead `mul` is `compiler_ll`'s HEAD
+  signature and is **gone on a fixed tree**, so a reader must `git stash` and
+  rebuild to see it.
+- **Workaround — bind the address.** `const nul_at = buf + n` then `*nul_at = 0`.
+  Any statement between the `}` and the trigger restores the parse. **NOT an
+  empty `else`**: a future reader deletes it as dead and the guard silently
+  disappears again.
+- **AND THE WORKAROUND DOES NOT RESTORE THE WRITE UNDER velac1 OR
+  velac2_bootstrap** — TD-VELAC1-DEREF-01. `%store.p` is **0 in `seed_ll`, 0 in
+  `compiler_ll`, 7 in `selfcompile_ll`**. So `bridge/**` gets its read-failure
+  **guard** back — a real win — and still writes no terminator, because it never
+  had one. "The bridge is fixed" is true only of its guard.
+- **RESTORING THE STORE EXPOSED A SECOND DEFECT AND THE FIRST CUT SHIPPED A
+  SIGSEGV** — TD-STORE-WIDTH-01. `*p = 0` on a `&u8` lowers as `store i64 0`
+  (8 bytes) into an `mmap(size+1)` region, so it faults for **7 residues out of
+  every page**: `velac2_self` went rc 139 at 16377 and 16383 where HEAD was rc 0,
+  and the LSP path died on an attacker-chosen `Content-Length`. Caught in review,
+  not by the suite. Closed for now by allocating `+ 8`.
+- **Gate**: `//bootstrap/tests:stmt_continuation` (threshold 0, one allowlisted
+  frozen site, reason mandatory, stale entry fails) with
+  `:check_stmt_continuation_selftest` under it, plus
+  `:store_width_page_edge` for the store width.
+- **Status**: nine sites swept, shape gated. **THE PARSER IS NOT FIXED IN EITHER
+  STAGE** — TD-PARSER-ASI-01. The gate is containment, not a fix, and does
+  nothing for user programs compiled by a shipped `vela`.
+- **Source**: struggle (TD-OPT-05u) + review, corrected five times by measurement
+  in TD-MISCOMPILE-01.
+- **Related**: P-LIVE-075, P-LIVE-078 (a scanner's own inputs), P-LIVE-057.

@@ -1,0 +1,18 @@
+// NOT CAUGHT: a TRAILING `else` block. parse_if_expr returns straight after
+// parse_block() for the else arm, so the Newline the lexer emitted after the
+// final `}` is still current when parse_mul_div looks for a `Star`.
+// Measured: velac1 keeps the guard and velac2 keeps the store. velac1 never
+// emits the store in any spelling; see the checker's docstring.
+fn eprintln(s: string) void
+fn __vela_page_alloc(size: u64) &u8
+
+pub fn slurp(size: i64, n: i64) string {
+    const buf = __vela_page_alloc(size + 1)
+    if n < 0 {
+        eprintln("read failed")
+    } else {
+        eprintln("ok")
+    }
+    *(buf + n) = 0
+    return string{ ptr: buf, len: n }
+}

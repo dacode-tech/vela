@@ -95,7 +95,7 @@ pub fn read_dep_meta_file(path_cstr: u64, path: string) string {
         __libc_close(fd)
         return ""
     }
-    const buf = __vela_page_alloc(size + 1)
+    const buf = __vela_page_alloc(size + 8)  // +8: the NUL store below lowers as `store i64` (TD-STORE-WIDTH-01)
     if buf == 0 {
         __libc_close(fd)
         return ""
@@ -105,7 +105,10 @@ pub fn read_dep_meta_file(path_cstr: u64, path: string) string {
     if n < 0 {
         return ""
     }
-    *(buf + n) = 0
+    // P-LIVE-079: `nul_at` is LOAD-BEARING. Inlining it back to `*(buf + n) = 0`
+    // silently drops code in BOTH compilers -- //bootstrap/tests:stmt_continuation.
+    const nul_at = buf + n
+    *nul_at = 0
     return string{ ptr: buf, len: n }
 }
 

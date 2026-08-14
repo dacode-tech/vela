@@ -101,7 +101,7 @@ pub fn lsp_read_body(length: i64) string {
     if length <= 0 {
         return ""
     }
-    const buf = __vela_page_alloc(length + 1)
+    const buf = __vela_page_alloc(length + 8)  // +8: the NUL store below lowers as `store i64` (TD-STORE-WIDTH-01)
     if buf == 0 {
         return ""
     }
@@ -109,7 +109,10 @@ pub fn lsp_read_body(length: i64) string {
     if n < length {
         return ""
     }
-    *(buf + length) = 0
+    // P-LIVE-079: `nul_at` is LOAD-BEARING. Inlining it back to `*(buf + n) = 0`
+    // silently drops code in BOTH compilers -- //bootstrap/tests:stmt_continuation.
+    const nul_at = buf + length
+    *nul_at = 0
     return __vela_raw_cstr(buf)
 }
 

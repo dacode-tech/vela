@@ -1,0 +1,16 @@
+// KNOWN MISS, fail-open: the classifier cuts the `if`'s head at the LAST brace
+// character, so a condition that ends in a brace group hides the `if`. Here the
+// closure body's `}` is that brace and the cut leaves `) `, with no `if` in it,
+// so the closing `}` below reads "safe" and the store is not flagged. Deciding
+// this needs the parser, not a cut. Both compilers DO lose the store here --
+// this fixture is a recorded blind spot, not a passing case.
+fn __vela_page_alloc(size: u64) &u8
+
+pub fn slurp(xs: List<i64>, size: i64, n: i64) string {
+    const buf = __vela_page_alloc(size + 8)
+    if xs.any(|x| { x > 0 }) {
+        return ""
+    }
+    *(buf + n) = 0
+    return string{ ptr: buf, len: n }
+}

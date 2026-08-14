@@ -71,7 +71,7 @@ fn main() void {
     }
 
     // Allocate buffer
-    const buf = __vela_page_alloc(size + 1)
+    const buf = __vela_page_alloc(size + 8)  // +8: the NUL store below lowers as `store i64` (TD-STORE-WIDTH-01)
     if buf == 0 {
         eprintln("velac2: error: out of memory")
         __libc_close(fd)
@@ -87,7 +87,10 @@ fn main() void {
         __libc_exit(1)
     }
 
-    *(buf + bytes_read) = 0
+    // P-LIVE-079: `nul_at` is LOAD-BEARING. Inlining it back to `*(buf + n) = 0`
+    // silently drops code in BOTH compilers -- //bootstrap/tests:stmt_continuation.
+    const nul_at = buf + bytes_read
+    *nul_at = 0
 
     const source = string{ ptr: buf, len: bytes_read }
 

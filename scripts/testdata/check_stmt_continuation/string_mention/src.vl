@@ -1,0 +1,15 @@
+// NOT CAUGHT: the shape quoted inside a string, a char literal and a `//`
+// comment. Every one of these is spaces in the masked buffer.
+fn eprintln(s: string) void
+
+pub fn describe(n: i64) void {
+    if n < 0 {
+        eprintln("if n < 0 { }
+*(buf + n) = 0")
+    }
+    const brace = '}'
+    const star = '*'
+    // if n < 0 { }
+    // *(buf + n) = 0
+    eprintln("done")
+}

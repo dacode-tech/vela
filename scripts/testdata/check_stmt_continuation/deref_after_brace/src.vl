@@ -1,0 +1,14 @@
+// CAUGHT: the P-LIVE-079 shape itself. velac1 deletes the whole assignment,
+// and the guard folded into its target goes with it; velac2 keeps the guard and
+// deletes the store. Neither diagnoses anything and both exit 0.
+fn eprintln(s: string) void
+fn __vela_page_alloc(size: u64) &u8
+
+pub fn slurp(fd: i64, size: i64, n: i64) string {
+    const buf = __vela_page_alloc(size + 1)
+    if n < 0 {
+        eprintln("read failed")
+    }
+    *(buf + n) = 0
+    return string{ ptr: buf, len: n }
+}

@@ -71,6 +71,15 @@ exports_files([
     # parser, two reading the masker against the lexer -- and NONE by the suite,
     # so the runners above can only ever hold shapes somebody has thought of.
     "check_mask_lexer_oracle.py",
+    # TD-MISCOMPILE-01: the SOURCE-SHAPE gate for P-LIVE-079. Unlike every
+    # sibling above it scans `.vl` and not `.ll`, and that is forced rather than
+    # chosen: the mis-parse folds the guard into the assignment target, velac1
+    # then drops the whole assignment while velac2 keeps the guard and drops
+    # only the store, so no single artefact check sees both losses.
+    # `bazel/rules_vela/stmt_continuation_test.bzl` is canonical for the rule
+    # and the checker's docstring for the defect.
+    "check_stmt_continuation.py",
+    "check_stmt_continuation_selftest.py",
 ])
 
 # The `.vl` fixtures the two sibling gates' self-tests use, as a corpus for
@@ -100,4 +109,13 @@ filegroup(
         "testdata/check_field_getter/**/*.vl",
         "testdata/check_field_getter/**/*.ll",
     ]),
+)
+
+# Fixtures for //bootstrap/tests:check_stmt_continuation_selftest. Fourteen
+# cases, six that must be caught and eight that must not -- one of the eight a
+# recorded KNOWN MISS rather than a correct answer. The runner also mutates the
+# checker per fixture, so none of them can pass under a broken scanner.
+filegroup(
+    name = "check_stmt_continuation_fixtures",
+    srcs = glob(["testdata/check_stmt_continuation/**/*.vl"]),
 )

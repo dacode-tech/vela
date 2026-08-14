@@ -246,8 +246,8 @@ extraction (yields inside for/if blocks), `await` inside generators,
 ## 6. Known Test Failures (Pre-Existing)
 
 **37 entries** in the full-suite failure list, re-measured 2026-08-11 with
-`bazel test //bootstrap/... --keep_going` over 791 targets:
-`Executed 39 out of 791 tests: 747 tests pass, 2 fail to build, 35 fail
+`bazel test //bootstrap/... --keep_going` over 801 targets:
+`Executed 35 out of 801 tests: 757 tests pass, 2 fail to build, 35 fail
 locally, and 7 were skipped`. The list is **byte-identical** to the earlier
 2026-08-11 run over 790 targets (`746 / 2 / 35 / 7`) and to the 2026-08-10 one
 over 788 (`744 / 2 / 35 / 7`); TD-OPT-05e phase 1 added one target,
@@ -262,7 +262,7 @@ tree.
 
 **The envelope (rewritten 2026-08-12, TD-DOC-01 — canonical statement in
 `TECH_DEBT.md`'s header block).** What holds:
-`pass + fail-to-build + local-fail + skipped = **791**`, exactly, always;
+`pass + fail-to-build + local-fail + skipped = **801**`, exactly, always;
 `fail-to-build` is a fixed **2** (`t507_json_parse`, `t759_cache_repro`); and the
 **37-entry failure list is the invariant to compare, never the split**. Two flakes
 move two *different* pairs of columns, which is why one unchanged tree has four
@@ -270,9 +270,18 @@ observed splits:
 
 | `t524_executor_mt` | `t386_net_basic` | pass | build-fail | local-fail | skipped | list |
 |---|---|---|---|---|---|---|
-| PASSED | `FAILED`/`TIMEOUT` | 747 | 2 | 35 | 7 | **37** |
+| PASSED | `FAILED`/`TIMEOUT` | 757 | 2 | 35 | 7 | **37** |
+
+> **Re-measured 2026-08-15.** 791 -> 801 over three commits that the intervening
+> rows recorded only partially: TD-OPT-05p phase 1 (+2), TD-OPT-05u (+4:
+> `:vela_vl_fn_classify_selftest`, `:check_rt_typed_names_policy_selftest`,
+> `:vela_source_mask_selftest`, `:mask_lexer_oracle` -- that row says "suite and
+> failure list exactly baseline", which was true of the LIST and not of the
+> suite), and TD-MISCOMPILE-01 (+3). Derivable without a full run:
+> `bazel query 'kind(".*_test rule", //bootstrap/...)'` = 810, minus 9
+> `manual`-tagged = **801**. The 37-entry failure list is unmoved throughout.
 | FAILED | `FAILED`/`TIMEOUT` | 746 | 2 | 36 | 7 | 38 |
-| PASSED | `NO STATUS` | 747 | 2 | 34 | 8 | **37** |
+| PASSED | `NO STATUS` | 757 | 2 | 34 | 8 | **37** |
 | FAILED | `NO STATUS` | 746 | 2 | 35 | 8 | 38 |
 
 `t524_executor_mt` is ~47% flaky (P-LIVE-068; 2/5 and 4/5 in two five-run batches
@@ -285,7 +294,7 @@ skipped**, so `35/7` becomes `34/8`. It stays in the list either way, because th
 diff pattern matches all three. All four rows were measured at `5eceaed`
 (2026-08-12). If it ever *passes*: `748/2/34/7` with a 36-entry list;
 predictable, unobserved. (Corrected 2026-08-12: this said
-"35/7 and 36/8 both observed", which holds the pass count fixed at 747 while
+"35/7 and 36/8 both observed", which holds the pass count fixed at 757 while
 moving the split — `36/8` needs 745 passing, i.e. two further flakes. See
 TD-DOC-01.)
 

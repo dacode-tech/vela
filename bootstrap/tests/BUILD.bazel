@@ -35,6 +35,8 @@ load("//bazel/rules_vela:mask_lexer_oracle_test.bzl", "vela_mask_lexer_oracle_te
 load("//bazel/rules_vela:multi_test.bzl", "vela_multi_test")
 load("//bazel/rules_vela:field_getter_test.bzl", "vela_field_getter_checker_test")
 load("//bazel/rules_vela:struct_lit_test.bzl", "vela_struct_lit_checker_test")
+load("//bazel/rules_vela:stmt_continuation_test.bzl", "vela_stmt_continuation_checker_test", "vela_stmt_continuation_test")
+load("//bazel/rules_vela:page_edge_test.bzl", "vela_page_edge_test")
 load("//bazel/rules_vela:xstruct_ir_diff_test.bzl", "vela_xstruct_ir_diff_test")
 load("//bazel/rules_vela:meta_golden_test.bzl", "vela_meta_golden_test")
 load("//bazel/rules_vela:dep_meta_test.bzl", "vela_dep_meta_missing_test", "vela_dep_meta_multi_test", "vela_dep_meta_test")
@@ -4348,20 +4350,34 @@ test_suite(
         # happened: the entry was correct and the note describing it was not.
         #
         # TD-OPT-05u iteration 4 adds ONE more, `:mask_lexer_oracle`, in the same
-        # edit that creates it -- and it is the entry that matters most here,
-        # of the SIX `*_selftest` runners in this list it is the only one that
-        # is not a fixture list. (The eighth entry, `:t942_bridge_pass1b_ir`,
-        # is not a fixture list either, but it is a behavioural IR test and not a
-        # member of that family.) The other six can only assert shapes somebody
-        # thought of; that one drives the real lexer over a generated grid. An
-        # orphan is created by adding a target and not its entry, and the
-        # slowest target in the file is exactly the one somebody would leave out
-        # "for now".
+        # edit that creates it -- and it is the entry that matters most here.
+        # Every `*_selftest` runner in this list -- SEVEN of them once
+        # TD-MISCOMPILE-01's is added below -- is a FIXTURE LIST, so between them
+        # they can only assert shapes somebody thought of; `:mask_lexer_oracle`
+        # is the one entry that drives the real lexer over a GENERATED grid.
+        # (`:t942_bridge_pass1b_ir` is not a self-test either, but it is a
+        # behavioural IR test and not a member of that family.) An orphan is
+        # created by adding a target and not its entry, and the slowest target in
+        # the file is exactly the one somebody would leave out "for now".
+        #
+        # TD-MISCOMPILE-01 adds THREE, in the same edit that creates them, and
+        # this is the entry the workstream's own history argues hardest for: the
+        # TD-OPT-05e/05p/05u notes above were each written after the fact. Two of
+        # the three are a new KIND for this list. `:stmt_continuation` is the
+        # first gate here over SOURCE rather than over emitted IR or another
+        # script, and it has to be: velac1 drops the whole assignment, taking the
+        # guard that was folded into its target with it, while velac2 keeps the
+        # guard and drops only the store -- one artefact check cannot see both.
+        # `:store_width_page_edge` is the first that RUNS the shipped compiler at
+        # a chosen input size; it is the only member that would have caught
+        # TD-STORE-WIDTH-01, which no source or IR shape distinguishes.
         [":t942_bridge_pass1b_ir", ":check_rt_typed_names_selftest",
          ":check_rt_typed_names_evidence_selftest", ":vela_ll_defines_selftest",
          ":vela_vl_fn_classify_selftest",
          ":check_rt_typed_names_policy_selftest",
-         ":vela_source_mask_selftest", ":mask_lexer_oracle"],
+         ":vela_source_mask_selftest", ":mask_lexer_oracle",
+         ":stmt_continuation", ":check_stmt_continuation_selftest",
+         ":store_width_page_edge"],
 )
 
 # ============================================================
@@ -7785,6 +7801,115 @@ vela_field_getter_checker_test(
     fixtures = ["//scripts:check_field_getter_fixtures"],
 )
 
+# TD-MISCOMPILE-01 / P-LIVE-079. The gate over the tree and its own self-test.
+# `bazel/rules_vela/stmt_continuation_test.bzl` is canonical for the defect, the
+# rule and why the guard is on SOURCE SHAPE rather than on emitted IR; the
+# checker's docstring for the trigger set and the fail-closed counters. None of
+# that is restated here.
+#
+# `srcs` IS THREE FILEGROUPS AND DELIBERATELY EXCLUDES `//scripts:testdata_vl`,
+# which is the one difference from `:mask_lexer_oracle`'s corpus: that group
+# holds THIS GATE'S OWN POSITIVE FIXTURES, six files whose whole purpose is to
+# contain the shape. Including them would need six allowlist entries that mean
+# nothing, and an allowlist that mostly holds fixtures is an allowlist nobody
+# reads. Nothing is lost: those files are checker fixtures, and this gate scans
+# what a COMPILER can be handed.
+#
+# EVERY COUNT BELOW IS OVER THE TREE THIS CHANGE LEAVES BEHIND, which is 1295
+# tracked `.vl` -- the 1281 before it plus the 14 fixtures it adds, and
+# `//scripts:testdata_vl` goes 57 -> 71 with them (`:mask_lexer_oracle`'s corpus
+# 1257 -> 1271). Bazel globs do not cross package boundaries, so the three
+# groups here resolve to 1200 of those 1295; the remaining 95 are the 71 in
+# `//scripts` plus the 24 the `:mask_lexer_oracle` comment enumerates (10 in the
+# root package, 10 in //bootstrap/examples, 3 in //scripts/bench, 1 in
+# //bootstrap/stage0). Run by hand with the change over all 1295 the sweep
+# reports SEVEN findings -- this gate's own six positive fixtures plus the
+# allowlisted stage1 site -- and over the 1281 non-fixture files it reports ONE,
+# that same site. So the whole-tree zero is a zero WITH the allowlist entry, and
+# that is the only sense in which it is zero.
+#
+# THE ONE ALLOWLIST ENTRY IS `bootstrap/stage1/src/main.vl:128`. It stays because
+# stage1 is frozen -- the standing rule is never to modify `bootstrap/stage1/`
+# source -- and it is INERT FOR THE DEFECT THIS GATE IS ABOUT, which is measured
+# and is NOT what this task was filed expecting. TD-MISCOMPILE-01 was written up on the reading that velac1's
+# own read-failure guard is deleted by velac1's own bug; it is not, because
+# `bootstrap/stage1/**` is not compiled by velac1. Its compiler is velac0
+# (`//bootstrap/stage0/cmd/velac0`, see bootstrap/stage1/BUILD.bazel:81), which
+# does not have the defect: in `bazel-bin/bootstrap/stage1/compiler_ll/`
+# `bootstrap_stage1_src_main.ll` the guard is a real `icmp slt` + `br i1` into a
+# block that calls `eprintln(@.vstr.6)` and `__libc_exit`, and the NUL write is a
+# real `store i64 0`. So the entry exempts a TRAP, not a live miscompile: the
+# shape is one recompilation away from mattering and the file may not be edited.
+# That `store i64 0` also makes the frozen site a live TD-STORE-WIDTH-01 instance
+# -- stage1 allocates `size + 1` and writes 8 bytes at `buf + bytes_read` on
+# every run, at TWO sites in that file (`:128` and `:173`), not one -- and `velac1_self` measures rc 0 at 16377, 16383, 32767 and 65535
+# anyway, because the page after the mapping happened to be mapped. That is the
+# same layout dependence `:store_width_page_edge` documents, seen from the other
+# side. The reason is carried inline because the checker REQUIRES one, and a
+# stale entry fails the run, so this cannot rot into a silent second threshold.
+#
+# `min_files = 1150` is DERIVED: the three groups are 703 (this package's glob) +
+# 442 (//bootstrap/stage2:all_vl) + 55 (//bootstrap/stage1:all_vl) = 1200, so
+# 1150 leaves 50 files of slack -- less than the SMALLEST group -- and any one of
+# them collapsing entirely fails the gate. `min_elseless = 18190` is derived the
+# same way against a different failure: the census is 19134 else-less `if`
+# closers over those same three groups (55 files -> 945, 442 -> 11930,
+# 703 -> 6259), a broken classifier takes it to ~0, and 18190 is one above
+# 19134 - 945, so losing even the SMALLEST group -- the one that holds the
+# allowlisted site -- fails here too. The two derivations are deliberately
+# parallel: slack 50 < smallest group 55 there, slack 944 < smallest
+# contribution 945 here. `min_triggers = 20` is the third and it dies to a break
+# neither of the others sees: the census of trigger-initial lines is 42 over
+# these 1200 files and goes to 0 the moment `CONTINUATION_STARTS` empties, while
+# every other counter stays healthy and the run reports 0 findings.
+vela_stmt_continuation_test(
+    name = "stmt_continuation",
+    size = "small",
+    srcs = glob(["**/*.vl"]) + [
+        "//bootstrap/stage1:all_vl",
+        "//bootstrap/stage2:all_vl",
+    ],
+    allowlist = [
+        "bootstrap/stage1/src/main.vl:128=stage1 is FROZEN (never modify " +
+        "bootstrap/stage1/ source). INERT for P-LIVE-079, measured: stage1 is " +
+        "compiled by velac0, not velac1, and velac0 emits both the " +
+        "`if bytes_read < 0` guard at :123 and the NUL `store i64 0`. Exempts " +
+        "a trap, not a live miscompile. TD-MISCOMPILE-01.",
+    ],
+    max_findings = 0,
+    min_elseless = 18190,
+    min_files = 1150,
+    min_triggers = 20,
+)
+
+vela_stmt_continuation_checker_test(
+    name = "check_stmt_continuation_selftest",
+    size = "small",
+    fixtures = ["//scripts:check_stmt_continuation_fixtures"],
+)
+
+# TD-STORE-WIDTH-01, the SECOND defect at the same eight sites and the one that
+# only showed up once P-LIVE-079 stopped hiding it: restoring the NUL store made
+# `velac2_self` exit 139 on seven input sizes in every 16 KiB, because the store
+# lowers from the RHS type and writes EIGHT bytes into a `+ 1` allocation.
+# `bazel/rules_vela/page_edge_test.bzl` is canonical for the mechanism, for the
+# window arithmetic and for the one thing this test cannot promise. Not restated
+# here.
+#
+# `compiler = velac2_self` AND NOT `:vela`, WHICH IS A COPY OF IT: the copy is
+# what ships, but it is one `genrule` further from the sources and adds nothing
+# to observe. What matters is that it is a `src/**` build. `velac2_bootstrap`
+# would be useless here -- it is built from `bridge/**` by velac1, and neither
+# velac1 nor the bridge codegen has a deref-store path at all, which is why no
+# `%store.p` appears anywhere in `seed_ll/` or `compiler_ll/` and all seven live
+# stores are in `selfcompile_ll/`. Pointing this test at the wrong compiler would
+# make it green forever, so the attribute doc says so too.
+vela_page_edge_test(
+    name = "store_width_page_edge",
+    size = "small",
+    compiler = "//bootstrap/stage2:velac2_self",
+)
+
 # Third threshold-0 gate, third self-test (TD-OPT-04). Fixtures are inline in
 # the runner, so this one takes no `fixtures` attribute.
 vela_return_abi_checker_test(
@@ -8225,16 +8350,18 @@ vela_ir_test(
 # canonical for the cap and why it moved.
 #
 # `srcs` IS FOUR PACKAGE GLOBS AND DOES NOT REACH THE WHOLE TREE. Bazel globs do
-# not cross package boundaries. These four resolve to 1257 files of the 1281
-# tracked `.vl` this change leaves behind; the other 24 are all in packages this
+# not cross package boundaries. These four resolved to 1257 files of the 1281
+# tracked `.vl` when TD-OPT-05u wrote this; TD-MISCOMPILE-01 added 14 fixtures
+# under `//scripts:testdata_vl`, so both numbers are now 1271 of 1295 and the
+# derivation below has 57 -> 71 in it. The other 24 are all in packages this
 # one cannot glob -- the ROOT package `//` (`examples/mod_*` x9,
 # `bench/async_comparison` x1), `//bootstrap/examples` (x10), `//scripts/bench`
 # (x3) and `//bootstrap/stage0` (`testdata/hello.vl` x1, in the stage0 package
 # itself because `testdata/` has no BUILD file of its own). None of them is
 # "outside any package": `bazel query` resolves every one of the 24 to a package,
 # which is why an `exports_files` there, not a new BUILD file, is what reaching
-# them would cost. The full 1281-file sweep is run by hand and recorded with the
-# change -- it is also 0 violations. `min_files` is a MINIMUM so that a filegroup
+# them would cost. The full-tree sweep is run by hand and recorded with the
+# change -- 0 violations at 1281 then, 0 at 1295 now. `min_files` is a MINIMUM so that a filegroup
 # collapsing fails the gate while adding a test `.vl` needs no edit here; its
 # value is derived beside it.
 vela_mask_lexer_oracle_test(
@@ -8247,9 +8374,9 @@ vela_mask_lexer_oracle_test(
     ],
     expect_grid_census = 520,
     # A MINIMUM, so adding a test `.vl` needs no edit here. DERIVED, so that it
-    # is re-checkable: the 1257 are 703 from this package's glob + 442
-    # //bootstrap/stage2:all_vl + 57 //scripts:testdata_vl + 55
-    # //bootstrap/stage1:all_vl. 1250 leaves 7 files of slack, which is less than
+    # is re-checkable: the 1271 are 703 from this package's glob + 442
+    # //bootstrap/stage2:all_vl + 71 //scripts:testdata_vl + 55
+    # //bootstrap/stage1:all_vl. 1250 leaves 21 files of slack, which is less than
     # the SMALLEST of those four, so any one of them collapsing entirely fails
     # the gate. At the 1200 this shipped with, two of the four could vanish and
     # still PASS -- measured: collapsing :testdata_vl gave 1200 files and PASS,

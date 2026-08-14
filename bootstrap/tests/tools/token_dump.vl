@@ -110,9 +110,11 @@ fn dump_one(cstr: &u8, path: string) void {
     }
     const size = __libc_lseek(fd, 0, 2)
     __libc_lseek(fd, 0, 0)
-    // size+2 rather than size+1: the trailing NUL goes at `size`, and one spare
-    // byte keeps a zero-length file off a zero-length allocation.
-    const buf = __vela_page_alloc(size + 2)
+    // size+8, not size+1: the trailing NUL goes at `size`, one spare byte keeps a
+    // zero-length file off a zero-length allocation, and the +8 is because
+    // `*nul_at = 0` lowers as `store i64` (TD-STORE-WIDTH-01). Inert under velac1,
+    // which emits no deref store at all -- but this file's compiler is an attr.
+    const buf = __vela_page_alloc(size + 8)
     if buf == 0 {
         eprintln("token_dump: out of memory for {path}")
         __libc_close(fd)

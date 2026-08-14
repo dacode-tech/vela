@@ -1,0 +1,12 @@
+// CAUGHT: `(` is the other spelling that both continues an expression and
+// begins a statement. Measured: velac1 rc 0 with the guard gone, velac2
+// rc 139.
+fn eprintln(s: string) void
+fn take(a: i64, b: i64) i64
+
+pub fn go(n: i64) void {
+    if n < 0 {
+        eprintln("bad")
+    }
+    (take(1, 2))
+}

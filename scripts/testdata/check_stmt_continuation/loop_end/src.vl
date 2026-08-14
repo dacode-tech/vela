@@ -1,0 +1,18 @@
+// NOT CAUGHT: a loop is a STATEMENT, not an expression parsed through
+// parse_expr, so its closing `}` cannot be folded into a multiplication.
+// Measured over `while`, `for cond` and `for x in a..b`: velac2 keeps the
+// store. Filling a buffer and then NUL-terminating it is idiomatic, so a gate
+// that keyed only on "the previous line ends in `}`" would flag it -- and this
+// fixture is the whole evidence for that, since the shape has 0 instances in
+// the tree.
+fn __vela_page_alloc(size: u64) &u8
+
+pub fn fill(size: i64, n: i64) string {
+    const buf = __vela_page_alloc(size + 1)
+    var i = 0
+    while i < n {
+        i = i + 1
+    }
+    *(buf + n) = 0
+    return string{ ptr: buf, len: n }
+}

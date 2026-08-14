@@ -1,0 +1,12 @@
+// CAUGHT: the guard body on ONE line. Two of the nine in-tree sites at HEAD
+// were spelled this way -- `lsp_read_file` in src/lsp/resolve.vl and
+// `mod_read_file` in src/tools/mod/mod_cli.vl -- and the review that filed
+// TD-MISCOMPILE-01 missed both.
+fn __vela_page_alloc(size: u64) &u8
+
+pub fn slurp(size: i64, n: i64) string {
+    const buf = __vela_page_alloc(size + 1)
+    if n < 0 { return "" }
+    *(buf + n) = 0
+    return string{ ptr: buf, len: n }
+}

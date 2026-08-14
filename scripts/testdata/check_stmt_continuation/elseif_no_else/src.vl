@@ -1,0 +1,17 @@
+// CAUGHT: an `else if` chain with NO trailing `else` recurses into
+// parse_if_expr and hits the same skip_newlines(). The discriminator is a
+// TRAILING `else` BLOCK, not the presence of the word `else`: this chain has
+// one and is still a hazard.
+fn eprintln(s: string) void
+fn __vela_page_alloc(size: u64) &u8
+
+pub fn slurp(size: i64, n: i64) string {
+    const buf = __vela_page_alloc(size + 1)
+    if n < 0 {
+        eprintln("read failed")
+    } else if n == 0 {
+        eprintln("empty")
+    }
+    *(buf + n) = 0
+    return string{ ptr: buf, len: n }
+}

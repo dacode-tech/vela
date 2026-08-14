@@ -1,0 +1,15 @@
+// NOT CAUGHT: parse_match_expr does not skip newlines after its closing `}`.
+// Measured: velac2 keeps the guard and the store. (velac1 emits no deref store
+// in ANY spelling -- that is codegen, not this parse -- so "both compilers keep
+// the store" would be wrong here and everywhere else.)
+fn eprintln(s: string) void
+fn __vela_page_alloc(size: u64) &u8
+
+pub fn slurp(size: i64, n: i64) string {
+    const buf = __vela_page_alloc(size + 1)
+    match n {
+        _ => { eprintln("read") }
+    }
+    *(buf + n) = 0
+    return string{ ptr: buf, len: n }
+}
