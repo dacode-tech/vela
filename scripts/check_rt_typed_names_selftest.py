@@ -1,41 +1,72 @@
 #!/usr/bin/env python3
-"""Self-test for scripts/check_rt_typed_names.py -- criteria (a) and (c).
+r"""Self-test for the Pass 1c REGISTRATION PARSE -- `parse_registrations`.
 
-`//bootstrap/stage2:rt_typed_names_test` is a threshold-0 gate over ordinary
-Vela source, so it has both failure directions:
+Every check here calls the checker's parser IN-PROCESS and compares the dict it
+returns. Nothing here spawns a process; the end-to-end half -- criterion (c)'s
+spelling policy and the gate's reporting -- is
+`check_rt_typed_names_policy_selftest.py`, and that boundary is what the two
+files are split on.
 
-  * a FALSE POSITIVE breaks the build on innocent code -- a `//` comment, a
-    string literal or a block comment that happens to contain
-    `fn println(..) {`;
-  * a FALSE NEGATIVE is worse and quieter. The gate's whole job is to notice a
-    definition shadowing a Pass 1c registered name; a scanner that misfiles one
-    as a declaration reports PASS while the compiler emits `define void @f`
-    ending in `ret i64 0`.
+WHAT THE PARSE HAS TO GET RIGHT, AND WHY IT HAS ITS OWN RUNNER. The registration
+parse decides WHICH NAMES EXIST. Everything downstream -- the definition scan,
+criterion (c), criterion (b)'s set equality, the TSV -- is applied to whatever
+this produces, so a name it silently drops is checked by NOTHING and needs no
+TSV row, and `--expect-names` cannot see it because a dropped name and an added
+one leave the count unmoved. That is not hypothetical: NINE fail-open holes have
+been found in this gate's registration determination, across three modules, all
+of the same class and all silent -- five here, one in the `fn`-header parser,
+three in the masker. Eight were found by review; the ninth by
+`//bootstrap/tests:mask_lexer_oracle`, on its first run.
 
-The first version of this checker had TWO false negatives, both found in
-review, both fixtured below: `brace on the next line` and `generic signature`.
-`check_field_getter`'s rule comment records that its own first version shipped
-with the same class of defect. This file is the response.
+**`scripts/vela_rt_registrations.py`'s docstring enumerates the nine and is
+canonical.** The list used to stand here in full as well, and it had already
+rotted exactly as a duplicate does -- it said FOUR after the sixth was found, in
+the round whose job was re-measuring counts, the same defect review flagged at
+five other sites in this change. Holes 1-6 are FIXTURES below, named for the
+construct each hid; holes 7, 8 and 9 are `vela_source_mask_selftest.py`'s,
+because they were the MASKER and not this pattern, and their fixtures have to be
+able to substitute a broken masker to mean anything.
 
-Fixtures are inline rather than a testdata/ tree, following
-`check_return_abi_selftest.py`: every case is a handful of lines and keeping
-the expected verdict beside the source that produces it is the point. Run
-directly, or via `bazel test //bootstrap/tests:check_rt_typed_names_selftest`.
+WHY THE NEXT ONE IS NOT BEING WAITED FOR -- AND SINCE TD-OPT-05u ITERATION 4 IT
+IS NOT BEING WAITED FOR BY A MACHINE EITHER. `//bootstrap/tests:mask_lexer_oracle`
+drives the real stage2 `Lexer` over the tree plus a generated adversarial grid and
+asserts that every byte of every code token survives masking, which is the
+property this runner's backstop rests on and cannot check for itself. That is what
+holes 7 and 8 were, and it is RED with either fix reverted. The fixes here are
+lexer-faithfulness -- `fold_block_comment_newlines`, and a masker that takes no
+escapes inside a raw string -- rather than an nth whitespace class, backed by
+`_account_for_every_token`, which is shape-INDEPENDENT: every live
+`register_rt_*` token must be a matched registration or a `fn register_rt_*`
+helper definition, anything else raises naming the text. Both halves have their
+own fixtures and both are demonstrated load-bearing -- the alias case is one no
+whitespace widening could ever have caught. The rest cover every boundary in
+BOTH directions (each shape the compiler accepts must be SEEN, and the one it
+does not must not be). **The phantom probes are NOT here any more** -- all six
+moved to `vela_source_mask_selftest.py` in TD-OPT-05u iteration 2, because every
+one of them asserts what the MASKER leaves live rather than what this pattern
+matches. This sentence still said "plus the phantom probes" after the move, which
+is the class of stale cross-reference TD-OPT-05u item 5 is about; it survived
+because a pointer to cases in another file reads correctly whether or not the
+cases are still there.
 
-Each case is (name, table text, {filename: source}, expected rc, expected
-substrings in the output).
+THIS IS ONE OF SEVERAL RUNNERS FOR ONE GATE. Which they are, what each owns and
+why the split is forced is stated ONCE, in bootstrap/tests/BUILD.bazel beside
+the targets; a SECOND copy of that list here is what TD-OPT-05u item 5 is about.
+The figure behind the split is a command, not a number, and so is the count:
 
-CRITERION (b) -- `--evidence`, TD-OPT-05p phase 1 -- IS IN THE SIBLING RUNNER
-`scripts/check_rt_typed_names_evidence_selftest.py`, and the `.ll` header parser
-both gates sit on is in `scripts/vela_ll_defines_selftest.py`. This file was at
-exactly 700/700 lines when review demanded parameter-comparison fixtures, so the
-(b) surface -- which nothing here references -- moved out whole.
+    wc -l scripts/check_rt_typed_names*.py scripts/vela_ll_defines*.py \
+          scripts/vela_vl_fn_classify*.py scripts/vela_rt_registrations.py \
+          scripts/vela_rt_evidence.py scripts/vela_source_mask*.py
+
+Run directly, or via
+`bazel test //bootstrap/tests:check_rt_typed_names_selftest`.
+The NEXT seam is pre-filed there too -- here it would spend the headroom it is
+about.
 """
 
 import importlib.util
 import os
 import shutil
-import subprocess
 import sys
 import tempfile
 
@@ -45,20 +76,17 @@ import tempfile
 #
 # `register_rt_i64_2` (TD-OPT-05e phase 2b) is spelled with the `_` separator
 # the real helper uses, so the `\\w*` tail of _REGISTER_CALL_RE is exercised on a
-# kind whose infix ends in a digit. If the checker's kind alternation ever loses
-# `i64`, this name silently leaves the table -- which is precisely the fail-open
-# state phase 2b found, and `test_kind_alternation_covers_table` below asserts
-# against it directly rather than relying on a fixture's side effects.
-# The `local_defs` terminator every real helper takes is present, because since
-# TD-OPT-05p phase 1 review it is REQUIRED: `_param_types` reads the `ctx.ty_*`
-# arguments up to it and hard-fails without it, so a fixture table that omitted
-# it would be testing a shape the gate refuses.
+# kind whose infix ends in a digit. If the pattern ever regains a kind
+# alternation this name silently leaves the table -- the fail-open state phase 2b
+# found -- and the structural check below asserts against that directly rather
+# than relying on a fixture's side effects. The `local_defs` terminator is
+# present because `_param_types` hard-fails without it, so a fixture table
+# omitting it would test a shape the gate refuses.
 #
 # The three helper DEFINITIONS are wrapped at the parameter list, which is both
-# how the real file writes them and (since `_REGISTER_CALL_RE` was widened to
-# `\\(\\s*ctx`) a shape worth having in a fixture: a definition broken across lines
-# is still not a registration, because `ctx:` is not `ctx,`. See
-# `multiline_helper_definition_is_not_a_registration` below, which asserts it.
+# how the real file writes them and a shape worth having: a definition broken
+# across lines is still not a registration, because `ctx:` is not `ctx,`. See
+# `multiline_helper_definition_is_not_a_registration`.
 TABLE = '''
 fn register_rt_ptr1(ctx: &mut CodegenCtx, name: string, p0: u64,
                     local_defs: &List<string>) void {}
@@ -75,299 +103,55 @@ pub fn register_runtime_typed_fns_bridge(ctx: &mut CodegenCtx) void {
 }
 '''
 
-# Every case is scanned against TABLE, whose registered set is exactly
-# {__vela_i64_to_string: ptr, println: void, byte_at: i64}.
-CASES = [
-    # ---------------- clean baseline ----------------
-    ('clean', {
-        'a.vl': ('fn println(s: string) void\n'
-                 'fn __vela_i64_to_string(v: i64) string\n'
-                 'fn byte_at(s: string, i: i64) i64\n'),
-    }, 0, ['PASS', '0 unparsed']),
-
-    # ---------------- the two false negatives review found -------------
-    # `{` on the next line. Classified as a DECLARATION by the first version,
-    # so a bodied shadow passed the gate. The tree already writes signatures
-    # this way (src/tools/mod/namespace.vl).
-    ('bodied_brace_next_line', {
-        'a.vl': 'fn println(s: string) void\nfn __vela_i64_to_string(v: i64) string\n',
-        'b.vl': 'pub fn println(s: string) void\n{\n    write(1, s.ptr, s.len)\n}\n',
-    }, 1, ['DEFINITION', 'b.vl:1']),
-
-    # Generic parameter list. Matched by nothing in the first version, so it
-    # was invisible rather than misfiled.
-    ('bodied_generic', {
-        'a.vl': 'fn println(s: string) void\n',
-        'b.vl': 'pub fn println<T>(s: T) void {\n    emit(s)\n}\n',
-    }, 1, ['DEFINITION', 'b.vl:1']),
-
-    # `\r` is whitespace to the lexer (skip_whitespace_and_comments,
-    # src/lexer/lexer.vl:366) but was not to the head regex, which made this
-    # the last INVISIBLE shape rather than merely UNPARSED. Theoretical -- no
-    # such line exists -- but the stated invariant is "never invisible".
-    ('bodied_cr_between_fn_and_name', {
-        'a.vl': 'fn println(s: string) void\n',
-        'b.vl': 'pub fn\rprintln(s: string) void {\n}\n',
-    }, 1, ['DEFINITION', 'b.vl:1']),
-
-    # The ordinary form, for completeness.
-    ('bodied_same_line', {
-        'a.vl': 'fn println(s: string) void\n',
-        'b.vl': 'pub fn println(s: string) void {\n    emit(s)\n}\n',
-    }, 1, ['DEFINITION', 'b.vl:1']),
-
-    # A ptr-registered name is guarded for definitions too, even though its
-    # return type is deliberately not compared.
-    ('bodied_ptr_name', {
-        'a.vl': 'fn println(s: string) void\n',
-        'b.vl': 'pub fn __vela_i64_to_string(v: i64) string {\n    return ""\n}\n',
-    }, 1, ['DEFINITION', '__vela_i64_to_string']),
-
-    # ---------------- the return-type rot mode ----------------
-    ('void_name_declared_i64', {
-        'a.vl': 'fn println(s: string) i64\n',
-    }, 1, ['disagree', 'a.vl:1', 'i64']),
-
-    ('void_name_declared_u64', {
-        'a.vl': 'fn println(s: string) u64\n',
-    }, 1, ['disagree', 'u64']),
-
-    # A ptr name declared `u64` is NOT a finding: under the all-i64 bridge ABI
-    # the source spelling of a ptr return is not evidence (P-LIVE-059), which
-    # is why `ptr` is the one kind with no spelling policy.
-    ('ptr_name_declared_u64_is_ok', {
-        'a.vl': 'fn println(s: string) void\nfn __vela_i64_to_string(v: i64) u64\n',
-    }, 0, ['PASS']),
-
-    # ---------------- the i64 kind (TD-OPT-05e phase 2b) ----------------
-    # `i64` is the third return kind and the first whose LLVM type has more than
-    # one Vela spelling. Widening to a new kind has TWO fail-open halves, the
-    # regex and the spelling policy; the u64/i64 case below is phase 2b's finding.
-    ('i64_name_declared_i64', {
-        'a.vl': 'fn println(s: string) void\nfn byte_at(s: string, i: i64) i64\n',
-    }, 0, ['PASS']),
-
-    # THE PHASE-2B FINDING, as a fixture. `byte_at` is declared `-> u64` in 45
-    # of the tree's 53 declarations and `-> i64` in 8, and that split was filed
-    # as a criterion-(c) failure three times. resolve_vela_to_llvm_type maps
-    # both spellings to ty_i64, so it is not a disagreement at all. If someone
-    # later "tightens" _KIND_RETURN_SPELLINGS['i64'] to {'i64'}, the real gate
-    # goes red on 45 innocent declarations -- this case is what stops that
-    # landing.
-    ('i64_name_declared_u64_is_ok', {
-        'a.vl': 'fn println(s: string) void\nfn byte_at(s: string, i: u64) u64\n',
-    }, 0, ['PASS']),
-
-    ('i64_name_declared_both_spellings_is_ok', {
-        'a.vl': 'fn println(s: string) void\nfn byte_at(s: string, i: u64) u64\n',
-        'b.vl': 'fn byte_at(s: string, i: i64) i64\n',
-    }, 0, ['PASS']),
-
-    # `bool` is ctx.ty_i1, a genuinely different LLVM type -- this is the
-    # `str_eq` 11-`bool`/17-`i64` shape, and it MUST be a finding. It is the
-    # case that proves the u64 acceptance above is a normalisation and not a
-    # hole.
-    ('i64_name_declared_bool_disagrees', {
-        'a.vl': 'fn println(s: string) void\nfn byte_at(s: string, i: i64) bool\n',
-    }, 1, ['disagree', 'a.vl:2', 'table says i64', 'allowed: i64/u64']),
-
-    # `string` resolves to ty_ptr.
-    ('i64_name_declared_string_disagrees', {
-        'a.vl': 'fn println(s: string) void\nfn byte_at(s: string, i: i64) string\n',
-    }, 1, ['disagree', 'table says i64']),
-
-    # resolve_vela_to_llvm_type's LAST line sends an unrecognised type name to
-    # ty_i64, so the compiler would in fact treat this as i64. It is still a
-    # finding, deliberately: the spelling set is explicit and excludes the
-    # fallback, so a type nobody anticipated gets reported rather than accepted.
-    # Deriving the set from the fallback is the fail-open version of this check.
-    ('i64_name_declared_unknown_type_is_still_a_finding', {
-        'a.vl': 'fn println(s: string) void\nfn byte_at(s: string, i: i64) Whatever\n',
-    }, 1, ['disagree', 'Whatever', 'table says i64']),
-
-    # No return annotation means VOID (build_and_register_typed_fn_type:
-    # `var typed_ret = ctx.ty_void`), so an unannotated declaration of an i64
-    # name is a real disagreement. classify_fn already reports '' as 'void',
-    # which is what makes this work for the void kind; it must not read as
-    # "unspecified, therefore fine" for i64.
-    ('i64_name_unannotated_disagrees', {
-        'a.vl': 'fn println(s: string) void\nfn byte_at(s: string, i: i64)\n',
-    }, 1, ['disagree', 'table says i64', 'void']),
-
-    # The definition scan covers the new kind too.
-    ('bodied_i64_name', {
-        'a.vl': 'fn println(s: string) void\n',
-        'b.vl': 'pub fn byte_at(s: string, i: i64) i64 {\n    return 0\n}\n',
-    }, 1, ['DEFINITION', 'byte_at', 'registered as i64']),
-
-    # A registration whose helper name ends in a digit-bearing kind infix must
-    # still have its NAME read from the right offset. `register_rt_i64_2`'s
-    # `_2` is matched by the regex's `\\w*` tail; if the tail were dropped the
-    # match would end mid-identifier and _NAME_AT_RE would not find the literal,
-    # which parse_table turns into a hard failure rather than a miss.
-    ('i64_registration_name_is_read_at_the_right_offset', {
-        'a.vl': 'fn println(s: string) void\nfn byte_at(s: string, i: u64) u64\n',
-    }, 0, ['PASS', '3 names', '1 i64']),
-
-    # ---------------- modifiers before `fn` (the THIRD false negative) -----
-    # `src/parser/decl.vl` accepts a DEC-011 effect ident before `fn`
-    # (`is_effect_ident`, src/parser/parser.vl:107-136), and annotations need
-    # not be on their own line. The second version of the checker anchored its
-    # head match on `^[ \t]*(?:pub[ \t]+)?fn` and so could not see any of
-    # these -- not misfiled, INVISIBLE, with --max-unparsed unable to help.
-    ('bodied_async_fn', {
-        'a.vl': 'fn println(s: string) void\n',
-        'b.vl': 'async fn println(s: string) void {\n    emit(s)\n}\n',
-    }, 1, ['DEFINITION', 'b.vl:1']),
-
-    ('bodied_pub_effect_fn', {
-        'a.vl': 'fn println(s: string) void\n',
-        'b.vl': 'pub io fn println(s: string) void {\n    emit(s)\n}\n',
-    }, 1, ['DEFINITION', 'b.vl:1']),
-
-    ('bodied_annotated_same_line', {
-        'a.vl': 'fn println(s: string) void\n',
-        'b.vl': '@inline pub fn println(s: string) void {\n    emit(s)\n}\n',
-    }, 1, ['DEFINITION', 'b.vl:1']),
-
-    ('annotation_on_previous_line_still_works', {
-        'a.vl': '@inline\nfn println(s: string) void\n',
-    }, 0, ['PASS', '0 unparsed']),
-
-    # An unrecognised prefix must be UNPARSED, not silently benign: this is the
-    # branch that stops the next unanticipated modifier becoming hole number
-    # four.
-    # Assert on 'could not be classified', NOT the bare word 'unparsed': the
-    # summary line always contains "N unparsed", so a bare substring assertion
-    # passes even when the prefix check is made fail-open and this reclassifies
-    # as a DEFINITION. Review caught exactly that.
-    ('unknown_prefix_is_unparsed', {
-        'a.vl': 'fn println(s: string) void\n',
-        'b.vl': 'weird_modifier fn println(s: string) void {\n}\n',
-    }, 1, ['could not be classified', '1 unparsed', 'b.vl:1']),
-
-    # ---------------- false-positive class: lexical masking ----------------
-    # Review caught these two being VACUOUS against the `^`-anchored head regex
-    # the second version used: a shadow buried mid-line never matched, masked
-    # or not. The third version matches `fn <name>` anywhere and validates the
-    # prefix, so a mid-line `// pub fn println..` now reaches the classifier
-    # and is stopped by masking alone -- each was re-verified load-bearing by
-    # replacing mask_code with the identity and watching it fail.
-    ('masked_line_comment', {
-        'a.vl': ('fn println(s: string) void\n'
-                 '// pub fn println(s: string) i64 { }\n'),
-    }, 0, ['PASS']),
-
-    ('masked_block_comment', {
-        'a.vl': ('fn println(s: string) void\n'
-                 '/* superseded:\npub fn println(s: string) i64 {\n    return 0\n}\n*/\n'),
-    }, 0, ['PASS']),
-
-    ('masked_block_comment_one_liner', {
-        'a.vl': ('fn println(s: string) void\n'
-                 '/*\nasync fn println(s: string) i64 {\n}\n*/\n'),
-    }, 0, ['PASS']),
-
-    # DEC-041 triple-quoted string. `vela_source_mask.py` handles this form
-    # specially (it was the masker's own last hole); nothing else here reaches
-    # that branch.
-    ('masked_triple_quoted_string', {
-        'a.vl': ('fn println(s: string) void\n'
-                 'const doc = """\npub fn println(s: string) i64 {\n}\n"""\n'),
-    }, 0, ['PASS']),
-
-    ('masked_string_literal', {
-        'a.vl': ('fn println(s: string) void\n'
-                 'const msg = "pub fn println(s: string) i64 {"\n'),
-    }, 0, ['PASS']),
-
-    # A commented-out registration must not enter the table; if it did,
-    # --expect-names would trip and this case would fail for the wrong reason.
-    ('commented_registration_not_in_table', {
-        'a.vl': 'fn println(s: string) void\nfn commented_out_name(x: i64) i64\n',
-    }, 0, ['PASS', '3 names']),
-
-    # ---------------- shapes that must classify, not become UNPARSED -------
-    ('multiline_signature', {
-        'a.vl': 'fn println(\n    s: string\n) void\n',
-    }, 0, ['PASS', '0 unparsed']),
-
-    ('trailing_comment_after_decl', {
-        'a.vl': 'fn println(s: string) void  // stdlib0/io/io.ll:38\n',
-    }, 0, ['PASS']),
-
-    ('indented_and_pub', {
-        'a.vl': '    pub fn println(s: string) void\n',
-    }, 0, ['PASS']),
-
-    # A name that merely STARTS with a table name is a different function.
-    ('prefix_is_not_a_match', {
-        'a.vl': 'fn println(s: string) void\npub fn println_all(xs: List<string>) void {\n}\n',
-    }, 0, ['PASS']),
-
-    # ---------------- fail-closed counters ----------------
-    ('unparsed_unclosed_paren', {
-        'a.vl': 'fn println(s: string) void\nfn println\n',
-    }, 1, ['unparsed', 'could not be classified']),
-
-    # A generic BOUND containing parens. Fail-closed (UNPARSED) rather than
-    # misfiled; pinned so the behaviour is deliberate and not accidental.
-    ('unparsed_generic_bound_with_parens', {
-        'a.vl': ('fn println(s: string) void\n'
-                 'pub fn println<F: Fn(i64)->i64>(f: F) void {\n}\n'),
-    }, 1, ['could not be classified', '1 unparsed']),
-
-    ('zero_declarations_is_a_failure', {
-        'a.vl': 'const x: i64 = 1\n',
-    }, 1, ['zero declarations']),
-]
+# Every check below `return 1` on failure, so reaching the end means all passed
+# and there is no failure count to report -- but the NUMBER of checks must still
+# be printed, and must not be a literal. `ok()` counts them as it prints them, so
+# the total is derived from the checks that ran; a hardcoded "18 direct
+# assertions" is the unreproducible-figure defect TD-OPT-05u item 5 removes.
+_CHECKS = [0]
 
 
-def _load_checker(path):
-    spec = importlib.util.spec_from_file_location('check_rt_typed_names', path)
+def ok(msg):
+    _CHECKS[0] += 1
+    print("ok   %s" % msg)
+
+
+def _load_checker(path, name='check_rt_typed_names'):
+    spec = importlib.util.spec_from_file_location(name, path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
 
 
+def _load_sibling(anchor, name):
+    """`<name>.py` from the CHECKER's own directory, or None -- the
+    vela_ll_defines_selftest arrangement, so this exercises the file the GATE
+    runs rather than whatever sys.path resolves to."""
+    target = os.path.join(os.path.dirname(os.path.abspath(anchor)),
+                          name + '.py')
+    return _load_checker(target, name) if os.path.exists(target) else None
+
+
+def _line_col_of(text, needle, offset=0):
+    """1-based (line, col) of `needle` in `text`, plus `offset` characters.
+
+    Fixtures assert that a diagnostic carries a position; deriving the expected
+    one from the fixture text keeps the assertion honest when TABLE changes
+    shape. A literal `11:27` goes stale the moment TABLE grows a line, and a
+    stale expectation in a message assertion is how a diagnostic silently stops
+    carrying the position at all."""
+    i = text.index(needle) + offset
+    return text.count('\n', 0, i) + 1, i - (text.rfind('\n', 0, i) + 1) + 1
+
+
 def parse_table_text(mod, text):
-    """`parse_registrations` over an in-memory table. Raises SystemExit as it does."""
+    """`parse_registrations` over an in-memory table; raises as it does."""
     tmp = tempfile.mkdtemp(prefix='rt_typed_names_table_')
     try:
         p = os.path.join(tmp, 't.vl')
         with open(p, 'w', encoding='utf-8') as fh:
             fh.write(text)
         return mod.parse_registrations(p)
-    finally:
-        shutil.rmtree(tmp, ignore_errors=True)
-
-
-def run_case(checker_path, table_text, files, expect_names):
-    tmp = tempfile.mkdtemp(prefix='rt_typed_names_selftest_')
-    try:
-        table_path = os.path.join(tmp, 'typed_abi_rt.vl')
-        with open(table_path, 'w', encoding='utf-8') as fh:
-            fh.write(table_text)
-        listing = os.path.join(tmp, 'files.txt')
-        paths = []
-        for name, text in sorted(files.items()):
-            p = os.path.join(tmp, name)
-            # newline='' so a fixture's lone `\r` reaches the checker as a
-            # `\r`; the default would rewrite it to `\n` and the fixture
-            # would silently test a different construct.
-            with open(p, 'w', encoding='utf-8', newline='') as fh:
-                fh.write(text)
-            paths.append(p)
-        with open(listing, 'w', encoding='utf-8') as fh:
-            fh.write('\n'.join(paths) + '\n')
-        proc = subprocess.run(
-            [sys.executable, checker_path,
-             '--table', table_path, '--file-list', listing,
-             '--expect-names', str(expect_names)],
-            capture_output=True, text=True,
-        )
-        # Report paths relative to tmp so fixtures can assert on `b.vl:1`.
-        return proc.returncode, (proc.stdout + proc.stderr).replace(tmp + os.sep, '')
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -381,8 +165,17 @@ def main():
         return 1
 
     # The parser itself, exercised directly: the table is the one input whose
-    # misparse would make every other case vacuous.
+    # misparse would make every other case vacuous. TWO modules since TD-OPT-05u
+    # split them -- `R` is vela_rt_registrations.py (every pattern and offset
+    # transfer below), `mod` is the checker (the KIND POLICY, and the parse
+    # re-exported bound to it). Each case calls the one that OWNS what it
+    # asserts, so a future move surfaces as an AttributeError here.
     mod = _load_checker(checker)
+    R = _load_sibling(checker, 'vela_rt_registrations')
+    if R is None:
+        print("FAIL: vela_rt_registrations.py not found beside %s" % checker)
+        return 1
+    KINDS = frozenset(mod._KIND_RETURN_SPELLINGS)
     tmp = tempfile.mkdtemp(prefix='rt_typed_names_table_')
     try:
         tp = os.path.join(tmp, 't.vl')
@@ -396,12 +189,11 @@ def main():
                  'byte_at': 'i64'}:
         print("FAIL: parse_table returned %r" % (table,))
         return 1
-    print("ok   parse_table (3 kinds; commented-out registration excluded)")
+    ok("parse_table (3 kinds; commented-out registration excluded)")
 
     # BOTH HALVES OF THE SIGNATURE, asserted on the parse rather than only
-    # end-to-end. `parse_table` is the kind-only VIEW of this, so if the two ever
-    # stop agreeing the wrapper has been reimplemented -- which is the fork this
-    # change exists to avoid.
+    # end-to-end. `parse_table` is the kind-only VIEW of this, so if the two stop
+    # agreeing the wrapper has been reimplemented -- the fork to avoid.
     want_regs = {
         '__vela_i64_to_string': ('ptr', ('i64',)),
         'println': ('void', ('ptr',)),
@@ -420,93 +212,85 @@ def main():
               "kinds (%r vs %r); parse_table must stay a VIEW of the one parse"
               % (table, regs))
         return 1
-    print("ok   parse_registrations (return type AND parameters; parse_table "
+    ok("parse_registrations (return type AND parameters; parse_table "
           "agrees)")
 
-    # The arity suffix is READ, not discarded -- the comment that said it was
-    # "irrelevant here because parameters are not compared" is what made
+    # The arity suffix is READ, not discarded -- the comment saying it was
+    # "irrelevant here because parameters are not compared" is what made 05p's
     # must-fix 2 possible. `i64_2`'s separator and `i642`'s absence of one must
-    # both resolve, and an unreadable suffix must be None so the parse can fail
-    # closed rather than assume 0.
+    # both resolve, and an unreadable suffix must be None.
     for raw, kind, want in (('ptr0', 'ptr', 0), ('ptr3', 'ptr', 3),
                             ('void1', 'void', 1), ('i64_2', 'i64', 2),
                             ('i642', 'i64', 2), ('i64_12', 'i64', 12),
                             ('ptr', 'ptr', None), ('ptrX', 'ptr', None),
                             ('ptr2x', 'ptr', None)):
-        if mod.resolve_arity(raw, kind) != want:
+        if R.resolve_arity(raw, kind) != want:
             print("FAIL: resolve_arity(%r, %r) = %r, expected %r"
-                  % (raw, kind, mod.resolve_arity(raw, kind), want))
+                  % (raw, kind, R.resolve_arity(raw, kind), want))
             return 1
-    print("ok   resolve_arity reads the suffix; an unreadable one is None")
+    ok("resolve_arity reads the suffix; an unreadable one is None")
 
-    # The parameter mapping is FAIL-CLOSED by being a closed dict that
-    # _param_types checks membership against, exactly as resolve_kind is. Pinned
-    # so that "just default unknown spellings to i64" cannot land quietly: the
-    # bridge's own resolve_vela_to_llvm_type has that fallback and it is the
-    # reason criterion (c)'s spelling sets are written out by hand.
+    # The parameter mapping is FAIL-CLOSED by being a closed dict _param_types
+    # checks membership against, exactly as resolve_kind is. Pinned so "just
+    # default unknown spellings to i64" cannot land quietly: the bridge's own
+    # resolve_vela_to_llvm_type has that fallback, which is why criterion (c)'s
+    # spelling sets are written by hand.
     for spelling, llvm in (('ty_ptr', 'ptr'), ('ty_i64', 'i64'),
                            ('ty_i32', 'i32'), ('ty_i1', 'i1'),
                            ('ty_void', 'void')):
-        if mod._TY_TO_LLVM.get(spelling) != llvm:
+        if R._TY_TO_LLVM.get(spelling) != llvm:
             print("FAIL: _TY_TO_LLVM[%r] is %r, expected %r"
-                  % (spelling, mod._TY_TO_LLVM.get(spelling), llvm))
+                  % (spelling, R._TY_TO_LLVM.get(spelling), llvm))
             return 1
-    if 'ty_f64' in mod._TY_TO_LLVM:
+    if 'ty_f64' in R._TY_TO_LLVM:
         print("FAIL: _TY_TO_LLVM has grown a spelling with no CodegenCtx field "
               "behind it; every entry must name a real ctx.ty_* the table uses")
         return 1
-    print("ok   _TY_TO_LLVM covers the 5 live spellings and nothing else")
+    ok("_TY_TO_LLVM covers the 5 live spellings and nothing else")
 
     # STRUCTURAL, and the single most important assertion in this file:
     # _REGISTER_CALL_RE MUST NOT ENUMERATE THE KINDS IT KNOWS.
     #
-    # An earlier version of this block compared the pattern's kind alternation
-    # against _KIND_RETURN_SPELLINGS's keys -- two INTERNAL lists. Review showed
-    # that misses the hole entirely: the gap is between the regex and **the file
-    # being scanned**. With an alternation, adding
-    # `register_rt_i32_2(ctx, "str_eq", ..)` alongside `byte_at` leaves the
-    # parsed count at 51 (one entry invisible, one new), so `--expect-names 51`
-    # passes UNCHANGED and `str_eq` is registered over its real bodied
-    # definition in silence. `--expect-names` reacts to a count change; a new
-    # kind need not change the count.
-    #
-    # So the property to assert is not "the two lists agree" but "the pattern
-    # matches a kind it has never heard of", which is what makes the hard
-    # failure in parse_table reachable at all. Asserted by matching a nonsense
-    # kind against the live pattern -- if someone re-narrows it to an
-    # alternation, this fails immediately.
+    # An earlier version compared the pattern's kind alternation against
+    # _KIND_RETURN_SPELLINGS's keys -- two INTERNAL lists. Review showed that
+    # misses the hole entirely: the gap is between the regex and **the file being
+    # scanned**. With an alternation, adding `register_rt_i32_2(ctx, "str_eq",
+    # ..)` alongside `byte_at` leaves the parsed count at 51 (one entry
+    # invisible, one new), so `--expect-names 51` passes UNCHANGED and `str_eq`
+    # is registered over its real bodied definition in silence. So the property
+    # to assert is not "the two lists agree" but "the pattern matches a kind it
+    # has never heard of", which is what makes the hard failure reachable at all.
     probe = 'register_rt_zzz9(ctx, "n", a)'
-    if not mod._REGISTER_CALL_RE.search(probe):
+    if not R._REGISTER_CALL_RE.search(probe):
         print("FAIL: _REGISTER_CALL_RE does not match an UNKNOWN return kind "
               "(%r). It has been narrowed to an alternation of the kinds this "
               "script already knows, which is fail-open against the table: a "
               "new kind becomes invisible and --expect-names cannot see it "
               "because the count need not move. Pattern: %r"
-              % (probe, mod._REGISTER_CALL_RE.pattern))
+              % (probe, R._REGISTER_CALL_RE.pattern))
         return 1
     # ...and that the unknown kind is then REJECTED rather than guessed at.
-    if mod.resolve_kind('zzz9') is not None:
+    if R.resolve_kind('zzz9', KINDS) is not None:
         print("FAIL: resolve_kind('zzz9') resolved to %r; an unknown kind must "
               "be None so parse_table can fail closed"
-              % (mod.resolve_kind('zzz9'),))
+              % (R.resolve_kind('zzz9', KINDS),))
         return 1
     # And that the real suffixes still resolve, arity and separator included.
     for raw, want in (('ptr0', 'ptr'), ('ptr3', 'ptr'), ('void1', 'void'),
                       ('i64_2', 'i64'), ('i642', 'i64')):
-        if mod.resolve_kind(raw) != want:
+        if R.resolve_kind(raw, KINDS) != want:
             print("FAIL: resolve_kind(%r) = %r, expected %r"
-                  % (raw, mod.resolve_kind(raw), want))
+                  % (raw, R.resolve_kind(raw, KINDS), want))
             return 1
-    print("ok   _REGISTER_CALL_RE matches ANY kind; unknown kinds resolve to "
-          "None")
+    ok("_REGISTER_CALL_RE matches ANY kind; unknown kinds "
+       "resolve to None")
 
     # A REGISTRATION WITH `ctx` ON THE NEXT LINE MUST BE SEEN. `[ \t]*` between
     # the `(` and `ctx` cannot cross a newline, so this shape parsed to NOTHING:
     # a 52nd registration written this way left the count at 51, `--expect-names
-    # 51` still passed, and the new name was checked by none of (a), (b) or (c)
-    # and needed no TSV row. Asserted on the PARSE rather than end-to-end,
-    # because the defect was invisibility, not a wrong verdict. Found in review
-    # of TD-OPT-05p phase 1; the pattern predates the task.
+    # 51` still passed, and the new name was checked by none of (a), (b) or (c).
+    # Asserted on the PARSE rather than end-to-end, because the defect was
+    # invisibility, not a wrong verdict. TD-OPT-05p phase 1 review.
     multiline_table = TABLE.replace(
         '    register_rt_i64_2(ctx, "byte_at", ctx.ty_ptr, ctx.ty_i64, '
         'local_defs)\n',
@@ -519,25 +303,160 @@ def main():
         return 1
     got = parse_table_text(mod, multiline_table)
     if got != want_regs:
-        print("FAIL multiline_registration_is_seen: parse_registrations "
-              "returned %r, expected %r.\n"
+        print("FAIL multiline_registration_is_seen: returned %r, expected %r.\n"
               "  `register_rt_i64_2(` with `ctx` on the NEXT line is a real "
-              "registration. If it parsed to\n"
-              "  3 entries, _REGISTER_CALL_RE has been narrowed back to "
-              "`\\([ \\t]*ctx`, which is fail-OPEN:\n"
-              "  the 52nd name becomes invisible and --expect-names cannot see "
-              "it, because the count does\n"
-              "  not move -- it never moved." % (got, want_regs))
+              "registration; if it parsed\n  to 3 entries, _REGISTER_CALL_RE "
+              "has been narrowed back to `\\([ \\t]*ctx`, which is\n"
+              "  fail-OPEN -- the 52nd name is invisible and the count never "
+              "moves." % (got, want_regs))
         return 1
-    print("ok   multiline_registration_is_seen (ctx on the next line)")
+    ok("multiline_registration_is_seen (ctx on the next line)")
+
+    # THE RESIDUAL HALF OF THE SAME HOLE, closed by TD-OPT-05u. Phase 1 widened
+    # the `(` -> `ctx` position; `ctx` -> `,` stayed `[ \t]*`, which cannot cross
+    # a newline either, so THIS shape also parsed to ZERO registrations,
+    # silently, with the count at 51. Reproduced before the fix: a table with one
+    # ordinary registration and one of these parsed to `['a']`. It is a real
+    # call, not a curiosity -- parse_postfix calls skip_newlines() after each
+    # parsed argument (src/parser/expr.vl:209).
+    ctx_then_comma_table = TABLE.replace(
+        '    register_rt_i64_2(ctx, "byte_at", ctx.ty_ptr, ctx.ty_i64, '
+        'local_defs)\n',
+        '    register_rt_i64_2(ctx\n'
+        '        , "byte_at", ctx.ty_ptr, ctx.ty_i64, local_defs)\n',
+    )
+    if ctx_then_comma_table == TABLE:
+        print("FAIL multiline_ctx_then_comma_is_seen: the substitution did not "
+              "apply; TABLE changed shape and this case is now vacuous")
+        return 1
+    got = parse_table_text(mod, ctx_then_comma_table)
+    if got != want_regs:
+        print("FAIL multiline_ctx_then_comma_is_seen: returned %r, expected "
+              "%r.\n  `register_rt_i64_2(ctx` with the COMMA on the next line "
+              "is a real registration; if it\n  parsed to 2 entries, the `ctx` "
+              "-> `,` position has been narrowed back to `[ \\t]*`, which\n"
+              "  is fail-OPEN -- the 52nd name is invisible and --expect-names "
+              "cannot see it." % (got, want_regs))
+        return 1
+    ok("multiline_ctx_then_comma_is_seen (comma on the next line)")
+
+    # BOTH `\s` POSITIONS AT ONCE, which is the shape neither single widening
+    # catches on its own.
+    both_table = TABLE.replace(
+        '    register_rt_i64_2(ctx, "byte_at", ctx.ty_ptr, ctx.ty_i64, '
+        'local_defs)\n',
+        '    register_rt_i64_2(\n        ctx\n'
+        '        , "byte_at", ctx.ty_ptr, ctx.ty_i64, local_defs)\n',
+    )
+    got = parse_table_text(mod, both_table)
+    if both_table == TABLE or got != want_regs:
+        print("FAIL multiline_both_positions_is_seen: returned %r, expected %r"
+              % (got, want_regs))
+        return 1
+    ok("multiline_both_positions_is_seen")
+
+    # `\r` BETWEEN THE HELPER NAME AND THE `(`. Found by auditing all four
+    # whitespace positions rather than only the one that was reported: `\r` is
+    # whitespace to the lexer and is NOT a Newline token
+    # (skip_whitespace_and_comments, src/lexer/lexer.vl:366), so this IS a call
+    # the compiler makes, and `[ \t]*` there dropped it silently -- the same
+    # class as the two above, in a third position. `_FN_HEAD_TEMPLATE` had
+    # already been widened to `[ \t\r]` for exactly this reason on the `fn` side;
+    # the registration side had not.
+    cr_table = TABLE.replace(
+        '    register_rt_void1(ctx, "println", ctx.ty_ptr, local_defs)\n',
+        '    register_rt_void1\r(ctx, "println", ctx.ty_ptr, local_defs)\n',
+    )
+    got = parse_table_text(mod, cr_table)
+    if cr_table == TABLE or got != want_regs:
+        print("FAIL cr_between_helper_name_and_paren_is_seen: returned %r, "
+              "expected %r. `\\r` is lexer whitespace and not a Newline token, "
+              "so this is a real call." % (got, want_regs))
+        return 1
+    ok("cr_between_helper_name_and_paren_is_seen")
+
+    # THE FALSE-POSITIVE DIRECTION, and the reason that position is `[ \t\r]`
+    # and NOT `\s`. parse_postfix checks LParen immediately after parse_primary
+    # with NO skip_newlines (src/parser/expr.vl:169-191), and the token before
+    # the newline is an Ident, for which ends_stmt IS true -- so a Newline token
+    # is emitted and there is no call at all. Widening this position would invent
+    # a registration the compiler does not make, which would put a name in the
+    # table that nothing registers and make criterion (b)'s set equality demand a
+    # TSV row for a function that is never declared.
+    #
+    # WHAT IT MUST DO INSTEAD IS RAISE, and that is new in TD-OPT-05u. The token
+    # is live and is neither a call nor a helper definition, so it is a third use
+    # and `_account_for_every_token` reports it. Before the backstop this shape
+    # was correctly not-a-registration but SILENTLY so, which is the same
+    # not-looked-at state every one of the seven holes produced; the two
+    # properties are asserted separately here because only the first is about the
+    # regex.
+    newline_table = TABLE.replace(
+        '    register_rt_void1(ctx, "println", ctx.ty_ptr, local_defs)\n',
+        '    register_rt_void1\n(ctx, "println", ctx.ty_ptr, local_defs)\n',
+    )
+    if newline_table == TABLE:
+        print("FAIL newline_between_helper_name_and_paren_is_not_a_call: the "
+              "substitution did not apply")
+        return 1
+    at = newline_table.index('register_rt_void1\n')
+    if R._REGISTER_CALL_RE.match(
+            R.mask_code(newline_table, fold_block_comment_newlines=True), at):
+        print("FAIL newline_between_helper_name_and_paren_is_not_a_call: "
+              "_REGISTER_CALL_RE matched across the newline. A NEWLINE between "
+              "the helper name and its `(` is not a call -- parse_postfix has no "
+              "skip_newlines there -- so matching one is a registration the "
+              "compiler never makes. That position must stay `[ \\t\\r]`, never "
+              "`\\s`. Pattern: %r" % (R._REGISTER_CALL_RE.pattern,))
+        return 1
+    try:
+        got = parse_table_text(mod, newline_table)
+    except SystemExit as exc:
+        if 'neither a registration' not in str(exc):
+            print("FAIL newline_between_helper_name_and_paren_is_not_a_call: "
+                  "raised, but not from the token accounting: %s" % exc)
+            return 1
+        ok("newline_between_helper_name_and_paren_is_not_a_call "
+           "(and is REPORTED, not dropped)")
+    else:
+        print("FAIL newline_between_helper_name_and_paren_is_not_a_call: "
+              "returned quietly. Not matching is right; returning quietly is "
+              "not -- the token is live and is neither a registration nor a "
+              "helper definition, so _account_for_every_token must name it.")
+        return 1
+
+    # A DEFINITION SPLIT AT THE SAME POSITION IS STILL NOT A REGISTRATION. The
+    # `ctx` -> `,` widening's other direction: what excludes
+    # `fn register_rt_ptr1(ctx: &mut CodegenCtx, ..)` is the required COMMA, and
+    # no whitespace class admits `:`. Measured on the real table: 0 hits on its 9
+    # helper definitions before and after, against 9 if the comma is dropped.
+    split_defs = (
+        'fn register_rt_ptr1(ctx\n    : &mut CodegenCtx, name: string, p0: u64,\n'
+        '                    local_defs: &List<string>) void {}\n'
+        'fn register_rt_void1(\n    ctx\n    : &mut CodegenCtx, name: string,\n'
+        '    local_defs: &List<string>) void {}\n'
+    )
+    got = parse_table_text(mod, split_defs)
+    if got != {}:
+        print("FAIL multiline_definition_at_the_ctx_comma_position: "
+              "parse_registrations returned %r over a file holding only helper "
+              "DEFINITIONS split at the very position the pattern was widened "
+              "at. The COMMA is the discriminator, not the whitespace class."
+              % (got,))
+        return 1
+    ok("multiline_definition_at_the_ctx_comma_position")
+
+    # THE SIX `phantom_*` CASES USED TO BE HERE and are now in
+    # scripts/vela_source_mask_selftest.py, with hole 7. Every one of them
+    # asserts what the MASKER leaves live rather than what this pattern matches,
+    # which is a seam hole 7 made visible; the coverage moved, none of it went.
 
     # THE OTHER DIRECTION: widening to `\s*` after the `(` must not start
     # matching the nine helper DEFINITIONS. What excludes them is the REQUIRED
-    # COMMA -- `fn register_rt_ptr1(ctx: &mut CodegenCtx, ..)` has `ctx:`, not
-    # `ctx,` -- so neither the one-line nor the broken-across-lines spelling of a
-    # definition is a registration. Measured: 0 hits over the two below both
-    # before and after the widening, and 0 over the 9 real definitions in
-    # bridge/codegen/typed_abi_rt.vl.
+    # COMMA -- `ctx:`, not `ctx,` -- so neither the one-line nor the
+    # broken-across-lines spelling of a definition is a registration. Measured:
+    # 0 hits over the two below before and after the widening, and 0 over the 9
+    # real definitions in bridge/codegen/typed_abi_rt.vl.
     defs_only = (
         'fn register_rt_ptr1(ctx: &mut CodegenCtx, name: string, p0: u64,\n'
         '                    local_defs: &List<string>) void {}\n'
@@ -547,47 +466,190 @@ def main():
     )
     got = parse_table_text(mod, defs_only)
     if got != {}:
-        print("FAIL multiline_helper_definition_is_not_a_registration: "
-              "parse_registrations returned %r over a file holding only `fn "
-              "register_rt_*(ctx: ..)` DEFINITIONS,\n"
-              "  one of them broken across lines. The REQUIRED COMMA after "
-              "`ctx` is what excludes `ctx:`;\n"
-              "  dropping it (`\\(\\s*ctx\\b`) makes both of these match, which "
-              "is 9 false hits on the real table." % (got,))
+        print("FAIL multiline_helper_definition_is_not_a_registration: returned "
+              "%r over a file holding only\n  `fn register_rt_*(ctx: ..)` "
+              "DEFINITIONS, one broken across lines. The REQUIRED COMMA is\n"
+              "  what excludes `ctx:`; dropping it (`\\(\\s*ctx\\b`) makes both "
+              "match -- 9 false hits on\n  the real table." % (got,))
         return 1
-    print("ok   multiline_helper_definition_is_not_a_registration")
+    ok("multiline_helper_definition_is_not_a_registration")
 
-    # AND THE BOUNDARY, pinned so it reads as deliberate: the NAME literal must
-    # still follow `ctx,` on the same line. That shape is fail-CLOSED -- a hard
-    # failure naming the offset -- not a silent drop, which is the only property
-    # that matters here. Widening `_NAME_AT_RE` across newlines would have to
-    # cope with the masked name and is not needed by any real registration.
+    # THE NAME LITERAL ON THE NEXT LINE MUST BE SEEN. `_NAME_AT_RE` was
+    # `[ \t\r]*"..."` and HARD-FAILED this, which review showed is a legal and
+    # idiomatic registration: parse_postfix calls skip_newlines() straight after
+    # `expect(Comma)` (src/parser/expr.vl:202-203) and the equivalent compiles to
+    # a real call. Fail-CLOSED, so not the class of the seven above -- but
+    # it breaks the build on innocent code, and position 2 was widened in
+    # TD-OPT-05p because a real registration was already wrapped that way.
     name_next_line = TABLE.replace(
         '    register_rt_void1(ctx, "println", ctx.ty_ptr, local_defs)\n',
         '    register_rt_void1(ctx,\n'
         '        "println", ctx.ty_ptr, local_defs)\n',
     )
     if name_next_line == TABLE:
-        print("FAIL multiline_name_on_next_line_is_a_hard_failure: the "
-              "substitution did not apply; this case is now vacuous")
+        print("FAIL multiline_name_on_next_line_is_seen: the substitution did "
+              "not apply; this case is now vacuous")
         return 1
+    got = parse_table_text(mod, name_next_line)
+    if got != want_regs:
+        print("FAIL multiline_name_on_next_line_is_seen: returned %r, expected "
+              "%r.\n  `register_rt_void1(ctx,` with the NAME on the next line "
+              "is a real registration; if\n  this raises, `_NAME_AT_RE` is back "
+              "to `[ \\t\\r]*`." % (got, want_regs))
+        return 1
+    ok("multiline_name_on_next_line_is_seen")
+
+    # ...and a COMMENT there is still a hard failure -- the fail-closed half of
+    # that widening, since `\s*"` cannot cross a `/*`, so the name is never read
+    # from a guessed offset. The message must carry a `line:col`, not the byte
+    # offset review called unactionable.
+    name_after_comment = TABLE.replace(
+        '    register_rt_void1(ctx, "println", ctx.ty_ptr, local_defs)\n',
+        '    register_rt_void1(ctx, /* c */ "println", ctx.ty_ptr, local_defs)\n',
+    )
+    # The expected position is DERIVED from the fixture, not written down.
+    want_at = ':%d:%d:' % _line_col_of(name_after_comment, '(ctx, /* c */', 5)
     try:
-        got = parse_table_text(mod, name_next_line)
+        got = parse_table_text(mod, name_after_comment)
     except SystemExit as exc:
-        if 'not followed by a string literal name' not in str(exc):
-            print("FAIL multiline_name_on_next_line_is_a_hard_failure: raised, "
-                  "but not with the name message: %s" % exc)
+        msg = str(exc)
+        if 'not followed by a string literal name' not in msg:
+            print("FAIL name_after_a_comment_is_a_hard_failure: raised without "
+                  "the name message: %s" % msg)
             return 1
-        print("ok   multiline_name_on_next_line_is_a_hard_failure")
+        if want_at not in msg:
+            print("FAIL name_after_a_comment_is_a_hard_failure: message lacks "
+                  "%r, so it is not reporting a line:col. A byte offset is not "
+                  "actionable -- that was the review finding. Message: %s"
+                  % (want_at, msg))
+            return 1
+        ok("name_after_a_comment_is_a_hard_failure (reported at line:col)")
     else:
-        print("FAIL multiline_name_on_next_line_is_a_hard_failure: returned %r "
-              "instead of failing. A registration whose name this parser cannot "
-              "read must be REPORTED, never dropped." % (got,))
+        print("FAIL name_after_a_comment_is_a_hard_failure: returned %r instead "
+              "of failing. A name this parser cannot read must be REPORTED, "
+              "never dropped." % (got,))
         return 1
 
-    # And the policy's own content, for the one kind whose LLVM type has two
-    # Vela spellings. Asserted directly so a "tightening" of the set is a
-    # deliberate edit to this file, not a silent 45-declaration gate failure.
+    # HOLE 5 AS A FIXTURE: a `/* */` comment spanning a newline between the
+    # helper name and its `(` IS inline whitespace to the lexer, so this is a
+    # registration the compiler MAKES and `[ \t\r]*` over an unfolded mask parsed
+    # it to nothing, silently, count unmoved. vela_source_mask.py is canonical
+    # for the `/*` vs `//` asymmetry and vela_rt_registrations.py for the hole.
+    # Closed by `fold_block_comment_newlines=True`, NOT by widening the position:
+    # a bare newline there is still not a call (the case below).
+    for case, sep in (
+        ('block_comment_spanning_a_newline', ' /* smuggled\n       */ '),
+        ('nested_block_comment_spanning_a_newline', ' /* a /* b\n  */ c */ '),
+        ('two_block_comments_and_a_cr', ' /*x\n*/\t/*y\n*/\r'),
+    ):
+        comment_table = TABLE.replace(
+            '    register_rt_void1(ctx, "println", ctx.ty_ptr, local_defs)\n',
+            '    register_rt_void1%s(ctx, "println", ctx.ty_ptr, local_defs)\n'
+            % sep,
+        )
+        if comment_table == TABLE:
+            print("FAIL %s: the substitution did not apply" % case)
+            return 1
+        got = parse_table_text(mod, comment_table)
+        if got != want_regs:
+            print("FAIL %s: returned %r, expected %r.\n"
+                  "  A block comment between the helper name and its `(` is "
+                  "inline whitespace to the lexer,\n"
+                  "  newlines included, so this IS a call. If `println` is "
+                  "missing the masker has stopped\n"
+                  "  folding block-comment newlines and hole 5 is "
+                  "back: a 52nd name written\n"
+                  "  this way is invisible and --expect-names cannot see it."
+                  % (case, got, want_regs))
+            return 1
+        ok("%s_is_seen" % case)
+
+    # AND THE `//` ASYMMETRY, which is why the fold is block-comment-ONLY: a line
+    # comment hands its newline to the ASI check and the preceding token is an
+    # Ident, so there is no call. Compiled to confirm, under velac1: `take // c`
+    # + newline + `(1, 2)` is rc 1 with no call.
+    line_comment_table = TABLE.replace(
+        '    register_rt_void1(ctx, "println", ctx.ty_ptr, local_defs)\n',
+        '    register_rt_void1 // c\n(ctx, "println", ctx.ty_ptr, local_defs)\n',
+    )
+    at = line_comment_table.index('register_rt_void1 // c')
+    if line_comment_table == TABLE or R._REGISTER_CALL_RE.match(
+            R.mask_code(line_comment_table,
+                          fold_block_comment_newlines=True), at):
+        print("FAIL line_comment_before_the_paren_is_not_a_call: matched. A "
+              "`//` comment's newline IS a Newline token (unlike a block "
+              "comment's), so this is two statements. Matching it would invent a "
+              "registration -- the false-POSITIVE direction, and the reason "
+              "vela_source_mask folds ONLY `/* */` newlines. If this fires, the "
+              "fold has been applied to `//` as well.")
+        return 1
+    try:
+        parse_table_text(mod, line_comment_table)
+    except SystemExit as exc:
+        if 'neither a registration' not in str(exc):
+            print("FAIL line_comment_before_the_paren_is_not_a_call: raised, "
+                  "but not from the token accounting: %s" % exc)
+            return 1
+        ok("line_comment_before_the_paren_is_not_a_call (and is REPORTED)")
+    else:
+        print("FAIL line_comment_before_the_paren_is_not_a_call: returned "
+              "quietly; the token is live and unaccounted for.")
+        return 1
+
+    # THE SHAPE-INDEPENDENT BACKSTOP, and the case that shows why it is not just
+    # a fifth whitespace fix. `const smuggle = register_rt_ptr1` followed by
+    # `smuggle(ctx, "x", ..)` is a `register_rt_*` token used for a THIRD
+    # purpose: no widening of any boundary could ever match it, and the
+    # registration count does not move, so `--expect-names` says nothing. It
+    # must raise, naming the offending text and a line:col.
+    alias_table = TABLE.replace(
+        '    register_rt_void1(ctx, "println", ctx.ty_ptr, local_defs)\n',
+        '    const smuggle = register_rt_void1\n'
+        '    smuggle(ctx, "println", ctx.ty_ptr, local_defs)\n',
+    )
+    try:
+        parse_table_text(mod, alias_table)
+    except SystemExit as exc:
+        msg = str(exc)
+        for want in ('neither a registration', 'const smuggle',
+                     '%d:%d' % _line_col_of(alias_table,
+                                            'register_rt_void1\n    smuggle')):
+            if want not in msg:
+                print("FAIL aliased_helper_is_unaccounted: raised, but %r is "
+                      "not in the message: %s" % (want, msg))
+                return 1
+        ok("aliased_helper_is_unaccounted (named, with line:col)")
+    else:
+        print("FAIL aliased_helper_is_unaccounted: parse_registrations "
+              "returned instead of failing. Every live `register_rt_*` token "
+              "must be a matched registration or a `fn register_rt_*` helper "
+              "definition; a third use is a construct this parser did not "
+              "understand and it must not be skipped.")
+        return 1
+
+    # ...and it must NOT fire on the two accounted shapes -- the false-positive
+    # direction, and why it counts rather than greps. Measured on the real
+    # table: 60 tokens = 51 registrations + 9 helper definitions, 0 unaccounted.
+    stats = {}
+    tmp2 = tempfile.mkdtemp(prefix='rt_typed_names_table_')
+    try:
+        tp2 = os.path.join(tmp2, 't.vl')
+        with open(tp2, 'w', encoding='utf-8') as fh:
+            fh.write(TABLE)
+        mod.parse_registrations(tp2, stats)
+    finally:
+        shutil.rmtree(tmp2, ignore_errors=True)
+    if stats != {'tokens': 6, 'registrations': 3, 'definitions': 3}:
+        print("FAIL token_accounting_totals: %r. The stand-in TABLE holds 3 "
+              "helper definitions and 3 registrations; if the totals disagree "
+              "the accounting is counting something else and its 0-unaccounted "
+              "verdict means nothing." % (stats,))
+        return 1
+    ok("token_accounting_totals (3 registrations + 3 definitions = 6 tokens)")
+
+    # The policy's own content, for the one kind whose LLVM type has two Vela
+    # spellings, so a "tightening" is a deliberate edit here rather than a silent
+    # 45-declaration gate failure.
     if mod._KIND_RETURN_SPELLINGS['i64'] != frozenset({'i64', 'u64'}):
         print("FAIL: _KIND_RETURN_SPELLINGS['i64'] is %r; both spellings "
               "resolve to ty_i64 (resolve_vela_to_llvm_type) and the tree "
@@ -597,88 +659,10 @@ def main():
     if mod._KIND_RETURN_SPELLINGS['ptr'] is not None:
         print("FAIL: `ptr` must have NO spelling policy (P-LIVE-059)")
         return 1
-    print("ok   i64 accepts {i64,u64}; ptr is uncompared")
+    ok("i64 accepts {i64,u64}; ptr is uncompared")
 
-    failures = 0
-    for name, files, want_rc, want_substrings in CASES:
-        rc, out = run_case(checker, TABLE, files, len(table))
-        problems = []
-        if rc != want_rc:
-            problems.append("rc %d, expected %d" % (rc, want_rc))
-        for s in want_substrings:
-            if s not in out:
-                problems.append("missing %r in output" % s)
-        if problems:
-            failures += 1
-            print("FAIL %s: %s" % (name, '; '.join(problems)))
-            print('\n'.join('       | ' + ln for ln in out.splitlines()))
-        else:
-            print("ok   %s" % name)
-
-    # --expect-names is the fail-closed pin; verify it actually trips.
-    rc, out = run_case(checker, TABLE, {'a.vl': 'fn println(s: string) void\n'},
-                       len(table) + 1)
-    if rc != 1 or 'expected %d' % (len(table) + 1) not in out:
-        failures += 1
-        print("FAIL expect_names_mismatch: rc %d\n%s" % (rc, out))
-    else:
-        print("ok   expect_names_mismatch")
-
-    # END-TO-END for the hole review found, and it needs its own TABLE because
-    # the whole point is a table this script's kind policy does not cover.
-    #
-    # A NEW KIND SWAPPED FOR AN OLD ENTRY KEEPS THE COUNT CONSTANT, which is why
-    # `--expect-names` is passed the UNCHANGED `len(table)` here: with an
-    # alternation-based pattern this exact input printed `PASS` at rc 0 while
-    # registering `str_eq` -- a name with a real bodied definition -- over it.
-    # The run must now fail on the KIND, before any scanning happens, and must
-    # say so rather than reporting a count mismatch, which would send the reader
-    # to the BUILD file instead of to _KIND_RETURN_SPELLINGS.
-    unknown_kind_table = TABLE.replace(
-        '    register_rt_i64_2(ctx, "byte_at", ctx.ty_ptr, ctx.ty_i64, '
-        'local_defs)\n',
-        '    register_rt_i32_2(ctx, "str_eq", ctx.ty_ptr, ctx.ty_ptr, '
-        'local_defs)\n',
-    )
-    if unknown_kind_table == TABLE:
-        failures += 1
-        print("FAIL unknown_kind_rejected: the fixture's substitution did not "
-              "apply; TABLE changed shape and this case is now vacuous")
-    else:
-        rc, out = run_case(checker, unknown_kind_table,
-                           {'a.vl': 'fn println(s: string) void\n'}, len(table))
-        problems = []
-        if rc != 1:
-            problems.append("rc %d, expected 1" % rc)
-        for s in ('register_rt_i32_2', 'not one of', '_KIND_RETURN_SPELLINGS'):
-            if s not in out:
-                problems.append("missing %r" % s)
-        # Must NOT be reported as a count problem: the count is unchanged.
-        if 'expected' in out and 'names, expected' in out:
-            problems.append("reported as an --expect-names mismatch, but the "
-                            "count did not move; the kind is the finding")
-        if problems:
-            failures += 1
-            print("FAIL unknown_kind_rejected: %s" % '; '.join(problems))
-            print('\n'.join('       | ' + ln for ln in out.splitlines()))
-        else:
-            print("ok   unknown_kind_rejected")
-
-    # ONE total, used by both branches. `+ 2` for the runs that need their own
-    # arguments rather than the shared TABLE/expect pair -- the --expect-names
-    # trip and the unknown-kind rejection. (It was `+ 3`; the third was the
-    # --evidence co-requirement, which moved to
-    # check_rt_typed_names_evidence_selftest.py with the rest of criterion (b).)
-    # The parse_table, regex-generality and spelling-policy checks `return 1` on
-    # failure and so can never reach this counter, which is why they are not in
-    # the denominator -- and why they are not in the PASS count either. Printing
-    # two different totals for one suite is the defect this replaced.
-    total = len(CASES) + 2
     print()
-    if failures:
-        print("%d of %d countable case(s) FAILED" % (failures, total))
-        return 1
-    print("PASS: %d countable cases (+ the 9 direct assertions above)" % total)
+    print("PASS: %d countable checks" % _CHECKS[0])
     return 0
 
 

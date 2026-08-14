@@ -127,8 +127,11 @@ import os
 import re
 import sys
 
-# The lexical masker is shared with check_field_getter.py; see
-# scripts/vela_source_mask.py. Loaded by path rather than by `import` so that
+# The lexical masker is shared with check_field_getter.py and, since TD-OPT-05u, with
+# scripts/vela_rt_registrations.py, for which a wrongly blanked token is fail-OPEN
+# rather than a lost finding -- see scripts/vela_source_mask.py, canonical for the
+# rule that replaced "mask more when in doubt", and for the three of TD-OPT-05u's
+# nine fail-open holes that were in it. Loaded by path rather than by `import` so that
 # it works identically when run from the repo root, from another directory, and
 # from a Bazel runfiles tree (where both files sit side by side under
 # `scripts/`), and when this file is itself loaded by path from the self-test.

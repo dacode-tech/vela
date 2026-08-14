@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 """Self-test for criterion (b) -- `check_rt_typed_names.py --evidence`.
 
-TD-OPT-05p phase 1. Split out of `check_rt_typed_names_selftest.py`, which had
-reached exactly 700/700 lines, at the seam both reviewers named: the `EVIDENCE_*`
-fixtures, `_GOOD_TSV`, `EVIDENCE_CASES` and `run_evidence_case` are the whole
-`--evidence` surface and nothing in the (a)/(c) half references them.
+TD-OPT-05p phase 1. Split out of `check_rt_typed_names_selftest.py`, which was
+over the 700-LOC cap once the parameter-comparison fixtures review demanded were
+added to it, at the seam both reviewers named: the `EVIDENCE_*` fixtures,
+`_GOOD_TSV`, `EVIDENCE_CASES` and `run_evidence_case` are the whole `--evidence`
+surface and nothing in the other runners references them. Re-derive the sizes
+with `wc -l scripts/check_rt_typed_names*.py`; the figure this paragraph used to
+carry ("reached exactly 700/700") described an intermediate development state
+present in NO commit, so measurement could neither confirm nor refute it while it
+justified a structural decision. TD-OPT-05u item 5.
 
 Every case runs against the SAME clean `.vl` corpus, so criteria (a) and (c) are
 silent and any failure reported is a (b) one -- asserted in the loop, because a
@@ -101,6 +106,17 @@ EVIDENCE_LL = {
     'rt3.ll': ('define void @println(ptr %s) { ret void }'
                ' define weak ptr @__vela_i64_to_string(i64 %v)'
                ' { ret ptr null }\n'),
+    # THE SAME NAME TWICE ON ONE LINE, with DIFFERENT signatures. Distinct from
+    # rt3.ll, which holds two different names on one line: this is the shape
+    # `check_evidence`'s `len(mine) > 1` branch exists for, and a `file:line`
+    # citation cannot pick between them. Reachable only because
+    # `vela_ll_defines` stopped anchoring on `^[ \t]*define` in TD-OPT-05p phase
+    # 1 -- that same phase made the shape findable and left the branch
+    # unfixtured, which is TD-OPT-05u item 3. `llvm-as` rejects the pair outright
+    # as an invalid redefinition, so this is malformed IR the gate must REPORT
+    # rather than silently resolve by taking one of them.
+    'rt4.ll': ('define void @println(ptr %s) { ret void }'
+               ' define weak void @println(i64 %s) { ret void }\n'),
 }
 
 _GOOD_TSV = ('__vela_i64_to_string\tptr\trt.ll\t1\tptr (i64)\n'
@@ -232,6 +248,19 @@ EVIDENCE_CASES = [
      _GOOD_TSV.replace('byte_at\ti64\trt.ll\t9\t',
                        'byte_at\ti64\trt3.ll\t1\t'), 3, 1,
      ['defines @println, @__vela_i64_to_string, not @byte_at']),
+
+    # THE SAME NAME TWICE ON ONE LINE (rt4.ll) -- `check_evidence`'s
+    # `len(mine) > 1` branch, which was reachable and correct when invoked
+    # directly but had no fixture until TD-OPT-05u. The row itself is perfectly
+    # well-formed and agrees with the table, so nothing else here fires: the
+    # finding is that the EVIDENCE is ambiguous, not that the table is wrong.
+    # Both signatures must appear in the message, because "which of these did
+    # you mean" is the only thing the reader can act on.
+    ('evidence_same_name_twice_on_one_line',
+     _GOOD_TSV.replace('println\tvoid\trt.ll\t5\t',
+                       'println\tvoid\trt4.ll\t1\t'), 3, 1,
+     ['defines @println more than once', '`void (ptr)`', '`void (i64)`',
+      'invalid redefinition']),
 ]
 
 # Mutations of the TABLE rather than of the TSV. Each is a registration that

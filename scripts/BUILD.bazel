@@ -29,7 +29,59 @@ exports_files([
     "vela_ll_defines.py",
     "vela_ll_defines_selftest.py",
     "check_rt_typed_names_evidence_selftest.py",
+    # TD-OPT-05u: the `.vl` `fn`-header parser criteria (a) and (c) rest on --
+    # the exact mirror of `vela_ll_defines` above, which is the `.ll`
+    # `define`-header parser criterion (b) rests on. Same naming convention and
+    # same reason for its own self-test: it is a parser two criteria of a
+    # threshold-0 gate sit on, and its history is six false negatives -- three
+    # from before the split and three found by auditing it against the lexer in
+    # review of TD-OPT-05u, all of which hid a real `define @str_eq`.
+    "vela_vl_fn_classify.py",
+    "vela_vl_fn_classify_selftest.py",
+    # TD-OPT-05u: the end-to-end half of check_rt_typed_names_selftest.py, split
+    # off when that runner went over the LOC cap. It asserts on the GATE's
+    # report (criterion (c)'s spelling policy, criterion (a)'s reporting); the
+    # runner it came from now asserts only on the PARSE, in-process.
+    "check_rt_typed_names_policy_selftest.py",
+    # TD-OPT-05u iteration 2: the `.vl` REGISTRATION-CALL parser -- which names
+    # the table registers at all, i.e. what the other two `.vl`/`.ll` header
+    # parsers above are then applied to. Third member of the same family, same
+    # naming convention, and `check_rt_typed_names_selftest.py` was already its
+    # dedicated self-test before the source split caught up. Extracted because
+    # check_rt_typed_names.py hit its LOC cap for the second time in one task;
+    # proved inert first, with the gate's stdout+stderr byte-identical over the
+    # 389-file corpus and the TSV regenerating byte-identically across the move.
+    "vela_rt_registrations.py",
+    # TD-OPT-05u iteration 2: the shared masker's own self-test, and it exists
+    # for the reason vela_ll_defines_selftest.py does one level up -- a module
+    # THREE threshold-0 gates sit on, with zero direct tests, which is precisely
+    # how a raw string scanned with escape processing (`r"a\"` closing late)
+    # blanked a live `register_rt_ptr1(ctx,` out of the buffer the token
+    # accounting counts. An over-mask is fail-CLOSED for a finding-emitting gate
+    # and fail-OPEN for a token-accounting one, so this module is load-bearing
+    # and had to become testable on its own.
+    "vela_source_mask_selftest.py",
+    # TD-OPT-05u iteration 4: the DIFFERENTIAL ORACLE. Not a self-test and not a
+    # gate over the tree's own invariants -- it drives the REAL stage2 `Lexer`
+    # (via bootstrap/tests/tools/token_dump.vl, linked against
+    # //bootstrap/stage2:stage2_lib) and asserts that every byte the lexer calls
+    # part of a code token is still live in `mask_code`'s output. It exists
+    # because eight of the nine fail-open holes in this family were found by
+    # review -- five reading the registration regex, one reading the `fn`-header
+    # parser, two reading the masker against the lexer -- and NONE by the suite,
+    # so the runners above can only ever hold shapes somebody has thought of.
+    "check_mask_lexer_oracle.py",
 ])
+
+# The `.vl` fixtures the two sibling gates' self-tests use, as a corpus for
+# //bootstrap/tests:mask_lexer_oracle. Deliberately included: they are the
+# awkward shapes -- a char literal holding a brace, an unterminated literal --
+# that the checkers were written against, so they are exactly where a masker
+# disagreement would show. Globbed here because a glob only sees its own package.
+filegroup(
+    name = "testdata_vl",
+    srcs = glob(["testdata/**/*.vl"]),
+)
 
 # Fixtures for //bootstrap/tests:check_struct_lit_selftest. Globbed here rather
 # than in the consuming package because a glob only sees files in its own

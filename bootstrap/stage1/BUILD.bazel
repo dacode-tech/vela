@@ -336,3 +336,19 @@ gen_func_types(
     srcs = _STAGE1_SOURCES,
     script = "scripts/gen_func_types.py",
 )
+
+# ============================================================
+# Every tracked `.vl` in this package, as a corpus
+# ============================================================
+
+# For //bootstrap/tests:mask_lexer_oracle. A glob only sees files in its own
+# package, so the corpus of the differential masker/lexer oracle is one
+# filegroup per package rather than one glob. This one matters twice over:
+# `src/lexer/lexer.vl` and `src/lexer/string.vl` are stage1's own scanners, i.e.
+# the ones that actually compile `bridge/**`, and they are the files the masker
+# was hand-derived against.
+filegroup(
+    name = "all_vl",
+    srcs = glob(["**/*.vl"]),
+    visibility = ["//bootstrap:__subpackages__"],
+)

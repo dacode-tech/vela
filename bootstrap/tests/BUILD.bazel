@@ -31,6 +31,7 @@ load("//bazel/rules_vela:rt_typed_names_test.bzl", "vela_rt_typed_names_checker_
 load("//bazel/rules_vela:cache_repro_test.bzl", "vela_cache_repro_test")
 load("//bazel/rules_vela:defs.bzl", "llc_object", "vela_library")
 load("//bazel/rules_vela:test.bzl", "vela_test")
+load("//bazel/rules_vela:mask_lexer_oracle_test.bzl", "vela_mask_lexer_oracle_test")
 load("//bazel/rules_vela:multi_test.bzl", "vela_multi_test")
 load("//bazel/rules_vela:field_getter_test.bzl", "vela_field_getter_checker_test")
 load("//bazel/rules_vela:struct_lit_test.bzl", "vela_struct_lit_checker_test")
@@ -4332,9 +4333,35 @@ test_suite(
         # adding the target and not the entry, so the entry goes in now, not
         # once somebody notices. "Reachable from `bazel test //bootstrap/...`
         # anyway" was judged insufficient for the sibling above and is
-        # insufficient for these two.
+        # insufficient for these -- a phrasing that reads correctly at any
+        # length, unlike the "these two" it replaces, which was already
+        # describing a three-entry list.
+        # TD-OPT-05u adds THREE, not one: `:vela_vl_fn_classify_selftest` (the
+        # `.vl` header parser split out of the checker),
+        # `:check_rt_typed_names_policy_selftest` (the gate's end-to-end half,
+        # split out of :check_rt_typed_names_selftest) and, from iteration 2,
+        # `:vela_source_mask_selftest` (the masker all three `.vl` gates sit on,
+        # which had no direct tests at all). ALL are enrolled in the SAME EDIT
+        # that creates them -- an orphan is created by adding a target and not
+        # its entry, so there is no window. Naming only some of them here would
+        # leave the record half-true, which is how the TD-OPT-05c orphan
+        # happened: the entry was correct and the note describing it was not.
+        #
+        # TD-OPT-05u iteration 4 adds ONE more, `:mask_lexer_oracle`, in the same
+        # edit that creates it -- and it is the entry that matters most here,
+        # of the SIX `*_selftest` runners in this list it is the only one that
+        # is not a fixture list. (The eighth entry, `:t942_bridge_pass1b_ir`,
+        # is not a fixture list either, but it is a behavioural IR test and not a
+        # member of that family.) The other six can only assert shapes somebody
+        # thought of; that one drives the real lexer over a generated grid. An
+        # orphan is created by adding a target and not its entry, and the
+        # slowest target in the file is exactly the one somebody would leave out
+        # "for now".
         [":t942_bridge_pass1b_ir", ":check_rt_typed_names_selftest",
-         ":check_rt_typed_names_evidence_selftest", ":vela_ll_defines_selftest"],
+         ":check_rt_typed_names_evidence_selftest", ":vela_ll_defines_selftest",
+         ":vela_vl_fn_classify_selftest",
+         ":check_rt_typed_names_policy_selftest",
+         ":vela_source_mask_selftest", ":mask_lexer_oracle"],
 )
 
 # ============================================================
@@ -7765,20 +7792,123 @@ vela_return_abi_checker_test(
     size = "small",
 )
 
-# Fourth gate, fourth self-test (TD-OPT-05c). Also inline fixtures. Two of its
-# cases -- `bodied_brace_next_line` and `bodied_generic` -- are the two FALSE
-# NEGATIVES the checker's first version shipped with and review caught; both
-# hid a definition shadowing a Pass 1c registered name while the gate said
-# PASS. Verified load-bearing by mutation (reverting either classifier branch
-# fails the corresponding case).
+# Fourth gate, fourth self-test (TD-OPT-05c). Also inline fixtures. This runner
+# asserts on the REGISTRATION PARSE ONLY: every case calls `parse_registrations`
+# in-process and compares the dict it returns, and nothing here spawns a
+# process. That parse decides WHICH NAMES EXIST, so a name it drops is checked
+# by nothing downstream and `--expect-names` cannot see the drop -- which is why
+# it has its own runner. NINE fail-open holes have been found in this gate's
+# registration DETERMINATION, across three modules, each silent -- five of them in
+# the pattern this runner exercises, one in the `fn`-header parser and three in
+# the masker (the last of those found by :mask_lexer_oracle, not by review). Its fixtures cover every whitespace and comment boundary in both
+# directions, plus the shape-independent token-accounting backstop.
+#
+# HOW MANY HOLES THERE HAVE BEEN IS COUNTED IN ONE PLACE, and since TD-OPT-05u
+# iteration 2 that is scripts/vela_rt_registrations.py's docstring -- the module
+# that owns the pattern. This block has now been stale twice: it said FOUR while
+# the true figure was six, in the round whose job was re-measuring counts, and it
+# said SEVEN "in that parse" when three of the seven were in other modules. The
+# scope is as easy to get wrong as the count, so the wording that holds is the one
+# above -- "this gate's registration determination, across three modules".
+#
+# THE POINTER THAT USED TO BE HERE NAMED `bodied_brace_next_line` and
+# `bodied_generic` as this runner's cases. They were, until TD-OPT-05u moved the
+# classifier out: both are now in scripts/vela_vl_fn_classify_selftest.py, where
+# they assert the exact (path, line, name) triple `scan_sources` returns instead
+# of a substring of the gate's report. The gate's REPORTING of a definition --
+# rc 1 naming file, line and registered kind -- is `bodied_same_line` and its
+# neighbours in :check_rt_typed_names_policy_selftest.
 vela_rt_typed_names_checker_test(
     name = "check_rt_typed_names_selftest",
     size = "small",
 )
 
-# THREE targets for one gate, because that gate now has three separable pieces
-# and one runner had hit the 700-LOC cap (TD-OPT-05p phase 1 review). All three
-# are in `:velac2_all` above, enrolled in the commit that creates them.
+# SEVEN TARGETS FOR ONE GATE AND THE MODULES UNDER IT, AND THIS IS THE ONE PLACE
+# THAT SAYS SO. The same enumeration used to stand near-verbatim in
+# bazel/rules_vela/rt_typed_names_test.bzl as well; the two copies drifted --
+# measured in TD-OPT-05u's iteration-1 review, on a working tree that is in no
+# commit, three sentences there said "four" and one said "three" while five
+# targets existed -- and that review named the pair as the direct cause. The rule
+# comment now points here, because this is the file you must edit to add an
+# eighth. Every split below is a review finding rather than tidiness:
+#
+#   * :check_rt_typed_names_selftest -- the REGISTRATION parse, in-process
+#     (the target above; its own comment has the detail);
+#   * :check_rt_typed_names_policy_selftest -- criterion (c)'s spelling policy
+#     and the gate's REPORTING, every case running the gate as a subprocess.
+#     Split off the runner above in TD-OPT-05u when it went over the LOC cap;
+#     the seam is "asserts on the parse" vs "asserts on the report", and
+#     nothing crossed it;
+#   * :check_rt_typed_names_evidence_selftest -- the `--evidence` half, split
+#     out in TD-OPT-05p phase 1 when the criterion-(b) fixtures the parameter
+#     check needed had nowhere to go;
+#   * :vela_ll_defines_selftest -- new coverage, not a split: that module is the
+#     `.ll` header parser BOTH gates sit on, it had zero direct tests, and that
+#     is precisely why review found it silently reading a quoted function name
+#     (`@"List.len"`) as a run of spaces;
+#   * :vela_vl_fn_classify_selftest -- the `.vl` `fn`-header parser criteria (a)
+#     and (c) rest on, split out in TD-OPT-05u at the seam phase 1 recorded;
+#   * :vela_source_mask_selftest -- new coverage, not a split, and the exact
+#     `vela_ll_defines_selftest` argument one level down: `mask_code` is the
+#     lexical masker THREE threshold-0 gates run their patterns over, it had
+#     zero direct tests, and that is precisely why TD-OPT-05u's iteration-2
+#     review found it scanning a single-line `r"..."` WITH escape processing --
+#     which the lexer does not do -- so `r"\"` closed late and a live
+#     `register_rt_ptr1(ctx,` was blanked out of the buffer. That is fail-CLOSED
+#     for a finding-emitting gate and fail-OPEN for a token-accounting one, so
+#     the runner also pins the coupling: it substitutes an over-masking masker
+#     and asserts the registration parse goes SILENT rather than raising;
+#   * :mask_lexer_oracle -- the seventh, and the only one that is NOT a fixture
+#     list. It drives the REAL stage2 `Lexer` over the tree plus a generated
+#     adversarial grid and asserts that every byte of every code token survives
+#     masking. It exists because EIGHT of the nine fail-open holes were found by
+#     review -- five reading the registration regex, one reading the `fn`-header
+#     parser, two reading the masker against the lexer -- and NONE by the suite, so
+#     the six above can only ever hold shapes somebody already thought of -- and
+#     it earned its place by finding the NINTH on its first run. Its own block is
+#     at the end of this file.
+#
+# TWO OF THESE ARE NAMED AFTER A DIFFERENT MODULE THAN THE ONE THEY TEST, AND
+# THAT IS RECORDED RATHER THAN FIXED. `:check_rt_typed_names_selftest` exercises
+# `scripts/vela_rt_registrations.py` -- the registration parse moved out of the
+# checker in TD-OPT-05u iteration 2 and the runner filename did not follow -- and
+# `:check_rt_typed_names_policy_selftest` is the one that actually exercises the
+# checker's own policy and report. Both ends carry pointers, so a reader following
+# either arrives in the right place. Renaming would touch 6 BUILD sites and ~8
+# prose citations for zero mechanism, which is the trade TD-OPT-05m's wrong seam
+# is the cautionary tale for; the review that found the mismatch recommended
+# recording it rather than sweeping it, and this is the record.
+#
+# THE NEXT SPLIT SEAM IS FILED HERE RATHER THAN TAKEN. `check_rt_typed_names_
+# selftest.py` is at 668 lines of a 700 hard cap -- 32 lines, i.e. one case with
+# its comment. Both splits it has already been through were taken at the cap,
+# under pressure, and that is how TD-OPT-05m picked a wrong seam; the point of
+# writing this down before the next one is that the seam gets chosen while there
+# is still room to choose. It is the `_alias_*` / `_account_for_every_token`
+# BACKSTOP cases: they assert the COMPLEMENT (every live `register_rt_*` token is
+# a matched registration or a helper definition, anything else raises), they
+# share no fixture with the boundary cases above them, and they are the half that
+# GROWS -- holes 7, 8 and 9 all landed there. Move them to
+# `//bootstrap/tests:check_rt_typed_names_backstop_selftest`, on the model of
+# `:check_rt_typed_names_policy_selftest`: prove the move inert first by diffing
+# the runner's stdout across it, and enrol the new target in the same edit that
+# creates it. Not "the last N cases" -- that is the wrong-seam failure again.
+# This block is where the note lives because the runner is the thing at the cap.
+#
+# All are in `:velac2_all` above, each enrolled in the commit that creates it.
+# Every case in every one of them is a construct either observed in the corpus
+# or demonstrated broken.
+#
+# The split is forced rather than stylistic, and the figure is re-derivable
+# instead of remembered:
+#
+#     wc -l scripts/check_rt_typed_names*.py scripts/vela_*.py
+#
+# several thousand lines against a 700-LOC cap -- the command is the figure and
+# the magnitude in this sentence is a rounded reading of it. That replaces a
+# "reached exactly 700/700" figure which described an intermediate development
+# state present in NO commit -- unconfirmable and unrefutable by measurement,
+# while being the stated justification for this structure (TD-OPT-05u item 5).
 #
 # The gate's FOURTH new target, //bootstrap/stage2:rt_typed_names_tsv_regen_test,
 # is deliberately in no suite: it lives in //bootstrap/stage2, and the precedent
@@ -7792,11 +7922,14 @@ vela_rt_typed_names_checker_test(
 #
 # The criterion-(b) half. Split out of the runner above at the seam both
 # reviewers named: `EVIDENCE_*`, `_GOOD_TSV`, `EVIDENCE_CASES` and
-# `run_evidence_case` were the whole `--evidence` surface and the file was at
-# exactly 700/700, so the parameter-comparison fixtures the same review demanded
-# had nowhere to go. Its negative cases are each demonstrated load-bearing by
-# removing the check they name from scripts/vela_rt_evidence.py and watching that
-# fixture, and only that fixture, go red.
+# `run_evidence_case` were the whole `--evidence` surface, and the runner was
+# over the LOC cap once the parameter-comparison fixtures the same review
+# demanded were added to it, so they had nowhere to go. (`wc -l` on the two
+# files is the re-derivable form; the figure that stood here described a
+# development state present in no commit -- TD-OPT-05u item 5.) Its negative
+# cases are each demonstrated load-bearing by removing the check they name from
+# scripts/vela_rt_evidence.py and watching that fixture, and only that fixture,
+# go red.
 vela_rt_typed_names_checker_test(
     name = "check_rt_typed_names_evidence_selftest",
     size = "small",
@@ -7828,6 +7961,117 @@ vela_rt_typed_names_checker_test(
     name = "vela_ll_defines_selftest",
     size = "small",
     runner = "//scripts:vela_ll_defines_selftest.py",
+)
+
+# The `.vl` `fn`-header parser criteria (a) and (c) rest on -- the exact mirror
+# of vela_ll_defines above, which is the `.ll` `define`-header parser criterion
+# (b) rests on. That symmetry is the evidence the seam is real, and it is why the
+# module and this target are named to match the pair beside them.
+#
+# SPLIT OUT IN TD-OPT-05u at the seam TD-OPT-05p phase 1 recorded and then
+# deliberately did not take (moving the most fixture-covered code in a change
+# after both reviewers had approved it is how TD-OPT-05m picked its wrong seam).
+# The move was proved INERT independently of the behavioural change in the same
+# task: the gate's full stdout+stderr over the 389-file corpus is byte-identical
+# across it.
+#
+# Its history is why it needs its own runner: SIX FALSE NEGATIVES, each of which
+# reported PASS while a definition shadowed a Pass 1c registered name. Three
+# predate this task -- a `{` on the next line (misfiled as an extern
+# declaration), a generic signature (matched by nothing, so invisible), and
+# every DEC-011 modifier before `fn` (the `^[ \t]*(?:pub[ \t]+)?fn` anchor could
+# not see `async fn`). The other three were found in review of TD-OPT-05u by
+# auditing this module against the lexer after the same class turned up in the
+# REGISTRATION regex, and all three are one fact: `KwFn` is not in `ends_stmt`,
+# so a newline after `fn` is consumed without emitting a token. `pub fn` +
+# newline + `str_eq(..) bool { .. }`, and the `/* */` and `//` spellings of the
+# same gap, all compile to `define linkonce_odr i64 @str_eq` -- the one name
+# P-LIVE-077 says must never be shadowed -- and `scan_sources` returned
+# `([], [], [], 1)` for every one. Closed by `\s+`; the module comment on
+# `_FN_HEAD_TEMPLATE` is canonical.
+#
+# The cases assert the exact (path, line, name) triple `scan_sources` returns
+# rather than a substring of the gate's report, so a case now fails if the
+# classifier finds a definition at the right line with the wrong verdict.
+#
+# Like its sibling it takes `checker` and ignores it: the runner resolves
+# vela_vl_fn_classify out of the runfiles directory it shares with the checker,
+# so the attribute is what puts the module on the path.
+vela_rt_typed_names_checker_test(
+    name = "vela_vl_fn_classify_selftest",
+    size = "small",
+    runner = "//scripts:vela_vl_fn_classify_selftest.py",
+)
+
+# The GATE's end-to-end half, split off the runner above it in TD-OPT-05u when
+# that file went over the 700-LOC cap: item 1's whitespace-position, multi-line
+# and phantom fixtures had nowhere to go otherwise, and trimming the prose to
+# fit is precisely what produced item 5's unreproducible figure.
+#
+# The seam is one the file already had. `:check_rt_typed_names_selftest` asserts
+# on the PARSE -- it calls parse_registrations in-process and compares the dict,
+# and spawns nothing. This target asserts on the REPORT -- every case runs the
+# gate as a subprocess and matches its output. Nothing crossed the seam in
+# either direction, so the split moved no coverage.
+#
+# What is here that the parse runner cannot reach: criterion (c)'s per-kind
+# spelling policy (P-LIVE-074 -- `byte_at`'s 45 `u64` / 8 `i64` is NOT a
+# finding, and the fixture that says so is what stops a "tightening" of
+# _KIND_RETURN_SPELLINGS going red on 45 innocent declarations), that a bodied
+# definition becomes rc 1 naming file/line/kind, and the two fail-closed pins
+# that are only visible from outside -- --expect-names tripping, and an unknown
+# return kind being rejected BY NAME rather than as a count mismatch.
+vela_rt_typed_names_checker_test(
+    name = "check_rt_typed_names_policy_selftest",
+    size = "small",
+    runner = "//scripts:check_rt_typed_names_policy_selftest.py",
+)
+
+# The shared lexical MASKER, one level below every parser above it: `mask_code`
+# blanks comments, strings and char literals to spaces at equal length, and
+# `check_struct_lit`, `check_field_getter` and `check_rt_typed_names` all run
+# their patterns over its output. NEW COVERAGE, NOT A SPLIT, and the argument is
+# vela_ll_defines_selftest's verbatim with one more gate on it: the module three
+# threshold-0 gates sit on had zero direct tests, and that is exactly how it kept
+# a fail-open through five reviews of the same class.
+#
+# THE FINDING THAT CREATED IT (TD-OPT-05u iteration 2). `scan_raw_string`'s
+# single-line branch has no `\` handling, so `r"a\"` closes AT that quote; the
+# masker processed escapes anyway, ran past the real close and blanked to end of
+# line. On `if slen(r"\") > 0 { register_rt_ptr1(ctx, "str_eq", ..) }` that
+# removed `register_rt_ptr1(ctx,` from the buffer entirely -- so the gate printed
+# `tokens: 60 ... 0 unaccounted`, PASS, rc 0, `--expect-names 51` untouched,
+# while velac1 compiles the line to a real call. Not reachable on the tree (no
+# `.vl` holds a single-line raw string with an odd backslash run before its
+# closing quote; the one that comes closest is `r"\\"` at
+# bootstrap/stage1/src/codegen/codegen.vl:2119, an EVEN run, which both readings
+# close at the same place) -- but EIGHT OF THE NINE holes were not reachable when
+# they were found, only hole 1 was, and the token-accounting backstop's whole
+# premise is that shape does not matter. (This line said "four of the seven",
+# re-derived in TD-OPT-05u iteration 4: hole 2's shape appears in NONE of the
+# table's 10 revisions and there are 0 `register_rt_*` tokens elsewhere under
+# `bridge/`, so it was never reachable either.
+# scripts/vela_source_mask.py carries the per-hole measurement.)
+#
+# WHY IT NEEDS ITS OWN RUNNER RATHER THAN A FIXTURE UPSTAIRS. An over-mask is
+# fail-CLOSED for a finding-emitting gate and fail-OPEN for a token-accounting
+# one, because the accounting scan's INPUT is the masked buffer: a token inside
+# an over-masked span is neither a matched registration nor a definition nor
+# unaccounted -- it does not exist. So the property to pin is the coupling, and
+# pinning it means substituting a deliberately over-masking masker and asserting
+# the registration parse goes SILENT. That is this runner's
+# `raw_string_over_mask_is_fail_open_downstream`, and it cannot live in a runner
+# that does not own the masker. The six `phantom_*` cases moved here from
+# :check_rt_typed_names_selftest for the same reason -- every one of them asserts
+# what the MASKER leaves live, not what the pattern matches.
+#
+# Like its siblings it takes `checker` and ignores it, resolving both
+# vela_source_mask and vela_rt_registrations out of the runfiles directory it
+# shares with it.
+vela_rt_typed_names_checker_test(
+    name = "vela_source_mask_selftest",
+    size = "small",
+    runner = "//scripts:vela_source_mask_selftest.py",
 )
 
 # ============================================================================
@@ -7913,4 +8157,104 @@ vela_ir_test(
         "declare i64 @__vela_free(i64)",
     ],
     visibility = ["//visibility:public"],
+)
+
+# ============================================================================
+# THE DIFFERENTIAL MASKER/LEXER ORACLE (TD-OPT-05u iteration 4)
+# ============================================================================
+#
+# The one target in this file that checks a PYTHON module against the COMPILER
+# instead of checking the compiler against itself. `scripts/vela_source_mask.py`
+# is a transcription of `bootstrap/stage2/src/lexer/lexer.vl`, three threshold-0
+# gates run their patterns over its output, and NINE fail-open holes have been
+# found in that family -- three of them in the masker. **EIGHT were found by
+# review**: five reading the registration regex, one reading the `fn`-header
+# parser, two reading the masker against the lexer. NONE by the suite. The six
+# `*_selftest` runners above can only hold shapes somebody has already thought of,
+# and the next hole is by construction not one of those. **THE NINTH WAS THIS
+# TARGET'S, on its first run**, which is the only evidence that matters about
+# whether the mechanism is worth its minute.
+#
+# `bazel/rules_vela/mask_lexer_oracle_test.bzl` is canonical for how the harness
+# is built and why it is a fixture rather than a compiler flag;
+# `scripts/check_mask_lexer_oracle.py` for the property, the generated
+# adversarial grid and the census; `bootstrap/tests/tools/token_dump.vl` for the
+# output format and the extent derivation. None of that is restated here.
+#
+# WHAT THIS TARGET IS WORTH. It is RED with either masker fix reverted -- HUNDREDS
+# of grid violations each, naming the file and offset of the first blanked
+# `register_rt_ptr1` byte -- and NEITHER is reachable on the tree corpus, which
+# stays at 0 in both cases. The generated grid is what makes those two findable,
+# and that is the difference between it and a fixture list. NO COUNT IS RECORDED
+# HERE. The two that used to be ("312 grid violations ... 230") both re-measured
+# WRONG in the round after they were written, and they are not stable numbers to
+# begin with: they move whenever the grid grows, and "violations" is a count of
+# MESSAGES while the interesting number is usually FILES. Re-derive by reverting
+# the branch and running the target; it takes a minute and it cannot rot.
+#
+# THE NINTH HOLE IS THIS TARGET'S, and it is what four rounds of review had not
+# found: `scan_char_literal` has no `\x`/`\u{}` branch and treats a newline as an
+# ordinary value byte, so the anchored regex the masker used refused shapes that
+# ARE one token -- `''`, `'` + newline + `'`, `'ab'`, `'\x41'`, `'\u{41}'` -- and
+# fell through to blanking the rest of the line. That is the same
+# one-delimiter-out-of-phase desync as hole 8, and reachable end to end: injected
+# into the real Pass 1c table it gives 51 names with `str_eq` absent, 60 tokens,
+# 0 unaccounted, PASS, rc 0, and velac1 compiles that line to a real call. Like
+# the other two it is 0 on the tree corpus and RED only on the grid, which is the
+# whole argument for generating one: `mask_code`'s default-mode output over all
+# 1281 tracked `.vl` is BYTE-IDENTICAL before and after all three fixes, so no
+# amount of real code would ever have shown any of them.
+#
+# ONE DUMPER PROCESS PER PATH, so the exit status, the `F` header and the `EOF`
+# terminator are checked per FILE rather than per batch. Batching was tried and
+# abandoned because a crash mid-batch loses the rest of the batch while `xargs`
+# carries on, which is a silently short scan. NO CRASH THRESHOLD IS RECORDED,
+# because the one this block used to carry ("20 per process is clean, 50 segfaults
+# partway through") does not reproduce: re-run at 20/50/100/200/400 over this
+# corpus and at 50/200/800/2000 over every tracked `.vl`, it was every `F` header
+# and rc 0 every time. The argument for one-per-path does not need the threshold
+# and never did.
+#
+# `size = "medium"`, and the cap that BINDS is now the same 300 s. It used to be
+# the rule's inherited `TEST_TIMEOUT_RESOLVE` -- `timeout 60` -- against a target
+# whose Bazel-reported time was measured anywhere from 28 s to 74 s depending on
+# machine load, i.e. a margin that was already sometimes negative and that this
+# block described as 11x. It is the SLOWEST target in this file and that is the
+# price of one process per path over ~3650 paths; the separation axis roughly
+# doubled the grid half of it. bazel/rules_vela/mask_lexer_oracle_test.bzl is
+# canonical for the cap and why it moved.
+#
+# `srcs` IS FOUR PACKAGE GLOBS AND DOES NOT REACH THE WHOLE TREE. Bazel globs do
+# not cross package boundaries. These four resolve to 1257 files of the 1281
+# tracked `.vl` this change leaves behind; the other 24 are all in packages this
+# one cannot glob -- the ROOT package `//` (`examples/mod_*` x9,
+# `bench/async_comparison` x1), `//bootstrap/examples` (x10), `//scripts/bench`
+# (x3) and `//bootstrap/stage0` (`testdata/hello.vl` x1, in the stage0 package
+# itself because `testdata/` has no BUILD file of its own). None of them is
+# "outside any package": `bazel query` resolves every one of the 24 to a package,
+# which is why an `exports_files` there, not a new BUILD file, is what reaching
+# them would cost. The full 1281-file sweep is run by hand and recorded with the
+# change -- it is also 0 violations. `min_files` is a MINIMUM so that a filegroup
+# collapsing fails the gate while adding a test `.vl` needs no edit here; its
+# value is derived beside it.
+vela_mask_lexer_oracle_test(
+    name = "mask_lexer_oracle",
+    size = "medium",
+    srcs = glob(["**/*.vl"]) + [
+        "//bootstrap/stage1:all_vl",
+        "//bootstrap/stage2:all_vl",
+        "//scripts:testdata_vl",
+    ],
+    expect_grid_census = 520,
+    # A MINIMUM, so adding a test `.vl` needs no edit here. DERIVED, so that it
+    # is re-checkable: the 1257 are 703 from this package's glob + 442
+    # //bootstrap/stage2:all_vl + 57 //scripts:testdata_vl + 55
+    # //bootstrap/stage1:all_vl. 1250 leaves 7 files of slack, which is less than
+    # the SMALLEST of those four, so any one of them collapsing entirely fails
+    # the gate. At the 1200 this shipped with, two of the four could vanish and
+    # still PASS -- measured: collapsing :testdata_vl gave 1200 files and PASS,
+    # collapsing stage1:all_vl gave 1202 and PASS. The stage1 one is the group
+    # whose own comment says it "matters twice over" because it holds the
+    # scanners that actually compile `bridge/**`.
+    min_files = 1250,
 )

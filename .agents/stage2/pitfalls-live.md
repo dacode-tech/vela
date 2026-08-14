@@ -2886,3 +2886,142 @@ If non-null → GEP to read tag byte. Merge via phi node.
   hand-written `.ll` are structural until the runtime shims are generated from
   one source of truth.
 - **Source**: struggle + measurement (TD-OPT-05e phase 2c, filed as a NON-TASK).
+
+## P-LIVE-078 — a scanner's own INPUT is the half that ships missing, and the entry ends in a differential oracle
+
+- **Discovered**: 2026-08-13, TD-OPT-05u. Nine fail-open holes in one gate family;
+  **eight found by humans reading a Python transcription against
+  `src/lexer/lexer.vl`, none by the suite**, because nothing ever ran the two side
+  by side. The ninth was found by the oracle below, on its first run.
+- **THE AXIS IS THE LITERAL'S END POSITION, IN EITHER DIRECTION.** Two earlier
+  framings were wrong and each was refuted by the next hole:
+  - ~~"mask more when in doubt; an over-mask is a missed finding on a tree already
+    at 0"~~ — false as soon as a **token-accounting** caller exists. Its input *is*
+    the masked buffer, so a token inside an over-masked span is not unaccounted —
+    **it does not exist**. A backstop cannot be its own backstop.
+  - ~~"so an over-mask is fail-open but an under-mask is still cheap"~~ — **also
+    false.** What classifies a masker bug is whether its literal end position
+    agrees with the lexer's. Agree, and any interior difference is confined to the
+    literal. **Disagree, and the two scanners resynchronise one delimiter out of
+    phase, so the code/literal polarity INVERTS for the rest of the region** —
+    additive on one side of the resync and **subtractive** on the other, and the
+    subtractive half deletes live code. There is no safe direction to round
+    toward. Settle every branch against the lexer, position by position.
+- **The whitespace class is a property of the PRECEDING token, not of the file.**
+  `ends_stmt` (`src/token/token.vl:395-421`) decides whether a `\n` becomes a
+  token; otherwise `next_token` consumes it and recurses. `Ident` is in it, so
+  `register_rt_ptr1` NL `(ctx,` is not a call. **`KwFn` is not**, so `pub fn` NL
+  `str_eq(..)` IS a definition. Same rule, opposite answers, in two files. And a
+  `/* */` comment's own newlines are consumed *before* the ASI check while a `//`
+  comment's is handed over — so a block comment is inline whitespace and a line
+  comment is not. Five of the nine holes are that one fact.
+- **A count pin cannot see any of it.** `--expect-names` reacts to a count moving;
+  a dropped registration and an added one leave it unmoved, and a missed `fn`
+  header never touches it.
+- **THE MECHANISM, WHICH IS THE PART THAT IS NEW.** An entry whose rules are all
+  "read carefully" is what produced eight of these. So:
+
+  > **If a gate rests on a transcription of the compiler's lexer, ship a
+  > differential oracle against the real one in the same change, and let the
+  > oracle's corpus be GENERATED rather than listed.**
+
+  `//bootstrap/tests:mask_lexer_oracle` is the reference implementation:
+  `bootstrap/tests/tools/token_dump.vl` drives the **shipped** `Lexer` (linked
+  against `:stage2_lib`, not a rebuild of its source, and a fixture rather than an
+  `--emit` mode so no IR digest moves), and the checker asserts *every byte inside
+  a real code token is live in the masked buffer* over the tree **plus a
+  systematic cross** of delimiters x prefixes x escape runs x newline placements x
+  closure x separation. **The generated cross is the load-bearing half**: it found
+  hole 9 in a branch four review rounds had not named, and with hole 9 reopened it
+  reports **3412 violations across 326 grid files while the tree reports 0 and
+  PASSES**. It grows by editing an axis list, not by remembering to add a file.
+- **AND THE ORACLE MUST BE FAIL-CLOSED ABOUT ITS OWN INPUTS.** All three of these
+  were missing on the first implementation and all three were review findings:
+  1. **The corpus did not collapse** — a minimum file count *derived* from the
+     per-filegroup split, not rounded. At a round 1200 against 1257, two of four
+     filegroups could vanish entirely and still PASS.
+  2. **Each invocation produced a WHOLE stream** — exit status, header, **and the
+     documented terminator**. Without the terminator check, truncating every file
+     to its first 50 tokens moved the census 193 -> 4160888 and **passed**. Two
+     live routes reach it: a runaway guard tripping, and a short `read(2)`, which
+     is legal on a regular file and produced no message at all.
+  3. **Pin the census on the half that cannot move for innocent reasons** — the
+     generated corpus, whose value depends on nothing else in the repo. Do **not**
+     pin the tree's: it moves whenever any file gains a raw string. And note a
+     census is a REPORT and cannot be the thing that notices a truncated input —
+     under the 50-token truncation the grid census did not move at all.
+- **Report the instrument's failures in their own bucket.** Truncated dumps were
+  first counted as live-byte violations under "Fix the masker, not this test" —
+  the instrument's fault attributed to the subject. Three buckets, three fixes.
+  And keep the tool's stderr: the one message explaining a self-truncation was
+  being routed to `DEVNULL` by design.
+- **Say where its authority stops.** It drives ONE lexer. `bridge/**` is compiled
+  by velac1, and "the grid's velac1 probes cover it" is a claim no such file can
+  support.
+- **Do not record counts that move.** Two recorded counts re-measured wrong within
+  one round of being written, and three of the task's own figures did not
+  reproduce. Prefer deletion plus a reproduction recipe to a fresher number.
+- **Related**: P-LIVE-075 (close the class, not the shape — this is that principle
+  applied to the scanner *under* the parser), P-LIVE-057 ("0 raises over N inputs"
+  is not evidence when the mis-parse raises nothing), P-LIVE-077 (`str_eq`, the
+  name all three masker exploits smuggled).
+
+## P-LIVE-079 — velac1 SILENTLY DELETES an else-less `if` that is followed by a `*`-initial statement
+
+- **Discovered**: 2026-08-13, TD-OPT-05u, while implementing something else. **This
+  is worth more than the task that found it.**
+- **Symptom**: an `if` block **without an `else`**, immediately followed by a
+  statement beginning with `*`, is **deleted from the emitted IR** — branch,
+  condition, message string and all. velac1 parses the `}` and the following `*`
+  as a multiplication and consumes the `if` as its left operand. **It is not
+  diagnosed. velac1 exits 0.**
+- **Repro** (rc 0, no diagnostic):
+
+  ```vela
+  fn eprintln(s: string) void
+  fn __vela_page_alloc(size: u64) &u8
+  fn main() void {
+      const p = __vela_page_alloc(16)
+      const x: i64 = 3
+      if x != 7 { eprintln("GUARD_FIRED") }
+      *(p + 1) = 0
+  }
+  ```
+
+  `grep -c GUARD_FIRED` on the emitted `.ll` = **0**, and there is no `icmp` or
+  `br i1` anywhere in the module.
+- **Workaround — bind the address first.** `const q = p + 1` then `*q = 0` restores
+  the guard. Any statement between the `}` and the `*` restores it. **This is
+  load-bearing, not stylistic**, anywhere a pointer store follows a guard.
+- **Trigger, characterized: the discriminator is `else`.** Blank lines, body
+  content and parenthesization are all irrelevant. An `if`/`else` survives; an
+  else-less `if` does not.
+- **SEVEN in-tree instances, and all seven lose their guard** — every one an
+  else-less `if` followed by `*(buf + n) = 0`, and **every one a read-failure or
+  allocation guard**: `bootstrap/stage2/bridge/main.vl:85`,
+  `src/driver.vl:115`, `bootstrap/stage1/src/main.vl:128`,
+  `src/lsp/main_loop.vl:112`, `src/manifest.vl:64`, `src/manifest_meta.vl:108`,
+  `src/tools/fmt/fmt_cli.vl:52`.
+- **The decisive measurement, and the one that matters most**: `bridge/main.vl` is
+  in `bridge/**`, which is *exactly* what velac1 compiles into the bridge
+  compiler. In its emitted IR **every** `eprintln("velac2: ...")` string survives
+  **except** the one at `:86` — the guard whose block is followed by
+  `*(buf + bytes_read) = 0`. Six of seven present, that one at **0**. Verified:
+  `bazel build //bootstrap/stage2:seed_ll` then
+  `grep -c "failed to read file" bazel-bin/bootstrap/stage2/seed_ll/bootstrap_stage2_bridge_main.ll`.
+  **So the bridge compiler ships with no read-failure guard**: a failed
+  `__libc_read` returns negative, the guard is gone, `*(buf + bytes_read) = 0`
+  stores at a negative offset, and `string{ptr: buf, len: bytes_read}` is built
+  with a negative length.
+- **How it surfaced**: `bootstrap/tests/tools/token_dump.vl` shipped with this
+  shape, so its read-failure guard had never once run — `grep 'read failed'` on
+  its `.ll` returned 0 lines. Measured 1 -> 0 on the sibling `short read` guard by
+  reverting the workaround. The fixture now uses the workaround with the repro
+  recorded at the line, and all five of its guards reach the IR.
+- **A silently deleted guard is indistinguishable from a guard that never fires**,
+  and the class here is read-failure handling in every file-reading path in the
+  compiler. **Do NOT fix the seven instances as a drive-by**: fix the parser, then
+  sweep, then gate the shape.
+- **Status**: filed for a dedicated task. Trigger characterized; parser fix not
+  attempted; no sweep done.
+- **Source**: struggle (TD-OPT-05u) + review.

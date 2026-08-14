@@ -1,0 +1,204 @@
+// bootstrap/tests/tools/token_dump.vl -- drive the REAL stage2 lexer and print
+// one line per token, so `scripts/vela_source_mask.py` can be checked against it
+// by machine instead of by hand.
+//
+// WHY THIS EXISTS. `mask_code` is a Python transcription of
+// `bootstrap/stage2/src/lexer/lexer.vl`. NINE fail-open holes have been found in
+// the family of parsers that sit on it (scripts/vela_rt_registrations.py's
+// docstring is canonical for the list and for the split), THREE of them in the
+// masker itself. EIGHT were found by review -- five reading the registration
+// regex, one reading the `fn`-header parser, two reading the masker against the
+// lexer -- and NONE by the suite, because nothing in the tree ever ran the two
+// side by side. This program is the missing half: `scripts/check_mask_lexer_oracle.py`
+// runs it over a corpus and asserts that every byte the lexer calls part of a
+// CODE token is still live in the masked buffer. It found the NINTH on its first
+// run.
+//
+// THIS IS A TEST FIXTURE, NOT A COMPILER CHANGE, and it is deliberately not a
+// compiler flag. `--emit` takes `llvm-ir|hir|mir|obj|asm` and there is no token
+// mode; adding one would edit the compiler this task may not touch, and would
+// move `compiler_ll`'s IR digest. Instead this is a single .vl file compiled by
+// velac1 and LINKED AGAINST //bootstrap/stage2:stage2_lib -- i.e. against the
+// very objects `compiler_ll` produces -- so the `Lexer` it drives is the one the
+// compiler ships, not a second build of the same source. The symbols it needs
+// are mangled with dots (`@Lexer.new`, `@Pos.__field_get_offset`) and cannot be
+// spelled as Vela `fn` declarations: velac1 resolves `Lexer.new(..)` and
+// `t.next_token()` to those symbols from the CALL SITE and emits the matching
+// `declare` itself. **It does so with no `use` line at all**, which is why there
+// are none here now. This file used to carry `use lexer { Lexer }` and
+// `use token { Token, TokenKind }` and to call them load-bearing; measured, the
+// `.ll` velac1 emits for this file is BYTE-IDENTICAL (528 lines) with them, with
+// either one removed, and with both removed, and the oracle target PASSES in all
+// four states. Corroborating from the other side: `Pos` and `token_name` are used
+// below and never appeared in any `use` list. Everything in this ABI crosses a
+// module boundary as `i64`, which is why the helper wrappers below take and
+// return `i64`.
+//
+// OUTPUT FORMAT -- space separated, one record per line, stdout:
+//
+//     F <path>                 the file the following records belong to
+//     T <offset> <len> <kind>  one token
+//
+// `<kind>` is `token_name`'s human spelling and may contain spaces, so it is
+// last and the reader splits at most twice. Records for a file follow its `F`
+// line and END WITH THE `EOF` TOKEN, whose `<offset>` is the file's byte length
+// and whose `<len>` is 0. **That terminator is the whole output contract and the
+// reader now ASSERTS it** (check_mask_lexer_oracle.run_dumper): without it the
+// oracle reported PASS over a truncated stream -- turning the guard below down to
+// 50 moved the tree census 193 -> 4160888 and nothing failed. Anything this
+// program can do wrong short of crashing shows up as a stream that does not end
+// where the file does. A path that cannot be opened, or that reads short, gets no
+// `F` line at all and a message on stderr -- the reader treats a missing `F` as a
+// failure, which is the fail-closed direction, and it reports the stderr it kept
+// alongside it.
+//
+// HOW THE SOURCE EXTENT OF A TOKEN IS DERIVED, WHICH IS THE ONE SUBTLE PART.
+// `<offset>` is `Pos.offset`, a byte offset, and is exact for every token.
+// `<len>` is `strlen(lexeme)`, and **the lexeme is not always the source
+// extent**: for `StringLit`/`RawStringLit`/the two multi-line kinds it is the
+// literal's CONTENT without its delimiters, and for a char literal it is the
+// DECIMAL BYTE VALUE (`scan_char_literal` returns `IntLit` with lexeme `"{val}"`,
+// so `'A'` is 3 source bytes and lexeme `65`, i.e. len 2). For every other kind
+// -- identifiers, numbers, keywords, operators, `Newline`, `Illegal` -- the
+// lexeme IS the source slice, because those branches build it with
+// `self.source.slice(..)` or with a literal equal to the text they consumed. The
+// oracle therefore uses `<len>` for exactly those kinds, and CHECKS that
+// restriction rather than trusting it: it asserts that no such span overlaps the
+// next token's offset and that none contains a newline except a `Newline` token.
+// Successive offsets are NOT used as extents -- the gap between two tokens holds
+// the whitespace and comments the masker is supposed to blank, so treating it as
+// part of the earlier token would assert the opposite of the property.
+//
+// The lexer writes its own diagnostics to stderr for some inputs (an `&&`, for
+// instance). That is not this program's output and the reader keeps stderr and prints it with a failure.
+
+fn println(s: string) void
+fn eprintln(s: string) void
+
+fn __vela_get_argc() i32
+fn __vela_get_arg_cstr(index: i32) &u8
+fn __vela_raw_cstr(p: u64) string
+fn __libc_open(path: &u8, flags: i32, mode: i32) i32
+fn __libc_read(fd: i32, buf: &u8, count: u64) i64
+fn __libc_close(fd: i32) i32
+fn __libc_lseek(fd: i32, offset: i64, whence: i32) i64
+fn __vela_page_alloc(size: u64) &u8
+
+// The three cross-module reads, each wrapped so the `: string` / `: i64`
+// annotation tells velac1 what came back. Without the annotation the declared
+// getter's `i64` return would keep its i64 type and `lex.len()` would dispatch
+// to `List.len` rather than to `strlen`.
+fn lexeme_of(t: i64) string {
+    const lex: string = Token.__field_get_lexeme(t)
+    return lex
+}
+
+fn kind_name_of(t: i64) string {
+    const nm: string = token_name(Token.__field_get_kind(t))
+    return nm
+}
+
+fn offset_of(t: i64) i64 {
+    return Pos.__field_get_offset(Token.__field_get_pos(t))
+}
+
+fn dump_one(cstr: &u8, path: string) void {
+    const fd = __libc_open(cstr, 0, 0)
+    if fd < 0 {
+        eprintln("token_dump: cannot open {path}")
+        return
+    }
+    const size = __libc_lseek(fd, 0, 2)
+    __libc_lseek(fd, 0, 0)
+    // size+2 rather than size+1: the trailing NUL goes at `size`, and one spare
+    // byte keeps a zero-length file off a zero-length allocation.
+    const buf = __vela_page_alloc(size + 2)
+    if buf == 0 {
+        eprintln("token_dump: out of memory for {path}")
+        __libc_close(fd)
+        return
+    }
+    const nread = __libc_read(fd, buf, size)
+    __libc_close(fd)
+    if nread < 0 {
+        eprintln("token_dump: read failed for {path}")
+        return
+    }
+    // `read(2)` MAY RETURN SHORT on a regular file. This used to be neither
+    // looped nor compared, so a short read handed the lexer a truncated `src`
+    // with no message anywhere and the oracle scanned the prefix and reported
+    // PASS. Compared rather than looped, deliberately: for a fixture whose job
+    // is to be the reader's ground truth, a partial corpus must be a LOUD
+    // FAILURE and not something quietly repaired. Returning before the `F` line
+    // is what makes it loud -- the reader treats a missing `F` header as a
+    // failure, and it is also what puts this message in front of the reader,
+    // since the oracle keeps stderr and prints it with the failure.
+    if nread != size {
+        eprintln("token_dump: short read for {path}: {nread} of {size} bytes")
+        return
+    }
+    // `const nul_at` AND THEN `*nul_at = 0`, NOT `*(buf + nread) = 0`, and this
+    // is load-bearing rather than stylistic -- MEASURED IN THIS LINK. velac1
+    // SILENTLY DELETES an `if` block that is immediately followed by a
+    // pointer-store statement: `} ` then `*` is taken as a multiplication and
+    // the `if` is consumed as its left operand, so the whole guard -- branch,
+    // message string and all -- is absent from the emitted `.ll`. It is not
+    // diagnosed. This file shipped with `if nread < 0 { .. } *(buf + nread) = 0`
+    // and `grep 'read failed' token_dump.ll` returns 0 lines: the read-failure
+    // guard above has never once run. Binding the address to a local first puts
+    // a statement between the `}` and the `*` and both guards survive; the
+    // repro is `if x != 7 { .. }` followed by `*p = 0` in an eight-line file.
+    // See scripts/check_mask_lexer_oracle.py's FAIL-CLOSED section: the reader
+    // asserting the `EOF` terminator is what makes a guard that silently
+    // vanishes like this a FAILURE rather than a shorter scan.
+    const nul_at = buf + nread
+    *nul_at = 0
+    // `string{ptr:,len:}` and not `__vela_raw_cstr`, which stops at the first
+    // NUL: an embedded NUL must reach the lexer as a byte, because it reaches
+    // the compiler's lexer as one.
+    const src = string{ ptr: buf, len: nread }
+    println("F {path}")
+    var lx = Lexer.new(src, path)
+    var n: i64 = 0
+    var saw_eof = false
+    // 4000000 is a runaway guard, spelled as a LITERAL rather than as a module
+    // `const`. Measured in this fixture's link: a module-level `const K: i64 = 7`
+    // reads as 0 -- everywhere, not only in a loop condition -- when a
+    // velac1-compiled single file is linked against //bootstrap/stage2:stage2_lib,
+    // so the loop body never ran and every file got an "exceeded" message and 0
+    // `T` records. That is a property of THIS LINK and not of Vela module consts,
+    // which //bootstrap/tests:t320_module_const and :t404_module_const_values
+    // cover and which pass. No real input comes near the guard: the largest
+    // tracked `.vl` lexes to under 14000 tokens.
+    for n < 4000000 {
+        const t = lx.next_token()
+        const nm = kind_name_of(t)
+        const lex = lexeme_of(t)
+        const off = offset_of(t)
+        const ln = lex.len()
+        println("T {off} {ln} {nm}")
+        if nm == "EOF" {
+            saw_eof = true
+            break
+        }
+        n = n + 1
+    }
+    // Exceeding the guard exits 0, because there is no exit-status channel here
+    // that does not mean something else. What makes it fail-closed anyway is
+    // that the last record printed is then not the `EOF` token, and the reader
+    // asserts that it is -- so this message is a diagnosis and not the check.
+    // The reader prints it alongside the failure; it used to go to `DEVNULL`.
+    if saw_eof == false {
+        eprintln("token_dump: {path} exceeded the token guard")
+    }
+}
+
+fn main() void {
+    const argc = __vela_get_argc()
+    var i: i32 = 1
+    for i < argc {
+        const cstr = __vela_get_arg_cstr(i)
+        dump_one(cstr, __vela_raw_cstr(cstr))
+        i = i + 1
+    }
+}

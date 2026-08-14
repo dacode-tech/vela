@@ -102,14 +102,23 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 # The table parser is IMPORTED, not reimplemented. `_REGISTER_CALL_RE` and
-# `resolve_kind` have one copy in the tree and it is the checker's, because
-# P-LIVE-075 is precisely about a table parser that silently stopped matching:
-# a second copy here could stop matching on its own schedule and the two gates
-# would disagree about what the table says. Importing rather than factoring
-# both into a third module is deliberate -- the ~180 lines of comment around
-# that regex are cited by path from TECH_DEBT.md and BUILD.bazel, and phase 2b
-# established that relocating prose is the wrong pass. `main()` there is behind
-# an `if __name__` guard, so the import has no side effect beyond a duplicate
+# `resolve_kind` have one copy in the tree and it is now
+# `scripts/vela_rt_registrations.py`'s, because P-LIVE-075 is precisely about a
+# table parser that silently stopped matching: a second copy here could stop
+# matching on its own schedule and the two gates would disagree about what the
+# table says.
+#
+# THIS NOTE USED TO ARGUE AGAINST FACTORING IT INTO A THIRD MODULE -- "the ~180
+# lines of comment around that regex are cited by path from TECH_DEBT.md and
+# BUILD.bazel, and phase 2b established that relocating prose is the wrong pass."
+# That was reversed in TD-OPT-05u iteration 2, after both reviewers named the
+# seam and check_rt_typed_names.py hit its 700-LOC cap for the second time in
+# one task. The citation cost turned out to be one line-numbered reference in the
+# whole tree (`check_rt_typed_names.py:366`, in a struck-through TECH_DEBT row,
+# and already stale); the rest are by PATH and were updated. The import here
+# still resolves through the checker, which re-exports `parse_table` bound to its
+# kind policy, so nothing in this file changed. `main()` there is behind an
+# `if __name__` guard, so the import has no side effect beyond a duplicate
 # `sys.path` entry.
 from check_rt_typed_names import parse_table  # noqa: E402
 # The row format is `vela_rt_evidence`'s, not this file's: the consumer

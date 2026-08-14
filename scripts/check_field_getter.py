@@ -84,7 +84,21 @@ import sys
 # declarations with line regexes, so both must run over masked text: an
 # indented `pub fn` inside a `/* */` block comment matches `SRC_FN_RE` and, if
 # it is the only signature for that bare name, silently supplies a wrong return
-# type to a threshold-0 gate. Loaded by path so it works from any working
+# type to a threshold-0 gate.
+#
+# SINCE TD-OPT-05u THERE IS A THIRD CALLER AND IT READS THE BUFFER THE OTHER WAY
+# ROUND. `scripts/vela_rt_registrations._account_for_every_token` asserts the
+# COMPLEMENT of a match over the masked text -- every live `register_rt_*` token
+# is a matched registration or a helper definition, anything else raises -- so a
+# token inside a wrongly-blanked span is not unaccounted, it does not EXIST:
+# fail-**OPEN** there, where it is merely a lost finding here. THREE of that task's
+# nine fail-open holes were in the masker for exactly that reason, and the third
+# was found by that oracle rather than by a reader. Its docstring
+# is canonical: the axis is whether its literal END POSITION is the lexer's, in
+# EITHER direction, and //bootstrap/tests:mask_lexer_oracle checks that against
+# the real lexer instead of by hand.
+#
+# Loaded by path so it works from any working
 # directory and from a Bazel runfiles tree.
 def _load_mask():
     here = os.path.dirname(os.path.abspath(__file__))

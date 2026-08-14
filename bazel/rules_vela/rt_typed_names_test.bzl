@@ -63,13 +63,41 @@
 # the 51 register_rt_* calls all stayed, and 51 is the same number as
 # `expect_names`. Measure it with
 #
-#     grep -c 'register_rt_[a-z0-9_]*(ctx,' \
-#         bootstrap/stage2/bridge/codegen/typed_abi_rt.vl
+#     python3 -c "import sys;sys.path.insert(0,'scripts');\
+#         from check_rt_typed_names import parse_registrations as p;\
+#         print(len(p('bootstrap/stage2/bridge/codegen/typed_abi_rt.vl')))"
 #
-# This line said 50 until TD-OPT-05p phase 1 review -- stale since phase 2b
-# added register_rt_i64_2, and the THIRD stale count this block has shipped
-# while declaring itself canonical, after 05h's and 05m's. That is why the
-# recipe above is spelled out instead of the number being trusted.
+# THE RECIPE CALLS THE GATE'S OWN PARSER, and that is the whole point of it
+# (TD-OPT-05u item 2). It used to be
+#
+#     grep -c 'register_rt_[a-z0-9_]*(ctx,' <table>
+#
+# which is line-oriented and single-line-only. It printed 51, so nothing it said
+# was false -- but it was added in the same round that widened the parser
+# precisely so a registration split across lines is SEEN, and TD-OPT-05u widened
+# it again. A registration written
+#
+#     register_rt_ptr1(ctx
+#         , "name", ctx.ty_ptr, local_defs)
+#
+# is one the compiler makes and the gate counts, and the grep cannot see either
+# newline. So the first multi-line entry would have the gate count 52 while the
+# recipe printed 51, and a reader following this block's own instruction to
+# "re-measure the parts, do not copy them" would be led to correct the canonical
+# figure DOWNWARD -- the recipe teaching the reader to break the gate. The
+# recipe and the gate now cannot disagree, because they are the same function.
+#
+# The grep is deliberately NOT kept as a convenience form. Two recipes for one
+# number, one of which is an approximation, is how the reader picks the wrong
+# one; and this block has shipped a stale count FOUR times already while
+# declaring itself canonical -- 05h's, 05m's, the `50` that stood here until
+# TD-OPT-05p phase 1 review (stale since phase 2b added register_rt_i64_2), and
+# the `25` in the false-positive tally below, which was the VOID figure from the
+# line under it copied onto a `byte_at` measurement -- the real answer is 7 --
+# and was caught in 05p's review. Two of the four are copy-from-a-neighbour.
+# Deliberately no line number on that pointer: the one that stood here was off
+# by one after the tally was reworded, which is the failure mode a line-number
+# cross-reference inside the same comment block always has.
 #
 # The bootstrap_chain probe is NOT covered and cannot be: it is a user program
 # by construction. It is harmless -- the chain test only greps the output for
@@ -123,7 +151,7 @@
 # subset, so that a `select()`ed platform variant changing which line it defines
 # a name on needs one regeneration and no BUILD edit. It also keeps this rule's
 # input set equal to //bootstrap/stage2:rt_typed_names_tsv_regen_test's `srcs`
-# minus the table and the four //scripts:*.py the generator imports, which is
+# minus the table and the //scripts:*.py the generator imports, which is
 # what makes the two gates provably talk about the same `.ll` files. Both are
 # spelled once, as `_RT_EVIDENCE_LL` in bootstrap/stage2/BUILD.bazel, precisely
 # so "provably" is a shared constant rather than two lists somebody compared by
@@ -133,12 +161,20 @@
 # what it does not** -- notably that the evidence is the hand-written `.ll` and
 # not the linked artifact. It is not restated here; a fourth copy of that
 # paragraph is what review flagged, and duplicated prose is why this block has
-# shipped a stale count three times.
+# shipped a stale count four times (enumerated at the grep note above).
 #
 # See also scripts/check_rt_typed_names.py, scripts/gen_rt_typed_names_tsv.py,
-# the three self-tests //bootstrap/tests:check_rt_typed_names_selftest,
-# :check_rt_typed_names_evidence_selftest and :vela_ll_defines_selftest, and
-# docs/stage2/TECH_DEBT.md TD-OPT-05c / TD-OPT-05p.
+# the self-tests under //bootstrap/tests -- :check_rt_typed_names_selftest (the
+# registration parse), :check_rt_typed_names_policy_selftest (criterion (c)'s
+# spellings and the gate's reporting), :check_rt_typed_names_evidence_selftest
+# (criterion (b)), :vela_ll_defines_selftest (the `.ll` header parser),
+# :vela_vl_fn_classify_selftest (the `.vl` one), :vela_source_mask_selftest
+# (the masker all three gates sit on) and :mask_lexer_oracle (that masker against
+# the REAL stage2 lexer, over the tree plus a generated grid -- the only one of
+# them that is not a fixture list) -- and docs/stage2/TECH_DEBT.md
+# TD-OPT-05c / TD-OPT-05p. How many there are, what each owns and why each split
+# is forced is stated once, in bootstrap/tests/BUILD.bazel beside the targets;
+# this is the pointer list, deliberately without a count.
 
 load("//bazel/rules_vela:limits.bzl", "TEST_TIMEOUT_RESOLVE")
 
@@ -260,11 +296,15 @@ vela_rt_typed_names_test = rule(
         # `field_getter_test.bzl` each have two rules whose equivalent attribute
         # is called `masker`, and there it is exactly true: the list holds one
         # file, `vela_source_mask.py`, and their comments say so. Here the list
-        # holds three, of which one is a masker, so `masker` would be a name that
+        # holds FIVE, of which one is a masker, so `masker` would be a name that
         # has stopped being true -- which is worse than a two-file convention
         # diverging. The sweep was considered and rejected rather than skipped:
         # nothing in the tree passes the attribute explicitly (it is
-        # defaults-only in all five rules, checked), so renaming the other four
+        # defaults-only in all SEVEN rules that carry it -- two here, two in
+        # struct_lit_test.bzl, two in field_getter_test.bzl, one in
+        # mask_lexer_oracle_test.bzl, which was added after this note and is the
+        # reason the count moved -- checked by grepping the BUILD files for
+        # `masker =` and `helpers =`, 0 hits), so renaming the other four
         # is free, but it would replace two accurate names with a vaguer one and
         # edit two files this change has no other business in. If either sibling
         # ever grows a second helper, rename it THEN and the convention
@@ -275,6 +315,8 @@ vela_rt_typed_names_test = rule(
                 "//scripts:vela_source_mask.py",
                 "//scripts:vela_rt_evidence.py",
                 "//scripts:vela_ll_defines.py",
+                "//scripts:vela_vl_fn_classify.py",
+                "//scripts:vela_rt_registrations.py",
             ],
         ),
     },
@@ -293,15 +335,15 @@ vela_rt_typed_names_test = rule(
 # Fixtures are inline in each runner (following check_return_abi_selftest), so
 # this rule takes no `fixtures` attribute.
 #
-# THREE INSTANCES, ONE RULE, and the split is a review finding rather than
-# tidiness. `check_rt_typed_names_selftest.py` reached exactly 700/700 in
-# TD-OPT-05p phase 1, so the criterion-(b) fixtures the parameter check needed
-# had nowhere to go; `_evidence_selftest.py` takes the `--evidence` half.
-# `vela_ll_defines_selftest.py` is new coverage, not a split: that module is the
-# `.ll` header parser BOTH gates sit on, it had zero direct tests, and that is
-# precisely why review found it silently reading a quoted function name
-# (`@"List.len"`) as a run of spaces. Every case there is a construct that was
-# either observed in the corpus or demonstrated broken.
+# WHICH INSTANCES EXIST, WHAT EACH ONE OWNS AND WHY THE SPLIT IS FORCED IS
+# STATED ONCE, IN bootstrap/tests/BUILD.bazel BESIDE THE TARGETS. It used to be
+# stated here as well, near-verbatim, and the two copies drifted exactly as a
+# duplicated paragraph does: measured in TD-OPT-05u's iteration-1 review, on a
+# working tree that is in no commit, the count had gone to five while three
+# sentences here still said four and one still said three. That review found
+# five such sites in one pass and named this pair as their direct cause, so the
+# duplicate is gone rather than corrected. The pointer stays because that is the
+# file you must edit to add a runner, which the rule comment cannot be.
 
 def _vela_rt_typed_names_checker_test_impl(ctx):
     script = ctx.actions.declare_file(ctx.attr.name + ".sh")
@@ -327,9 +369,12 @@ vela_rt_typed_names_checker_test = rule(
         "runner": attr.label(
             allow_single_file = True,
             default = "//scripts:check_rt_typed_names_selftest.py",
-            doc = "The self-test to run. Defaulted to the criteria-(a)/(c) " +
-                  "half; //bootstrap/tests overrides it for the (b) half and " +
-                  "for the vela_ll_defines parser.",
+            doc = "The self-test to run. Defaulted to the registration " +
+                  "parse; //bootstrap/tests overrides it for the policy/" +
+                  "reporting half, for criterion (b), for the two header " +
+                  "parsers (vela_ll_defines, vela_vl_fn_classify) and for the " +
+                  "shared masker. The instances and their seams are " +
+                  "enumerated there, once.",
         ),
         "checker": attr.label(
             allow_single_file = True,
@@ -338,15 +383,24 @@ vela_rt_typed_names_checker_test = rule(
                   "checker path so that it exercises the file the GATE runs, " +
                   "not a copy resolved off sys.path.",
         ),
-        # Same three modules as the gate above: the self-test imports the
-        # checker, which imports vela_rt_evidence, which imports
-        # vela_ll_defines.
+        # Same modules as the gate above: the self-test imports the checker,
+        # which imports vela_rt_evidence (-> vela_ll_defines), vela_vl_fn_classify
+        # and vela_rt_registrations (-> vela_source_mask). Several runners import
+        # a module here DIRECTLY rather than through the checker --
+        # vela_ll_defines_selftest, vela_vl_fn_classify_selftest,
+        # vela_source_mask_selftest and check_rt_typed_names_selftest each
+        # resolve their subject out of the directory `checker` lands in, which is
+        # what this attribute populates. Named by what they are and not by "N of
+        # the M runners": M is the figure that keeps rotting, and it is counted
+        # once, in bootstrap/tests/BUILD.bazel.
         "helpers": attr.label_list(
             allow_files = [".py"],
             default = [
                 "//scripts:vela_source_mask.py",
                 "//scripts:vela_rt_evidence.py",
                 "//scripts:vela_ll_defines.py",
+                "//scripts:vela_vl_fn_classify.py",
+                "//scripts:vela_rt_registrations.py",
             ],
         ),
     },
